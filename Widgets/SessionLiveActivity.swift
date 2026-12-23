@@ -11,18 +11,18 @@ struct CoachWidgets: WidgetBundle {
 struct SessionLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: SessionActivityAttributes.self) { c in
-            Card(state: c.state, isStale: c.isStale).padding(Space.l)
+            Card(state: c.state.after(c.isStale), isStale: c.isStale && !c.state.isTiming).padding(Space.l)
                 .activityBackgroundTint(.live).activitySystemActionForegroundColor(.white).environment(\.colorScheme, .dark)
         } dynamicIsland: { c in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) { SmallCabin(cabin: c.state.cabin).frame(width: 46, height: 46).padding(.leading, Space.xs) }
-                DynamicIslandExpandedRegion(.center) { Names(state: c.state, isStale: c.isStale).frame(maxWidth: .infinity, alignment: .leading) }
-                DynamicIslandExpandedRegion(.trailing) { Clock(state: c.state, size: 28).padding(.trailing, Space.xs) }
-                DynamicIslandExpandedRegion(.bottom) { Controls(state: c.state).padding(.top, Space.xs) }
+                DynamicIslandExpandedRegion(.center) { Names(state: c.state.after(c.isStale), isStale: c.isStale && !c.state.isTiming).frame(maxWidth: .infinity, alignment: .leading) }
+                DynamicIslandExpandedRegion(.trailing) { Clock(state: c.state.after(c.isStale), size: 28).padding(.trailing, Space.xs) }
+                DynamicIslandExpandedRegion(.bottom) { Controls(state: c.state.after(c.isStale)).padding(.top, Space.xs) }
             } compactLeading: {
                 SmallCabin(cabin: c.state.cabin, seam: 1).frame(width: 22, height: 22)
             } compactTrailing: {
-                Clock(state: c.state, size: 14, counts: true).frame(maxWidth: 48)
+                Clock(state: c.state.after(c.isStale), size: 14, counts: true).frame(maxWidth: 48)
             } minimal: {
                 SmallCabin(cabin: c.state.cabin, seam: 1).frame(width: 22, height: 22)
             }

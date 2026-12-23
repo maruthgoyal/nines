@@ -4,16 +4,19 @@ import Foundation
 @MainActor
 final class LiveActivityController {
     private var activity: Activity<SessionActivityAttributes>?
+    /// On their way out. They still look active for a moment, so a workout started right after must not adopt one.
+    private var ending: Set<String> = []
+    private var last: Task<Void, Never>?
 
     /// Mirrors the session. Call on every change; it starts, updates and ends the activity.
     func sync(_ session: Session?) {
         guard let session, session.isActive else { return end() }
         let state = Self.state(session)
-        // Goes stale if the app is killed, so the Lock Screen never shows a dead timer as live.
-        let content = ActivityContent(state: state, staleDate: .now.addingTimeInterval(3600))
-        if activity == nil { activity = Activity<SessionActivityAttributes>.activities.first }
+        // The app is usually asleep when a timer runs out, so going stale is what moves the Lock Screen on.
+        let content = ActivityContent(state: state, staleDate: state.isTiming ? state.timerEnd : .now.addingTimeInterval(3600))
+        if activity == nil { activity = Activity<SessionActivityAttributes>.activities.first { !ending.contains($0.id) } }
         if let activity, activity.activityState == .active || activity.activityState == .stale {
-            Task { await activity.update(content) }
+            inOrder { await activity.update(content) }
         } else if ActivityAuthorizationInfo().areActivitiesEnabled {
             activity = try? Activity.request(attributes: SessionActivityAttributes(title: session.title), content: content)
         }
@@ -22,7 +25,16 @@ final class LiveActivityController {
     private func end() {
         let running = Activity<SessionActivityAttributes>.activities
         activity = nil
-        Task { for a in running { await a.end(nil, dismissalPolicy: .immediate) } }
+        ending.formUnion(running.map(\.id))
+        inOrder { for a in running { await a.end(nil, dismissalPolicy: .immediate) } }
+    }
+
+    /// iOS puts the app back to sleep the moment a button's intent returns, so those wait for this.
+    func settle() async { await last?.value }
+
+    /// Quick taps must land in the order they were made.
+    private func inOrder(_ work: @escaping () async -> Void) {
+        last = Task { [last] in await last?.value; await work() }
     }
 
     static func state(_ s: Session) -> SessionActivityAttributes.ContentState {

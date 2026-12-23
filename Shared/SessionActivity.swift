@@ -30,6 +30,14 @@ struct SessionActivityAttributes: ActivityAttributes {
         var cloth: Cloth
 
         var isTiming: Bool { mode == .rest || mode == .hold }
+        /// Once its timer has run out: a rest becomes the next set, a hold is ready to be marked.
+        func after(_ isStale: Bool) -> ContentState {
+            guard isStale, isTiming else { return self }
+            var s = self
+            if mode == .hold { s.isTimed = false; s.position = "Time's up" }
+            s.mode = .set; s.timerStart = nil; s.timerEnd = nil
+            return s
+        }
         var upNext: String { next ?? "the last bit" }
     }
 

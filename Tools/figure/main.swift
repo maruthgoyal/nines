@@ -1,9 +1,11 @@
 // Bakes the body mesh and renders contact sheets of every movement for review.
 //   Tools/figure.sh bake           → App/Resources/figure.mesh
 //   Tools/figure.sh sheet out.png [orbit] [ids…]
+//   Tools/figure.sh film out.mp4 id    → a made-up "set" for trying form check without filming anyone
 import AppKit
 import SceneKit
 import Metal
+import AVFoundation
 
 let args = CommandLine.arguments
 let meshURL = URL(fileURLWithPath: "App/Resources/figure.mesh")
@@ -43,5 +45,31 @@ case "sheet":
     image.unlockFocus()
     let rep = NSBitmapImageRep(data: image.tiffRepresentation!)!
     try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: args[2]))
+case "film":
+    let m = MovementLibrary.movement(args[3])!, size = CGSize(width: 720, height: 1280), url = URL(fileURLWithPath: args[2])
+    let f = FigureScene(movement: m, look: FigureLook(stage: V3(0.86, 0.84, 0.8)), skin: Skin(data: try! Data(contentsOf: meshURL))!, shot: .stage)
+    // The drawn-on lines would give the joints away.
+    f.scene.rootNode.enumerateHierarchy { n, _ in if n.geometry?.firstMaterial?.lightingModel == .constant { n.isHidden = true } }
+    f.scene.background.contents = NSColor(white: 0.8, alpha: 1)
+    let r = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
+    r.scene = f.scene; r.pointOfView = f.camera
+    try? FileManager.default.removeItem(at: url)
+    let w = try! AVAssetWriter(url: url, fileType: .mp4), input = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: size.width, AVVideoHeightKey: size.height])
+    let feed = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA, kCVPixelBufferWidthKey as String: size.width, kCVPixelBufferHeightKey as String: size.height])
+    w.add(input); w.startWriting(); w.startSession(atSourceTime: .zero)
+    for i in 0..<180 {
+        f.seek(Double(i) / 30)
+        let shot = r.snapshot(atTime: 0, with: size, antialiasingMode: .multisampling4X)
+        var b: CVPixelBuffer?
+        CVPixelBufferPoolCreatePixelBuffer(nil, feed.pixelBufferPool!, &b)
+        CVPixelBufferLockBaseAddress(b!, [])
+        let c = CGContext(data: CVPixelBufferGetBaseAddress(b!), width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: CVPixelBufferGetBytesPerRow(b!), space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
+        c.draw(shot.cgImage(forProposedRect: nil, context: nil, hints: nil)!, in: CGRect(origin: .zero, size: size))
+        CVPixelBufferUnlockBaseAddress(b!, [])
+        while !input.isReadyForMoreMediaData { usleep(2000) }
+        feed.append(b!, withPresentationTime: CMTime(value: CMTimeValue(i), timescale: 30))
+    }
+    input.markAsFinished()
+    let done = DispatchSemaphore(value: 0); w.finishWriting { done.signal() }; done.wait()
 default: print("bake | sheet out.png [orbit] [ids]")
 }

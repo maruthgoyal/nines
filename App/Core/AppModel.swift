@@ -107,9 +107,9 @@ final class AppModel {
         store.onCheckIns = { [weak self] c in self?.reminders.sync(c) }
         reminders.onOpen = { [weak self] in self?.tab = .coach }
 
-        SessionActions.mark = { [weak self] id, done in self?.mark(id, done ? .done : .missed) }
-        SessionActions.skipRest = { [weak self] in try? self?.store.updateSession { $0.timer = nil } }
-        SessionActions.startHold = { [weak self] id in try? self?.store.updateSession { if $0.current?.id == id { $0.startHold(leadIn: 3) } } }
+        SessionActions.mark = { [weak self] id, done in self?.mark(id, done ? .done : .missed); await self?.activity.settle() }
+        SessionActions.skipRest = { [weak self] in try? self?.store.updateSession { $0.timer = nil }; await self?.activity.settle() }
+        SessionActions.startHold = { [weak self] id in try? self?.store.updateSession { if $0.current?.id == id { $0.startHold(leadIn: 3) } }; await self?.activity.settle() }
         activity.sync(store.activeSession)
     }
 
