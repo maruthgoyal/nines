@@ -40,6 +40,17 @@ struct Movement: Identifiable {
     /// Camera angle around the figure in degrees: 0 is the front, 90 its left side.
     var view: Float = 40
 
+    /// From straight on the side a plate would hide the body.
+    var hasPlates: Bool {
+        props.contains { if case .barbell(let plates) = $0 { plates } else if case .barbellOnBack = $0 { true } else if case .barbellOnHips = $0 { true } else { false } }
+    }
+    /// How far through the pose furthest from the start comes, 0 to 1.
+    var hardest: Double {
+        guard keys.count > 1 else { return 0 }
+        func gap(_ p: Pose) -> Float { zip(p.solve().bones, keys.last!.pose.solve().bones).reduce(0) { $0 + simd_distance($1.0.origin, $1.1.origin) } }
+        let n = keys.indices.max { gap(keys[$0].pose) < gap(keys[$1].pose) }!
+        return Double(keys[...n].reduce(0) { $0 + $1.seconds } / duration) - 0.001
+    }
     var duration: Float { keys.reduce(0) { $0 + $1.seconds } }
 
     func pose(at time: Double) -> Pose {
@@ -91,7 +102,7 @@ enum MovementLibrary {
         p.feet { s in Limb(at: V3(width * s, Body.ankle, 0), bend: V3(0.42 * s, 0, 1), yaw: yaw) }
     }
     private static let squatTop = pose { p in p.pelvis = V3(0, 0.945, -0.01); p.pitch = 3; squatStance(&p) }
-    private static let squatBottom = pose { p in p.pelvis = V3(0, 0.47, -0.23); p.pitch = 36; p.spine = 2; p.neck = -22; squatStance(&p) }
+    private static let squatBottom = pose { p in p.pelvis = V3(0, 0.53, -0.25); p.pitch = 31; p.spine = 2; p.neck = -20; squatStance(&p) }
 
     private static func racked(_ p: Pose) -> Pose {
         var p = p

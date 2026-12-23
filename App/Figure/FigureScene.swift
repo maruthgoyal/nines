@@ -14,12 +14,21 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
     let scene = SCNScene()
     let camera = SCNNode()
     let movement: Movement
+    private let shot: Shot
     /// Where the camera should look: the middle of everything the movement passes through.
     private(set) var focus = V3(0, 0.9, 0)
     private(set) var radius: Float = 1
     var playing = true
     var speed = 1.0
+    var onPosition: ((Double) -> Void)?
+    private var told = 0.0
 
+    /// How much of the scene to draw: the whole demo, or just the shape for a silhouette.
+    enum Detail { case full, shape }
+    /// Straight on from the side, or free to turn.
+    enum Shot { case stage, orbit }
+
+    private var joints: Joints?
     private var boneNodes: [SCNNode] = []
     private var moving: [(SCNNode, (Pose) -> Frame)] = []
     private var cable: (SCNNode, V3, (Pose) -> V3)?
@@ -31,14 +40,22 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
         return Skin(data: d)
     }()
 
-    init(movement: Movement, look: FigureLook, skin: Skin) {
+    init(movement: Movement, look: FigureLook, skin: Skin, shot: Shot = .orbit, detail: Detail = .full) {
         self.movement = movement
+        self.shot = shot
         super.init()
         scene.background.contents = SceneColor.clear
         addBody(skin, look)
         for p in movement.props { add(p, look) }
-        addStage(look)
-        frameCamera()
+        measure()
+        addLights(look)
+        if detail == .full {
+            if shot == .orbit { addFloor(look) }
+            joints = Joints(movement: movement, scale: radius, in: scene.rootNode)
+        } else {
+            scene.rootNode.enumerateHierarchy { n, _ in n.geometry?.materials = [Self.flat(.white)] }
+        }
+        addCamera()
         apply(movement.pose(at: 0))
     }
 
@@ -49,12 +66,17 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
         guard let last, playing else { return }
         clock += min(time - last, 0.1) * speed
         apply(movement.pose(at: clock))
+        if let onPosition, time - told > 0.1 {
+            told = time
+            onPosition(clock.truncatingRemainder(dividingBy: Double(movement.duration)) / Double(movement.duration))
+        }
     }
 
     func seek(_ t: Double) { clock = t; apply(movement.pose(at: t)) }
 
     private func apply(_ pose: Pose) {
         let s = pose.solve()
+        joints?.follow(s, camera: camera.presentation.simdWorldPosition - focus)
         for (n, f) in zip(boneNodes, s.bones) { n.simdTransform = f.matrix }
         for (n, f) in moving { n.simdTransform = f(pose).matrix }
         if let (n, from, to) = cable {
@@ -67,58 +89,14 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
 
     // MARK: Body
 
-    /// Soft spots on the skin for each muscle, as offsets from a bone in the bind pose.
-    private static func regions(_ m: Muscle) -> [(Bone, V3, V3)] {
-        func both(_ l: Bone, _ r: Bone, _ o: V3, _ s: V3) -> [(Bone, V3, V3)] { [(l, o, s), (r, V3(-o.x, o.y, o.z), s)] }
-        // Limb bones run down -Y, so a negative y is further along the limb.
-        switch m {
-        case .chest: return [(.chest, V3(0.075, 0.155, 0.1), V3(0.1, 0.075, 0.07)), (.chest, V3(-0.075, 0.155, 0.1), V3(0.1, 0.075, 0.07))]
-        case .shoulders: return both(.upperArmL, .upperArmR, V3(0, -0.015, 0), V3(0.085, 0.1, 0.09))
-        case .triceps: return both(.upperArmL, .upperArmR, V3(0, -0.15, -0.045), V3(0.06, 0.12, 0.05))
-        case .biceps: return both(.upperArmL, .upperArmR, V3(0, -0.165, 0.045), V3(0.055, 0.1, 0.045))
-        case .forearms: return both(.forearmL, .forearmR, V3(0, -0.09, 0), V3(0.06, 0.12, 0.06))
-        case .upperBack: return [(.chest, V3(0, 0.19, -0.11), V3(0.17, 0.13, 0.07))]
-        case .lats: return [(.chest, V3(0.11, 0.06, -0.07), V3(0.08, 0.15, 0.08)), (.chest, V3(-0.11, 0.06, -0.07), V3(0.08, 0.15, 0.08))]
-        case .core: return [(.spine, V3(0, 0.125, 0.09), V3(0.08, 0.17, 0.06))]
-        case .obliques: return [(.spine, V3(0.115, 0.12, 0.02), V3(0.05, 0.12, 0.08)), (.spine, V3(-0.115, 0.12, 0.02), V3(0.05, 0.12, 0.08))]
-        case .lowerBack: return [(.spine, V3(0, 0.1, -0.085), V3(0.09, 0.12, 0.055))]
-        case .glutes: return [(.pelvis, V3(0.075, -0.05, -0.1), V3(0.095, 0.1, 0.08)), (.pelvis, V3(-0.075, -0.05, -0.1), V3(0.095, 0.1, 0.08))]
-        case .quads: return both(.thighL, .thighR, V3(0.005, -0.2, 0.06), V3(0.075, 0.2, 0.06))
-        case .hamstrings: return both(.thighL, .thighR, V3(0, -0.23, -0.06), V3(0.07, 0.17, 0.05))
-        case .calves: return both(.shinL, .shinR, V3(0, -0.13, -0.045), V3(0.06, 0.12, 0.055))
-        case .hipFlexors: return both(.thighL, .thighR, V3(-0.01, -0.02, 0.075), V3(0.07, 0.09, 0.06))
-        }
-    }
-
     private func addBody(_ skin: Skin, _ look: FigureLook) {
         let bind = Pose.bind.solve()
-        func spots(_ ms: [Muscle]) -> [(V3, simd_quatf, V3)] {
-            ms.flatMap(Self.regions).map { b, o, s in (bind[b].point(o), bind[b].rotation, s) }
-        }
-        let main = spots(movement.primary), minor = spots(movement.secondary)
-        func heat(_ p: V3, _ list: [(V3, simd_quatf, V3)]) -> Float {
-            list.reduce(0) { best, e in
-                let q = e.1.inverse.act(p - e.0) / e.2
-                return max(best, 1 - simd_smoothstep(0.55, 1.12, simd_length(q)))
-            }
-        }
-        var colors: [SIMD4<Float>] = []
-        colors.reserveCapacity(skin.positions.count)
-        for p in skin.positions {
-            let h = max(heat(p, main), heat(p, minor) * 0.42)
-            colors.append(SIMD4(simd_mix(look.body, look.accent, V3(repeating: h)), 1))
-        }
-
         func source<T>(_ a: [T], _ semantic: SCNGeometrySource.Semantic, _ n: Int, _ stride: Int, float: Bool = true, bytes: Int = 4) -> SCNGeometrySource {
             SCNGeometrySource(data: a.withUnsafeBytes { Data($0) }, semantic: semantic, vectorCount: a.count, usesFloatComponents: float, componentsPerVector: n, bytesPerComponent: bytes, dataOffset: 0, dataStride: stride)
         }
         let element = SCNGeometryElement(indices: skin.indices, primitiveType: .triangles)
-        let g = SCNGeometry(sources: [source(skin.positions, .vertex, 3, 16), source(skin.normals, .normal, 3, 16), source(colors, .color, 4, 16)], elements: [element])
-        let m = SCNMaterial()
-        m.lightingModel = .physicallyBased
-        m.diffuse.contents = SceneColor.white
-        m.roughness.contents = look.bodyRoughness
-        m.metalness.contents = 0.0
+        let g = SCNGeometry(sources: [source(skin.positions, .vertex, 3, 16), source(skin.normals, .normal, 3, 16)], elements: [element])
+        let m = material(look.body, rough: Double(look.roughness))
         g.materials = [m]
 
         boneNodes = Bone.allCases.map { _ in SCNNode() }
@@ -288,70 +266,206 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
 
     // MARK: Light, floor, camera
 
-    /// Fades the floor to nothing, premultiplied so it blends into whatever is behind the view.
-    private static let fade = """
-    #pragma transparent
-    #pragma body
-    float fade = 1.0 - smoothstep(0.15, 0.95, length(_surface.diffuseTexcoord - 0.5) * 2.0);
-    _output.color = float4(_output.color.rgb * fade, fade);
-    """
-    private var ground = SCNNode()
+    static func flat(_ c: SceneColor) -> SCNMaterial {
+        let m = SCNMaterial()
+        m.lightingModel = .constant
+        m.diffuse.contents = c
+        return m
+    }
 
-    private func addStage(_ look: FigureLook) {
-        // The floor fades into whatever is behind the view, so there's no disc edge.
-        ground = node(SCNPlane(width: 2, height: 2), material(look.floor, rough: 1), at: V3(0, -0.007, 0))
-        ground.simdOrientation = simd_quatf(angle: -.pi / 2, axis: V3(1, 0, 0))
-        ground.geometry!.firstMaterial!.shaderModifiers = [.fragment: Self.fade]
-        ground.geometry!.firstMaterial!.writesToDepthBuffer = false
-        ground.renderingOrder = -1
-        scene.rootNode.addChildNode(ground)
-
-        func light(_ type: SCNLight.LightType, _ intensity: CGFloat, from: V3, _ color: SceneColor = .white) -> SCNNode {
+    private func addLights(_ look: FigureLook) {
+        func light(_ type: SCNLight.LightType, _ intensity: Float, from: V3) -> SCNNode {
             let n = SCNNode()
             n.light = SCNLight()
             n.light!.type = type
-            n.light!.intensity = intensity
-            n.light!.color = color
-            n.simdPosition = from
-            n.simdLook(at: V3(0, 0.6, 0))
+            n.light!.intensity = CGFloat(intensity)
+            n.simdPosition = focus + from
+            n.simdLook(at: focus)
+            scene.rootNode.addChildNode(n)
             return n
         }
-        let key = light(.directional, CGFloat(look.key), from: V3(2, 4, 2.6))
-        key.light!.castsShadow = true
-        key.light!.shadowMode = .forward
-        key.light!.shadowSampleCount = 24
-        key.light!.shadowRadius = 9
-        key.light!.shadowMapSize = CGSize(width: 2048, height: 2048)
-        key.light!.shadowColor = SceneColor(white: 0, alpha: CGFloat(look.shadow))
-        key.light!.orthographicScale = 2.2
-        scene.rootNode.addChildNode(key)
-        scene.rootNode.addChildNode(light(.directional, CGFloat(look.rim), from: V3(-3, 2, -2.5)))
-        scene.rootNode.addChildNode(light(.directional, CGFloat(look.fill), from: V3(-3, 1.5, 3)))
-        scene.rootNode.addChildNode(light(.ambient, CGFloat(look.ambient), from: V3(0, 3, 0)))
+        let key = light(.directional, look.key, from: V3(-2.2, 4.2, 2.2)).light!
+        key.castsShadow = true
+        key.shadowMode = .forward
+        key.shadowSampleCount = 24
+        key.shadowRadius = 9
+        key.shadowMapSize = CGSize(width: 2048, height: 2048)
+        key.shadowColor = SceneColor(white: 0, alpha: CGFloat(look.shadow))
+        key.orthographicScale = CGFloat(radius * 1.8)
+        _ = light(.directional, look.rim, from: V3(2.4, 2.4, -2.8))
+        _ = light(.directional, look.fill, from: V3(-3, 1.2, -1.5))
+        _ = light(.ambient, look.ambient, from: V3(0, 3, 0))
     }
 
-    private func frameCamera() {
-        var lo = V3(repeating: 9), hi = V3(repeating: -9)
+    /// A round of darker cloth to stand on.
+    private func addFloor(_ look: FigureLook) {
+        let c = SceneColor(red: CGFloat(look.floor.x), green: CGFloat(look.floor.y), blue: CGFloat(look.floor.z), alpha: 1)
+        let rug = rod(CGFloat(radius * 1.25), 0.004)
+        rug.radialSegmentCount = 120
+        let n = node(rug, Self.flat(c), at: V3(focus.x, -0.012, focus.z))
+        n.castsShadow = false
+        scene.rootNode.addChildNode(n)
+        let m = SCNMaterial()
+        m.lightingModel = .shadowOnly
+        let shade = node(rod(CGFloat(radius * 1.25), 0.001), m, at: V3(focus.x, -0.008, focus.z))
+        shade.castsShadow = false
+        scene.rootNode.addChildNode(shade)
+    }
+
+    private var low = V3(), high = V3()
+    /// The box the whole movement fits in.
+    private func measure() {
+        low = V3(repeating: 9); high = V3(repeating: -9)
         for k in movement.keys {
-            for f in k.pose.solve().bones { lo = simd_min(lo, f.origin - 0.1); hi = simd_max(hi, f.origin + 0.1) }
-            let head = k.pose.solve()[.head].point(V3(0, 0.2, 0))
-            lo = simd_min(lo, head); hi = simd_max(hi, head)
+            let s = k.pose.solve()
+            for f in s.bones { low = simd_min(low, f.origin - 0.1); high = simd_max(high, f.origin + 0.1) }
+            let head = s[.head].point(V3(0, 0.2, 0))
+            low = simd_min(low, head); high = simd_max(high, head)
+            for h in [k.pose.handL.at, k.pose.handR.at] { low = simd_min(low, h - 0.12); high = simd_max(high, h + 0.12) }
         }
-        focus = (lo + hi) / 2
-        radius = simd_length(hi - lo) / 2
-        let floor = ground.geometry as! SCNPlane
-        floor.width = CGFloat(radius * 2.5)
-        floor.height = floor.width
-        ground.simdPosition = V3(focus.x, -0.007, focus.z)
-        camera.camera = SCNCamera()
-        camera.camera!.fieldOfView = 28
-        camera.camera!.zNear = 0.05
-        camera.camera!.zFar = 40
-        camera.camera!.wantsHDR = false
-        let d = radius / sin(14 * .pi / 180) * 1.1
-        let a = movement.view * .pi / 180, up: Float = 14 * .pi / 180
-        camera.simdPosition = focus + V3(sin(a) * cos(up), sin(up), cos(a) * cos(up)) * d
-        camera.simdLook(at: focus)
+        low.y = 0
+        focus = (low + high) / 2
+        radius = simd_length(high - low) / 2
+    }
+
+    /// From the side the figure faces right. Moves that spread sideways are seen from in front.
+    private var angle: Float {
+        guard shot == .stage else { return movement.view }
+        let a = movement.view
+        guard abs(a) >= 40, abs(a) <= 100 else { return -a }
+        return -(movement.hasPlates ? 60 : 80)
+    }
+
+    private func addCamera() {
+        let c = SCNCamera()
+        c.fieldOfView = 28
+        c.zNear = 0.05
+        c.zFar = 40
+        c.wantsHDR = false
+        camera.camera = c
         scene.rootNode.addChildNode(camera)
+        aim(CGSize(width: 1, height: 1))
+    }
+
+    /// Steps back far enough for the whole movement to fit a view of this shape.
+    func aim(_ size: CGSize) {
+        guard size.width > 0, size.height > 0 else { return }
+        let a = angle * .pi / 180, up: Float = (shot == .stage ? 3 : 12) * .pi / 180
+        let back = V3(sin(a) * cos(up), sin(up), cos(a) * cos(up)), right = V3(cos(a), 0, -sin(a))
+        let t = tan(Float(14) * .pi / 180), aspect = Float(size.width / size.height)
+        var d: Float
+        if shot == .orbit {
+            d = radius / sin(14 * .pi / 180) / min(aspect, 1) * 1.04
+        } else {
+            let half = (high - low) / 2
+            let wide = abs(right.x) * half.x + abs(right.z) * half.z, deep = abs(back.x) * half.x + abs(back.z) * half.z
+            d = max(wide / (t * aspect), half.y / t) * 1.06 + deep
+        }
+        d = max(d, 2)
+        camera.simdPosition = focus + back * d
+        camera.simdLook(at: focus)
+        let v = camera.simdTransform.inverse * SIMD4(focus.x, 0, focus.z, 1)
+        floorLine = CGFloat(0.5 - v.y / -v.z / t / 2)
+    }
+    /// Where the floor meets the figure's feet, down from the top of the view, 0 to 1.
+    private(set) var floorLine: CGFloat = 0.9
+}
+
+/// White lines from joint to joint, drawn over the body, with the path the big joints take.
+private final class Joints {
+    private struct Side { var parts: [SCNNode], trail: SCNNode, sign: Float }
+    private var sides: [Side] = []
+    private let root = SCNNode()
+    private let line: CGFloat, dot: CGFloat
+
+    init(movement: Movement, scale: Float, in parent: SCNNode) {
+        line = CGFloat(max(scale, 0.7)) * 0.0062
+        dot = CGFloat(max(scale, 0.7)) * 0.021
+        parent.addChildNode(root)
+        // Quarter of the way through each stage of the movement, faintly.
+        let stops = movement.keys.count > 1 ? stride(from: 0.0, to: Double(movement.duration), by: Double(movement.duration) / 60).map { movement.pose(at: $0).solve() } : []
+        for sign: Float in [1, -1] {
+            let trail = SCNNode()
+            var still = true
+            for bone in sign > 0 ? [Bone.upperArmL, .thighL, .shinL] : [.upperArmR, .thighR, .shinR] {
+                let path = stops.map { $0[bone].origin }
+                guard let far = path.map({ simd_distance($0, path[0]) }).max(), far > 0.1 else { continue }
+                still = false
+                dash(path, into: trail)
+            }
+            if !still, let first = stops.first {
+                // Ghosts of the body on its way.
+                let far = stops.indices.max { spread(stops[$0], first) < spread(stops[$1], first) }!
+                for f in [0.0, 0.33, 0.66] {
+                    let p = Self.points(stops[Int(Double(far) * f)], sign)
+                    for (a, b) in Self.ghost { trail.addChildNode(bar(p[a], p[b], line * 0.8, 0.22)) }
+                }
+            }
+            let parts = Self.links.map { _ in bar(.zero, V3(0, 1, 0), line, 1) } + Self.dots.map { _ in
+                let n = SCNNode(geometry: SCNSphere(radius: dot)); paint(n, 1); return n
+            }
+            parts.forEach(root.addChildNode)
+            root.addChildNode(trail)
+            sides.append(Side(parts: parts, trail: trail, sign: sign))
+        }
+    }
+
+    // head, neck, shoulder, elbow, hand, hip, knee, ankle, toe
+    private static let links = [(0, 2), (2, 3), (3, 4), (2, 5), (5, 6), (6, 7), (7, 8)], dots = [2, 3, 4, 5, 6, 7], ghost = [(2, 5), (5, 6), (6, 7)]
+
+    private static func points(_ s: Skeleton, _ sign: Float) -> [V3] {
+        let b: [Bone] = sign > 0 ? [.upperArmL, .forearmL, .handL, .thighL, .shinL, .footL] : [.upperArmR, .forearmR, .handR, .thighR, .shinR, .footR]
+        return [s[.head].point(V3(0, 0.09, 0)), s[.neck].origin, s[b[0]].origin, s[b[1]].origin, s[b[2]].point(V3(0, -Body.grip, 0)),
+                s[b[3]].origin, s[b[4]].origin, s[b[5]].origin, s[b[5]].point(V3(0, -Body.ankle * 0.55, 0.15))]
+    }
+    private func spread(_ a: Skeleton, _ b: Skeleton) -> Float { [Bone.upperArmL, .upperArmR, .thighL, .shinL, .shinR].reduce(0) { $0 + simd_distance(a[$1].origin, b[$1].origin) } }
+
+    private func paint(_ n: SCNNode, _ alpha: CGFloat) {
+        let m = FigureScene.flat(SceneColor(white: 1, alpha: alpha))
+        m.readsFromDepthBuffer = false
+        m.writesToDepthBuffer = false
+        n.geometry!.materials = [m]
+        n.renderingOrder = alpha == 1 ? 20 : 10
+        n.castsShadow = false
+    }
+    private func bar(_ a: V3, _ b: V3, _ r: CGFloat, _ alpha: CGFloat) -> SCNNode {
+        let c = SCNCylinder(radius: r, height: 1)
+        c.radialSegmentCount = 12
+        let n = SCNNode(geometry: c)
+        paint(n, alpha)
+        place(n, a, b)
+        return n
+    }
+    private func place(_ n: SCNNode, _ a: V3, _ b: V3) {
+        let d = b - a, l = max(simd_length(d), 1e-4)
+        n.simdPosition = (a + b) / 2
+        n.simdOrientation = simd_quatf(from: V3(0, 1, 0), to: d / l)
+        n.simdScale = V3(1, l, 1)
+    }
+    private func dash(_ path: [V3], into parent: SCNNode) {
+        // Out to the far end and no further: the way back is the same line.
+        let end = path.indices.max { simd_distance(path[$0], path[0]) < simd_distance(path[$1], path[0]) }!
+        var run: Float = 0, on = true, from = path[0]
+        let long = Float(line) * 7
+        for (a, b) in zip(path[...end], path[...end].dropFirst()) {
+            run += simd_distance(a, b)
+            guard run >= long else { continue }
+            if on { parent.addChildNode(bar(from, b, line * 0.9, 1)) }
+            on.toggle(); from = b; run = 0
+        }
+    }
+
+    /// The side facing the camera is drawn in full, the far one faintly.
+    func follow(_ s: Skeleton, camera: V3) {
+        let across = simd_dot(simd_normalize(camera), s[.chest].rotation.act(V3(1, 0, 0)))
+        for side in sides {
+            let p = Self.points(s, side.sign), near = across * side.sign
+            for (n, l) in zip(side.parts, Self.links) { place(n, p[l.0], p[l.1]) }
+            for (n, d) in zip(side.parts.dropFirst(Self.links.count), Self.dots) { n.simdPosition = p[d] }
+            // Seen from in front, both sides count.
+            let show = CGFloat(simd_smoothstep(-0.75, -0.5, near))
+            for n in side.parts { n.opacity = show }
+            side.trail.opacity = near > 0 ? 1 : 0
+        }
     }
 }

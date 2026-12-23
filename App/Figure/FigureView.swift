@@ -1,20 +1,43 @@
 import SceneKit
 import SwiftUI
 
-/// The spinning, pinchable 3D demo.
+extension FigureLook {
+    init(_ cloth: Cloth, dark: Bool) {
+        let h = dark ? cloth.hue.dark : cloth.hue.light
+        self.init(stage: SIMD3(Float(h >> 16 & 255), Float(h >> 8 & 255), Float(h & 255)) / 255)
+    }
+}
+
+/// The figure moving, on a clear background.
 struct FigureView: UIViewRepresentable {
     let movement: Movement
-    var interactive = true
+    var cloth = Cloth.teal
+    var shot = FigureScene.Shot.orbit
     var playing = true
     var speed = 1.0
+    /// Holds the movement here instead of playing it, 0 to 1.
+    var position: Double?
+    /// Told where the figure's feet are, down from the top, 0 to 1.
+    var onFloor: ((CGFloat) -> Void)?
+    /// Told how far through the movement it is, 0 to 1, a few times a second.
+    var onPosition: ((Double) -> Void)?
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     final class Holder { var scene: FigureScene?; var key = "" }
     func makeCoordinator() -> Holder { Holder() }
 
-    func makeUIView(context: Context) -> SCNView {
-        let v = SCNView()
+    final class Canvas: SCNView {
+        var onLayout: ((CGSize) -> Void)?
+        private var laid = CGSize.zero
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            if bounds.size != laid { laid = bounds.size; onLayout?(laid) }
+        }
+    }
+
+    func makeUIView(context: Context) -> Canvas {
+        let v = Canvas()
         v.backgroundColor = .clear
         v.antialiasingMode = .multisampling4X
         v.rendersContinuously = true
@@ -23,122 +46,133 @@ struct FigureView: UIViewRepresentable {
         return v
     }
 
-    func updateUIView(_ v: SCNView, context: Context) {
-        let key = "\(movement.id)-\(scheme)"
-        if context.coordinator.key != key, let skin = FigureScene.skin {
-            let s = FigureScene(movement: movement, look: scheme == .dark ? .dark : .light, skin: skin)
-            let pov = context.coordinator.scene?.movement.id == movement.id ? v.pointOfView?.simdTransform : nil
-            context.coordinator.scene = s
-            context.coordinator.key = key
+    func updateUIView(_ v: Canvas, context: Context) {
+        let held = context.coordinator, key = "\(movement.id)-\(cloth)-\(scheme)"
+        if held.key != key, let skin = FigureScene.skin {
+            let s = FigureScene(movement: movement, look: FigureLook(cloth, dark: scheme == .dark), skin: skin, shot: shot)
+            let pov = held.scene?.movement.id == movement.id ? v.pointOfView?.simdTransform : nil
+            held.scene = s
+            held.key = key
             v.scene = s.scene
             v.delegate = s
-            if let pov { s.camera.simdTransform = pov }
             v.pointOfView = s.camera
+            aim(s, v.bounds.size)
+            if let pov { s.camera.simdTransform = pov }
         }
-        v.allowsCameraControl = interactive
-        v.isUserInteractionEnabled = interactive
-        if interactive {
+        v.onLayout = { [weak held] size in if let s = held?.scene { aim(s, size) } }
+        let turns = shot == .orbit
+        v.allowsCameraControl = turns
+        v.isUserInteractionEnabled = turns
+        if turns {
             let c = v.defaultCameraController
             c.interactionMode = .orbitTurntable
             c.minimumVerticalAngle = -4
             c.maximumVerticalAngle = 85
             c.inertiaEnabled = true
-            if let f = context.coordinator.scene?.focus { c.target = SCNVector3(f) }
+            if let f = held.scene?.focus { c.target = SCNVector3(f) }
         }
-        context.coordinator.scene?.playing = playing && !reduceMotion
-        context.coordinator.scene?.speed = speed
+        if let s = held.scene {
+            s.playing = playing && position == nil && !reduceMotion
+            s.speed = speed
+            s.onPosition = onPosition.map { run in { p in DispatchQueue.main.async { run(p) } } }
+            if let position { s.seek(position * Double(movement.duration)) }
+            // Without motion, show the hard part instead of the start.
+            else if reduceMotion { s.seek(Double(movement.duration) * 0.55) }
+        }
         v.isAccessibilityElement = true
-        v.accessibilityLabel = "3D demo of \(movement.name)"
+        v.accessibilityLabel = "Demo of \(movement.name)"
     }
 
-    static func dismantleUIView(_ v: SCNView, coordinator: Holder) {
+    private func aim(_ s: FigureScene, _ size: CGSize) {
+        guard size.width > 0, size.height > 0 else { return }
+        s.aim(size)
+        let line = s.floorLine
+        if let onFloor { DispatchQueue.main.async { onFloor(line) } }
+    }
+
+    static func dismantleUIView(_ v: Canvas, coordinator: Holder) {
         v.delegate = nil
         v.isPlaying = false
         v.scene = nil
     }
 }
 
-struct MovementView: View {
-    let movement: Movement
-    @Environment(\.dismiss) private var dismiss
-    @State private var playing = true
-    @State private var slow = false
-    @State private var reset = 0
+/// The figure on its cloth: flat colour, a darker strip of floor.
+struct FigureStage: View {
+    let movement: Movement?
+    let cloth: Cloth
+    var playing = true
+    /// Room kept clear for controls and the status bar.
+    var top: CGFloat = 0
+    @State private var floor: CGFloat = 0.9
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: Space.xl) {
-                    VStack(spacing: 0) {
-                        FigureView(movement: movement, playing: playing, speed: slow ? 0.4 : 1).id(reset).frame(height: 360)
-                            HStack(spacing: Space.s) {
-                                control(playing ? "Pause" : "Play", playing ? "pause.fill" : "play.fill") { playing.toggle() }
-                                control(slow ? "Normal speed" : "Slow motion", slow ? "hare.fill" : "tortoise.fill") { slow.toggle() }
-                                control("Reset view", "arrow.counterclockwise") { reset += 1 }
-                            }
-                            .padding(Space.m)
-                    }
-                    .frame(maxWidth: .infinity).background(Color.surface, in: .corner(.hero)).clipShape(.corner(.hero))
-                    VStack(alignment: .leading, spacing: Space.l) {
-                        ForEach(Array(movement.steps.enumerated()), id: \.offset) { i, s in
-                            HStack(alignment: .firstTextBaseline, spacing: Space.m) {
-                                Text("\(i + 1)").font(.display(.headline)).foregroundStyle(Color.accent).frame(width: 20)
-                                Text(s)
-                            }
-                        }
-                    }
-                    .card(Space.xl)
-                    VStack(alignment: .leading, spacing: Space.s) {
-                        muscles("Main muscles", movement.primary)
-                        if !movement.secondary.isEmpty { muscles("Also working", movement.secondary) }
-                    }
-                    .padding(.horizontal, Space.xs)
+        GeometryReader { g in
+            let h = g.size.height - top
+            ZStack(alignment: .top) {
+                cloth.color
+                cloth.floor.frame(height: max(0, h * (1 - floor) + h * 0.045)).frame(maxHeight: .infinity, alignment: .bottom)
+                if let movement {
+                    FigureView(movement: movement, cloth: cloth, shot: .stage, playing: playing, onFloor: { floor = $0 })
+                        .padding(.top, top).allowsHitTesting(false)
                 }
-                .padding(Space.l)
             }
-            .background(Color.canvas.ignoresSafeArea())
-            .navigationTitle(movement.name).navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Close", systemImage: "xmark") { dismiss() } } }
         }
-    }
-
-    private func control(_ name: String, _ symbol: String, _ run: @escaping () -> Void) -> some View {
-        Button(action: run) { Image(systemName: symbol).frame(width: 44, height: 44).contentShape(.circle) }
-            .foregroundStyle(.ink).floating(.circle).accessibilityLabel(name)
-    }
-    private func muscles(_ title: String, _ m: [Muscle]) -> some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(title).foregroundStyle(.inkSoft).frame(width: 120, alignment: .leading)
-            Text(m.map(\.rawValue).joined(separator: ", ").capitalizedFirst)
-        }
-        .font(.ui(.subheadline))
     }
 }
 
-/// Shows the demo, or says plainly that there isn't one.
-struct ExerciseDemo: View {
-    @Environment(AppModel.self) private var app
-    let exercise: Exercise
-    var height: CGFloat = 260
+/// Just the shape of an exercise at its hardest point, in one colour.
+struct FigureSilhouette: View {
+    let movement: Movement
+    var color: Color
+    @State private var image: UIImage?
 
-    var movement: Movement? { MovementLibrary.movement(exercise.movement) ?? MovementLibrary.match(name: exercise.name) }
+    private static var made: [String: UIImage] = [:]
 
     var body: some View {
-        if let m = movement {
-            FigureView(movement: m).frame(height: height)
-                .overlay(alignment: .topTrailing) {
-                    Button { app.sheet = .movement(m.id) } label: { Image(systemName: "arrow.up.left.and.arrow.down.right").font(.ui(.subheadline)).frame(width: 44, height: 44).contentShape(.circle) }
-                        .foregroundStyle(.inkSoft).accessibilityLabel("Open demo")
-                }
-        } else {
-            VStack(spacing: Space.s) {
-                Image(systemName: "figure.stand").font(.ui(.largeTitle)).foregroundStyle(.inkFaint)
-                Text("No 3D demo for this one yet").font(.ui(.subheadline, .medium)).foregroundStyle(.inkSoft)
-                Button("Ask how to do it") { app.coach.send("How do I do \(exercise.name)? Talk me through it."); if app.showSession { app.sheet = .sessionChat } else { app.tab = .coach } }.font(.ui(.subheadline, .semibold))
-            }
-            .frame(maxWidth: .infinity).frame(height: height)
+        ZStack {
+            if let image = image ?? Self.made[movement.id] {
+                Image(uiImage: image).renderingMode(.template).resizable().scaledToFit().foregroundStyle(color)
+            } else { Color.clear }
         }
+        .task(id: movement.id) {
+            if let done = Self.made[movement.id] { image = done; return }
+            let movement = movement
+            let made = await Task.detached(priority: .userInitiated) { Self.draw(movement) }.value
+            Self.made[movement.id] = made
+            image = made
+        }
+        .accessibilityHidden(true)
     }
+
+    private nonisolated static func draw(_ m: Movement) -> UIImage? {
+        guard let skin = FigureScene.skin, let gpu = MTLCreateSystemDefaultDevice() else { return nil }
+        let s = FigureScene(movement: m, look: FigureLook(stage: .zero), skin: skin, shot: .stage, detail: .shape)
+        s.seek(Double(m.duration) * m.hardest)
+        let r = SCNRenderer(device: gpu)
+        r.scene = s.scene
+        r.pointOfView = s.camera
+        let big = r.snapshot(atTime: 0, with: CGSize(width: 480, height: 480), antialiasingMode: .multisampling4X)
+        // Trim to the figure so it can be placed by its edges.
+        guard let c = big.cgImage, let box = c.opaqueBounds, let cut = c.cropping(to: box) else { return big }
+        return UIImage(cgImage: cut, scale: big.scale, orientation: .up)
+    }
+}
+
+private extension CGImage {
+    var opaqueBounds: CGRect? {
+        var px = [UInt8](repeating: 0, count: width * height)
+        guard let c = CGContext(data: &px, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.alphaOnly.rawValue) else { return nil }
+        c.draw(self, in: CGRect(x: 0, y: 0, width: width, height: height))
+        var l = width, r = -1, t = height, b = -1
+        for y in 0..<height { for x in 0..<width where px[y * width + x] > 20 { l = min(l, x); r = max(r, x); t = min(t, y); b = max(b, y) } }
+        return r < l ? nil : CGRect(x: l, y: t, width: r - l + 1, height: b - t + 1)
+    }
+}
+
+extension Exercise {
+    /// Its 3D demo, or nil when there's none that matches exactly.
+    var demo: Movement? { MovementLibrary.movement(movement) ?? MovementLibrary.match(name: name) }
 }
 
 extension String {
