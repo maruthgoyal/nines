@@ -38,5 +38,12 @@ final class ClothLookTests: XCTestCase {
             }
         }
     }
+
+    func testRoomForMissesIsWorkedOutFromTheirWeek() {
+        XCTAssertEqual(SettingsView.room(due: 21, target: 0.9), "Room for about 2 misses a week.")
+        XCTAssertEqual(SettingsView.room(due: 10, target: 0.9), "Room for about 1 miss a week.")
+        XCTAssertEqual(SettingsView.room(due: 10, target: 0.99), "Room for less than one miss a week.")
+        XCTAssertEqual(SettingsView.room(due: 0, target: 0.9), "Room for less than one miss a week.")
+    }
 }
 #endif

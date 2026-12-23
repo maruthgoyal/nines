@@ -48,6 +48,12 @@ enum DebugPort {
         switch c["health"]?.string {
         case "seed": do { try await app.health.seedSamples(); result = "seeded" } catch { result = .string(error.localizedDescription) }
         case "connect": result = .string(await app.connectHealth() ?? "connected")
+        case "save":
+            do {
+                try await app.health.save(FoodEntry(at: .now, title: "Save test", detail: nil, nutrients: ["kcal": 321, "protein_g": 21], estimated: true))
+                if let w = app.store.sessions.last { try await app.health.save(w) }
+                result = "saved"
+            } catch { result = .string("\(error)") }
         case "clear": try? await app.health.removeSamples(); result = "cleared"
         default: break
         }
