@@ -191,7 +191,9 @@ extension JSON {
                 let start = i
                 while i < bytes.count, "+-0123456789.eE".utf8.contains(bytes[i]) { i += 1 }
                 let lit = String(decoding: bytes[start..<i], as: UTF8.self)
-                guard !lit.isEmpty, Double(lit) != nil else { throw fail("unexpected character") }
+                let digits = lit.drop { $0 == "-" }
+                guard let first = digits.first, first.isNumber, Double(lit) != nil,
+                      first != "0" || digits.count == 1 || !digits.dropFirst().first!.isNumber else { throw fail("unexpected character") }
                 return .number(lit)
             }
         }
@@ -216,6 +218,7 @@ extension JSON {
                 let b = bytes[i]
                 i += 1
                 if b == 0x22 { break }
+                guard b >= 0x20 else { throw fail("unescaped control character") }
                 guard b == 0x5C else { out.append(b); continue }
                 guard i < bytes.count else { throw fail("unterminated escape") }
                 let e = bytes[i]

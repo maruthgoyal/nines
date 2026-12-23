@@ -128,7 +128,10 @@ final class AppModel {
     func mark(_ setID: String, _ status: WorkSet.Status, reps: Int? = nil, weight: Double? = nil) {
         // A stale button for a set that's already settled does nothing.
         guard store.activeSession?.step(setID)?.set.status == .pending else { return }
-        _ = try? store.updateSession { $0.mark(setID, status, reps: reps, weight: weight) }
+        _ = try? store.updateSession { s in
+            // Done in the middle of a hold keeps the time actually held.
+            if status == .done, let t = s.timer, t.kind == .hold, t.setID == setID { s.stopHold() } else { s.mark(setID, status, reps: reps, weight: weight) }
+        }
         status == .done ? Haptics.success() : Haptics.soft()
     }
 

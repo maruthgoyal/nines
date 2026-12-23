@@ -1,0 +1,144 @@
+import XCTest
+@testable import Coach
+
+final class SessionTests: XCTestCase {
+    let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+
+    private func session(alternate: Bool = false) -> Session {
+        Session(workout: Workout(id: "w", title: "W", blocks: [
+            Block(id: "warm", title: "Warm-up", role: "warmup", exercises: [Exercise(id: "arms", name: "Arms", sets: [WorkSet(seconds: 30)])]),
+            Block(id: "main", title: "Main", role: "main", alternate: alternate, exercises: [
+                Exercise(id: "squat", name: "Squat", sets: [WorkSet(reps: 5, weight: 100, rest: 90), WorkSet(reps: 5, weight: 100, rest: 90)]),
+                Exercise(id: "row", name: "Row", sets: [WorkSet(reps: 8, weight: 60, rest: 60), WorkSet(reps: 8, weight: 60)]),
+            ]),
+        ]), now: t0)
+    }
+
+    func testOrder() {
+        XCTAssertEqual(session().steps.map(\.exercise.id), ["arms", "squat", "squat", "row", "row"])
+        XCTAssertEqual(session(alternate: true).steps.map(\.exercise.id), ["arms", "squat", "row", "squat", "row"])
+    }
+
+    func testMarkingAdvancesAndRests() {
+        var s = session()
+        s.mark(s.current!.id, .done, now: t0)
+        XCTAssertNil(s.timer)
+        s.mark(s.current!.id, .done, reps: 6, now: t0)
+        XCTAssertEqual(s.timer?.kind, .rest)
+        XCTAssertEqual(s.timer?.remaining(at: t0), 90)
+        XCTAssertEqual(s.current?.number, 2)
+        XCTAssertEqual(s.steps[1].set.actualReps, 6)
+        XCTAssertEqual(s.volume, 600)
+    }
+
+    func testMissedSkipsTheRest() {
+        var s = session()
+        s.mark(s.steps[0].id, .done, now: t0)
+        s.mark(s.current!.id, .missed, now: t0)
+        XCTAssertNil(s.timer)
+        XCTAssertEqual(s.missedCount, 1)
+    }
+
+    func testDoubleTapCannotSkipASet() {
+        var s = session()
+        s.mark(s.steps[0].id, .done, now: t0)
+        let id = s.current!.id
+        s.mark(id, .done, now: t0)
+        s.mark(id, .done, now: t0.addingTimeInterval(1))
+        XCTAssertEqual(s.doneCount, 2)
+        XCTAssertEqual(s.timer?.startedAt, t0, "a second tap must not restart the rest")
+    }
+
+    func testHoldFinishesByItself() {
+        var s = session()
+        s.startHold(now: t0, leadIn: 3)
+        XCTAssertNil(s.settle(now: t0.addingTimeInterval(32)))
+        XCTAssertEqual(s.settle(now: t0.addingTimeInterval(33)), .hold)
+        XCTAssertEqual(s.steps[0].set.status, .done)
+        XCTAssertEqual(s.steps[0].set.actualSeconds, 30)
+    }
+
+    func testStoppingEarlyKeepsTheTimeHeld() {
+        var s = session()
+        s.startHold(now: t0, leadIn: 3)
+        s.stopHold(now: t0.addingTimeInterval(2))
+        XCTAssertEqual(s.steps[0].set.status, .pending, "stopping in the lead-in cancels")
+        s.startHold(now: t0, leadIn: 3)
+        s.stopHold(now: t0.addingTimeInterval(21))
+        XCTAssertEqual(s.steps[0].set.actualSeconds, 18)
+    }
+
+    func testPauseResumeAndExtend() {
+        var s = session()
+        s.startRest(seconds: 60, now: t0)
+        s.pauseTimer(now: t0.addingTimeInterval(20))
+        XCTAssertEqual(s.timer?.remaining(at: t0.addingTimeInterval(500)), 40)
+        XCTAssertNil(s.settle(now: t0.addingTimeInterval(500)))
+        s.resumeTimer(now: t0.addingTimeInterval(100))
+        XCTAssertEqual(s.timer!.remaining(at: t0.addingTimeInterval(110)), 30, accuracy: 0.001)
+        s.extendTimer(by: 30)
+        XCTAssertEqual(s.timer!.remaining(at: t0.addingTimeInterval(110)), 60, accuracy: 0.001)
+    }
+
+    func testUndoGoesBackToThatSet() {
+        var s = session()
+        s.mark(s.steps[0].id, .done, now: t0)
+        s.mark(s.steps[1].id, .done, now: t0.addingTimeInterval(5))
+        s.undo()
+        XCTAssertEqual(s.current?.id, s.steps[1].id)
+        XCTAssertNil(s.timer)
+        XCTAssertEqual(s.doneCount, 1)
+    }
+
+    func testCredit() {
+        var s = session()
+        XCTAssertEqual(s.credit, .missed)
+        for i in 0..<3 { s.mark(s.steps[i].id, .done, now: t0) }
+        XCTAssertEqual(s.credit, .partial)
+        s.mark(s.steps[3].id, .done, now: t0)
+        XCTAssertEqual(s.credit, .kept)
+    }
+
+    func testReplacingKeepsFinishedSets() throws {
+        var s = session()
+        s.mark(s.steps[0].id, .done, now: t0)
+        s.mark(s.steps[1].id, .done, now: t0)
+        try WorkoutEdit.replaceExercise(id: "squat", with: Exercise(name: "Leg press", sets: [WorkSet(reps: 10)])).apply(to: &s.blocks)
+        XCTAssertEqual(s.steps.map(\.exercise.name), ["Arms", "Squat", "Leg press", "Row", "Row"])
+        XCTAssertEqual(s.doneCount, 2)
+        XCTAssertEqual(s.current?.exercise.name, "Leg press")
+    }
+
+    func testRemovingKeepsFinishedSets() throws {
+        var s = session()
+        s.mark(s.steps[1].id, .done, now: t0)
+        try WorkoutEdit.removeExercise(id: "squat").apply(to: &s.blocks)
+        try WorkoutEdit.removeExercise(id: "row").apply(to: &s.blocks)
+        XCTAssertEqual(s.steps.map(\.exercise.name), ["Arms", "Squat"])
+        XCTAssertThrowsError(try WorkoutEdit.removeExercise(id: "nope").apply(to: &s.blocks))
+    }
+
+    func testReplaceAllKeepsWhatWasDone() throws {
+        var s = session()
+        s.mark(s.steps[1].id, .done, now: t0)
+        try WorkoutEdit.replaceAll([Block(title: "New", role: "main", exercises: [Exercise(name: "Walk", sets: [WorkSet(seconds: 600)])])]).apply(to: &s.blocks)
+        XCTAssertEqual(s.doneCount, 1)
+        XCTAssertTrue(s.steps.contains { $0.exercise.name == "Walk" })
+    }
+
+    func testLiveActivityState() async {
+        var s = session()
+        s.mark(s.steps[0].id, .done, now: t0)
+        var a = await LiveActivityController.state(s)
+        XCTAssertEqual(a.mode, .set)
+        XCTAssertEqual(a.target, "5 × 100 kg")
+        XCTAssertEqual(a.position, "Set 1 of 2")
+        s.mark(s.current!.id, .done, now: t0)
+        a = await LiveActivityController.state(s)
+        XCTAssertEqual(a.mode, .rest)
+        for x in s.steps { s.mark(x.id, .done, now: t0) }
+        s.timer = nil
+        a = await LiveActivityController.state(s)
+        XCTAssertEqual(a.mode, .finished)
+    }
+}

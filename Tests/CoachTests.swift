@@ -1,0 +1,363 @@
+import XCTest
+@testable import Coach
+
+@MainActor
+final class ToolTests: XCTestCase {
+    var store: Store!, box: Toolbox!, opened: [Screen] = []
+
+    override func setUp() async throws {
+        store = Store(records: try RecordStore(name: nil))
+        box = Toolbox(store: store, services: ToolServices(open: { [unowned self] in self.opened.append($0) }))
+    }
+
+    @discardableResult
+    private func ok(_ name: String, _ input: JSON, line: UInt = #line) async -> JSON {
+        let r = await box.call(name, input)
+        XCTAssertFalse(r.isError, r.outcome.result.text, line: line)
+        return r.outcome.result
+    }
+    private func fails(_ name: String, _ input: JSON, line: UInt = #line) async -> String {
+        let r = await box.call(name, input)
+        XCTAssertTrue(r.isError, "expected \(name) to fail", line: line)
+        return r.outcome.result.string ?? r.outcome.result.text
+    }
+
+    func testEveryToolHasAValidDefinition() {
+        let names = box.tools.map(\.name)
+        XCTAssertEqual(names.count, Set(names).count)
+        for t in box.tools {
+            XCTAssertEqual(t.definition["input_schema"]?["type"]?.string, "object", t.name)
+            XCTAssertFalse(t.definition["description"]?.string?.isEmpty ?? true, t.name)
+        }
+    }
+
+    func testDemoPlanGoesThroughTheRealTool() async {
+        await ok("set_plan", DemoData.plan)
+        XCTAssertEqual(store.commitments.count, 4)
+        XCTAssertEqual(store.workout("full-a")?.blocks.map(\.role), ["warmup", "main", "cooldown"])
+        XCTAssertEqual(store.workout("full-a")?.exercises.first { $0.name == "Goblet squat" }?.sets.count, 3)
+        for e in store.plan!.workouts.flatMap(\.exercises) { if let m = e.movement { XCTAssertNotNil(MovementLibrary.movement(m), m) } }
+    }
+
+    func testBadInputChangesNothing() async {
+        await ok("set_plan", DemoData.plan)
+        let before = store.plan
+        _ = await fails("set_plan", ["title": "No promises"])
+        let m = await fails("log_promise", ["promise_id": "train", "status": "crushed"])
+        XCTAssertTrue(m.contains("status"), m)
+        _ = await fails("log_promise", ["promise_id": "nope", "status": "kept"])
+        _ = await fails("no_such_tool", [:])
+        XCTAssertEqual(store.plan, before)
+        XCTAssertTrue(store.entries.isEmpty)
+    }
+
+    func testMidWorkoutSwap() async throws {
+        await ok("set_plan", DemoData.plan)
+        await ok("start_workout", ["workout_id": "full-a"])
+        XCTAssertEqual(opened, [.workout])
+        let squat = store.activeSession!.blocks[1].exercises[0]
+        await ok("mark_set", ["set_id": .string(squat.sets[0].id), "status": "done", "reps": 9])
+        await ok("edit_workout", ["target": "live", "summary": "Swapped", "edits": [["op": "replace_exercise", "exercise_id": .string(squat.id), "exercise": ["name": "Leg press", "sets": [["count": 2, "reps": 12]]]]]])
+        let main = store.activeSession!.blocks[1].exercises
+        XCTAssertEqual(main.prefix(2).map(\.name), ["Goblet squat", "Leg press"])
+        XCTAssertEqual(main[0].sets.map(\.actualReps), [9])
+        XCTAssertEqual(main[1].sets.count, 2)
+        XCTAssertEqual(store.workout("full-a")!.exercises.filter { $0.name == "Leg press" }.count, 0, "a live edit must not touch the plan")
+    }
+
+    func testEditsAreAllOrNothing() async {
+        await ok("set_plan", DemoData.plan)
+        await ok("start_workout", ["workout_id": "full-a"])
+        let before = store.activeSession!.blocks
+        _ = await fails("edit_workout", ["target": "live", "summary": "x", "edits": [["op": "remove_exercise", "exercise_id": .string(before[1].exercises[0].id)], ["op": "remove_exercise", "exercise_id": "ghost"]]])
+        XCTAssertEqual(store.activeSession!.blocks, before)
+    }
+
+    func testFinishingKeepsTheTrainingPromise() async {
+        await ok("set_plan", DemoData.plan)
+        await ok("start_workout", ["workout_id": "full-a"])
+        for s in store.activeSession!.steps { await ok("mark_set", ["set_id": .string(s.id), "status": "done"]) }
+        await ok("finish_workout", [:])
+        XCTAssertNil(store.activeSession)
+        XCTAssertEqual(store.entry("train", on: .today)?.status, .kept)
+        _ = await fails("finish_workout", [:])
+    }
+
+    func testAnotherWorkoutStillKeepsAnOpenTrainingPromise() async {
+        await ok("set_plan", DemoData.plan)
+        store.changePlan(reason: "test") { p in p.commitments[0].phases = [.init(from: .today, schedule: .weekdays(Set(1...7)))] }
+        await ok("start_workout", ["workout_id": "full-b"])
+        for s in store.activeSession!.steps { await ok("mark_set", ["set_id": .string(s.id), "status": "done"]) }
+        await ok("finish_workout", [:])
+        XCTAssertEqual(store.entry("train", on: .today)?.status, .kept)
+    }
+
+    func testHonestDayOwnsFoodOnlyAndUndoes() async {
+        await ok("set_plan", DemoData.plan)
+        await ok("log_honest_day", [:])
+        XCTAssertEqual(store.entry("protein", on: .today)?.status, .missed)
+        XCTAssertNil(store.entry("sleep", on: .today), "the rest of the day still counts")
+        XCTAssertNotNil(store.honestDays[.today])
+        store.fuckedUp()   // tapping twice changes nothing
+        XCTAssertEqual(store.entries.count, 1)
+        await ok("log_honest_day", ["undo": true])
+        XCTAssertTrue(store.entries.isEmpty)
+        XCTAssertTrue(store.honestDays.isEmpty)
+    }
+
+    func testHonestDayNeverOverwritesAKeptPromise() async {
+        await ok("set_plan", DemoData.plan)
+        store.log("protein", .kept)
+        store.fuckedUp()
+        XCTAssertEqual(store.entry("protein", on: .today)?.status, .kept)
+    }
+
+    func testFoodChecksAPromiseByItself() async {
+        await ok("set_plan", DemoData.plan)
+        store.changePlan(reason: "test") { p in p.commitments[1].check = AutoCheck(source: "food", metric: "protein_g", min: 130) }
+        await ok("log_food", ["title": "A", "nutrients": ["kcal": 800, "protein_g": 70], "estimated": true])
+        XCTAssertNil(store.entry("protein", on: .today))
+        let r = await ok("log_food", ["title": "B", "nutrients": ["kcal": 800, "protein_g": 65], "estimated": true])
+        XCTAssertEqual(store.entry("protein", on: .today)?.status, .kept)
+        await ok("delete_food", ["id": r["id"]!])
+        XCTAssertNil(store.entry("protein", on: .today))
+    }
+
+    func testGoingBackToAnOldPlanKeepsTheRecord() async throws {
+        await ok("set_plan", DemoData.plan)
+        store.log("sleep", .kept)
+        let was = store.commitment("sleep")!.phases
+        store.changePlan(reason: "Drop sleep") { p in p.commitments.removeAll { $0.id == "protein" } }
+        try store.restorePlan(store.planVersions.last!.id)
+        XCTAssertEqual(store.commitments.count, 4)
+        XCTAssertEqual(store.commitment("sleep")!.phases, was)
+        XCTAssertEqual(store.entry("sleep", on: .today)?.status, .kept)
+    }
+
+    func testDataSurvivesARestart() async throws {
+        let records = try RecordStore(name: nil)
+        let a = Store(records: records)
+        _ = await Toolbox(store: a, services: ToolServices()).call("set_plan", DemoData.plan)
+        try a.startWorkout(a.workout("full-a")!)
+        try a.updateSession { $0.mark($0.current!.id, .done) }
+        a.fuckedUp()
+        let b = Store(records: records)
+        XCTAssertEqual(b.plan?.commitments, a.plan?.commitments)
+        XCTAssertEqual(b.plan?.workouts, a.plan?.workouts)
+        XCTAssertEqual(b.plan?.nutrition, a.plan?.nutrition)
+        XCTAssertEqual(b.activeSession?.doneCount, 1)
+        XCTAssertNotNil(b.honestDays[.today])
+        XCTAssertEqual(b.entries.count, a.entries.count)
+    }
+
+    func testDemoHistoryIsImperfectAndOnlyInDemo() async throws {
+        await ok("set_plan", DemoData.plan)
+        DemoData.seedHistory(store)
+        XCTAssertTrue(store.entries.isEmpty, "never seed a real store")
+        let demo = Store(records: try RecordStore(name: nil), isDemo: true)
+        _ = await Toolbox(store: demo, services: ToolServices()).call("set_plan", DemoData.plan)
+        DemoData.seedHistory(demo)
+        let r = demo.engine().reliability().rate!
+        XCTAssertTrue((0.7..<1).contains(r), "\(r)")
+        XCTAssertFalse(demo.sessions.isEmpty)
+    }
+}
+
+/// Plays back canned replies and records what it was sent.
+@MainActor
+final class Script {
+    var replies: [Result<ModelReply, Error>], requests: [JSON] = []
+    init(_ r: [Result<ModelReply, Error>]) { replies = r }
+    func next(_ request: JSON) throws -> ModelReply {
+        requests.append(request)
+        guard !replies.isEmpty else { return ModelReply(content: [["type": "text", "text": "ok"]], stopReason: "end_turn") }
+        return try replies.removeFirst().get()
+    }
+}
+struct ScriptedClient: ModelClient {
+    let script: Script
+    func send(_ request: JSON, onUpdate: @escaping @Sendable (StreamUpdate) -> Void) async throws -> ModelReply { try await script.next(request) }
+}
+
+@MainActor
+final class EngineTests: XCTestCase {
+    private func text(_ s: String) -> JSON { ["type": "text", "text": .string(s)] }
+    private func tool(_ name: String, _ input: JSON, id: String = "t1") -> JSON { ["type": "tool_use", "id": .string(id), "name": .string(name), "input": input] }
+    private func make(_ r: [Result<ModelReply, Error>]) throws -> (Store, CoachEngine, Script) {
+        let s = Store(records: try RecordStore(name: nil)), script = Script(r)
+        return (s, CoachEngine(store: s, client: ScriptedClient(script: script)), script)
+    }
+
+    func testToolLoopRunsAndRepliesInOrder() async throws {
+        let thinking: JSON = ["type": "thinking", "thinking": "", "signature": "abc"]
+        let (store, coach, script) = try make([
+            .success(.init(content: [thinking, text("On it."), tool("update_profile", ["goals": [["title": "Squat 100"]]])], stopReason: "tool_use")),
+            .success(.init(content: [text("Saved.\n\nLet's go.")], stopReason: "end_turn")),
+        ])
+        coach.send("I want to squat 100")
+        await coach.settle()
+        XCTAssertEqual(store.profile.goals.map(\.title), ["Squat 100"])
+        XCTAssertEqual(store.chat.filter { $0.role == .coach }.map(\.text), ["On it.", "Saved.", "Let's go."])
+        XCTAssertEqual(script.requests.count, 2)
+        let m = script.requests[1]["messages"]!.array!
+        XCTAssertEqual(m[1]["content"]?.array?.first?["signature"]?.string, "abc", "thinking goes back untouched")
+        XCTAssertEqual(m[2]["content"]?.array?.count, 1, "tool results travel alone")
+        XCTAssertEqual(m[2]["content"]?.array?.first?["tool_use_id"]?.string, "t1")
+        XCTAssertEqual(script.requests[0]["messages"]!.array!.first, m.first, "earlier turns are never rewritten")
+    }
+
+    func testBadToolCallIsReportedToTheModel() async throws {
+        let (store, coach, script) = try make([
+            .success(.init(content: [tool("log_promise", ["promise_id": "ghost", "status": "kept"])], stopReason: "tool_use")),
+            .success(.init(content: [text("My bad.")], stopReason: "end_turn")),
+        ])
+        coach.send("log it")
+        await coach.settle()
+        XCTAssertEqual(script.requests[1]["messages"]!.array!.last?["content"]?.array?.first?["is_error"]?.bool, true)
+        XCTAssertTrue(store.entries.isEmpty)
+        XCTAssertFalse(store.chat.contains { $0.role == .activity }, "a failed action is never shown as done")
+    }
+
+    func testFailureCanBeRetriedWithoutLosingTheMessage() async throws {
+        let (store, coach, script) = try make([.failure(URLError(.notConnectedToInternet)), .success(.init(content: [text("Back.")], stopReason: "end_turn"))])
+        coach.send("hey")
+        await coach.settle()
+        XCTAssertNotNil(coach.failure)
+        coach.retry()
+        await coach.settle()
+        XCTAssertNil(coach.failure)
+        XCTAssertEqual(store.chat.map(\.text), ["hey", "Back."])
+        XCTAssertEqual(script.requests[0]["messages"], script.requests[1]["messages"])
+    }
+
+    func testRefusalLeavesACleanTranscript() async throws {
+        let (store, coach, script) = try make([.success(.init(content: [], stopReason: "refusal")), .success(.init(content: [text("Sure.")], stopReason: "end_turn"))])
+        coach.send("one")
+        await coach.settle()
+        XCTAssertEqual(store.chat.last?.role, .notice)
+        coach.send("two")
+        await coach.settle()
+        XCTAssertEqual(script.requests[1]["messages"]!.array!.count, 1)
+    }
+
+    func testQuietReplyShowsNothing() async throws {
+        let (store, coach, _) = try make([.success(.init(content: [text("[quiet]")], stopReason: "end_turn"))])
+        coach.notify("A new day.")
+        await coach.settle()
+        XCTAssertTrue(store.chat.isEmpty)
+    }
+
+    func testConversationSurvivesARestart() async throws {
+        let store = Store(records: try RecordStore(name: nil))
+        let first = CoachEngine(store: store, client: ScriptedClient(script: Script([])))
+        first.send("remember me")
+        await first.settle()
+        let script = Script([])
+        let second = CoachEngine(store: store, client: ScriptedClient(script: script))
+        second.send("still there?")
+        await second.settle()
+        XCTAssertEqual(script.requests[0]["messages"]!.array!.count, 3)
+    }
+
+    func testDemoCoachOnboardsFromStartToFinish() async throws {
+        let store = Store(records: try RecordStore(name: nil), isDemo: true)
+        let coach = CoachEngine(store: store, client: DemoModel(pace: 0))
+        coach.notify("Someone new just opened the app.")
+        await coach.settle()
+        for _ in 0..<5 {
+            let q = try XCTUnwrap(store.chat.last { $0.question != nil }?.question)
+            XCTAssertFalse(q.answered)
+            coach.send(q.options[0])
+            await coach.settle()
+        }
+        XCTAssertTrue(store.isRevealing)
+        XCTAssertEqual(store.plan?.workouts.count, 2)
+        XCTAssertNil(coach.failure)
+    }
+
+    func testDemoCoachSwapsMidWorkout() async throws {
+        let store = Store(records: try RecordStore(name: nil), isDemo: true)
+        _ = await Toolbox(store: store, services: ToolServices()).call("set_plan", DemoData.plan)
+        store.updateProfile { $0.onboarded = true; $0.committed = true }
+        try store.startWorkout(store.workout("full-a")!)
+        for _ in 0..<3 { try store.updateSession { $0.mark($0.current!.id, .done); $0.timer = nil } }
+        XCTAssertEqual(store.activeSession?.current?.exercise.name, "Goblet squat")
+        let coach = CoachEngine(store: store, client: DemoModel(pace: 0))
+        coach.send("Something hurts")
+        await coach.settle()
+        XCTAssertEqual(store.activeSession?.current?.exercise.name, "Glute bridge")
+        XCTAssertEqual(store.activeSession?.doneCount, 3)
+    }
+}
+
+final class PieceTests: XCTestCase {
+    func testJSONKeepsOrderAndRoundTrips() throws {
+        let s = #"{"z":1,"a":[true,null,"é\n\"x\"",-2.5e3],"m":{"b":{},"a":[]}}"#
+        let j = try JSON(parsing: s)
+        XCTAssertEqual(j.members?.map(\.key), ["z", "a", "m"])
+        XCTAssertEqual(try JSON(parsing: j.text), j)
+        for bad in ["{", "[1,]", "{\"a\":1,}", "01", "\"\u{01}\"", "nul", "{} x"] { XCTAssertThrowsError(try JSON(parsing: bad), bad) }
+    }
+
+    func testStreamRebuildsBlocks() throws {
+        var a = StreamAccumulator()
+        let events = [
+            #"{"type":"message_start","message":{"usage":{"input_tokens":10,"cache_read_input_tokens":90}}}"#,
+            #"{"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":""}}"#,
+            #"{"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"sig"}}"#,
+            #"{"type":"content_block_stop","index":0}"#,
+            #"{"type":"content_block_start","index":1,"content_block":{"type":"text","text":""}}"#,
+            #"{"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"He"}}"#,
+            #"{"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"y"}}"#,
+            #"{"type":"content_block_start","index":2,"content_block":{"type":"tool_use","id":"t","name":"ask","input":{}}}"#,
+            #"{"type":"content_block_delta","index":2,"delta":{"type":"input_json_delta","partial_json":"{\"a\":"}}"#,
+            #"{"type":"content_block_delta","index":2,"delta":{"type":"input_json_delta","partial_json":"1}"}}"#,
+            #"{"type":"content_block_stop","index":2}"#,
+            #"{"type":"content_block_start","index":3,"content_block":{"type":"tool_use","id":"u","name":"ask","input":{}}}"#,
+            #"{"type":"content_block_delta","index":3,"delta":{"type":"input_json_delta","partial_json":"{\"a\":"}}"#,
+            #"{"type":"content_block_stop","index":3}"#,
+            #"{"type":"message_delta","delta":{"stop_reason":"tool_use"},"usage":{}}"#,
+        ]
+        for e in events { _ = try a.consume(JSON(parsing: e)) }
+        XCTAssertThrowsError(try a.reply(), "a cut-off stream is never treated as whole")
+        _ = try a.consume(JSON(parsing: #"{"type":"message_stop"}"#))
+        let r = try a.reply()
+        XCTAssertEqual(r.content[0]["signature"]?.string, "sig")
+        XCTAssertEqual(r.content[1]["text"]?.string, "Hey")
+        XCTAssertEqual(r.content[2]["input"]?["a"]?.int, 1)
+        XCTAssertEqual(r.invalidInputs, ["u": "{\"a\":"])
+        XCTAssertEqual(r.inputTokens, 100)
+    }
+
+    func testEveryMovementIsPhysicallyPossible() {
+        for m in MovementLibrary.all {
+            XCTAssertFalse(m.steps.isEmpty, m.id)
+            XCTAssertFalse(m.primary.isEmpty, m.id)
+            for i in 0...40 {
+                let s = m.pose(at: Double(m.duration) * Double(i) / 40).solve()
+                XCTAssertLessThan(s.error, 0.03, "\(m.id): a hand or foot can't reach")
+                for b in s.bones { XCTAssertGreaterThan(b.origin.y, -0.005, "\(m.id): a joint is under the floor") }
+            }
+        }
+    }
+
+    func testOnlyExactExercisesGetADemo() {
+        XCTAssertEqual(MovementLibrary.match(name: "Goblet Squats")?.id ?? MovementLibrary.match(name: "goblet squat")?.id, "goblet-squat")
+        XCTAssertNil(MovementLibrary.match(name: "Farmer's carry"))
+        XCTAssertNil(MovementLibrary.match(name: "Bulgarian ring muscle-up"))
+        XCTAssertNil(MovementLibrary.movement("made-up"))
+    }
+
+    func testSleepFromTwoSourcesIsCountedOnce() {
+        let d = Day("2026-03-03")!, wake = d.date.addingTimeInterval(-5 * 3600)   // 7am
+        let a = DateInterval(start: wake.addingTimeInterval(-8 * 3600), end: wake), b = DateInterval(start: wake.addingTimeInterval(-7 * 3600), end: wake)
+        XCTAssertEqual(HealthService.sleepHours([a, b])[d] ?? 0, 8, accuracy: 0.01)
+    }
+
+    func testJointAngles() {
+        let size = CGSize(width: 100, height: 100)
+        let a = FormCheck.angles(["leftHip": CGPoint(x: 0.5, y: 0.9), "leftKnee": CGPoint(x: 0.5, y: 0.5), "leftAnkle": CGPoint(x: 0.9, y: 0.5)], size: size)
+        XCTAssertEqual(a["left knee"] ?? 0, 90, accuracy: 0.01)
+        XCTAssertNil(a["right knee"])
+    }
+}

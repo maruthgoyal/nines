@@ -128,7 +128,8 @@ struct Session: Codable, Equatable, Identifiable {
                 if before.status == .pending { $0.finishedAt = now }
             }
         }
-        if timer?.setID == setID || (before.status == .pending && status != .pending) { timer = nil }
+        // Fixing a finished set's numbers leaves the rest timer alone.
+        if before.status == .pending || status == .pending { timer = nil }
         if focus == setID { focus = nil }
         if before.status == .pending, status == .done, let rest = before.rest, rest > 0, current != nil {
             timer = SetTimer(kind: .rest, setID: setID, startedAt: now, endsAt: now.addingTimeInterval(Double(rest)))

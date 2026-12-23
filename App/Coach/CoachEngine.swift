@@ -287,7 +287,8 @@ final class CoachEngine {
                 append(["role": "user", "content": .array(results)])
                 if rounds >= 30 { throw ClaudeError.stream("I got stuck in a loop") }
             default:
-                if reply.content.isEmpty { truncate(to: min(turnStart, wire.count)) } else { append(["role": "assistant", "content": .array(reply.content)]) }
+                // Having nothing to add after using tools is a normal ending: keep the turn.
+                if reply.content.isEmpty { if rounds == 0, pauses == 0 { truncate(to: min(turnStart, wire.count)) } } else { append(["role": "assistant", "content": .array(reply.content)]) }
                 post(reply.content)
                 return
             }

@@ -475,7 +475,7 @@ enum MovementLibrary {
                      let a = pose { p in
                          p.pelvis = V3(0, 0.40, -0.03); p.pitch = 66; p.neck = -10
                          p.hands { p, s in Limb(at: V3(0.2 * s, 0.035, 0.45), bend: V3(0.6 * s, 0, -1), aim: V3(0, -0.12, 1)) }
-                         p.footL = Limb(at: V3(0.08, 0.125, -0.84), bend: V3(0, -1, 0.1), pitch: 62)
+                         p.footL = Limb(at: V3(0.08, 0.125, -0.84), bend: V3(1.6, 0.4, 0), pitch: 62)
                          p.footR = Limb(at: V3(-0.09, 0.15, -0.12), bend: V3(-0.1, -0.1, 1), pitch: 50)
                      }
                      return [(0.32, a), (0.32, a.mirrored)]

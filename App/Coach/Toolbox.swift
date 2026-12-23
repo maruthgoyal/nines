@@ -178,7 +178,7 @@ struct Toolbox {
         var check: AutoCheck?
 
         func commitment(updating old: Commitment?, from day: Day) -> Commitment {
-            var c = old ?? Commitment(title: title, kind: kind, phases: [])
+            var c = old ?? Commitment(id: id ?? newID(), title: title, kind: kind, phases: [])
             c.title = title; c.detail = detail; c.kind = kind; c.symbol = symbol; c.workoutID = workout_id; c.check = check
             c.setSchedule(schedule, from: day)
             return c
@@ -253,6 +253,8 @@ struct Toolbox {
                 let start = max(i.starts_on ?? today(), today())
                 var workouts = i.workouts ?? []
                 guard Set(workouts.map(\.id)).count == workouts.count else { throw StoreError("Two workouts share an id.") }
+                let ids = i.promises.compactMap(\.id)
+                guard Set(ids).count == ids.count else { throw StoreError("Two promises share an id.") }
                 for w in workouts.indices { workouts[w].blocks.makeIDsUnique() }
                 for p in i.promises { try requireWorkout(p.workout_id, in: workouts) }
                 let replacing = store.plan != nil

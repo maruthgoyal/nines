@@ -59,7 +59,6 @@ enum DemoData {
         let start = today.adding(-56)
         store.changePlan(reason: "Demo history") { p in
             for i in p.commitments.indices { if let s = p.commitments[i].phases.first?.schedule { p.commitments[i].phases = [.init(from: start, schedule: s)] } }
-            // Alternate A and B through the promise's history; today uses A.
         }
         var rng = Seeded(state: 11)
         for c in store.commitments {
@@ -74,8 +73,8 @@ enum DemoData {
             }
         }
         store.fuckedUp(on: today.adding(-9))
-        guard let a = store.workout("full-a"), let b = store.workout("full-b") else { return }
-        for (n, day) in store.engine(today: today).occurrences(of: store.commitment("train")!, in: start...today.adding(-1)).filter({ if case .kept = $0.outcome { true } else { false } }).map(\.day).enumerated() {
+        guard let a = store.workout("full-a"), let b = store.workout("full-b"), let train = store.commitment("train") else { return }
+        for (n, day) in store.engine(today: today).occurrences(of: train, in: start...today.adding(-1)).filter({ if case .kept = $0.outcome { true } else { false } }).map(\.day).enumerated() {
             var s = Session(workout: n.isMultiple(of: 2) ? a : b, day: day, now: day.date.addingTimeInterval(6 * 3600))
             for step in s.steps {
                 let w = step.set.weight.map { $0 - max(0, Double(16 - n)) * ($0 > 30 ? 1.25 : 0.5) }
