@@ -77,6 +77,32 @@ final class ToolTests: XCTestCase {
         XCTAssertNotNil(after["Leg press"] ?? nil)
     }
 
+    func testAPauseCanMoveAndBeLifted() async {
+        await ok("set_plan", DemoData.plan)
+        let t = Day.today, before = store.commitments
+        _ = await fails("resume_promises", [:])
+        // Called off before it began: exactly as it was.
+        await ok("pause_promises", ["from": .string(t.adding(2).key), "resume_on": .string(t.adding(5).key)])
+        XCTAssertTrue(store.pieces(on: t.adding(3)).isEmpty)
+        await ok("resume_promises", [:])
+        XCTAssertEqual(store.commitments.map(\.phases), before.map(\.phases))
+        // Under way, made longer, made shorter, then lifted.
+        let bed = store.commitments.last!.id
+        let on = { (n: Int) in self.store.commitment(bed)!.isActive(on: t.adding(n)) }
+        await ok("pause_promises", ["promise_ids": [.string(bed)], "resume_on": .string(t.adding(3).key)])
+        XCTAssertEqual((0..<5).map(on), [false, false, false, true, true])
+        await ok("pause_promises", ["promise_ids": [.string(bed)], "resume_on": .string(t.adding(4).key)])
+        XCTAssertEqual((0..<5).map(on), [false, false, false, false, true])
+        await ok("pause_promises", ["promise_ids": [.string(bed)], "resume_on": .string(t.adding(1).key)])
+        XCTAssertEqual((0..<5).map(on), [false, true, true, true, true])
+        await ok("resume_promises", ["promise_ids": [.string(bed)]])
+        XCTAssertEqual((0..<5).map(on), [true, true, true, true, true])
+        // A retired promise stays retired.
+        await ok("retire_promise", ["id": .string(bed)])
+        _ = await fails("pause_promises", ["promise_ids": [.string(bed)], "resume_on": .string(t.adding(3).key)])
+        XCTAssertFalse(on(4))
+    }
+
     func testOnlyDaysThePlanChangeTouchedAreMarked() async {
         await ok("set_plan", DemoData.plan)
         XCTAssertFalse((0..<7).contains { store.isChanged(Day.today.adding($0)) }, "a first plan isn't a change")

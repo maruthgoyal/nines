@@ -76,6 +76,34 @@ struct Commitment: Codable, Equatable, Identifiable {
         if phases.last?.schedule != s || phases.isEmpty { phases.append(.init(from: day, schedule: s)) }
     }
 
+    /// Takes a break, or moves the end of one. False when there's nothing left to pause.
+    mutating func pause(from: Day, until back: Day) -> Bool {
+        let next = phases.first { $0.from > back && $0.schedule != nil }
+        guard let s = schedule(on: back) ?? next?.schedule else { return false }
+        // Changes already planned for after the break stay.
+        let later = phases.filter { $0.from > back && ($0 != next || schedule(on: back) != nil) }
+        let begun = phases.contains { $0.from <= from }
+        phases.removeAll { $0.from >= from }
+        if begun, phases.isEmpty || phases.last?.schedule != nil { phases.append(.init(from: from, schedule: nil)) }
+        phases.append(.init(from: back, schedule: s))
+        phases += later
+        return true
+    }
+
+    /// Ends a break early, or calls off one that hasn't begun.
+    mutating func resume(on day: Day) -> Bool {
+        var changed = false
+        while let i = phases.indices.dropLast().first(where: { phases[$0].schedule == nil && phases[$0 + 1].schedule != nil && phases[$0 + 1].from > day }) {
+            if phases[i].from < day { phases[i + 1].from = day }
+            else {
+                if i > 0, phases[i - 1].schedule == phases[i + 1].schedule { phases.remove(at: i + 1) } else { phases[i + 1].from = phases[i].from }
+                phases.remove(at: i)
+            }
+            changed = true
+        }
+        return changed
+    }
+
     var isNutrition: Bool { kind.lowercased() == "nutrition" }
     var isWorkout: Bool { workoutID != nil || kind.lowercased() == "workout" }
 }

@@ -32,6 +32,8 @@ enum DebugPort {
 
     @MainActor private static func handle(_ c: JSON, _ app: AppModel) async -> JSON {
         let before = app.store.chat.count
+        func rows() -> [CoachEngine.WireRow] { app.store.records.all(.wire, as: CoachEngine.WireRow.self) }
+        let known = Set(rows().map { "\($0.thread)-\($0.index)" })
         var result: JSON = .null
         var isError = false
         if let t = c["say"]?.string {
@@ -60,10 +62,22 @@ enum DebugPort {
         }
         if c["wake"]?.bool == true { app.store.updatePrefs { $0.lastHeartbeat = nil }; await app.wake() }
         if c["wait"]?.bool != false { await app.coach.settle() }
-        let new = app.store.chat.dropFirst(before).map { m -> JSON in
+        let added = app.store.chat.dropFirst(before).map { m -> JSON in
             .obj(["role": .string(m.role.rawValue), "text": .string(m.text), "options": m.question.map { .array($0.options.map(JSON.string)) }, "multiple": m.question.map { .bool($0.multiple) }])
         }
-        return .obj(["chat": .array(Array(new)), "result": result, "is_error": .bool(isError), "failure": app.coach.failure.map(JSON.string),
+        func new(_ all: [CoachEngine.WireRow]) -> [JSON] {
+            let fresh = all.filter { !known.contains("\($0.thread)-\($0.index)") }.sorted { $0.index < $1.index }
+            return fresh.flatMap { $0.message["content"]?.array ?? [] }
+        }
+        // Every tool the coach called since the message, with any refusal it got back.
+        let calls = new(rows()).compactMap { (b: JSON) -> JSON? in
+            switch b["type"]?.string {
+            case "tool_use", "server_tool_use": return .string((b["name"]?.string ?? "?") + " " + String((b["input"]?.text ?? "").prefix(220)))
+            case "tool_result" where b["is_error"]?.bool == true: return .string("  refused: " + String((b["content"]?.text ?? "").prefix(300)))
+            default: return nil
+            }
+        }
+        return .obj(["calls": .array(calls), "chat": .array(Array(added)), "result": result, "is_error": .bool(isError), "failure": app.coach.failure.map(JSON.string),
                      "onboarded": .bool(app.store.profile.onboarded), "open_question": .bool(app.store.openQuestion != nil),
                      "snapshot": c["snapshot"]?.bool == true ? .string(Snapshot(store: app.store).brief) : nil])
     }

@@ -243,6 +243,7 @@ struct Toolbox {
         }
         struct SavePromise: Decodable { var promise: PromiseInput; var from: Day? }
         struct IDReason: Decodable { var id: String; var reason: String? }
+        struct Resume: Decodable { var promise_ids: [String]? }
         struct Pause: Decodable { var promise_ids: [String]?; var from: Day?; var resume_on: Day }
         struct SaveWorkout: Decodable { var workout: Workout; var reason: String? }
         struct NutritionChange: Decodable { var nutrition: NutritionInput?; var reason: String? }
@@ -300,21 +301,28 @@ struct Toolbox {
                 }
                 return .init(activity: ("minus.circle", "Dropped \(c.title)"), about: c.id)
             },
-            CoachTool("pause_promises", "Pause for travel, illness or injury so those days don't count against them. For a single day use log_promise with excused.", S.object([
+            CoachTool("pause_promises", "Pause for travel, illness or injury so those days don't count against them. Call again to move the end of a pause; resume_promises lifts one. For a single day use log_promise with excused.", S.object([
                 "promise_ids": S.array(S.string(), "Leave out to pause everything."),
                 "from": Self.day, "resume_on": S.string("First day back, YYYY-MM-DD."),
             ], required: ["resume_on"])) { (i: Pause) in
                 let from = max(i.from ?? today(), today())
                 guard i.resume_on > from else { throw StoreError("resume_on has to be after the pause starts.") }
                 for id in i.promise_ids ?? [] where store.commitment(id) == nil { throw StoreError("No promise with id \(id).") }
-                store.changePlan(reason: "Paused until \(i.resume_on.friendly)") { p in
-                    for n in p.commitments.indices where i.promise_ids?.contains(p.commitments[n].id) ?? true {
-                        guard let s = p.commitments[n].schedule(on: from) else { continue }
-                        p.commitments[n].setSchedule(nil, from: from)
-                        p.commitments[n].phases.append(.init(from: i.resume_on, schedule: s))
-                    }
-                }
-                return .init(activity: ("pause.circle", "Paused until \(i.resume_on.friendly)"))
+                var all = store.commitments
+                let paused = all.indices.filter { i.promise_ids?.contains(all[$0].id) ?? true }.filter { all[$0].pause(from: from, until: i.resume_on) }.map { all[$0].title }
+                guard !paused.isEmpty else { throw StoreError("None of those promises has anything to pause.") }
+                store.changePlan(reason: "Paused until \(i.resume_on.friendly)") { $0.commitments = all }
+                return .init(["paused": .array(paused.map(JSON.string))], activity: ("pause.circle", "Paused until \(i.resume_on.friendly)"))
+            },
+            CoachTool("resume_promises", "Lift a pause: ends one under way from today, or calls off one that hasn't begun. History and schedule stay as they were.", S.object([
+                "promise_ids": S.array(S.string(), "Leave out to resume everything that's paused."),
+            ])) { (i: Resume) in
+                for id in i.promise_ids ?? [] where store.commitment(id) == nil { throw StoreError("No promise with id \(id).") }
+                var all = store.commitments
+                let back = all.indices.filter { i.promise_ids?.contains(all[$0].id) ?? true }.filter { all[$0].resume(on: today()) }.map { all[$0].title }
+                guard !back.isEmpty else { throw StoreError("None of those promises is paused.") }
+                store.changePlan(reason: "Lifted the pause") { $0.commitments = all }
+                return .init(["resumed": .array(back.map(JSON.string))], activity: ("play.circle", back.count == 1 ? "\(back[0]) is back on" : "\(back.count) promises are back on"))
             },
             CoachTool("save_workout", "Create or fully rewrite one planned workout. To change the workout running right now use edit_workout with target live.", S.object(["workout": Self.workout, "reason": S.string()], required: ["workout"])) { (i: SaveWorkout) in
                 var w = i.workout

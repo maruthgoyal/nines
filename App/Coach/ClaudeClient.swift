@@ -92,7 +92,7 @@ struct ClaudeClient: ModelClient {
                 return try await stream(http, onUpdate: onUpdate)
             } catch let e as ClaudeError where e.isRetryable && attempt < 2 {
                 attempt += 1
-            } catch let e as URLError where [.networkConnectionLost, .timedOut].contains(e.code) && attempt < 2 {
+            } catch let e as URLError where [.networkConnectionLost, .timedOut, .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed, .secureConnectionFailed].contains(e.code) && attempt < 2 {
                 attempt += 1
             }
             try await Task.sleep(for: .seconds(pow(2, Double(attempt)) + .random(in: 0...0.5)))

@@ -31,7 +31,7 @@ final class CoachEngine {
         var container: String?
         var tokens = 0
     }
-    private struct WireRow: Codable { var thread: String; var index: Int; var message: JSON }
+    struct WireRow: Codable { var thread: String; var index: Int; var message: JSON }
 
     struct Turn {
         var text: String
