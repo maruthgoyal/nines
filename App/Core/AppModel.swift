@@ -64,6 +64,7 @@ final class AppModel {
         storageProblem = problem
         mode = m
         connect()
+        reminders.sync(store.checkIns)
         if !store.profile.onboarded, store.chat.isEmpty { coach.notify("Someone new just opened the app for the first time. Say hi in one or two short texts, then ask your first question.") }
     }
 
@@ -214,6 +215,8 @@ final class AppModel {
         for c in store.deliverCheckIns() {
             if let f = c.followUp { coach.notify("Your check-in \"\(c.message)\" went out. You wanted to follow up on: \(f)") }
         }
+        // The demo coach shares this app's alerts, and iOS can drop them. Book them again.
+        reminders.sync(store.checkIns)
         guard !store.isDemo, store.profile.onboarded, store.prefs.proactive, store.activeSession == nil, !coach.isWorking, Keychain.claudeKey != nil else { return }
         let last = store.prefs.lastHeartbeat ?? .distantPast
         guard Day(containing: last) != .today, !background || Calendar.current.component(.hour, from: .now) >= 7 else { return }

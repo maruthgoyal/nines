@@ -1,0 +1,65 @@
+# What was tested, and how
+
+All of this ran on iOS 27.2 simulators in December 2026. Nothing has run on a real iPhone yet.
+All food, body scans, photos, videos, Health readings and calendar events used in testing were made up.
+
+- **Tap-through**: a UI test in `UITests/FlowTests.swift` taps the real app, using the demo coach.
+- **Logic**: a unit test in `Tests/`.
+- **Live**: a conversation with the real coach, in a separate test database.
+- **Seen**: checked on screen, in a screenshot or a recording.
+
+## Results
+
+| Area | What was checked | How |
+|---|---|---|
+| Onboarding | Start to finish, choices and typed answers, Send appears on the first pick, wrong key explained | Tap-through, live |
+| Coach tools | Every tool at least once, with real replies | Live, logic |
+| Changing the plan | Add, drop, pause, move or lift a pause, go back to an earlier version, promises that haven't started keep their dates | Live, logic |
+| Workouts | Whole workout, early finish, misses, undo, double tap, timers, rest, holds, swaps, shortening, surviving a force quit | Tap-through, live, logic |
+| Lock Screen | Done, Missed, Skip rest, Start timer; the number shown is the number logged | Seen |
+| Dynamic Island | Small and open | Seen |
+| Rest alert | Arrives on time when another app is open | Seen |
+| Rough day | One tap, Undo, only open food promises, by chat too | Tap-through, live, logic |
+| Language | No swearing in the app's text, and the coach stays clean even when asked to swear | Logic, live |
+| Food | From a photo, from words, same again, remove | Live, tap-through |
+| PDFs and web | A made-up body scan report, web search | Live |
+| Form check | A made-up video; marks only joints it found | Seen, live, logic |
+| 3D figure | Turn, zoom, scrub, slow motion; no figure for an exercise without its own | Seen, logic |
+| Apple Health | Refused, partly allowed, allowed; reads; saves a meal and a workout | Seen, live |
+| Calendar, check-ins | Reads times correctly; check-in notification on time; cancel; alerts come back after trying the demo | Live, seen |
+| Reliability | Rates, honest misses, partial credit, pauses, flexible weeks, time zones, clock changes, day starts at 3 AM | Logic |
+| Crowded days | 5 to 12 promises on Today; 12 on Quilt, Plan and the cloth picker | Seen, logic |
+| Long chats | 3,000 messages | Seen |
+| Bad network | Offline, busy, reply cut off, bad key, no credit, refusal | Seen, logic |
+| Key and data | Change key, remove key, erase everything, using a fake key | Tap-through |
+| Sizes | iPhone 17e, 18 Pro, 18 Pro Max | Seen |
+| Dark mode | Every main screen on all three sizes | Seen |
+| Largest text | Every main screen on the smallest and largest phone | Seen |
+| VoiceOver | Labels, values and actions read from the screen's accessibility tree, plus Apple's automatic audit | Seen, tap-through |
+| Reduce Motion | Pieces fade in place instead of moving | Seen |
+
+Apple's audit gives contrast warnings for text that is part-way under the fade behind the tab bar, and for the small tab labels.
+
+## Needs a real iPhone
+
+- Taking photos and filming a set, and finding joints on a real body
+- How the taps and buzzes feel
+- How fast the Lock Screen buttons react. The simulator took about 5 seconds, nearly all of it iOS starting its own process
+- Real Health data, including from a watch
+- Talking to the coach by voice
+- VoiceOver by ear
+- Heat, battery and how smooth it feels in a full workout
+
+## Known limits
+
+- During a workout, text stops growing at the third-largest accessibility size, so the numbers and buttons stay on screen together
+- When rest ends while the phone is locked, the card can take up to a minute to move on by itself
+- "Rough day" logs the day's open food promises only. The rest of the day still counts
+- The live coach needs an internet connection and an Anthropic key
+
+## Running the tests
+
+```
+xcodegen generate
+xcodebuild test -project Coach.xcodeproj -scheme Coach -destination 'platform=iOS Simulator,name=iPhone 18 Pro' -parallel-testing-enabled NO
+```
