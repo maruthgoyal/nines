@@ -15,10 +15,17 @@ struct SessionLiveActivity: Widget {
                 .activityBackgroundTint(.live).activitySystemActionForegroundColor(.white).environment(\.colorScheme, .dark)
         } dynamicIsland: { c in
             DynamicIsland {
-                DynamicIslandExpandedRegion(.leading) { SmallCabin(cabin: c.state.cabin).frame(width: 46, height: 46).padding(.leading, Space.xs) }
-                DynamicIslandExpandedRegion(.center) { Names(state: c.state.after(c.isStale), isStale: c.isStale && !c.state.isTiming).frame(maxWidth: .infinity, alignment: .leading) }
-                DynamicIslandExpandedRegion(.trailing) { Clock(state: c.state.after(c.isStale), size: 28).padding(.trailing, Space.xs) }
-                DynamicIslandExpandedRegion(.bottom) { Controls(state: c.state.after(c.isStale)).padding(.top, Space.xs) }
+                let state = c.state.after(c.isStale)
+                DynamicIslandExpandedRegion(.leading) { SmallCabin(cabin: state.cabin).frame(width: 38, height: 38).padding(.leading, Space.s) }
+                DynamicIslandExpandedRegion(.trailing) { Clock(state: state, size: 28).frame(height: 38).padding(.trailing, Space.s) }
+                // One line for the words: the island is never taller than 160 points, and cuts off what doesn't fit.
+                DynamicIslandExpandedRegion(.bottom) {
+                    VStack(spacing: Space.s) {
+                        Names(state: state, isStale: c.isStale && !c.state.isTiming, oneLine: true)
+                        Controls(state: state, height: 38)
+                    }
+                    .padding(.horizontal, Space.s).padding(.bottom, Space.xs)
+                }
             } compactLeading: {
                 SmallCabin(cabin: c.state.cabin, seam: 1).frame(width: 22, height: 22)
             } compactTrailing: {
@@ -49,6 +56,7 @@ private struct Card: View {
 
 private struct Names: View {
     let state: SessionActivityAttributes.ContentState, isStale: Bool
+    var oneLine = false
 
     private var detail: String {
         if isStale { return "Open the app to carry on" }
@@ -61,8 +69,10 @@ private struct Names: View {
         }
     }
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(state.mode == .rest ? "Rest" : state.exercise).display(20, .bold)
+        let layout = oneLine ? AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Space.s)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 3))
+        layout {
+            Text(state.mode == .rest ? "Rest" : state.exercise).display(oneLine ? 18 : 20, .bold).layoutPriority(1)
+            if oneLine { Spacer(minLength: 0) }
             Text(detail).font(.ui(.subheadline)).foregroundStyle(.white.opacity(0.7))
         }
         .lineLimit(1).minimumScaleFactor(0.75)
@@ -89,6 +99,7 @@ private struct Clock: View {
 
 private struct Controls: View {
     let state: SessionActivityAttributes.ContentState
+    var height: CGFloat = 44
 
     var body: some View {
         switch state.mode {
@@ -99,7 +110,7 @@ private struct Controls: View {
                 else { solid("Done", "checkmark", MarkSetIntent(setID: state.setID, done: true)) }
             }
         case .hold:
-            VStack(spacing: Space.m) {
+            VStack(spacing: height < 44 ? Space.s : Space.m) {
                 if let a = state.timerStart, let b = state.timerEnd, b > a { Thread(from: a, to: b, color: state.cloth.digit) }
                 HStack(spacing: Space.s) { missed; solid("Done", "checkmark", MarkSetIntent(setID: state.setID, done: true)) }
             }
@@ -122,7 +133,7 @@ private struct Controls: View {
     }
     private func label(_ title: String, _ symbol: String?) -> some View {
         HStack(spacing: Space.xs) { if let symbol { Image(systemName: symbol).font(.ui(.subheadline, .bold)) }; Text(title).display(17, .bold) }
-            .foregroundStyle(.white).frame(maxWidth: .infinity, minHeight: 44)
+            .foregroundStyle(.white).frame(maxWidth: .infinity, minHeight: height)
     }
 }
 
