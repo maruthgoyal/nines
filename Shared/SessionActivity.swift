@@ -18,12 +18,19 @@ struct SessionActivityAttributes: ActivityAttributes {
         var timerEnd: Date?
         /// Set while paused, as "0:32".
         var pausedText: String?
+        /// What comes after a rest: "set 4, 10 × 24 kg" or "Plank, 45s".
         var next: String?
         var done: Int
         var missed: Int
         var total: Int
         /// The set can be started as a timed hold.
         var isTimed: Bool
+        var cabin: LogCabin
+        /// The current exercise's.
+        var cloth: Cloth
+
+        var isTiming: Bool { mode == .rest || mode == .hold }
+        var upNext: String { next ?? "the last bit" }
     }
 
     var title: String

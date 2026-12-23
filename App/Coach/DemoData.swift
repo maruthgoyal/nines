@@ -7,7 +7,7 @@ enum DemoData {
         "summary": "Three short full-body sessions and a few daily basics. Small enough to survive a busy week, solid enough to build on.",
         "promises": [
             ["id": "train", "title": "Train", "detail": "About 40 minutes. A short one still counts.", "kind": "workout", "symbol": "dumbbell.fill", "workout_id": "full-a", "schedule": ["type": "weekdays", "weekdays": [1, 3, 5]]],
-            ["id": "protein", "title": "Hit your protein", "detail": "130 g or more", "kind": "nutrition", "symbol": "fork.knife", "schedule": ["type": "every_days", "every_days": 1]],
+            ["id": "protein", "title": "Hit your protein", "detail": "130 g or more", "kind": "nutrition", "symbol": "fork.knife", "schedule": ["type": "every_days", "every_days": 1], "check": ["source": "food", "metric": "protein_g", "min": 130]],
             ["id": "walk", "title": "Walk after lunch", "detail": "Ten minutes, phone away", "kind": "habit", "symbol": "figure.walk", "schedule": ["type": "weekdays", "weekdays": [1, 2, 3, 4, 5]]],
             ["id": "sleep", "title": "In bed by 11", "kind": "sleep", "symbol": "moon.fill", "schedule": ["type": "every_days", "every_days": 1]],
         ],
@@ -57,15 +57,17 @@ enum DemoData {
     static func seedHistory(_ store: Store, today: Day = .today) {
         guard store.isDemo, store.entries.isEmpty else { return }
         let start = today.adding(-56)
-        store.changePlan(reason: "Demo history") { p in
+        store.changePlan(reason: "Demo history", versioned: false) { p in
             for i in p.commitments.indices { if var s = p.commitments[i].phases.first?.schedule { if case .everyDays(let n, _) = s { s = .everyDays(n, from: start) }; p.commitments[i].phases = [.init(from: start, schedule: s)] } }
         }
         var rng = Seeded(state: 11)
         for c in store.commitments {
             for o in store.engine(today: today).occurrences(of: c, in: start...today.adding(-1)) {
                 let age = Double(o.day.days(until: today))
-                let odds = 0.965 - age / 56 * 0.26 - (c.id == "sleep" ? 0.06 : 0)
+                let odds = 0.985 - age / 56 * 0.24 - (c.id == "sleep" ? 0.03 : 0)
                 let roll = Double.random(in: 0...1, using: &rng)
+                // Saturdays are where protein slips, so there's something for the coach to spot.
+                if c.id == "protein", age < 29 { store.log(c.id, on: o.day, o.day.weekday == 6 ? .missed : .kept); continue }
                 if o.day == today.adding(-1) { store.log(c.id, on: o.day, .kept); continue }
                 if roll < odds { store.log(c.id, on: o.day, .kept) }
                 else if roll < odds + 0.03 { store.log(c.id, on: o.day, .partial, fraction: 0.5) }
@@ -86,12 +88,13 @@ enum DemoData {
         }
         for i in 0..<14 {
             let d = today.adding(-i)
-            let meals: [(String, Double, Double, Int)] = i == 0 ? [("Greek yogurt, berries, oats", 430, 34, 8)] : [("Greek yogurt, berries, oats", 430, 34, 8), ("Chicken burrito bowl", 690, 48, 13), ("Salmon, potatoes, greens", 720, 46, 19)]
-            for (t, k, p, h) in meals where i == 0 || Double.random(in: 0...1, using: &rng) > 0.12 {
+            let meals: [(String, Double, Double, Int)] = i == 0 ? [("Greek yogurt, berries, oats", 430, 34, 8)] : [("Greek yogurt, berries, oats", 430, 34, 8), ("Chicken burrito bowl", 690, 48, 13), ("Salmon, potatoes, greens", 720, 52, 19)]
+            for (t, k, p, h) in meals where i == 0 || h != 19 || d.weekday != 6 {
                 let at = Calendar.current.date(bySettingHour: h, minute: 10, second: 0, of: d.date)!
                 store.saveFood(FoodEntry(at: min(at, .now), title: t, nutrients: ["kcal": k, "protein_g": p], estimated: true))
             }
         }
+        for t in ["full body today. start light, build up", "you're at 34 g protein, make lunch count"] { store.appendChat(ChatMessage(role: .coach, text: t)) }
         for w in 0...8 {
             let at = today.adding(-7 * w).date
             store.saveMeasurement(Measurement(name: "body weight", value: 82.4 + Double(w) * 0.22 + Double.random(in: -0.4...0.4, using: &rng), unit: "kg", at: min(at, .now), source: "Demo"))

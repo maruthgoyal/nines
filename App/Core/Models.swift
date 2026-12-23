@@ -59,6 +59,8 @@ struct Commitment: Codable, Equatable, Identifiable {
     /// Rule changes never rewrite the past: each phase applies from its day onward,
     /// and a phase without a schedule means paused or retired.
     var phases: [Phase]
+    /// Missing in plans saved before cloths; the store fills it in.
+    var cloth: Cloth?
 
     struct Phase: Codable, Equatable {
         var from: Day
@@ -288,6 +290,8 @@ struct Exercise: Codable, Equatable, Identifiable {
     var movement: String?
     var cue: String?
     var sets: [WorkSet]
+    /// Given once a session starts, so its colour stays put when others are swapped or moved.
+    var cloth: Cloth?
 
     init(id: String = newID(), name: String, movement: String? = nil, cue: String? = nil, sets: [WorkSet]) {
         self.id = id; self.name = name; self.movement = movement; self.cue = cue; self.sets = sets
@@ -299,6 +303,7 @@ struct Exercise: Codable, Equatable, Identifiable {
         movement = try c.decodeIfPresent(String.self, forKey: .movement)
         cue = try c.decodeIfPresent(String.self, forKey: .cue)
         sets = try c.decode([WorkSet].self, forKey: .sets)
+        cloth = try c.decodeIfPresent(Cloth.self, forKey: .cloth)
     }
 }
 
@@ -404,6 +409,8 @@ enum Fmt {
         return d.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).hour().minute())
     }
     static func distance(_ m: Double) -> String { m >= 1000 ? "\(number(m / 1000)) km" : "\(number(m)) m" }
+    /// To one decimal, rounded down for the same reason.
+    static func precise(_ d: Double) -> String { number((d * 1000 + 1e-9).rounded(.down) / 10) + "%" }
     static func percent(_ d: Double) -> String {
         // Never round a miss away: 99.6% isn't 100%.
         let p = d * 100
@@ -463,6 +470,8 @@ struct ChatMessage: Codable, Equatable, Identifiable {
     var link: Link?
     var symbol: String?
     var sources: [Source]?
+    /// The promise an activity line is about, if it's about one.
+    var commitmentID: String?
 
     struct Question: Codable, Equatable {
         var options: [String]
@@ -476,6 +485,14 @@ struct ChatMessage: Codable, Equatable, Identifiable {
         case connect(String)
         case plan
         case workout(String)
+        case swap(Swap)
+    }
+    /// One exercise for another, waiting for a yes.
+    struct Swap: Codable, Equatable {
+        var exerciseID: String, old: String, oldMovement: String?
+        var new: Exercise
+        /// nil until they choose.
+        var taken: Bool?
     }
     struct Source: Codable, Equatable, Hashable {
         var title: String

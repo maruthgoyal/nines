@@ -51,6 +51,7 @@ struct Session: Codable, Equatable, Identifiable {
             }
             return b
         }
+        settleCloths()
     }
 
     // MARK: Order
@@ -238,6 +239,8 @@ enum WorkoutEdit: Equatable {
         case .replaceExercise(let id, var new):
             let (b, e) = try find(id)
             let old = blocks[b].exercises[e]
+            // Same place in the block, same cloth.
+            new.cloth = old.cloth
             if let kept = finished(old) {
                 if new.id == id { new.id = newID() }
                 blocks[b].exercises.replaceSubrange(e...e, with: [kept, new])

@@ -11,86 +11,79 @@ struct CoachWidgets: WidgetBundle {
 struct SessionLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: SessionActivityAttributes.self) { c in
-            LockScreen(state: c.state, isStale: c.isStale).padding(Space.l).activityBackgroundTint(Color.live).activitySystemActionForegroundColor(.liveInk).environment(\.colorScheme, .dark)
+            Card(state: c.state, isStale: c.isStale).padding(Space.l)
+                .activityBackgroundTint(.live).activitySystemActionForegroundColor(.white).environment(\.colorScheme, .dark)
         } dynamicIsland: { c in
             DynamicIsland {
-                DynamicIslandExpandedRegion(.leading) {
-                    VStack(alignment: .leading, spacing: Space.hair) {
-                        Text(c.state.exercise).font(.ui(.headline)).lineLimit(1)
-                        Text(c.state.subtitle).font(.ui(.subheadline)).foregroundStyle(.liveInkSoft).lineLimit(1)
-                    }
-                    .padding(.leading, Space.xs)
-                }
+                DynamicIslandExpandedRegion(.leading) { SmallCabin(cabin: c.state.cabin).frame(width: 46, height: 46).padding(.leading, Space.xs) }
+                DynamicIslandExpandedRegion(.center) { Names(state: c.state, isStale: c.isStale).frame(maxWidth: .infinity, alignment: .leading) }
                 DynamicIslandExpandedRegion(.trailing) { Clock(state: c.state, size: 28).padding(.trailing, Space.xs) }
                 DynamicIslandExpandedRegion(.bottom) { Controls(state: c.state).padding(.top, Space.xs) }
             } compactLeading: {
-                Ring(state: c.state).frame(width: 20, height: 20)
+                SmallCabin(cabin: c.state.cabin, seam: 1).frame(width: 22, height: 22)
             } compactTrailing: {
-                Clock(state: c.state, size: 14).frame(maxWidth: 48)
+                Clock(state: c.state, size: 14, counts: true).frame(maxWidth: 48)
             } minimal: {
-                Ring(state: c.state).frame(width: 20, height: 20)
+                SmallCabin(cabin: c.state.cabin, seam: 1).frame(width: 22, height: 22)
             }
-            .keylineTint(.accent)
         }
     }
 }
 
-private extension SessionActivityAttributes.ContentState {
-    var subtitle: String { mode == .finished ? position : mode == .rest ? "Up next: \(target)" : "\(position), \(target)" }
-}
-
-private struct LockScreen: View {
+private struct Card: View {
     let state: SessionActivityAttributes.ContentState, isStale: Bool
 
     var body: some View {
-        VStack(spacing: Space.m) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: Space.hair) {
-                    Text(state.exercise).font(.ui(.title3, .bold)).lineLimit(1).minimumScaleFactor(0.8)
-                    Text(isStale ? "Open the app to carry on" : state.subtitle).font(.ui(.subheadline)).foregroundStyle(.liveInkSoft).lineLimit(1)
-                }
-                Spacer(minLength: 12)
-                Clock(state: state, size: 32)
+        VStack(spacing: 14) {
+            HStack(spacing: 14) {
+                SmallCabin(cabin: state.cabin).frame(width: 54, height: 54)
+                Names(state: state, isStale: isStale)
+                Spacer(minLength: 0)
+                Clock(state: state, size: 36)
             }
-            GeometryReader { g in
-                Capsule().fill(Color.liveRaised)
-                Capsule().fill(Color.accent).frame(width: max(5, g.size.width * CGFloat(state.done + state.missed) / CGFloat(max(state.total, 1))))
-            }
-            .frame(height: 4).accessibilityHidden(true)
             Controls(state: state)
         }
-        .foregroundStyle(.liveInk)
+        .foregroundStyle(.white)
     }
 }
 
-/// A live timer while one runs, otherwise how far along you are.
+private struct Names: View {
+    let state: SessionActivityAttributes.ContentState, isStale: Bool
+
+    private var detail: String {
+        if isStale { return "Open the app to carry on" }
+        return switch state.mode {
+        case .rest: "Next: \(state.upNext)"
+        case .hold: "\(state.position), hold"
+        case .paused: "\(state.position), paused"
+        case .set: "\(state.position), \(state.target)"
+        case .finished: "Open the app to finish"
+        }
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(state.mode == .rest ? "Rest" : state.exercise).display(20, .bold)
+            Text(detail).font(.ui(.subheadline)).foregroundStyle(.white.opacity(0.7))
+        }
+        .lineLimit(1).minimumScaleFactor(0.75)
+    }
+}
+
+/// A live countdown while one runs.
 private struct Clock: View {
     let state: SessionActivityAttributes.ContentState, size: CGFloat
+    /// Sets done when there's no timer to show.
+    var counts = false
 
+    private var color: Color { state.mode == .hold ? state.cloth.digit : .white }
     var body: some View {
         Group {
-            if state.mode == .paused, let p = state.pausedText { Text(p).foregroundStyle(.liveInkSoft) }
-            else if state.mode == .rest || state.mode == .hold, let a = state.timerStart, let b = state.timerEnd, b > a {
-                Text(timerInterval: a...b, countsDown: true).foregroundStyle(state.mode == .hold ? Color.accent : Color.liveInk)
-            } else { Text("\(state.done)/\(state.total)") }
+            if state.mode == .paused, let p = state.pausedText { Text(p).opacity(0.7) }
+            else if state.isTiming, let a = state.timerStart, let b = state.timerEnd, b > a { Text(timerInterval: a...b, countsDown: true) }
+            else if counts { Text("\(state.done)/\(state.total)") }
         }
-        .font(.display(size: size, .bold)).monospacedDigit().multilineTextAlignment(.trailing).lineLimit(1).minimumScaleFactor(0.6)
-        .frame(maxWidth: size * 3.6, alignment: .trailing)
-    }
-}
-
-private struct Ring: View {
-    let state: SessionActivityAttributes.ContentState
-    var body: some View {
-        if state.mode == .rest || state.mode == .hold, let a = state.timerStart, let b = state.timerEnd, b > a {
-            ProgressView(timerInterval: a...b, countsDown: true) { EmptyView() } currentValueLabel: { EmptyView() }.progressViewStyle(.circular).tint(.accent)
-        } else {
-            ZStack {
-                Circle().stroke(Color.liveRaised, lineWidth: Stroke.line)
-                Circle().trim(from: 0, to: CGFloat(state.done + state.missed) / CGFloat(max(state.total, 1))).stroke(Color.accent, style: .init(lineWidth: Stroke.line, lineCap: .round)).rotationEffect(.degrees(-90))
-            }
-            .padding(Space.hair)
-        }
+        .display(size, .black).foregroundStyle(color).monospacedDigit().multilineTextAlignment(.trailing).lineLimit(1).minimumScaleFactor(0.6)
+        .frame(maxWidth: size * 2.7, alignment: .trailing)
     }
 }
 
@@ -98,27 +91,49 @@ private struct Controls: View {
     let state: SessionActivityAttributes.ContentState
 
     var body: some View {
-        HStack(spacing: Space.s) {
-            switch state.mode {
-            case .set:
-                button("Missed", nil, primary: false, MarkSetIntent(setID: state.setID, done: false))
-                if state.isTimed { button("Start timer", "play.fill", primary: true, StartHoldIntent(setID: state.setID)) }
-                else { button("Done", "checkmark", primary: true, MarkSetIntent(setID: state.setID, done: true)) }
-            case .hold, .paused:
-                button("Missed", nil, primary: false, MarkSetIntent(setID: state.setID, done: false))
-                button("Done", "checkmark", primary: true, MarkSetIntent(setID: state.setID, done: true))
-            case .rest:
-                button("Skip rest", "forward.fill", primary: false, SkipRestIntent())
-            case .finished: EmptyView()
+        switch state.mode {
+        case .set:
+            HStack(spacing: Space.s) {
+                missed
+                if state.isTimed { solid("Start timer", "play.fill", StartHoldIntent(setID: state.setID)) }
+                else { solid("Done", "checkmark", MarkSetIntent(setID: state.setID, done: true)) }
             }
+        case .hold:
+            VStack(spacing: Space.m) {
+                if let a = state.timerStart, let b = state.timerEnd, b > a { Thread(from: a, to: b, color: state.cloth.digit) }
+                HStack(spacing: Space.s) { missed; solid("Done", "checkmark", MarkSetIntent(setID: state.setID, done: true)) }
+            }
+        case .paused:
+            HStack(spacing: Space.s) { missed; solid("Done", "checkmark", MarkSetIntent(setID: state.setID, done: true)) }
+        case .rest:
+            Button(intent: SkipRestIntent()) { label("Skip rest", "forward.fill").background(.white.opacity(0.12), in: .corner(.button)) }.buttonStyle(.plain)
+        case .finished: EmptyView()
         }
     }
 
-    private func button(_ title: String, _ symbol: String?, primary: Bool, _ intent: some LiveActivityIntent) -> some View {
-        Button(intent: intent) {
-            HStack(spacing: Space.xs) { if let symbol { Image(systemName: symbol) }; Text(title) }.font(.ui(.headline)).foregroundStyle(.liveInk).frame(maxWidth: .infinity, minHeight: 44)
-                .background(primary ? Color.accent : Color.liveRaised, in: .capsule)
+    private var missed: some View {
+        Button(intent: MarkSetIntent(setID: state.setID, done: false)) {
+            label("Missed", nil).overlay { RoundedRectangle(cornerRadius: Corner.button.rawValue).inset(by: 1).stroke(.white.opacity(0.8), style: Stroke.admit) }.contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.plain).frame(maxWidth: 112)
     }
+    private func solid(_ title: String, _ symbol: String, _ intent: some LiveActivityIntent) -> some View {
+        Button(intent: intent) { label(title, symbol).background(Cloth.teal.color, in: .corner(.button)) }.buttonStyle(.plain)
+    }
+    private func label(_ title: String, _ symbol: String?) -> some View {
+        HStack(spacing: Space.xs) { if let symbol { Image(systemName: symbol).font(.ui(.subheadline, .bold)) }; Text(title).display(17, .bold) }
+            .foregroundStyle(.white).frame(maxWidth: .infinity, minHeight: 44)
+    }
+}
+
+/// A row of stitches that comes undone as the hold runs down.
+private struct Thread: View {
+    let from: Date, to: Date, color: Color
+    var body: some View {
+        ProgressView(timerInterval: from...to, countsDown: true) { EmptyView() } currentValueLabel: { EmptyView() }
+            .progressViewStyle(.linear).tint(color).scaleEffect(y: 3)
+            .mask { Line().stroke(style: .init(lineWidth: 4, lineCap: .round, dash: [7, 7])).padding(.horizontal, 2) }
+            .frame(height: 4).accessibilityHidden(true)
+    }
+    private struct Line: Shape { func path(in r: CGRect) -> Path { Path { $0.move(to: CGPoint(x: r.minX, y: r.midY)); $0.addLine(to: CGPoint(x: r.maxX, y: r.midY)) } } }
 }

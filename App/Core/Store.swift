@@ -19,6 +19,8 @@ final class Store {
     private(set) var measurements: [Measurement] = []
     private(set) var checkIns: [CheckIn] = []
     private(set) var chat: [ChatMessage] = []
+    /// Latest numbers from Apple Health, by metric. Read again each time, so never saved.
+    private(set) var readings: [String: [Day: Double]] = [:]
 
     /// The first plan is ready and waiting for a yes.
     var isRevealing: Bool { profile.onboarded && !profile.committed }
@@ -41,6 +43,7 @@ final class Store {
         profile = records.one(.profile, as: Profile.self) ?? Profile()
         prefs = records.one(.prefs, as: Prefs.self) ?? Prefs()
         plan = records.one(.plan, as: Plan.self)
+        plan?.commitments.fillCloths()
         planVersions = records.all(.planVersion, as: PlanVersion.self)
         entries = Dictionary(records.all(.entry, as: LogEntry.self).map { ($0.id, $0) }, uniquingKeysWith: { $1 })
         honestDays = Dictionary(records.all(.honestDay, as: HonestDay.self).map { ($0.day, $0) }, uniquingKeysWith: { $1 })
@@ -69,16 +72,25 @@ final class Store {
     func workout(_ id: String) -> Workout? { plan?.workouts.first { $0.id == id } }
 
     /// Every plan change is versioned, so the coach can be bold and you can go back.
-    func changePlan(reason: String, _ change: (inout Plan) throws -> Void) rethrows {
+    func changePlan(reason: String, versioned: Bool = true, _ change: (inout Plan) throws -> Void) rethrows {
         var next = plan ?? Plan(title: "Your plan", summary: "")
         try change(&next)
+        next.commitments.fillCloths()
         guard next != plan else { return }
-        if let plan {
+        if versioned, let plan {
             let v = PlanVersion(reason: reason, plan: plan)
             planVersions.append(v)
             records.put(.planVersion, key: v.id, order: v.date.timeIntervalSince1970, v)
             while planVersions.count > 30 { records.delete(.planVersion, key: planVersions.removeFirst().id) }
         }
+        plan = next
+        records.put(.plan, key: "current", next)
+    }
+
+    /// How a promise looks, not what it is, so this doesn't make a new version of the plan.
+    func chooseCloth(_ cloth: Cloth, for commitmentID: String) {
+        guard var next = plan else { return }
+        next.commitments.choose(cloth, for: commitmentID)
         plan = next
         records.put(.plan, key: "current", next)
     }
@@ -92,6 +104,7 @@ final class Store {
                 let wanted = old.commitments[i].schedule(on: today)
                 if let live = p.commitments.first(where: { $0.id == old.commitments[i].id }) {
                     old.commitments[i].phases = live.phases
+                    old.commitments[i].cloth = live.cloth
                     old.commitments[i].setSchedule(wanted, from: today)
                 }
             }
@@ -271,6 +284,7 @@ final class Store {
     }
 
     func runHealthCheck(metric: String, values: [Day: Double], today: Day = .today) {
+        readings[metric, default: [:]].merge(values) { $1 }
         for c in commitments where c.check?.source == "health" && c.check?.metric == metric {
             for (day, v) in values { apply(c, value: v, on: day, today: today) }
         }

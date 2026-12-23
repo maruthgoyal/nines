@@ -2,30 +2,55 @@ import SwiftUI
 
 extension View {
     func card(_ padding: CGFloat = Space.l) -> some View {
-        self.padding(padding).frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.surface, in: .corner(.card))
+        self.padding(padding).frame(maxWidth: .infinity, alignment: .leading).background(Color.surface, in: .corner(.card))
     }
+    /// Controls that float over content.
+    func floating(_ shape: some Shape) -> some View { background(Color.surface, in: shape) }
 }
 
-struct PrimaryButton: ButtonStyle {
+/// A solid action. It wears the cloth of the thing it acts on, or ink when there is none.
+struct SolidButton: ButtonStyle {
+    var cloth: Cloth?
+    var height: CGFloat = 60
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.font(.ui(.headline)).foregroundStyle(.onAccent).frame(maxWidth: .infinity, minHeight: 54)
-            .background(Color.accent.opacity(enabled ? 1 : 0.35), in: .capsule)
-            .scaleEffect(configuration.isPressed ? 0.97 : 1).animation(.quick, value: configuration.isPressed)
+        configuration.label.display(19, .bold).foregroundStyle(cloth?.ink ?? .canvas).multilineTextAlignment(.center)
+            .padding(.horizontal, Space.m).frame(maxWidth: .infinity, minHeight: height)
+            .background(cloth?.color ?? .ink, in: .corner(.button)).opacity(enabled ? 1 : 0.35).pressed(configuration)
     }
 }
 
 struct QuietButton: ButtonStyle {
+    var height: CGFloat = 60
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.font(.ui(.headline)).foregroundStyle(.ink).frame(maxWidth: .infinity, minHeight: 54)
-            .background(Color.raised, in: .capsule)
-            .scaleEffect(configuration.isPressed ? 0.97 : 1).animation(.quick, value: configuration.isPressed)
+        configuration.label.display(18, .bold).foregroundStyle(.ink).multilineTextAlignment(.center)
+            .padding(.horizontal, Space.m).frame(maxWidth: .infinity, minHeight: height)
+            .background(Color.raised, in: .corner(.button)).pressed(configuration)
     }
 }
 
-extension ButtonStyle where Self == PrimaryButton { static var primary: PrimaryButton { .init() } }
+/// For owning up: a dashed outline, never filled.
+struct AdmitButton: ButtonStyle {
+    var height: CGFloat = 60
+    var ink = Color.ink
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.display(18, .bold).foregroundStyle(ink).multilineTextAlignment(.center)
+            .padding(.horizontal, Space.s).frame(maxWidth: .infinity, minHeight: height)
+            .overlay { RoundedRectangle(cornerRadius: Corner.button.rawValue).inset(by: 1).stroke(ink.opacity(0.75), style: Stroke.admit) }
+            .contentShape(.rect).pressed(configuration)
+    }
+}
+
+private extension View {
+    func pressed(_ c: ButtonStyleConfiguration) -> some View { scaleEffect(c.isPressed ? 0.97 : 1).animation(.quick, value: c.isPressed) }
+}
+
+extension ButtonStyle where Self == SolidButton {
+    static var primary: SolidButton { .init() }
+    static func cloth(_ c: Cloth, height: CGFloat = 60) -> SolidButton { .init(cloth: c, height: height) }
+}
 extension ButtonStyle where Self == QuietButton { static var quiet: QuietButton { .init() } }
+extension ButtonStyle where Self == AdmitButton { static var admit: AdmitButton { .init() } }
 
 struct SectionTitle: View {
     let title: String
@@ -33,65 +58,97 @@ struct SectionTitle: View {
     init(_ title: String, detail: String? = nil) { self.title = title; self.detail = detail }
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(title).font(.ui(.title3, .semibold)).accessibilityAddTraits(.isHeader)
+            Text(title).display(22).accessibilityAddTraits(.isHeader)
             Spacer()
             if let detail { Text(detail).font(.ui(.subheadline)).foregroundStyle(.inkSoft).monospacedDigit() }
         }
-        .padding(.horizontal, Space.xs)
     }
 }
 
-/// A reliability percentage with its nines lit up.
+/// A screen's name, big and to the left, with room for something on the right.
+struct ScreenTitle<Trailing: View>: View {
+    let title: String
+    @ViewBuilder var trailing: Trailing
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Space.m) {
+            Text(title).display(36).lineLimit(1).minimumScaleFactor(0.6).accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
+            trailing
+        }
+        .frame(minHeight: 48)
+    }
+}
+extension ScreenTitle where Trailing == EmptyView { init(_ title: String) { self.init(title: title) { EmptyView() } } }
+
+/// Top right of anything that's laid over the app.
+struct CloseButton: View {
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        Button { dismiss() } label: { Image(systemName: "xmark").font(.icon(20, .semibold)).frame(width: 44, height: 44, alignment: .trailing).contentShape(.rect) }
+            .buttonStyle(.plain).accessibilityLabel("Close")
+    }
+}
+
+/// A reliability percentage with its leading nines cut from cloth.
 struct NinesText: View {
     let rate: Double
-    var size: CGFloat = 64
-    @ScaledMetric(relativeTo: .largeTitle) private var scale: CGFloat = 1
+    var size: CGFloat = 78
 
-    private var digits: String { String(Fmt.percent(rate).dropLast()) }
-    /// Only leading nines count: 94.9 has one, 99.4 has two.
-    private var lit: Int { rate >= 1 ? 0 : digits.filter { $0 != "." }.prefix { $0 == "9" }.count }
+    private var digits: [Character] { Array(Fmt.precise(rate).dropLast()) }
+    /// Only leading nines count: 94.9 has one, 99.4 has two. A perfect run is cloth all through.
+    private var sewn: Int { rate >= 1 ? digits.count : digits.filter { $0 != "." }.prefix { $0 == "9" }.count }
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 0) {
-            Text(attributed).font(.display(size: size * min(scale, 1.4), .bold)).monospacedDigit().contentTransition(.numericText())
-            Text("%").font(.display(size: size * 0.42 * min(scale, 1.4), .semibold)).foregroundStyle(.inkSoft)
+            var n = -1
+            let numbered = digits.map { c -> (Character, Int) in if c != "." { n += 1 }; return (c, n) }
+            ForEach(Array(numbered.enumerated()), id: \.offset) { _, d in
+                Text(String(d.0)).display(size, .black).foregroundStyle(d.0 != "." && d.1 < sewn ? AnyShapeStyle(Self.bands(d.1)) : AnyShapeStyle(Color.ink))
+            }
+            Text("%").display(size * 0.5, .heavy).foregroundStyle(.ink)
         }
-        .lineLimit(1).minimumScaleFactor(0.5)
-        .accessibilityElement().accessibilityLabel("\(digits) percent")
+        .lineLimit(1).fixedSize()
+        .accessibilityElement(children: .ignore).accessibilityLabel("\(String(digits)) percent")
     }
 
-    private var attributed: AttributedString {
-        var out = AttributedString(), n = 0
-        for c in digits {
-            var a = AttributedString(String(c))
-            if c != ".", n < lit || rate >= 1 { a.foregroundColor = .accent; n += 1 }
-            out += a
-        }
-        return out
+    /// Three hard-edged strips of cloth, at a slightly different slant each time.
+    private static func bands(_ n: Int) -> LinearGradient {
+        let c: [Cloth] = n % 2 == 0 ? [.teal, .crimson, .mustard] : [.navy, .sky, .pink]
+        let a = (n % 2 == 0 ? 100.0 : 74.0) * .pi / 180, dx = sin(a) / 2, dy = -cos(a) / 2
+        let cuts = [0.0, 0.36, 0.68, 1.0]
+        return LinearGradient(stops: c.enumerated().flatMap { i, c in [Gradient.Stop(color: c.digit, location: cuts[i]), .init(color: c.digit, location: cuts[i + 1])] },
+                              startPoint: UnitPoint(x: 0.5 - dx, y: 0.5 - dy), endPoint: UnitPoint(x: 0.5 + dx, y: 0.5 + dy))
     }
 }
 
-/// Filled for kept, a ring for an honest miss, a speck for silence.
-struct OutcomeMark: View {
-    let outcome: Occurrence.Outcome?
-    var size: CGFloat = 10
+/// A small, slightly crooked swatch in whatever state the piece is in.
+struct Swatch: View {
+    let cloth: Cloth
+    var sewn = Sewn.kept
+    var size: CGFloat = 26
 
     var body: some View {
-        ZStack {
-            switch outcome {
-            case .kept(let f) where f >= 1: Circle().fill(Color.accent)
-            case .kept(let f):
-                Circle().fill(Color.accentSoft)
-                Circle().trim(from: 0, to: f).stroke(Color.accent, lineWidth: size * 0.5).rotationEffect(.degrees(-90)).padding(size * 0.25)
-            case .honestMiss: Circle().strokeBorder(Color.inkSoft, lineWidth: max(1.5, size * 0.16))
-            case .unlogged: Circle().fill(Color.inkGhost).frame(width: size * 0.36, height: size * 0.36)
-            case .excused: Capsule().fill(Color.inkGhost).frame(width: size * 0.7, height: max(1.5, size * 0.16))
-            case .pending: Circle().strokeBorder(Color.hairline, lineWidth: max(1.5, size * 0.12))
-            case nil: Color.clear
-            }
+        Canvas { g, s in
+            let corners = PieceOutline(points: [CGPoint(x: 0.02, y: 0), CGPoint(x: 1, y: 0.05), CGPoint(x: 0.96, y: 1), CGPoint(x: 0, y: 0.95)]).scaled(to: s)
+            g.sew(corners, cloth, sewn, seam: 0)
+            // On a plain page, silence and a miss need an edge to be seen at all.
+            if sewn == .missed || sewn == .blank { g.stroke(corners.inset(0.75).path, with: .color(sewn == .missed ? .missStitch : .inkFaint), style: .init(lineWidth: 1.5, dash: sewn == .missed ? [4, 3] : [1, 3])) }
         }
-        .frame(width: size, height: size)
+        .frame(width: size, height: size).accessibilityHidden(true)
     }
+}
+
+extension Sewn {
+    init(_ o: Occurrence.Outcome) {
+        self = switch o {
+        case .kept(let f): f >= 1 ? .kept : .partly
+        case .honestMiss: .missed
+        case .unlogged: .blank
+        case .excused: .excused
+        case .pending: .open
+        }
+    }
+    init(_ s: WorkSet.Status) { self = switch s { case .done: .kept; case .missed: .missed; default: .blank } }
 }
 
 extension Occurrence.Outcome {
@@ -136,6 +193,5 @@ struct DemoTag: View {
     var body: some View {
         Label("Demo. Sample data and a scripted coach.", systemImage: "theatermasks")
             .font(.ui(.footnote, .medium)).foregroundStyle(.inkSoft)
-            .padding(.horizontal, Space.m).padding(.vertical, Space.s).background(Color.raised, in: .capsule)
     }
 }

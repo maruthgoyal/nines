@@ -20,6 +20,8 @@ final class AppModel {
 
     var tab = Screen.today
     var sheet: Sheet?
+    /// The day opened in the quilt.
+    var quiltDay: Day?
     var showSession = false
     /// Text waiting in the composer, set by "ask about this" buttons.
     var composerText = ""
