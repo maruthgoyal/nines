@@ -1,101 +1,119 @@
 import Charts
 import SwiftUI
 
-/// What you control comes first and biggest. Results live at the bottom, on purpose.
+/// Four weeks sewn together. What you control comes first and biggest; results live at the bottom, on purpose.
 struct ProgressScreen: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
         let e = app.store.engine(), r = e.reliability()
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: Space.xxl) {
-                    if let rate = r.rate {
-                        hero(r, rate)
-                        VStack(alignment: .leading, spacing: Space.m) { SectionTitle("Last four weeks"); DayGrid(engine: e).card() }
-                        habits(e, r)
-                        VStack(alignment: .leading, spacing: Space.m) { SectionTitle("By promise"); promises(e) }
-                        let trend = e.trend()
-                        if trend.count > 2 { VStack(alignment: .leading, spacing: Space.m) { SectionTitle("Over time"); TrendChart(points: trend, target: app.store.profile.reliabilityTarget).card() } }
-                    } else {
-                        VStack(alignment: .leading, spacing: Space.m) {
-                            Text("Nothing to count yet").font(.display(.title))
-                            Text("Keep your first promise and it shows up here.").foregroundStyle(.inkSoft)
+            ScrollViewReader { scroll in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: Space.xxl) {
+                        if let rate = r.rate { hero(rate) } else { empty }
+                        QuiltGrid().padding(.top, -Space.l).id("quilt")
+                        if r.rate != nil {
+                            VStack(alignment: .leading, spacing: Space.xl) {
+                                insight(e)
+                                promises(e)
+                                line(r).font(.ui(.headline))
+                            }
+                            .padding(.horizontal, Space.page).padding(.top, -Space.s)
+                            habits(e, r).padding(.horizontal, Space.page)
+                            let trend = e.trend()
+                            if trend.count > 2 { VStack(alignment: .leading, spacing: Space.m) { SectionTitle("Over time"); TrendChart(points: trend, target: app.store.profile.reliabilityTarget).card() }.padding(.horizontal, Space.page) }
                         }
-                        .padding(.horizontal, Space.xs)
+                        results.padding(.horizontal, Space.page)
+                        sessions.padding(.horizontal, Space.page)
                     }
-                    results
-                    sessions
+                    .padding(.top, Space.s).padding(.bottom, Space.xxl)
                 }
-                .padding(.horizontal, Space.l).padding(.top, Space.s).padding(.bottom, Space.xxl)
+                .onChange(of: app.quiltDay, initial: true) { _, d in if d != nil { withAnimation { scroll.scrollTo("quilt", anchor: .center) } } }
             }
             .background(Color.canvas.ignoresSafeArea())
-            .navigationTitle("Progress").toolbarTitleDisplayMode(.inline)
+            .toolbarVisibility(.hidden, for: .navigationBar)
             .navigationDestination(for: String.self) { PromiseDetail(id: $0) }
         }
     }
 
-    private func hero(_ r: Reliability, _ rate: Double) -> some View {
-        let target = app.store.profile.reliabilityTarget, left = r.budgetLeft(target: target)
-        return VStack(alignment: .leading, spacing: Space.s) {
-            NinesText(rate: rate, size: 88)
-            Text("You kept \(Fmt.number(r.kept)) of \(r.due) promises in the last 28 days.").font(.ui(.title3))
-            Group {
-                if left >= 1 { Text("You can miss \(Int(left)) more and still hit \(Fmt.percent(target)).") }
-                else if left >= 0 { Text("Right on your \(Fmt.percent(target)) target. No room for a miss.") }
-                else {
-                    let n = r.keepsNeeded(for: target)
-                    Text("Keep the next \(n) and you're at \(Fmt.percent(target)).")
-                }
-            }
-            .foregroundStyle(.inkSoft)
+    private var empty: some View {
+        VStack(alignment: .leading, spacing: Space.s) {
+            ScreenTitle("Your quilt")
+            Text("Nothing sewn yet. Keep your first promise and it shows up here.").foregroundStyle(.inkSoft)
         }
-        .padding(.horizontal, Space.xs)
+        .padding(.horizontal, Space.page)
+    }
+
+    private func hero(_ rate: Double) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .lastTextBaseline) { NinesText(rate: rate); Spacer(); Text("of what was\nin your control").multilineTextAlignment(.trailing) }
+            VStack(alignment: .leading) { NinesText(rate: rate, size: 60); Text("of what was in your control") }
+        }
+        .font(.ui(.subheadline)).foregroundStyle(.inkSoft).padding(.horizontal, Space.page)
+        .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
+    }
+
+    private func line(_ r: Reliability) -> Text {
+        let target = app.store.profile.reliabilityTarget, left = r.budgetLeft(target: target), goal = Fmt.percent(target)
+        if left >= 1 { return Text("You can miss \(Int(left)) more and still hit \(goal).") }
+        if left >= 0 { return Text("Right on your \(goal) target. No room for a miss.") }
+        return Text("Keep the next \(r.keepsNeeded(for: target)) and you're at \(goal).")
+    }
+
+    @ViewBuilder private func insight(_ e: ReliabilityEngine) -> some View {
+        if let s = SlipPattern.find(e) {
+            let day = Day.fullName(weekday: s.weekday)
+            Button { app.tab = .coach; app.coach.send("\"\(s.title)\" keeps slipping on \(day)s. What would make \(day)s easier?") } label: {
+                HStack(spacing: Space.l) {
+                    Swatch(cloth: .teal, sewn: .missed, size: 46)
+                    VStack(alignment: .leading, spacing: Space.xs) {
+                        Text("\(s.title) slips on \(day)s").display(19)
+                        Text((s.misses == s.total ? "All \(s.total) misses." : "\(s.misses) of \(s.total) misses.") + " Want a \(day) default?").font(.ui(.subheadline)).foregroundStyle(.inkSoft)
+                    }
+                    .multilineTextAlignment(.leading)
+                }
+                .card()
+            }
+            .buttonStyle(.plain).accessibilityHint("Asks your coach")
+        }
+    }
+
+    private func promises(_ e: ReliabilityEngine) -> some View {
+        let rows = app.store.commitments.map { ($0, e.reliability(of: $0)) }.filter { $0.1.rate != nil }.sorted { $0.1.rate! < $1.1.rate! }
+        return VStack(spacing: 0) {
+            ForEach(rows, id: \.0.id) { c, r in
+                NavigationLink(value: c.id) {
+                    HStack(spacing: Space.m) {
+                        Swatch(cloth: c.cloth ?? .teal)
+                        Text(c.title).multilineTextAlignment(.leading)
+                        Spacer(minLength: Space.s)
+                        Text("\(Fmt.number(r.kept)) of \(r.due)").font(.ui(.subheadline)).foregroundStyle(.inkSoft)
+                        Text(Fmt.percent(r.rate!)).display(17).frame(minWidth: 52, alignment: .trailing)
+                    }
+                    .monospacedDigit().frame(minHeight: 44).contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+            }
+        }
     }
 
     private func habits(_ e: ReliabilityEngine, _ r: Reliability) -> some View {
         let b = e.bounceBack()
         return HStack(alignment: .top, spacing: Space.m) {
-            stat(r.honesty.map(Fmt.percent) ?? "–", "Honest", "of days on the record, good or bad")
+            stat(r.honesty.map(Fmt.percent) ?? "–", "Honest", "of promises on the record, kept or missed")
             stat(b.misses > 0 ? "\(b.bounced) of \(b.misses)" : "–", "Bounced back", "times you kept the next one after a miss")
         }
         .fixedSize(horizontal: false, vertical: true)
     }
     private func stat(_ v: String, _ t: String, _ d: String) -> some View {
         VStack(alignment: .leading, spacing: Space.xs) {
-            Text(v).font(.display(.title2)).monospacedDigit()
-            Text(t).font(.ui(.subheadline, .semibold)).padding(.top, Space.xs)
+            Text(v).display(28).monospacedDigit()
+            Text(t).font(.ui(.subheadline, .semibold))
             Text(d).font(.ui(.footnote)).foregroundStyle(.inkSoft).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
-        .card(Space.l)
-    }
-
-    private func promises(_ e: ReliabilityEngine) -> some View {
-        let rows = app.store.commitments.map { ($0, e.reliability(of: $0)) }.filter { $0.1.rate != nil }.sorted { $0.1.rate! < $1.1.rate! }
-        return VStack(spacing: 0) {
-            ForEach(Array(rows.enumerated()), id: \.element.0.id) { i, x in
-                if i > 0 { Divider().padding(.leading, Space.l) }
-                NavigationLink(value: x.0.id) {
-                    VStack(alignment: .leading, spacing: Space.s) {
-                        HStack {
-                            Text(x.0.title).font(.ui(.headline))
-                            Spacer()
-                            Text(Fmt.percent(x.1.rate!)).font(.ui(.headline)).monospacedDigit()
-                            Image(systemName: "chevron.right").font(.ui(.footnote, .semibold)).foregroundStyle(.inkFaint)
-                        }
-                        GeometryReader { g in
-                            Capsule().fill(Color.raised)
-                            Capsule().fill(Color.accent).frame(width: max(6, g.size.width * x.1.rate!))
-                        }
-                        .frame(height: 6).accessibilityHidden(true)
-                    }
-                    .padding(Space.l).contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .background(Color.surface, in: .corner(.card))
+        .card(Space.l).accessibilityElement(children: .combine)
     }
 
     // MARK: Results
@@ -105,7 +123,7 @@ struct ProgressScreen: View {
         if !groups.isEmpty {
             VStack(alignment: .leading, spacing: Space.m) {
                 SectionTitle("Results")
-                Text("These follow from the promises. Check in on them, don't chase them.").font(.ui(.subheadline)).foregroundStyle(.inkSoft).padding(.horizontal, Space.xs)
+                Text("These follow from the promises. Check in on them, don't chase them.").font(.ui(.subheadline)).foregroundStyle(.inkSoft)
                 VStack(spacing: 0) {
                     ForEach(Array(groups.prefix(8).enumerated()), id: \.element.key) { i, g in
                         if i > 0 { Divider().padding(.leading, Space.l) }
@@ -126,7 +144,8 @@ struct ProgressScreen: View {
                     ForEach(Array(done.enumerated()), id: \.element.id) { i, s in
                         if i > 0 { Divider().padding(.leading, Space.l) }
                         NavigationLink { SessionDetail(session: s) } label: {
-                            HStack {
+                            HStack(spacing: Space.m) {
+                                SmallCabin(cabin: s.cabin).frame(width: 44, height: 44)
                                 VStack(alignment: .leading, spacing: Space.hair) {
                                     Text(s.title).font(.ui(.headline))
                                     Text(s.day.friendly).font(.ui(.subheadline)).foregroundStyle(.inkSoft)
@@ -146,71 +165,64 @@ struct ProgressScreen: View {
     }
 }
 
-/// Four weeks as a calendar. Each day is one circle, filled by how much of it was kept.
-private struct DayGrid: View {
+/// The last 28 days, seven across, on dark batting. Gaps are where nothing was sewn.
+private struct QuiltGrid: View {
     @Environment(AppModel.self) private var app
-    let engine: ReliabilityEngine
-    @State private var picked: Day?
 
     var body: some View {
-        let start = Day.today.weekStart.adding(-21)
-        let days = Dictionary(uniqueKeysWithValues: engine.days(28).map { ($0.day, $0.value) })
-        VStack(alignment: .leading, spacing: Space.m) {
-            Grid(horizontalSpacing: 0, verticalSpacing: Space.s) {
-                GridRow { ForEach(Day.weekdayNames, id: \.self) { Text($0.prefix(1)).font(.ui(.caption)).foregroundStyle(.inkSoft).frame(maxWidth: .infinity) } }
-                ForEach(0..<4, id: \.self) { w in
-                    GridRow { ForEach(0..<7, id: \.self) { d in cell(start.adding(w * 7 + d), days[start.adding(w * 7 + d)]) } }
-                }
+        @Bindable var app = app
+        let days = (0..<28).map { Day.today.adding($0 - 27) }
+        VStack(alignment: .leading, spacing: Space.s) {
+            HStack(spacing: 0) {
+                ForEach(days.prefix(7), id: \.self) { Text($0.date.formatted(.dateTime.weekday(.narrow))).font(.ui(.footnote, .semibold)).foregroundStyle(.inkSoft).frame(maxWidth: .infinity) }
             }
-            if let picked { detail(picked) } else { legend }
+            .accessibilityHidden(true)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 0) {
+                ForEach(days, id: \.self) { cell($0) }
+            }
+            .background(Color.batting)
+            if let d = app.quiltDay, days.contains(d) { detail(d) }
+            else { Text("Tap a day to open it.").font(.ui(.footnote)).foregroundStyle(.inkSoft).padding(.horizontal, Space.page).padding(.top, Space.xs) }
         }
-        .animation(.quick, value: picked)
+        .animation(.quick, value: app.quiltDay)
     }
 
-    private func cell(_ day: Day, _ r: Reliability?) -> some View {
-        let future = day > .today, rate = r?.rate
-        return Button { picked = picked == day ? nil : day; Haptics.soft() } label: {
-            ZStack {
-                if future || rate == nil { Circle().fill(Color.raised).frame(width: 6, height: 6) }
-                else if let rate {
-                    Circle().stroke(Color.raised, lineWidth: Stroke.ring).padding(Stroke.ring / 2)
-                    if rate >= 1 { Circle().fill(Color.accent) }
-                    else { Circle().trim(from: 0, to: rate).stroke(Color.accent, style: .init(lineWidth: Stroke.ring, lineCap: .butt)).rotationEffect(.degrees(-90)).padding(Stroke.ring / 2) }
-                }
-            }
-            .frame(width: 30, height: 30).padding(Space.xs)
-            .overlay { if picked == day { Circle().strokeBorder(Color.ink, lineWidth: Stroke.line) } else if day == .today { Circle().strokeBorder(Color.inkGhost, lineWidth: Stroke.fine) } }
-            .frame(maxWidth: .infinity, minHeight: 44).contentShape(.rect)
+    private func cell(_ day: Day) -> some View {
+        let p = app.store.pieces(on: day), picked = app.quiltDay == day, r = Reliability(p.map { .init(commitmentID: $0.id, day: day, outcome: $0.outcome) })
+        return Button { app.quiltDay = picked ? nil : day; Haptics.tick() } label: {
+            SmallDay(pieces: p, day: day).frame(height: 62)
+                .overlay { Rectangle().stroke(Color.batting, lineWidth: 1) }
+                .overlay { if picked { Rectangle().inset(by: 1.5).stroke(Cloth.mustard.color, lineWidth: 3) } else if day == .today { Rectangle().inset(by: 1.25).stroke(.white, lineWidth: 2.5) } }
+                .contentShape(.rect)
         }
-        .buttonStyle(.plain).disabled(future)
-        .accessibilityLabel(day.friendly).accessibilityValue(rate.map { "\(Fmt.percent($0)) kept" } ?? "Nothing due")
-    }
-
-    private var legend: some View {
-        Text("A full circle is a day you kept everything. A dot means nothing was due. Tap a day to see it.").font(.ui(.footnote)).foregroundStyle(.inkSoft)
+        .buttonStyle(.plain)
+        .accessibilityLabel(day.friendly).accessibilityValue(p.isEmpty ? "Nothing due" : r.due == 0 ? "Nothing settled yet" : "\(Fmt.number(r.kept)) of \(r.due) kept").accessibilityAddTraits(picked ? .isSelected : [])
     }
 
     private func detail(_ day: Day) -> some View {
-        let due = app.store.due(on: day)
-        return VStack(alignment: .leading, spacing: Space.s) {
-            HStack {
-                Text(day.friendly).font(.ui(.subheadline, .semibold))
-                if app.store.honestDays[day] != nil { Text("Honest day").font(.ui(.footnote)).foregroundStyle(.inkSoft) }
+        let due = app.store.pieces(on: day)
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(day.friendly).display(20)
+                if app.store.honestDays[day] != nil { Text("Owned a bad day").font(.ui(.footnote)).foregroundStyle(.inkSoft) }
+                Spacer()
+                Button("Close", systemImage: "xmark") { app.quiltDay = nil }.labelStyle(.iconOnly).foregroundStyle(.inkSoft).frame(width: 44, height: 44)
             }
-            if due.isEmpty { Text("Nothing was due.").font(.ui(.subheadline)).foregroundStyle(.inkSoft) }
-            ForEach(due, id: \.commitment.id) { d in
+            if due.isEmpty { Text("Nothing was due.").foregroundStyle(.inkSoft) }
+            ForEach(due) { d in
                 Menu { LogMenu(commitment: d.commitment, day: day) } label: {
-                    HStack(spacing: Space.s) {
-                        OutcomeMark(outcome: d.outcome, size: 13)
-                        Text(d.commitment.title).foregroundStyle(.ink)
+                    HStack(spacing: Space.m) {
+                        Swatch(cloth: d.cloth, sewn: Sewn(d.outcome))
+                        Text(d.commitment.title).foregroundStyle(.ink).multilineTextAlignment(.leading)
                         Spacer()
-                        Text(d.outcome.spoken).foregroundStyle(.inkSoft)
+                        Text(d.outcome.spoken).font(.ui(.subheadline)).foregroundStyle(.inkSoft)
                     }
-                    .font(.ui(.subheadline)).frame(minHeight: 32).contentShape(.rect)
+                    .frame(minHeight: 44).contentShape(.rect)
                 }
                 .buttonStyle(.plain)
             }
         }
+        .padding(.horizontal, Space.page)
     }
 }
 
@@ -228,17 +240,17 @@ private struct TrendChart: View {
         let shown = near ?? points.last!, low = min(0.5, (points.compactMap(\.value.rate).min() ?? 0.5) - 0.05)
         VStack(alignment: .leading, spacing: Space.m) {
             VStack(alignment: .leading, spacing: Space.hair) {
-                Text(Fmt.percent(shown.value.rate ?? 0)).font(.display(.title2)).monospacedDigit()
+                Text(Fmt.percent(shown.value.rate ?? 0)).display(24).monospacedDigit()
                 Text("28 days to \(shown.day.date.formatted(.dateTime.day().month()))").font(.ui(.footnote)).foregroundStyle(.inkSoft)
             }
             Chart {
-                RuleMark(y: .value("Target", target)).foregroundStyle(Color.inkGhost).lineStyle(.init(lineWidth: Stroke.fine, dash: [4, 4]))
+                RuleMark(y: .value("Target", target)).foregroundStyle(Color.hairline).lineStyle(.init(lineWidth: Stroke.fine, dash: [4, 4]))
                     .annotation(position: .top, alignment: .leading, spacing: Space.hair) { Text("Target \(Fmt.percent(target))").font(.ui(.caption2)).foregroundStyle(.inkSoft) }
                 ForEach(points, id: \.day) { p in
-                    LineMark(x: .value("Day", p.day.date), y: .value("Reliability", p.value.rate ?? 0)).foregroundStyle(Color.accent).lineStyle(.init(lineWidth: Stroke.line, lineCap: .round, lineJoin: .round)).interpolationMethod(.monotone)
+                    LineMark(x: .value("Day", p.day.date), y: .value("Reliability", p.value.rate ?? 0)).foregroundStyle(Color.ink).lineStyle(.init(lineWidth: Stroke.line, lineCap: .round, lineJoin: .round)).interpolationMethod(.monotone)
                 }
                 if near != nil { RuleMark(x: .value("Day", shown.day.date)).foregroundStyle(Color.hairline) }
-                PointMark(x: .value("Day", shown.day.date), y: .value("Reliability", shown.value.rate ?? 0)).foregroundStyle(Color.accent).symbolSize(90)
+                PointMark(x: .value("Day", shown.day.date), y: .value("Reliability", shown.value.rate ?? 0)).foregroundStyle(Color.ink).symbolSize(90)
             }
             .chartYScale(domain: low...1.0)
             .chartYAxis { AxisMarks(values: [0.5, 0.75, 1]) { v in AxisGridLine().foregroundStyle(Color.hairline); AxisValueLabel { Text(Fmt.percent(v.as(Double.self) ?? 0)) } } }
@@ -294,10 +306,10 @@ private struct PromiseDetail: View {
                     }
                     VStack(spacing: 0) {
                         ForEach(Array(past.enumerated()), id: \.element.id) { i, o in
-                            if i > 0 { Divider().padding(.leading, 46) }
+                            if i > 0 { Divider().padding(.leading, 50) }
                             Menu { LogMenu(commitment: c, day: o.day) } label: {
                                 HStack(spacing: Space.m) {
-                                    OutcomeMark(outcome: o.outcome, size: 14)
+                                    Swatch(cloth: c.cloth ?? .teal, sewn: Sewn(o.outcome), size: 22)
                                     Text(o.day.friendly).foregroundStyle(.ink)
                                     Spacer()
                                     Text(o.outcome.spoken).foregroundStyle(.inkSoft)
@@ -324,10 +336,12 @@ private struct SessionDetail: View {
     @State private var confirm = false
 
     var body: some View {
+        let cloths = session.cloths
         ScrollView {
             VStack(alignment: .leading, spacing: Space.xxl) {
+                SmallCabin(cabin: session.cabin, seam: 2).frame(width: 150, height: 150)
                 VStack(alignment: .leading, spacing: Space.xs) {
-                    Text(session.title).font(.display(.title))
+                    Text(session.title).display(30)
                     Text("\(session.day.friendly), \(Fmt.duration(Int((session.endedAt ?? session.startedAt).timeIntervalSince(session.startedAt)) / 60 * 60))").foregroundStyle(.inkSoft)
                     if let n = session.note { Text(n).padding(.top, Space.xs) }
                 }
@@ -341,8 +355,8 @@ private struct SessionDetail: View {
                                     Text(e.name).font(.ui(.headline))
                                     ForEach(e.sets) { s in
                                         HStack(spacing: Space.s) {
-                                            OutcomeMark(outcome: s.status == .done ? .kept(1) : s.status == .missed ? .honestMiss : .unlogged, size: 12)
-                                            Text(s.summary).monospacedDigit().foregroundStyle(s.status == .done ? .ink : .inkSoft)
+                                            Swatch(cloth: cloths[e.id] ?? .teal, sewn: Sewn(s.status), size: 16)
+                                            Text(s.summary).monospacedDigit().accessibilityValue(s.status == .done ? "done" : s.status == .missed ? "missed" : "not done").foregroundStyle(s.status == .done ? .ink : .inkSoft)
                                         }
                                         .font(.ui(.subheadline)).accessibilityElement(children: .combine)
                                     }

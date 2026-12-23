@@ -9,31 +9,32 @@ struct PlanView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.xxl) {
                     if let p = app.store.plan {
-                        VStack(alignment: .leading, spacing: Space.s) {
-                            Text(p.title).font(.display(.title)).fixedSize(horizontal: false, vertical: true)
-                            Text(p.summary).foregroundStyle(.inkSoft)
-                        }
-                        .padding(.horizontal, Space.xs)
                         week
-                        if !p.workouts.isEmpty { workouts(p.workouts) }
-                        if let n = p.nutrition { nutrition(n) }
-                        if !app.store.profile.goals.isEmpty { goals }
-                        history
+                        VStack(alignment: .leading, spacing: Space.xxl) {
+                            VStack(alignment: .leading, spacing: Space.s) {
+                                Text(p.title).display(28).fixedSize(horizontal: false, vertical: true)
+                                Text(p.summary).foregroundStyle(.inkSoft)
+                            }
+                            if !p.workouts.isEmpty { workouts(p.workouts) }
+                            if let n = p.nutrition { nutrition(n) }
+                            if !app.store.profile.goals.isEmpty { goals }
+                            history
+                            Button("Change something") { app.ask("I'd like to change ") }.buttonStyle(.quiet)
+                        }
+                        .padding(.horizontal, Space.page)
                     } else {
                         VStack(alignment: .leading, spacing: Space.m) {
-                            Text("No plan yet").font(.display(.title))
+                            ScreenTitle("No plan yet")
                             Text("Tell your coach what you're after and they'll put one together.").foregroundStyle(.inkSoft)
                             Button("Talk to your coach") { app.tab = .coach }.buttonStyle(.primary)
                         }
+                        .padding(.horizontal, Space.page)
                     }
                 }
-                .padding(.horizontal, Space.l).padding(.top, Space.s).padding(.bottom, Space.xxl)
+                .padding(.top, Space.s).padding(.bottom, Space.xxl)
             }
             .background(Color.canvas.ignoresSafeArea())
-            .navigationTitle("Plan").toolbarTitleDisplayMode(.inline)
-            .toolbar {
-                if app.store.plan != nil { ToolbarItem(placement: .topBarTrailing) { Button("Change something", systemImage: "square.and.pencil") { app.ask("I'd like to change ") } } }
-            }
+            .toolbarVisibility(.hidden, for: .navigationBar)
             .navigationDestination(for: Workout.self) { WorkoutDetail(id: $0.id) }
             .confirmationDialog("Go back to this plan?", isPresented: Binding(get: { restoring != nil }, set: { if !$0 { restoring = nil } }), titleVisibility: .visible, presenting: restoring) { v in
                 Button("Use this plan") { try? app.store.restorePlan(v.id) }
@@ -41,35 +42,32 @@ struct PlanView: View {
         }
     }
 
-    /// Promises against the days of the week.
+    /// The next seven days, each as the block it will be.
     private var week: some View {
-        let active = app.store.commitments.filter { $0.isActive(on: .today) }
-        let start = Day.today.weekStart
-        let e = app.store.engine()
-        return VStack(alignment: .leading, spacing: Space.m) {
-            SectionTitle("This week")
-            VStack(spacing: Space.l) {
-                HStack(spacing: 0) {
-                    Color.clear.frame(height: 1)
-                    ForEach(0..<7, id: \.self) { i in
-                        Text(String(Day.weekdayNames[i].prefix(1))).font(.ui(.caption, start.adding(i) == .today ? .bold : .regular)).foregroundStyle(start.adding(i) == .today ? .ink : .inkSoft).frame(width: 27)
-                    }
-                }
-                ForEach(active) { c in
-                    let o = Dictionary(e.occurrences(of: c, in: start...start.adding(6)).map { ($0.day, $0.outcome) }, uniquingKeysWith: { a, _ in a })
-                    HStack(spacing: 0) {
-                        VStack(alignment: .leading, spacing: Space.hair) {
-                            Text(c.title).font(.ui(.subheadline, .semibold)).lineLimit(2)
-                            Text(c.schedule(on: .today)?.label ?? "").font(.ui(.caption)).foregroundStyle(.inkSoft).lineLimit(1)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        ForEach(0..<7, id: \.self) { i in OutcomeMark(outcome: o[start.adding(i)], size: 14).frame(width: 27) }
-                    }
-                    .accessibilityElement(children: .combine)
-                }
-            }
-            .card()
+        let recent = app.store.planVersions.last.flatMap { $0.date > .now.addingTimeInterval(-7 * 86400) ? $0.reason : nil }
+        return VStack(alignment: .leading, spacing: Space.l) {
+            ScreenTitle("Next seven days").padding(.horizontal, Space.page)
+            if let recent { CoachTexts(texts: [recent]).padding(.horizontal, Space.l) }
+            VStack(spacing: 1) { ForEach(1..<8, id: \.self) { day(Day.today.adding($0)) } }
         }
+    }
+
+    @ViewBuilder private func day(_ d: Day) -> some View {
+        let p = app.store.pieces(on: d), w = p.lazy.compactMap { $0.commitment.workoutID }.compactMap(app.store.workout).first
+        let name = w?.title ?? (p.isEmpty ? "Nothing due" : p.first { $0.commitment.isWorkout }?.commitment.title ?? "Rest from training")
+        let detail = (p.isEmpty ? "A day off" : "\(p.count) promise\(p.count == 1 ? "" : "s")") + (app.store.isChanged(d) ? ", changed by coach" : "")
+        let row = HStack(spacing: Space.l) {
+            SmallDay(pieces: p, day: d, seam: 1.8, ahead: true).frame(width: 74, height: 72).background(p.isEmpty ? Color.restCloth.opacity(0.5) : .clear)
+            VStack(alignment: .leading, spacing: Space.hair) {
+                Text(name).display(20)
+                Text(detail).font(.ui(.subheadline)).foregroundStyle(.inkSoft)
+            }
+            .multilineTextAlignment(.leading)
+            Spacer(minLength: Space.s)
+            Text(d.date.formatted(.dateTime.weekday(.abbreviated))).font(.ui(.subheadline, .semibold)).foregroundStyle(.inkSoft)
+        }
+        .padding(.trailing, Space.page).contentShape(.rect).accessibilityElement(children: .combine)
+        if let w { NavigationLink(value: w) { row }.buttonStyle(.plain) } else { row }
     }
 
     private func workouts(_ w: [Workout]) -> some View {
@@ -77,10 +75,11 @@ struct PlanView: View {
             SectionTitle("Workouts")
             ForEach(w) { w in
                 NavigationLink(value: w) {
-                    HStack {
+                    HStack(spacing: Space.m) {
+                        SmallCabin(cabin: Session(workout: w).cabin).frame(width: 48, height: 48)
                         VStack(alignment: .leading, spacing: Space.xs) {
                             Text(w.title).font(.ui(.headline))
-                            Text([w.minutes.map { "\($0) min" }, w.focus].compactMap { $0 }.joined(separator: " · ")).font(.ui(.subheadline)).foregroundStyle(.inkSoft)
+                            Text([w.minutes.map { "\($0) min" }, w.focus].compactMap { $0 }.joined(separator: ", ")).font(.ui(.subheadline)).foregroundStyle(.inkSoft)
                         }
                         Spacer()
                         Image(systemName: "chevron.right").font(.ui(.subheadline, .semibold)).foregroundStyle(.inkFaint)
@@ -180,8 +179,8 @@ struct WorkoutDetail: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.xxl) {
                     VStack(alignment: .leading, spacing: Space.xs) {
-                        Text(w.title).font(.display(.title))
-                        Text([w.minutes.map { "\($0) min" }, w.focus].compactMap { $0 }.joined(separator: " · ")).foregroundStyle(.inkSoft)
+                        Text(w.title).display(30)
+                        Text([w.minutes.map { "\($0) min" }, w.focus].compactMap { $0 }.joined(separator: ", ")).foregroundStyle(.inkSoft)
                     }
                     .padding(.horizontal, Space.xs)
                     ForEach(w.blocks) { b in
@@ -200,13 +199,13 @@ struct WorkoutDetail: View {
                 .padding(.horizontal, Space.l).padding(.bottom, Space.xl)
             }
             .background(Color.canvas.ignoresSafeArea())
-            .safeAreaInset(edge: .bottom) { Button("Start workout") { app.start(w) }.buttonStyle(.primary).padding(.horizontal, Space.xl).padding(.bottom, Space.s) }
+            .safeAreaInset(edge: .bottom) { Button("Start workout") { app.start(w) }.buttonStyle(.cloth(app.store.commitments.first { $0.workoutID == w.id }?.cloth ?? .teal)).padding(.horizontal, Space.page).padding(.bottom, Space.s) }
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Change this workout", systemImage: "square.and.pencil") { app.ask("In \(w.title), I'd like to ") } } }
         }
     }
 
     private func row(_ e: Exercise) -> some View {
-        let m = MovementLibrary.movement(e.movement) ?? MovementLibrary.match(name: e.name)
+        let m = e.demo
         return Button { if let m { app.sheet = .movement(m.id) } } label: {
             HStack {
                 VStack(alignment: .leading, spacing: Space.hair) {

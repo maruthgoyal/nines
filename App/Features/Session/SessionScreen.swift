@@ -29,36 +29,31 @@ struct SessionScreen: View {
     }
 
     @ViewBuilder private func live(_ s: Session) -> some View {
-        VStack(spacing: 0) {
-            header(s)
-            SetBar(session: s).padding(.horizontal, Space.xl).padding(.top, Space.xs)
-            if let step = s.current { StepView(session: s, step: step).id(step.exercise.id).transition(.opacity) } else { AllDone(session: s, finish: finish) }
+        Group {
+            if s.current == nil { AllDone(session: s, minimise: minimise, finish: finish) }
+            else if let t = s.timer, t.kind == .rest { RestView(session: s, timer: t, minimise: minimise) { menu(s) } }
+            else if let t = s.timer, let step = s.step(t.setID) { HoldView(session: s, step: step, timer: t, minimise: minimise) { showList = true } }
+            else if let step = s.current { StepView(session: s, step: step, minimise: minimise) { showList = true }.id(step.exercise.id) }
         }
-        .animation(.standard, value: s.current?.exercise.id)
-        .sheet(isPresented: $showList) { SessionList(finish: { showList = false; finish() }) }
+        .transition(.opacity)
+        .animation(.quick, value: s.timer?.kind).animation(.standard, value: s.current?.exercise.id)
+        .sheet(isPresented: $showList) { SessionList { showList = false; confirmEnd = true } }
         .confirmationDialog("End this workout?", isPresented: $confirmEnd, titleVisibility: .visible) {
             Button("Finish and log it") { finish() }
             Button("Discard it", role: .destructive) { app.store.discardSession(); app.showSession = false }
         } message: { Text("\(s.doneCount) of \(s.totalCount) sets done.") }
     }
 
-    private func header(_ s: Session) -> some View {
-        HStack {
-            Button { app.showSession = false } label: { Image(systemName: "chevron.down").frame(width: 44, height: 44).contentShape(.circle) }.accessibilityLabel("Minimise")
-            Spacer()
-            VStack(spacing: Space.hair) {
-                Text(s.title).font(.ui(.headline)).lineLimit(1)
-                Text(timerInterval: s.startedAt...Date.distantFuture, countsDown: false).font(.ui(.caption)).foregroundStyle(.inkSoft).monospacedDigit().multilineTextAlignment(.center)
-            }
-            Spacer()
-            Menu {
-                Button("All exercises", systemImage: "list.bullet") { showList = true }
-                if s.steps.contains(where: { $0.set.finishedAt != nil }) { Button("Undo last set", systemImage: "arrow.uturn.backward") { try? app.store.updateSession { $0.undo() } } }
-                Button("Form check", systemImage: "video") { app.sheet = .formCheck(exercise: s.current?.exercise.name) }
-                Button("End workout", systemImage: "flag.checkered") { confirmEnd = true }
-            } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44).contentShape(.circle) }.accessibilityLabel("More")
-        }
-        .font(.ui(.headline)).foregroundStyle(.ink).padding(.horizontal, Space.m)
+    private func minimise() { app.showSession = false }
+
+    private func menu(_ s: Session) -> some View {
+        Menu {
+            Button("All exercises", systemImage: "list.bullet") { showList = true }
+            Button("Undo last set", systemImage: "arrow.uturn.backward") { try? app.store.updateSession { $0.undo() }; Haptics.soft() }
+            Button("Form check", systemImage: "video") { app.sheet = .formCheck(exercise: s.current?.exercise.name) }
+            Button("End workout", systemImage: "flag.checkered") { confirmEnd = true }
+        } label: { Image(systemName: "ellipsis").font(.icon(20, .bold)).frame(width: 48, height: 48).contentShape(.rect) }
+            .foregroundStyle(.ink).accessibilityLabel("More")
     }
 
     private func finish() {
@@ -68,78 +63,142 @@ struct SessionScreen: View {
     }
 }
 
-/// Every set as one segment, grouped by block.
-struct SetBar: View {
-    let session: Session
+// MARK: - Shared pieces
 
+private struct Minimise: View {
+    var ink = Color.ink
+    let run: () -> Void
     var body: some View {
-        let steps = session.steps, now = session.current?.id
-        HStack(spacing: Space.s) {
-            ForEach(session.blocks) { b in
-                let mine = steps.filter { $0.block.id == b.id }
-                HStack(spacing: 2.5) {
-                    ForEach(mine) { s in
-                        Capsule().fill(s.set.status == .done ? Color.accent : s.id == now ? .ink : s.set.status == .missed ? .inkGhost : Color.hairline).frame(height: 5)
-                    }
-                }
-                .layoutPriority(Double(mine.count))
-            }
-        }
-        .accessibilityElement().accessibilityLabel("\(session.doneCount) of \(session.totalCount) sets done, \(session.missedCount) missed")
+        Button(action: run) { Image(systemName: "chevron.down").font(.icon(20, .bold)).frame(width: 48, height: 48).contentShape(.rect) }
+            .buttonStyle(.plain).foregroundStyle(ink).accessibilityLabel("Minimise")
     }
 }
 
+/// How the block is coming along. Opens every set.
+private struct CabinTile: View {
+    let session: Session
+    let open: () -> Void
+    var body: some View {
+        Button(action: open) {
+            SmallCabin(cabin: session.cabin).frame(width: 52, height: 52).padding(Space.xs).background(Color.surface, in: .corner(.button))
+        }
+        .buttonStyle(.plain).accessibilityLabel("All exercises").accessibilityValue(session.spoken).accessibilityIdentifier("all-exercises")
+    }
+}
+
+extension Session {
+    var spoken: String { "\(doneCount) of \(totalCount) sets done" + (missedCount > 0 ? ", \(missedCount) missed" : "") }
+    var minutes: Int { max(1, Int((endedAt ?? .now).timeIntervalSince(startedAt) / 60)) }
+}
+
+private extension Session.Step {
+    /// "Set 3 of 4, each side. Knees out, chest tall."
+    var line: String {
+        let place = ["Set \(number) of \(exercise.sets.count)", self.set.side, self.set.reps == nil ? nil : self.set.label, self.set.rpe.map { "RPE \(Fmt.number($0))" }].compactMap { $0 }.joined(separator: ", ")
+        return place + "." + ((exercise.cue ?? block.note).map { " \($0)" + ($0.last?.isPunctuation == true ? "" : ".") } ?? "")
+    }
+}
+
+/// Content that takes what it needs, under a stage that takes the rest. Scrolls when text is huge.
+private struct Staged<Stage: View, Details: View, Actions: View>: View {
+    @Environment(\.dynamicTypeSize) private var type
+    @ViewBuilder var stage: Stage
+    @ViewBuilder var details: Details
+    @ViewBuilder var actions: Actions
+
+    var body: some View {
+        if type >= .accessibility1 {
+            ScrollView { VStack(spacing: 0) { stage.frame(height: 300); details } }.ignoresSafeArea(edges: .top)
+                .safeAreaInset(edge: .bottom) { actions.padding(.top, Space.s).background(Color.canvas) }
+        } else {
+            VStack(spacing: 0) {
+                stage.frame(minHeight: 180, maxHeight: .infinity)
+                details.fixedSize(horizontal: false, vertical: true)
+                actions
+            }
+            .ignoresSafeArea(edges: .top)
+        }
+    }
+}
+
+// MARK: - A set
+
 private struct StepView: View {
     @Environment(AppModel.self) private var app
-    let session: Session
-    let step: Session.Step
+    @Environment(\.dynamicTypeSize) private var type
+    let session: Session, step: Session.Step
+    let minimise: () -> Void, showAll: () -> Void
     @State private var reps: Int?
     @State private var weight: Double?
 
     private var set: WorkSet { step.set }
-    private var hold: Session.SetTimer? { session.timer.flatMap { $0.kind == .hold && $0.setID == step.id ? $0 : nil } }
-    private var rest: Session.SetTimer? { session.timer.flatMap { $0.kind == .rest ? $0 : nil } }
+    private var cloth: Cloth { session.cloths[step.exercise.id] ?? .teal }
 
     var body: some View {
-        VStack(spacing: 0) {
-            GeometryReader { g in ExerciseDemo(exercise: step.exercise, height: g.size.height) }.frame(minHeight: 150)
-
-            VStack(spacing: Space.xs) {
-                Text(step.block.title).font(.ui(.subheadline, .medium)).foregroundStyle(.inkSoft)
-                Text(step.exercise.name).font(.ui(.title2, .bold)).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8)
-                if let c = step.exercise.cue ?? step.block.note { Text(c).foregroundStyle(.inkSoft).multilineTextAlignment(.center) }
+        Staged { stage } details: {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(step.exercise.name).display(34).lineLimit(2).minimumScaleFactor(0.7).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                Text(step.line).foregroundStyle(.inkSoft).lineLimit(type >= .accessibility1 ? nil : 3).padding(.top, Space.xs)
+                target.padding(.vertical, 22)
             }
-            .padding(.horizontal, Space.xl)
-
-            Group {
-                if let rest { RestDial(timer: rest) } else if let hold { HoldDial(timer: hold) } else { target }
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Space.page).padding(.top, Space.xl)
+        } actions: {
+            VStack(spacing: Space.m) {
+                buttons
+                HStack {
+                    if let last = lastTime { Text(last).font(.ui(.subheadline)).foregroundStyle(.inkSoft).monospacedDigit() }
+                    Spacer()
+                    CoachChip { app.sheet = .sessionChat }
+                }
             }
-            .frame(height: 176).frame(maxWidth: .infinity)
-
-            actions.padding(.horizontal, Space.xl)
-            footer.padding(.horizontal, Space.xl).padding(.top, Space.s).padding(.bottom, Space.s)
+            .padding(.horizontal, Space.page).padding(.bottom, Space.s)
         }
         .onChange(of: step.id) { reps = nil; weight = nil }
     }
 
-    // MARK: The target
+    private var stage: some View {
+        let demo = step.exercise.demo
+        return ZStack(alignment: .top) {
+            if let demo {
+                Button { app.sheet = .movement(demo.id) } label: { FigureStage(movement: demo, cloth: cloth, top: 72).contentShape(.rect) }
+                    .buttonStyle(.plain).accessibilityLabel("\(demo.name) in 3D")
+            } else {
+                cloth.color
+                VStack(spacing: Space.m) {
+                    Text("No 3D demo for this one yet").font(.ui(.subheadline))
+                    Button("Ask how to do it") { app.sheet = .sessionChat; app.coach.send("How do I do \(step.exercise.name)? Talk me through it.") }
+                        .font(.ui(.subheadline, .semibold)).padding(.horizontal, Space.l).frame(minHeight: 44).background(cloth.floor, in: .corner(.button)).buttonStyle(.plain)
+                }
+                .foregroundStyle(cloth.ink).frame(maxHeight: .infinity).padding(.top, 72)
+            }
+            HStack(alignment: .top) { Minimise(ink: cloth.ink, run: minimise); Spacer(); CabinTile(session: session, open: showAll) }
+                .padding(.horizontal, Space.s).safeAreaPadding(.top, 58)
+        }
+    }
 
     private var target: some View {
-        VStack(spacing: Space.s) {
-            Text(["Set \(step.number) of \(step.exercise.sets.count)", set.side, set.reps == nil ? nil : set.label, set.rpe.map { "RPE \(Fmt.number($0))" }].compactMap { $0 }.joined(separator: " · "))
-                .font(.ui(.subheadline)).foregroundStyle(.inkSoft).monospacedDigit()
-            HStack(spacing: Space.xxl) {
-                if set.reps != nil {
-                    Adjuster(value: reps.map(String.init) ?? set.headline, unit: "reps", down: { reps = max(0, (reps ?? set.reps!) - 1) }, up: { reps = (reps ?? set.reps!) + 1 })
-                } else {
-                    Text(set.headline).font(.display(.largeTitle)).monospacedDigit()
-                }
-                if let w = set.weight, w > 0 {
-                    let unit = set.weightUnit ?? "kg", jump = unit == "lb" ? 5 : 2.5
-                    Adjuster(value: Fmt.number(weight ?? w), unit: unit, down: { weight = max(0, (weight ?? w) - jump) }, up: { weight = (weight ?? w) + jump })
-                }
+        let hasWeight = (set.weight ?? 0) > 0
+        return HStack(alignment: .top, spacing: Space.m) {
+            if set.reps != nil {
+                Adjuster(value: reps.map(String.init) ?? set.headline, unit: "reps", down: { reps = max(0, (reps ?? set.reps!) - 1) }, up: { reps = (reps ?? set.reps!) + 1 })
+            } else {
+                Text(set.headline).display(58, .black).monospacedDigit().lineLimit(1).minimumScaleFactor(0.4).frame(maxWidth: .infinity, alignment: hasWeight ? .center : .leading)
             }
-            if let last = lastTime { Text(last).font(.ui(.footnote)).foregroundStyle(.inkSoft).monospacedDigit() }
+            if hasWeight {
+                let w = set.weight!, unit = set.weightUnit ?? "kg", jump = unit == "lb" ? 5 : 2.5
+                Adjuster(value: Fmt.number(weight ?? w), unit: unit, down: { weight = max(0, (weight ?? w) - jump) }, up: { weight = (weight ?? w) + jump })
+            }
+        }
+    }
+
+    private var buttons: some View {
+        HStack(spacing: Space.m) {
+            Button("Missed") { app.mark(step.id, .missed, reps: reps, weight: weight) }.buttonStyle(.admit).containerRelativeFrame(.horizontal) { w, _ in w * 0.29 }
+            if set.isHold {
+                Button { Haptics.tap(); try? app.store.updateSession { $0.startHold() } } label: { Label("Start", systemImage: "play.fill") }.buttonStyle(.cloth(cloth))
+            } else {
+                Button { app.mark(step.id, .done, reps: reps, weight: weight) } label: { Label("Done", systemImage: "checkmark") }.buttonStyle(.cloth(cloth)).accessibilityIdentifier("set-done")
+            }
         }
     }
 
@@ -148,48 +207,6 @@ private struct StepView: View {
         guard !sets.isEmpty else { return nil }
         return "Last time \(sets[min(step.number - 1, sets.count - 1)].summary)"
     }
-
-    // MARK: Buttons
-
-    @ViewBuilder private var actions: some View {
-        if rest != nil {
-            HStack(spacing: Space.m) {
-                Button("+30s") { try? app.store.updateSession { $0.extendTimer(by: 30) } }.buttonStyle(.quiet).frame(width: 110)
-                Button("Skip rest") { try? app.store.updateSession { $0.timer = nil } }.buttonStyle(.primary)
-            }
-        } else if let hold {
-            HStack(spacing: Space.m) {
-                Button(hold.pausedRemaining == nil ? "Pause" : "Resume") { try? app.store.updateSession { hold.pausedRemaining == nil ? $0.pauseTimer() : $0.resumeTimer() } }.buttonStyle(.quiet)
-                Button("Stop here") { try? app.store.updateSession { $0.stopHold() }; Haptics.tap() }.buttonStyle(.primary)
-            }
-        } else {
-            HStack(spacing: Space.m) {
-                Button("Missed") { app.mark(step.id, .missed, reps: reps, weight: weight) }.buttonStyle(.quiet).frame(width: 120)
-                if set.isHold {
-                    Button { Haptics.tap(); try? app.store.updateSession { $0.startHold() } } label: { Label("Start \(set.headline)", systemImage: "play.fill") }.buttonStyle(.primary)
-                } else {
-                    Button { app.mark(step.id, .done, reps: reps, weight: weight) } label: { Label("Done", systemImage: "checkmark") }.buttonStyle(.primary)
-                }
-            }
-        }
-    }
-
-    private var footer: some View {
-        HStack {
-            if let n = rest != nil ? session.current : session.next {
-                VStack(alignment: .leading, spacing: Space.hair) {
-                    Text("Next").font(.ui(.caption)).foregroundStyle(.inkSoft)
-                    Text(n.exercise.id == step.exercise.id ? "Set \(n.number), \(n.set.summary)" : n.exercise.name).font(.ui(.subheadline, .medium)).lineLimit(1)
-                }
-            } else { Text("Last set").font(.ui(.subheadline, .medium)).foregroundStyle(.inkSoft) }
-            Spacer()
-            Button { app.sheet = .sessionChat } label: {
-                Label("Coach", systemImage: "bubble.left.fill").font(.ui(.subheadline, .semibold)).padding(.horizontal, Space.l).frame(minHeight: 44)
-            }
-            .foregroundStyle(.ink).floating(.capsule)
-        }
-        .frame(minHeight: 48)
-    }
 }
 
 private struct Adjuster: View {
@@ -197,152 +214,288 @@ private struct Adjuster: View {
     let down: () -> Void, up: () -> Void
 
     var body: some View {
-        VStack(spacing: Space.xs) {
-            HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
-                Text(value).font(.display(.largeTitle)).monospacedDigit().contentTransition(.numericText()).lineLimit(1).minimumScaleFactor(0.6)
+        HStack(alignment: .top, spacing: 0) {
+            step("minus", down)
+            VStack(spacing: 0) {
+                // A range is wider and shrinks; keep its line as tall as a single number's.
+                Text("0").display(58, .black).hidden().frame(maxWidth: .infinity)
+                    .overlay { Text(value).display(58, .black).monospacedDigit().contentTransition(.numericText()).lineLimit(1).minimumScaleFactor(0.4) }
                 Text(unit).font(.ui(.subheadline)).foregroundStyle(.inkSoft)
             }
-            HStack(spacing: 0) {
-                step("minus", down)
-                Divider().frame(height: 18)
-                step("plus", up)
-            }
-            .background(Color.raised, in: .capsule)
+            .frame(maxWidth: .infinity)
+            step("plus", up)
         }
+        .frame(maxWidth: .infinity)
         .animation(.quick, value: value)
         .accessibilityElement(children: .ignore).accessibilityLabel(unit).accessibilityValue(value)
         .accessibilityAdjustableAction { $0 == .increment ? up() : down() }
     }
     private func step(_ symbol: String, _ run: @escaping () -> Void) -> some View {
-        Button { Haptics.soft(); run() } label: { Image(systemName: symbol).font(.ui(.subheadline, .semibold)).frame(width: 52, height: 40).contentShape(.rect) }.buttonStyle(.plain)
+        Button { Haptics.tick(); run() } label: { Image(systemName: symbol).font(.icon(20, .semibold)).foregroundStyle(.inkSoft).frame(width: 40, height: 68).contentShape(.rect) }
+            .buttonStyle(.plain).buttonRepeatBehavior(.enabled)
     }
 }
 
-private struct RestDial: View {
-    let timer: Session.SetTimer
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 0.05, paused: timer.pausedRemaining != nil)) { t in
-            Dial(fraction: timer.remaining(at: t.date) / max(timer.length, 1), text: Fmt.clock(Int(timer.remaining(at: t.date).rounded(.up))), caption: "Rest", color: .ink)
-        }
-    }
-}
+// MARK: - Rest: the block so far, and a countdown
 
-private struct HoldDial: View {
-    let timer: Session.SetTimer
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 0.05, paused: timer.pausedRemaining != nil)) { t in
-            let lead = timer.startedAt.timeIntervalSince(t.date)
-            if lead > 0, timer.pausedRemaining == nil {
-                Dial(fraction: 1, text: "\(Int(lead.rounded(.up)))", caption: "Get set", color: .inkSoft)
-            } else {
-                Dial(fraction: timer.remaining(at: t.date) / max(timer.length, 1), text: Fmt.clock(Int(min(timer.remaining(at: t.date), timer.length).rounded(.up))), caption: timer.pausedRemaining == nil ? "Hold" : "Paused", color: .accent)
-            }
-        }
-    }
-}
-
-private struct Dial: View {
-    let fraction: Double, text: String, caption: String, color: Color
-    var body: some View {
-        ZStack {
-            Circle().stroke(Color.hairline, lineWidth: Stroke.dial)
-            Circle().trim(from: 0, to: min(max(fraction, 0), 1)).stroke(color, style: .init(lineWidth: Stroke.dial, lineCap: .round)).rotationEffect(.degrees(-90))
-            VStack(spacing: 0) {
-                Text(text).font(.display(.largeTitle)).monospacedDigit()
-                Text(caption).font(.ui(.subheadline)).foregroundStyle(.inkSoft)
-            }
-        }
-        .frame(width: 154, height: 154).accessibilityElement(children: .combine)
-    }
-}
-
-private struct AllDone: View {
-    let session: Session
-    let finish: () -> Void
-    var body: some View {
-        VStack(spacing: Space.m) {
-            Spacer()
-            Image(systemName: "checkmark.circle.fill").font(.icon(72)).foregroundStyle(Color.accent)
-            Text("That's everything").font(.display(.title))
-            Text("\(session.doneCount) of \(session.totalCount) sets done").foregroundStyle(.inkSoft).monospacedDigit()
-            Spacer()
-            Button("Finish workout", action: finish).buttonStyle(.primary)
-        }
-        .padding(Space.xl)
-    }
-}
-
-private struct SessionList: View {
+private struct RestView<MenuButton: View>: View {
     @Environment(AppModel.self) private var app
-    @Environment(\.dismiss) private var dismiss
-    let finish: () -> Void
+    let session: Session, timer: Session.SetTimer
+    let minimise: () -> Void
+    @ViewBuilder var menu: MenuButton
 
     var body: some View {
-        NavigationStack {
-            List {
-                if let s = app.store.activeSession {
-                    ForEach(s.blocks) { b in
-                        Section(b.title) {
-                            ForEach(b.exercises) { e in
-                                VStack(alignment: .leading, spacing: Space.s) {
-                                    Text(e.name).font(.ui(.headline))
-                                    FlowLayout {
-                                        ForEach(e.sets) { set in
-                                            Button {
-                                                if set.status == .pending { try? app.store.updateSession { $0.focus = set.id; $0.timer = nil }; dismiss() }
-                                                else { try? app.store.updateSession { $0.mark(set.id, .pending); $0.focus = set.id }; dismiss() }
-                                            } label: {
-                                                Text(set.summary).font(.ui(.subheadline, .medium)).monospacedDigit().strikethrough(set.status == .missed)
-                                                    .foregroundStyle(set.status == .done ? Color.onAccent : set.status == .missed ? .inkSoft : .ink)
-                                                    .padding(.horizontal, Space.m).frame(minHeight: 36).background(set.status == .done ? Color.accent : Color.raised, in: .capsule)
-                                            }
-                                            .buttonStyle(.plain).accessibilityHint(set.status == .pending ? "Go to this set" : "Mark as not done")
-                                        }
-                                    }
-                                }
-                                .padding(.vertical, Space.xs)
-                            }
-                        }
+        VStack(spacing: 0) {
+            HStack { Minimise(run: minimise); Spacer(); menu }.padding(.horizontal, Space.s)
+            CabinView(cabin: session.cabin, fresh: abs(timer.startedAt.timeIntervalSinceNow) < 1.5 ? timer.setID : nil)
+                .accessibilityElement().accessibilityLabel("Your block").accessibilityValue(session.spoken)
+                .frame(maxWidth: .infinity).layoutPriority(-1)
+            TimelineView(.animation(minimumInterval: 0.1, paused: timer.pausedRemaining != nil)) { t in
+                let left = timer.remaining(at: t.date)
+                VStack(alignment: .leading, spacing: Space.m) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(Fmt.clock(Int(left.rounded(.up)))).display(76, .black).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
+                        Spacer()
+                        Text("Rest").display(22, .bold).foregroundStyle(.inkSoft)
                     }
-                    Section { Button("Finish workout", action: finish) }
+                    .accessibilityElement(children: .combine)
+                    StitchRow(progress: left / max(timer.length, 1))
                 }
             }
-            .navigationTitle("Exercises").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Close", systemImage: "xmark") { dismiss() } } }
+            .padding(.horizontal, Space.page).padding(.top, Space.l)
+            if let n = session.current {
+                let same = session.step(timer.setID)?.exercise.id == n.exercise.id
+                Text(same ? "Next: set \(n.number), \(n.set.summary)" : "Next: \(n.exercise.name), \(n.set.summary)").foregroundStyle(.inkSoft).monospacedDigit()
+                    .lineLimit(2).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Space.page).padding(.top, Space.m)
+            }
+            Spacer(minLength: Space.l)
+            VStack(spacing: Space.m) {
+                HStack(spacing: Space.m) {
+                    Button("+30 s") { try? app.store.updateSession { $0.extendTimer(by: 30) }; Haptics.tick() }.buttonStyle(.quiet).containerRelativeFrame(.horizontal) { w, _ in w * 0.29 }.accessibilityLabel("Add 30 seconds")
+                    Button("Skip rest") { try? app.store.updateSession { $0.timer = nil } }.buttonStyle(.primary)
+                }
+                HStack { Spacer(); CoachChip { app.sheet = .sessionChat } }
+            }
+            .padding(.horizontal, Space.page).padding(.bottom, Space.s)
         }
-        .presentationDetents([.medium, .large])
+        .background(Color.canvas.ignoresSafeArea())
+        // Holds sound off elsewhere; a finished set only needs the needle.
+        .onAppear { if abs(timer.startedAt.timeIntervalSinceNow) < 1.5 { Haptics.sew() } }
+    }
+}
+
+// MARK: - Hold: one stitch a second
+
+private struct HoldView: View {
+    @Environment(AppModel.self) private var app
+    let session: Session, step: Session.Step, timer: Session.SetTimer
+    let minimise: () -> Void, showAll: () -> Void
+
+    private var cloth: Cloth { session.cloths[step.exercise.id] ?? .teal }
+    private var paused: Bool { timer.pausedRemaining != nil }
+
+    var body: some View {
+        let ink = cloth.ink
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top) { Minimise(ink: ink, run: minimise); Spacer(); CabinTile(session: session, open: showAll) }.padding(.horizontal, -Space.m)
+            Text(step.exercise.name).display(34).lineLimit(2).minimumScaleFactor(0.7).padding(.top, Space.m)
+            Text(step.line).lineLimit(2).padding(.top, Space.xs)
+            Spacer(minLength: Space.m)
+            TimelineView(.animation(minimumInterval: 0.05, paused: paused)) { t in
+                let lead = paused ? 0 : max(0, timer.startedAt.timeIntervalSince(t.date))
+                let left = min(timer.remaining(at: t.date), timer.length), number = Int((lead > 0 ? lead : left).rounded(.up))
+                ZStack {
+                    StitchSquare(seconds: timer.length, passed: timer.length - left, color: ink)
+                    VStack(spacing: 0) {
+                        if let m = step.exercise.demo { FigureSilhouette(movement: m, color: ink).frame(maxWidth: 170, maxHeight: 78).opacity(lead > 0 ? 0.4 : 1) }
+                        Text(number >= 100 ? Fmt.clock(number) : "\(number)").display(number >= 100 ? 84 : 132, .black).monospacedDigit().lineLimit(1).minimumScaleFactor(0.4).contentTransition(.numericText(countsDown: true))
+                        Text(lead > 0 ? "Get set" : paused ? "Paused" : number >= 100 ? "left" : number == 1 ? "second left" : "seconds left")
+                    }
+                    .padding(Space.xl)
+                }
+                .onChange(of: number) { _, n in if n > 0, n <= 5, lead == 0 { Haptics.tick() } }
+                .accessibilityElement(children: .ignore).accessibilityLabel(lead > 0 ? "Get set" : paused ? "Paused" : "Holding").accessibilityValue("\(number) seconds").accessibilityAddTraits(.updatesFrequently)
+            }
+            .frame(maxWidth: 330).frame(maxWidth: .infinity)
+            Spacer(minLength: Space.l)
+            HStack(spacing: Space.m) {
+                Button { try? app.store.updateSession { paused ? $0.resumeTimer() : $0.pauseTimer() }; Haptics.tap() } label: { Image(systemName: paused ? "play.fill" : "pause.fill") }
+                    .buttonStyle(AdmitButton(ink: ink)).containerRelativeFrame(.horizontal) { w, _ in w * 0.29 }.accessibilityLabel(paused ? "Resume" : "Pause")
+                Button("Stop here") { try? app.store.updateSession { $0.stopHold() }; Haptics.tap() }.buttonStyle(OnCloth(cloth: cloth))
+            }
+            .padding(.bottom, 68)
+        }
+        .foregroundStyle(ink).padding(.horizontal, Space.page)
+        .background(cloth.color.ignoresSafeArea())
+    }
+
+    /// The cloth's own ink as the button, so it reads on any of them.
+    private struct OnCloth: ButtonStyle {
+        let cloth: Cloth
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label.display(20, .bold).foregroundStyle(cloth.isDeep ? Cloth.pink.ink : .white)
+                .frame(maxWidth: .infinity, minHeight: 60).background(cloth.ink, in: .corner(.button)).opacity(configuration.isPressed ? 0.85 : 1)
+        }
+    }
+}
+
+// MARK: - The end
+
+private struct AllDone: View {
+    @Environment(AppModel.self) private var app
+    let session: Session
+    let minimise: () -> Void, finish: () -> Void
+
+    var body: some View {
+        let last = session.steps.filter { $0.set.finishedAt != nil }.max { $0.set.finishedAt! < $1.set.finishedAt! }
+        VStack(alignment: .leading, spacing: Space.m) {
+            HStack { Minimise(run: minimise); Spacer() }.padding(.horizontal, Space.s)
+            CabinView(cabin: session.cabin, fresh: last.flatMap { abs($0.set.finishedAt!.timeIntervalSinceNow) < 1.5 ? $0.id : nil })
+                .frame(maxWidth: .infinity).layoutPriority(-1).accessibilityElement().accessibilityLabel("Your block").accessibilityValue(session.spoken)
+            VStack(alignment: .leading, spacing: Space.xs) {
+                Text("Last piece is in").display(34)
+                Text("\(session.spoken.capitalizedFirst).").foregroundStyle(.inkSoft)
+            }
+            .padding(.horizontal, Space.page)
+            Spacer(minLength: 0)
+            HStack(spacing: Space.m) {
+                Button("Undo") { try? app.store.updateSession { $0.undo() }; Haptics.soft() }.buttonStyle(.quiet).containerRelativeFrame(.horizontal) { w, _ in w * 0.29 }
+                Button("Finish", action: finish).buttonStyle(.primary).accessibilityIdentifier("finish-workout")
+            }
+            .padding(.horizontal, Space.page).padding(.bottom, Space.s)
+        }
+        .background(Color.canvas.ignoresSafeArea()).onAppear { Haptics.sew() }
     }
 }
 
 private struct SessionSummary: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let session: Session
     let close: () -> Void
-    @State private var appeared = false
+    @State private var leaving = false
+    @State private var picture: Image?
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: Space.xl) {
-            Spacer()
-            Image(systemName: "checkmark").font(.icon(44, .heavy)).foregroundStyle(.onAccent).frame(width: 96, height: 96).background(Color.accent, in: .circle)
-                .scaleEffect(appeared ? 1 : 0.4).opacity(appeared ? 1 : 0)
-            Text(session.credit == .kept ? "Promise kept." : "You showed up.").font(.display(.largeTitle))
-            VStack(spacing: 0) {
-                stat("Sets done", "\(session.doneCount) of \(session.totalCount)")
-                Divider()
-                stat("Time", Fmt.duration(Int((session.endedAt ?? .now).timeIntervalSince(session.startedAt))))
-                if session.volume > 0 { Divider(); stat("Moved", "\(Fmt.number(session.volume)) \(app.store.profile.weightUnit)") }
-                if let r = app.store.engine().reliability().rate { Divider(); stat("Last 28 days", Fmt.percent(r)) }
-            }
-            .card()
-            if let line = app.store.chat.last(where: { $0.at > session.endedAt ?? .now && $0.role == .coach && !$0.text.isEmpty }) { Bubble(text: line.text, mine: false).transition(.move(edge: .bottom).combined(with: .opacity)) }
-            Spacer()
-            Button("Close", action: close).buttonStyle(.primary)
-        }
-        .padding(Space.xl)
-        .onAppear { withAnimation(.celebrate) { appeared = true } }
+    private var cloth: Cloth { app.store.commitments.first { $0.workoutID != nil && $0.workoutID == session.workoutID }?.cloth ?? app.store.commitments.first(where: \.isWorkout)?.cloth ?? .teal }
+
+    /// What's in the block, including what was missed and where it went.
+    private var story: String {
+        let missed = session.steps.filter { $0.set.status == .missed }, names = Set(missed.map(\.exercise.name)), left = session.totalCount - session.doneCount - session.missedCount
+        var out = "\(session.doneCount) of \(session.totalCount) pieces, \(session.minutes) minute\(session.minutes == 1 ? "" : "s")."
+        if missed.count == 1 { out += " The \(names.first!.lowercased()) you missed is in there too, stitched in plain cloth." }
+        else if missed.count > 1 { out += " The \(missed.count) you missed are in there too, stitched in plain cloth." }
+        if left > 0 { out += " \(left) you didn't get to \(left == 1 ? "is" : "are") left open." }
+        return out
     }
 
-    private func stat(_ t: String, _ v: String) -> some View {
-        HStack { Text(t).foregroundStyle(.inkSoft); Spacer(); Text(v).font(.ui(.headline)).monospacedDigit() }.padding(.vertical, Space.m)
+    var body: some View {
+        let texts = app.store.chat.filter { $0.at > session.endedAt ?? .now && $0.role == .coach && !$0.text.isEmpty }.prefix(3).map(\.text)
+        VStack(alignment: .leading, spacing: 0) {
+            GeometryReader { g in
+                CabinView(cabin: session.cabin)
+                    // Shrinks to where the training piece sits on Today.
+                    .scaleEffect(leaving ? 0.5 : 1, anchor: .topLeading).offset(x: leaving ? g.size.width * 0.05 : 0, y: leaving ? 140 : 0).opacity(leaving ? 0 : 1)
+                    .frame(maxWidth: .infinity)
+            }
+            .aspectRatio(1, contentMode: .fit).layoutPriority(-1).ignoresSafeArea()
+            .accessibilityElement().accessibilityLabel("Your block").accessibilityValue(session.spoken)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(session.doneCount == 0 ? "Logged. That's honest." : "That's a block.").display(36).accessibilityAddTraits(.isHeader)
+                Text(story).foregroundStyle(.inkSoft).padding(.top, Space.s)
+                Spacer(minLength: Space.l)
+                if !texts.isEmpty { CoachTexts(texts: Array(texts)).padding(.horizontal, -Space.xs).padding(.bottom, Space.l).transition(.opacity) }
+                HStack(spacing: Space.m) {
+                    if let picture {
+                        ShareLink(item: picture, preview: SharePreview(session.title, image: picture)) { Text("Share") }.buttonStyle(.quiet).containerRelativeFrame(.horizontal) { w, _ in w * 0.29 }
+                    }
+                    Button("Sew it into today", action: sew).buttonStyle(.cloth(cloth)).accessibilityIdentifier("sew-in")
+                }
+            }
+            .padding(.horizontal, Space.page).padding(.top, Space.xl).padding(.bottom, Space.s).opacity(leaving ? 0 : 1)
+        }
+        .animation(.standard, value: texts.count)
+        .task {
+            let r = ImageRenderer(content: SharePicture(cabin: session.cabin, title: session.title, story: "\(session.doneCount) of \(session.totalCount) pieces"))
+            r.scale = 3
+            picture = r.uiImage.map(Image.init(uiImage:))
+        }
+    }
+
+    private func sew() {
+        app.tab = .today
+        guard !reduceMotion else { Haptics.success(); return close() }
+        withAnimation(.easeInOut(duration: 0.5)) { leaving = true } completion: { Haptics.success(); close() }
+    }
+}
+
+private struct SharePicture: View {
+    let cabin: LogCabin, title: String, story: String
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            CabinView(cabin: cabin).frame(width: 360, height: 360)
+            VStack(alignment: .leading, spacing: Space.xs) { Text(title).display(28); Text(story).font(.ui(.subheadline)).foregroundStyle(.inkSoft) }.padding(Space.page)
+        }
+        .frame(width: 360, alignment: .leading).foregroundStyle(.ink).background(Color.canvas)
+    }
+}
+
+// MARK: - Every set
+
+private struct SessionList: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+    let end: () -> Void
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                if let s = app.store.activeSession {
+                    let cloths = s.cloths, now = s.current?.id
+                    VStack(alignment: .leading, spacing: Space.xl) {
+                        HStack { Text(s.spoken); Spacer(); Text(timerInterval: s.startedAt...Date.distantFuture, countsDown: false).multilineTextAlignment(.trailing) }.font(.ui(.subheadline)).foregroundStyle(.inkSoft).monospacedDigit()
+                        ForEach(s.blocks) { b in
+                            VStack(alignment: .leading, spacing: Space.l) {
+                                SectionTitle(b.title, detail: b.alternate ? "Alternate sets" : nil)
+                                ForEach(b.exercises) { e in
+                                    VStack(alignment: .leading, spacing: Space.s) {
+                                        HStack(spacing: Space.s) { Swatch(cloth: cloths[e.id] ?? .teal, size: 20); Text(e.name).font(.ui(.headline)) }
+                                        FlowLayout { ForEach(e.sets) { chip($0, cloths[e.id] ?? .teal, $0.id == now) } }
+                                    }
+                                }
+                            }
+                        }
+                        VStack(spacing: Space.m) {
+                            if s.steps.contains(where: { $0.set.finishedAt != nil }) { Button("Undo last set") { try? app.store.updateSession { $0.undo() }; Haptics.soft(); dismiss() }.buttonStyle(.quiet) }
+                            Button("End workout", action: end).buttonStyle(.primary)
+                        }
+                    }
+                    .padding(Space.page)
+                }
+            }
+            .background(Color.canvas)
+            .navigationTitle("Exercises").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Close", systemImage: "xmark") { dismiss() } } }
+        }
+        .presentationDetents([.medium, .large]).presentationBackground(Color.canvas)
+    }
+
+    private func chip(_ set: WorkSet, _ cloth: Cloth, _ now: Bool) -> some View {
+        Button {
+            if set.status == .pending { try? app.store.updateSession { $0.focus = set.id; $0.timer = nil } }
+            else { try? app.store.updateSession { $0.mark(set.id, .pending); $0.focus = set.id } }
+            dismiss()
+        } label: {
+            Text(set.summary).font(.ui(.subheadline, .semibold)).monospacedDigit()
+                .foregroundStyle(set.status == .done ? cloth.ink : .ink)
+                .padding(.horizontal, Space.m).frame(minHeight: 44)
+                .background(set.status == .done ? cloth.color : set.status == .missed ? .plainCloth : cloth.open, in: .rect)
+                .overlay {
+                    if set.status == .missed { Rectangle().inset(by: 4).stroke(Color.missStitch, style: Stroke.miss(1.4)) }
+                    else if now { Rectangle().inset(by: 1).stroke(Color.ink, lineWidth: 2) }
+                }
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(set.status == .done ? "Done" : set.status == .missed ? "Missed" : now ? "Current" : "Open")
+        .accessibilityHint(set.status == .pending ? "Go to this set" : "Marks it as not done")
     }
 }

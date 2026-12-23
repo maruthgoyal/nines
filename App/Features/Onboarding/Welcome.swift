@@ -14,47 +14,71 @@ struct WelcomeView: View {
                     }
                 }
         }
-        .tint(.accent)
+        .tint(.ink)
     }
 }
 
-/// Dots light up one by one, a few stay empty, and the number still climbs.
+/// A finished quilt, sewn in front of you.
 private struct Hero: View {
     var next: () -> Void
-    @State private var lit = 0
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private let columns = 10, rows = 10
-    private let gaps: Set<Int> = [13, 38, 46, 71, 85, 92]
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Spacer(minLength: 12)
-            Canvas { g, size in
-                let step = min(size.width / CGFloat(columns), size.height / CGFloat(rows)), r = step * 0.3
-                for i in 0..<columns * rows {
-                    let rect = CGRect(x: CGFloat(i % columns) * step + step / 2 - r, y: CGFloat(i / columns) * step + step / 2 - r, width: r * 2, height: r * 2)
-                    if i >= lit { g.fill(Path(ellipseIn: rect.insetBy(dx: r * 0.55, dy: r * 0.55)), with: .color(.inkGhost)) }
-                    else if gaps.contains(i) { g.stroke(Path(ellipseIn: rect.insetBy(dx: 1, dy: 1)), with: .color(.inkSoft), lineWidth: Stroke.line) }
-                    else { g.fill(Path(ellipseIn: rect), with: .color(.accent)) }
+        VStack(spacing: 0) {
+            SampleQuilt().frame(minHeight: 120, maxHeight: .infinity)
+            VStack(alignment: .leading, spacing: Space.m) {
+                Text("Every day you show up gets sewn in.").display(36).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                Text("You pick the goal. I'll handle the plan. We only count what's in your control.").foregroundStyle(.inkSoft).fixedSize(horizontal: false, vertical: true)
+                Button("Meet your coach", action: next).buttonStyle(.cloth(.mustard)).padding(.top, Space.l)
+            }
+            .padding(.horizontal, Space.xl).padding(.top, Space.xxl).padding(.bottom, Space.l)
+        }
+        .ignoresSafeArea(edges: .top).background(Color.canvas.ignoresSafeArea()).environment(\.colorScheme, .dark)
+        .toolbarVisibility(.hidden, for: .navigationBar)
+    }
+}
+
+/// Days, workouts and a couple of misses. Nobody's data, just the idea.
+struct SampleQuilt: View {
+    @State private var sewn = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private let kinds = [6, 0, 7, 4, 1, -1, 5, 2, 6, 3, 6, 2]
+
+    var body: some View {
+        GeometryReader { g in
+            let side = g.size.width / 3, rows = max(1, Int((g.size.height / side).rounded(.up)))
+            ZStack(alignment: .topLeading) {
+                Color.batting
+                ForEach(0..<rows * 3, id: \.self) { i in
+                    block(i, side).frame(width: side, height: side)
+                        .opacity(i < sewn ? 1 : 0).scaleEffect(i < sewn ? 1 : 1.06).rotationEffect(.degrees(i < sewn ? 0 : -2)).offset(y: i < sewn ? 0 : -14)
+                        .offset(x: CGFloat(i % 3) * side, y: CGFloat(i / 3) * side)
                 }
             }
-            .aspectRatio(1, contentMode: .fit).frame(maxWidth: 360).padding(.horizontal, -4)
-            .accessibilityHidden(true)
-            Spacer(minLength: 28)
-            Text("Reliable\nbeats perfect.").font(.display(.largeTitle)).fixedSize(horizontal: false, vertical: true)
-            Text("A coach that builds your plan around your life, then helps you keep it.")
-                .font(.ui(.title3)).foregroundStyle(.inkSoft).padding(.top, Space.m).fixedSize(horizontal: false, vertical: true)
-            Button("Get started", action: next).buttonStyle(.primary).padding(.top, Space.xxl)
         }
-        .padding(Space.xl)
-        .background(Color.canvas.ignoresSafeArea())
+        .clipped().accessibilityHidden(true)
         .task {
-            guard lit == 0 else { return }
-            if reduceMotion { lit = 100; return }
-            try? await Task.sleep(for: .seconds(0.4))
-            while lit < 100, !Task.isCancelled {
-                lit += 1
-                try? await Task.sleep(for: .milliseconds(22))
+            guard !reduceMotion else { sewn = 99; return }
+            while sewn < 24, !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(110))
+                withAnimation(.sew) { sewn += 1 }
+            }
+        }
+    }
+
+    @ViewBuilder private func block(_ i: Int, _ side: CGFloat) -> some View {
+        let kind = kinds[i % kinds.count]
+        if kind <= 0 {
+            let cloths: [Cloth] = kind == 0 ? [.sky, .pink, .mustard, .pink, .lilac] : [.sky, .navy, .crimson, .pink, .plum, .mustard, .lilac]
+            let p = cloths.enumerated().map { LogCabin.Patch(id: "\($0)", cloth: $1, state: .done) }
+            CabinView(cabin: LogCabin(centre: [p[0]], strips: p.dropFirst().map { [$0] }))
+        } else {
+            let shapes = DayBlock.pieces(kind, key: "sample-\(i)").map { $0.scaled(to: CGSize(width: side, height: side)) }
+            ForEach(Array(shapes.enumerated()), id: \.offset) { n, o in
+                let b = o.bounds
+                ClothPiece(outline: o.moved(x: -b.minX, y: -b.minY), cloth: Cloth.allCases[(i * 3 + n * 5 + i / 3) % 8], sewn: i == 7 && n == 1 ? .missed : .kept)
+                    .frame(width: b.width, height: b.height).offset(x: b.minX, y: b.minY)
+                    .frame(width: side, height: side, alignment: .topLeading)
             }
         }
     }
@@ -80,18 +104,18 @@ private struct Idea: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.xl) {
                 Text("You can't control the scale. You can control whether you show up.")
-                    .font(.display(.title)).fixedSize(horizontal: false, vertical: true)
+                    .display(30).fixedSize(horizontal: false, vertical: true)
                 VStack(alignment: .leading, spacing: Space.l) {
                     NinesText(rate: rate, size: 72)
                     Text("\(kept) of 156 workouts in a year").font(.ui(.headline)).monospacedDigit()
-                    Slider(value: $rate, in: 0.4...0.99).tint(.accent).accessibilityLabel("Reliability").accessibilityValue(Fmt.percent(rate))
+                    Slider(value: $rate, in: 0.4...0.99).tint(.ink).accessibilityLabel("Reliability").accessibilityValue(Fmt.percent(rate))
                     Text(line).foregroundStyle(.inkSoft).frame(maxWidth: .infinity, minHeight: 48, alignment: .topLeading).animation(.standard, value: line)
                 }
                 .card(Space.l)
                 VStack(alignment: .leading, spacing: Space.l) {
-                    point("checkmark.circle.fill", "We agree on a few promises", "Things you fully control, like training or getting to bed.")
-                    point("arrow.up.right", "Then we make them reliable", "If you're slipping, the plan changes before you quit.")
-                    point("hand.raised.fill", "Bad days get one tap", "Owning it always beats a gap in the log.")
+                    point(.open, "We agree on a few promises", "Things you fully control, like training or getting to bed.")
+                    point(.kept, "Then we make them reliable", "If you're slipping, the plan changes before you quit.")
+                    point(.missed, "Bad days get one tap", "Owning it always beats a gap in the log.")
                 }
             }
             .padding(Space.xl)
@@ -101,9 +125,9 @@ private struct Idea: View {
         .sensoryFeedback(.selection, trigger: kept / 4)
     }
 
-    private func point(_ symbol: String, _ title: String, _ detail: String) -> some View {
+    private func point(_ sewn: Sewn, _ title: String, _ detail: String) -> some View {
         HStack(alignment: .top, spacing: Space.m) {
-            Image(systemName: symbol).font(.ui(.title3)).foregroundStyle(Color.accent).frame(width: 28)
+            Swatch(cloth: .teal, sewn: sewn, size: 30)
             VStack(alignment: .leading, spacing: Space.hair) {
                 Text(title).font(.ui(.headline))
                 Text(detail).font(.ui(.subheadline)).foregroundStyle(.inkSoft)
@@ -121,11 +145,11 @@ struct ConnectBrain: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.xl) {
-                Text("Wake up your coach").font(.display(.title))
+                Text("Wake up your coach").display(30)
                 Text("Your coach is Claude. It runs on your own Anthropic API key, which you pay for by use.").foregroundStyle(.inkSoft)
                 KeyField(key: $key)
-                if let problem { Text(problem).font(.ui(.subheadline)).foregroundStyle(Color.accent) }
-                Button { connect() } label: { if checking { ProgressView().tint(.onAccent) } else { Text("Meet my coach") } }
+                if let problem { Text(problem).font(.ui(.subheadline)).foregroundStyle(Color.ink) }
+                Button { connect() } label: { if checking { ProgressView().tint(.canvas) } else { Text("Meet my coach") } }
                     .buttonStyle(.primary).disabled(key.count < 20 || checking)
                 VStack(alignment: .leading, spacing: Space.m) {
                     note("lock.fill", "The key stays in this iPhone's Keychain.")
@@ -171,7 +195,7 @@ struct KeyField: View {
                 SecureField("sk-ant-…", text: $key).textContentType(.none).autocorrectionDisabled().textInputAutocapitalization(.never).font(.code)
                 PasteButton(payloadType: String.self) { s in Task { @MainActor in key = (s.first ?? "").trimmingCharacters(in: .whitespacesAndNewlines) } }.labelStyle(.iconOnly).buttonBorderShape(.capsule).tint(.inkSoft)
             }
-            .padding(.leading, Space.l).padding(.trailing, Space.s).frame(minHeight: 54).background(Color.surface, in: .capsule)
+            .padding(.leading, Space.l).padding(.trailing, Space.s).frame(minHeight: 54).background(Color.surface, in: .corner(.button))
             Link("Get a key from the Claude Console", destination: URL(string: "https://platform.claude.com/settings/keys")!).font(.ui(.subheadline)).padding(.leading, Space.xs)
         }
     }
