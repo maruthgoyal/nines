@@ -121,7 +121,7 @@ struct ClothPiece<Words: View>: View {
         case .blank: shape.fill(.clear)
         case .excused:
             shape.fill(Color.restCloth)
-            Knot().stroke(Color.inkSoft, style: .init(lineWidth: 2, lineCap: .round)).frame(width: 9, height: 9)
+            Knot().stroke(Color.inkSoft, style: .init(lineWidth: 2, lineCap: .round)).frame(width: min(44, side * 0.25), height: min(44, side * 0.25))
                 // Bigger pieces carry words at the bottom.
                 .offset(y: side > 60 ? -outline.bounds.height * 0.25 : 0)
         }
@@ -199,7 +199,7 @@ extension GraphicsContext {
         case .blank: break
         case .excused:
             fill(path, with: .color(.restCloth))
-            let s = min(max(5, min(b.width, b.height) * 0.12), b.width * 0.4, b.height * 0.4)
+            let s = min(44, max(4, min(b.width, b.height) * 0.25))
             stroke(Knot().path(in: CGRect(x: b.midX - s / 2, y: b.midY - s / 2, width: s, height: s)), with: .color(.inkSoft), lineWidth: 1)
         }
     }

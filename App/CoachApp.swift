@@ -75,10 +75,10 @@ struct MainView: View {
                 // Content fades out under the bar instead of showing cut in half around it.
                 .background(alignment: .top) {
                     VStack(spacing: 0) {
-                        LinearGradient(colors: [.canvas.opacity(0), .canvas], startPoint: .top, endPoint: .bottom).frame(height: 24 + 34)
+                        LinearGradient(colors: [.canvas.opacity(0), .canvas], startPoint: .top, endPoint: .bottom).frame(height: 24)
                         Color.canvas
                     }
-                    .padding(.top, -24).ignoresSafeArea(edges: .bottom).allowsHitTesting(false)
+                    .padding(.top, Space.xs - 24).ignoresSafeArea(edges: .bottom).allowsHitTesting(false)
                 }
             }
         }

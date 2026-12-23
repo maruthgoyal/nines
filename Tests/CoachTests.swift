@@ -65,6 +65,43 @@ final class ToolTests: XCTestCase {
         XCTAssertEqual(store.workout("full-a")!.exercises.filter { $0.name == "Leg press" }.count, 0, "a live edit must not touch the plan")
     }
 
+    func testSwappingAnExerciseLeavesTheOtherColoursAlone() async {
+        await ok("set_plan", DemoData.plan)
+        await ok("start_workout", ["workout_id": "full-a"])
+        let cloths = { let s = self.store.activeSession!; return Dictionary(s.blocks.flatMap(\.exercises).map { ($0.name, s.cloths[$0.id]) }, uniquingKeysWith: { a, _ in a }) }
+        let before = cloths(), squat = store.activeSession!.blocks[1].exercises[0]
+        XCTAssertFalse(before.values.contains(nil))
+        await ok("edit_workout", ["target": "live", "summary": "Swapped", "edits": [["op": "replace_exercise", "exercise_id": .string(squat.id), "exercise": ["name": "Leg press", "sets": [["count": 3, "reps": 12]]]]]])
+        let after = cloths()
+        for (name, cloth) in after where name != "Leg press" { XCTAssertEqual(cloth, before[name], name) }
+        XCTAssertNotNil(after["Leg press"] ?? nil)
+    }
+
+    func testOnlyDaysThePlanChangeTouchedAreMarked() async {
+        await ok("set_plan", DemoData.plan)
+        XCTAssertFalse((0..<7).contains { store.isChanged(Day.today.adding($0)) }, "a first plan isn't a change")
+        store.changePlan(reason: "test") { p in p.workouts[1].title = "Something else" }
+        let w = store.plan!.workouts[1].id
+        for n in 1..<8 {
+            let day = Day.today.adding(n), trains = store.pieces(on: day).contains { $0.commitment.workoutID == w }
+            XCTAssertEqual(store.isChanged(day), trains, day.key)
+        }
+        XCTAssertFalse(store.isChanged(Day.today.adding(2), now: .now.addingTimeInterval(8 * 86400)), "old news after a week")
+    }
+
+    func testAPlanOfAnyShapeWorks() async {
+        // One habit, no workouts, no food.
+        await ok("set_plan", ["title": "Sleep", "summary": "Just this", "promises": [["id": "bed", "title": "In bed by 11", "kind": "habit", "schedule": ["type": "every_days", "every_days": 1]]]])
+        XCTAssertEqual(store.pieces(on: .today).map(\.commitment.id), ["bed"])
+        // Twelve promises on one day.
+        let many: [JSON] = (0..<12).map { ["id": .string("p\($0)"), "title": .string("Promise \($0)"), "kind": "habit", "schedule": ["type": "every_days", "every_days": 1]] }
+        await ok("set_plan", ["title": "Lots", "summary": "Too many", "promises": .array(many)])
+        let on = store.pieces(on: .today)
+        XCTAssertEqual(on.count, 12)
+        XCTAssertEqual(Set(on.map(\.cloth)).count, Cloth.allCases.count, "every cloth is used before any is used three times")
+        XCTAssertLessThanOrEqual(Dictionary(grouping: on, by: \.cloth).values.map(\.count).max()!, 2)
+    }
+
     func testOfferingASwapChangesNothingUntilTheyChoose() async throws {
         await ok("set_plan", DemoData.plan)
         _ = await fails("offer_swap", ["exercise_id": "x", "exercise": ["name": "Leg press", "sets": [["reps": 12]]]])

@@ -119,6 +119,9 @@ private struct DayPieceView: View {
     let lead: Bool
 
     private var sewn: Sewn { Sewn(piece.outcome) }
+    /// While a kept piece is unpicked, its words stay light until the cloth under them has gone.
+    @State private var fading: Color?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var ink: Color {
         switch sewn {
         case .kept: piece.cloth.ink
@@ -132,7 +135,7 @@ private struct DayPieceView: View {
         let act = PieceActions(app: app, piece: piece, day: day), workout = act.workout, shape = outline.path
         let hero = lead && workout != nil && !past
         ClothPiece(outline: outline, cloth: piece.cloth, sewn: sewn, quiet: quiet) {
-            if hero, let m = workout?.lead {
+            if hero, let m = workout?.lead, sewn != .excused {
                 FigureSilhouette(movement: m, color: sewn == .kept ? piece.cloth.ink.opacity(0.92) : piece.cloth.digit)
                     .frame(width: outline.bounds.width * 0.42, height: outline.bounds.height * 0.34)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(outline.textInsets).padding(.trailing, Space.xl)
@@ -147,9 +150,14 @@ private struct DayPieceView: View {
                 Button(action: act.tap) { words(workout, big: hero, act).contentShape(shape) }.buttonStyle(Still()).contextMenu { act.menu }
             }
         }
+        .onChange(of: sewn) { old, new in
+            guard old == .kept, new == .open, !reduceMotion else { return fading = nil }
+            fading = piece.cloth.ink
+            Task { try? await Task.sleep(for: .seconds(0.22)); fading = nil }
+        }
         .contentShape(.contextMenuPreview, shape)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(piece.commitment.title).accessibilityValue([piece.outcome.spoken, app.detail(piece, on: day)].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityLabel(piece.commitment.title).accessibilityValue(app.said(piece, on: day))
         .accessibilityHint(act.hint).accessibilityAddTraits(.isButton).accessibilityAction { act.tap() }
         .accessibilityActions { LogMenu(commitment: piece.commitment, day: day) }
         .accessibilityIdentifier("piece-\(piece.commitment.id)")
@@ -179,7 +187,7 @@ private struct DayPieceView: View {
                     .accessibilityIdentifier("start-workout")
             }
         }
-        .foregroundStyle(ink)
+        .foregroundStyle(fading ?? ink)
         .padding(outline.insets(wordsAt: band(big)))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         // The words change at once; a button's own fade would show both sets on the new cloth.
@@ -202,7 +210,7 @@ private struct DayRow: View {
                     Swatch(cloth: piece.cloth, sewn: Sewn(piece.outcome), size: 44)
                     VStack(alignment: .leading, spacing: Space.hair) {
                         Text(act.workout?.title ?? piece.commitment.title).display(18, .bold)
-                        Text([piece.outcome.spoken, app.detail(piece, on: day)].compactMap { $0 }.joined(separator: ". ")).font(.ui(.footnote)).foregroundStyle(.inkSoft)
+                        Text(app.said(piece, on: day)).font(.ui(.footnote)).foregroundStyle(.inkSoft)
                     }
                     .multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
@@ -242,6 +250,12 @@ extension Workout {
 
 extension AppModel {
     /// The line under a piece's name: progress while it's open, what happened once it isn't.
+    /// State and detail in words, without saying the same thing twice.
+    func said(_ p: DayPiece, on day: Day) -> String {
+        guard let d = detail(p, on: day), d != p.outcome.spoken else { return p.outcome.spoken }
+        return "\(p.outcome.spoken), \(d)"
+    }
+
     func detail(_ p: DayPiece, on day: Day) -> String? {
         let c = p.commitment, entry = store.entry(c.id, on: day)
         switch p.outcome {

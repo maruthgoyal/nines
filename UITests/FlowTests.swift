@@ -246,7 +246,13 @@ final class FlowTests: XCTestCase {
         see(button("Makes sense")).tap()
         snap("welcome-3")
         see(button("Look around with a demo coach")).tap()
-        see(button("Get stronger"), 20).tap(); button("Send").tap()
+        see(button("Get stronger"), 20)
+        XCTAssertFalse(button("Send").exists, "nothing to send before something is picked")
+        button("Get stronger").tap()
+        XCTAssertTrue(button("Send").waitForExistence(timeout: 1), "Send appears on the first pick")
+        button("Get stronger").tap()
+        XCTAssertTrue(button("Send").waitForNonExistence(timeout: 2), "and goes when nothing is picked")
+        button("Get stronger").tap(); button("Send").tap()
         see(button("3 days"), 20).tap()
         see(button("Full gym"), 20).tap()
         see(button("Bad knee"), 20).tap(); button("Lower back").tap(); snap("multi")
@@ -259,6 +265,15 @@ final class FlowTests: XCTestCase {
         button("Lilac").tap(); button("sew-cloth").tap()
         see(button("Keep your picks")).tap()
         see(button("piece-train")); snap("first-day")
+    }
+
+    func testTypingAnAnswerWorksAsWellAsPicking() {
+        launch(demo: "interview", ["-mode", "demo"], store: "uitest-\(Int(Date.now.timeIntervalSince1970))")
+        see(button("Get stronger"), 20)
+        let field = see(app.textFields.firstMatch.exists ? app.textFields.firstMatch : app.textViews.firstMatch)
+        field.tap(); field.typeText("get stronger please")
+        button("Send").tap()
+        see(button("3 days"), 20)
     }
 
     func testBadKeyIsExplained() {

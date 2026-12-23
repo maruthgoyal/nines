@@ -169,8 +169,11 @@ final class ReliabilityTests: XCTestCase {
     func testThePatternSaysOnlyWhatTheNumbersSay() {
         let all = SlipPattern(commitmentID: "p", title: "Hit your protein", weekday: 6, misses: 4, total: 4)
         XCTAssertEqual(all.headline, "Saturdays are the weak spot")
-        XCTAssertEqual(all.detail, "Hit your protein: all 4 misses. Want a Saturday default?")
-        XCTAssertEqual(SlipPattern(commitmentID: "p", title: "Walk", weekday: 1, misses: 3, total: 5).detail, "Walk: 3 of 5 misses. Want a Monday default?")
+        XCTAssertEqual(all.detail, "All 4 misses on Hit your protein were Saturdays. Want a Saturday default?")
+        func said(_ misses: Int, _ total: Int) -> String { SlipPattern(commitmentID: "p", title: "Walk", weekday: 1, misses: misses, total: total).detail }
+        XCTAssertEqual(said(3, 5), "3 of 5 misses on Walk were Mondays. Want a Monday default?")
+        XCTAssertEqual(said(2, 2), "Both misses on Walk were Mondays. Want a Monday default?")
+        XCTAssertEqual(said(1, 1), "The one miss on Walk was a Monday. Want a Monday default?")
         // A promise that's only ever due on Saturdays can't be weaker on Saturdays.
         let only = promise(.weekdays([6]))
         let missed = (0..<28).map { mon.adding($0) }.filter { $0.weekday == 6 }.map { log($0, .missed) }

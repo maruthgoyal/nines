@@ -6,7 +6,11 @@ struct SlipPattern: Equatable {
     let misses: Int, total: Int
 
     var headline: String { "\(Day.fullName(weekday: weekday))s are the weak spot" }
-    var detail: String { "\(title): \(misses == total ? "all \(total)" : "\(misses) of \(total)") misses. Want a \(Day.fullName(weekday: weekday)) default?" }
+    var detail: String {
+        let day = Day.fullName(weekday: weekday)
+        let what = misses < total ? "\(misses) of \(total) misses on \(title) were \(day)s." : total == 1 ? "The one miss on \(title) was a \(day)." : total == 2 ? "Both misses on \(title) were \(day)s." : "All \(total) misses on \(title) were \(day)s."
+        return "\(what) Want a \(day) default?"
+    }
 
     static func find(_ e: ReliabilityEngine) -> SlipPattern? {
         e.commitments.filter { $0.isCurrent(e.today) }.compactMap { c -> SlipPattern? in

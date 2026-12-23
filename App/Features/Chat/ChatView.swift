@@ -24,9 +24,17 @@ struct SessionChat: View {
 
     var body: some View {
         NavigationStack {
-            ChatView(compact: true)
-                .navigationTitle("Coach").navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Close", systemImage: "xmark") { dismiss() } } }
+            // A solid header, so messages end at it instead of showing through cut in half.
+            VStack(spacing: 0) {
+                ZStack {
+                    Text("Coach").font(.ui(.headline)).accessibilityAddTraits(.isHeader)
+                    CloseButton().frame(maxWidth: .infinity, alignment: .trailing)
+                }
+                .padding(.horizontal, Space.l).padding(.top, Space.m).background(Color.canvas)
+                ChatView(compact: true).clipped()
+                    .overlay(alignment: .top) { LinearGradient(colors: [.canvas, .canvas.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: 24).allowsHitTesting(false) }
+            }
+            .background(Color.canvas).toolbarVisibility(.hidden, for: .navigationBar)
         }
         .presentationDetents([.medium, .large]).presentationDragIndicator(.visible).presentationBackground(Color.canvas)
     }
@@ -176,7 +184,8 @@ private struct Answers: View {
                 }
             }
             if question.multiple {
-                Button("Send") { app.coach.send(picked.joined(separator: ", ")) }.buttonStyle(SolidButton(height: 50)).disabled(picked.isEmpty)
+                // Nothing to send until something is picked.
+                if !picked.isEmpty { Button("Send") { app.coach.send(picked.joined(separator: ", ")) }.buttonStyle(SolidButton(height: 50)) }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Space.l)
