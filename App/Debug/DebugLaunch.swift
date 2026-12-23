@@ -10,7 +10,7 @@ enum DebugLaunch {
     static func prepare() {
         if arg("store") != nil { ClaudeClient.onUsage = DebugPort.record }
         guard let d = arg("demo") else { return }
-        UserDefaults.standard.set(d == "welcome" ? nil : "demo", forKey: "mode")
+        if arg("store") == nil { UserDefaults.standard.set(d == "welcome" ? nil : "demo", forKey: "mode") }
     }
 
     @MainActor static func run(_ app: AppModel) async {

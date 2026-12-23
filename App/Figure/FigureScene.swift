@@ -288,22 +288,20 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
 
     // MARK: Light, floor, camera
 
-    private static let fade: CGImage = {
-        let n = 512
-        let c = CGContext(data: nil, width: n, height: n, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-        let colors = [1, 0.9, 0.35, 0].map { CGColor(red: 1, green: 1, blue: 1, alpha: $0) } as CFArray
-        let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 0.35, 0.72, 1])!
-        let mid = CGPoint(x: n / 2, y: n / 2)
-        c.drawRadialGradient(g, startCenter: mid, startRadius: 0, endCenter: mid, endRadius: CGFloat(n) / 2, options: [])
-        return c.makeImage()!
-    }()
+    /// Fades the floor to nothing, premultiplied so it blends into whatever is behind the view.
+    private static let fade = """
+    #pragma transparent
+    #pragma body
+    float fade = 1.0 - smoothstep(0.15, 0.95, length(_surface.diffuseTexcoord - 0.5) * 2.0);
+    _output.color = float4(_output.color.rgb * fade, fade);
+    """
+    private var ground = SCNNode()
 
     private func addStage(_ look: FigureLook) {
         // The floor fades into whatever is behind the view, so there's no disc edge.
-        let ground = node(SCNPlane(width: 4.4, height: 4.4), material(look.floor, rough: 1), at: V3(0, -0.007, 0))
+        ground = node(SCNPlane(width: 2, height: 2), material(look.floor, rough: 1), at: V3(0, -0.007, 0))
         ground.simdOrientation = simd_quatf(angle: -.pi / 2, axis: V3(1, 0, 0))
-        ground.geometry!.firstMaterial!.transparent.contents = Self.fade
-        ground.geometry!.firstMaterial!.transparencyMode = .aOne
+        ground.geometry!.firstMaterial!.shaderModifiers = [.fragment: Self.fade]
         ground.geometry!.firstMaterial!.writesToDepthBuffer = false
         ground.renderingOrder = -1
         scene.rootNode.addChildNode(ground)
@@ -341,12 +339,16 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
         }
         focus = (lo + hi) / 2
         radius = simd_length(hi - lo) / 2
+        let floor = ground.geometry as! SCNPlane
+        floor.width = CGFloat(radius * 2.5)
+        floor.height = floor.width
+        ground.simdPosition = V3(focus.x, -0.007, focus.z)
         camera.camera = SCNCamera()
         camera.camera!.fieldOfView = 28
         camera.camera!.zNear = 0.05
         camera.camera!.zFar = 40
         camera.camera!.wantsHDR = false
-        let d = radius / sin(14 * .pi / 180) * 1.02
+        let d = radius / sin(14 * .pi / 180) * 1.1
         let a = movement.view * .pi / 180, up: Float = 14 * .pi / 180
         camera.simdPosition = focus + V3(sin(a) * cos(up), sin(up), cos(a) * cos(up)) * d
         camera.simdLook(at: focus)

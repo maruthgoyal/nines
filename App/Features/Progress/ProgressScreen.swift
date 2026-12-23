@@ -171,12 +171,12 @@ private struct DayGrid: View {
         let future = day > .today, rate = r?.rate
         return Button { picked = picked == day ? nil : day; Haptics.soft() } label: {
             ZStack {
-                if future { Circle().fill(Color.raised).frame(width: 6, height: 6) }
+                if future || rate == nil { Circle().fill(Color.raised).frame(width: 6, height: 6) }
                 else if let rate {
                     Circle().stroke(Color.raised, lineWidth: Stroke.ring).padding(Stroke.ring / 2)
                     if rate >= 1 { Circle().fill(Color.accent) }
                     else { Circle().trim(from: 0, to: rate).stroke(Color.accent, style: .init(lineWidth: Stroke.ring, lineCap: .butt)).rotationEffect(.degrees(-90)).padding(Stroke.ring / 2) }
-                } else { Circle().stroke(Color.raised, lineWidth: Stroke.ring).padding(Stroke.ring / 2) }
+                }
             }
             .frame(width: 30, height: 30).padding(Space.xs)
             .overlay { if picked == day { Circle().strokeBorder(Color.ink, lineWidth: Stroke.line) } else if day == .today { Circle().strokeBorder(Color.inkGhost, lineWidth: Stroke.fine) } }
@@ -187,7 +187,7 @@ private struct DayGrid: View {
     }
 
     private var legend: some View {
-        Text("A full circle is a day you kept everything. Tap one to see it.").font(.ui(.footnote)).foregroundStyle(.inkSoft)
+        Text("A full circle is a day you kept everything. A dot means nothing was due. Tap a day to see it.").font(.ui(.footnote)).foregroundStyle(.inkSoft)
     }
 
     private func detail(_ day: Day) -> some View {

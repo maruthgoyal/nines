@@ -69,16 +69,16 @@ struct MovementView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.xl) {
-                    FigureView(movement: movement, playing: playing, speed: slow ? 0.4 : 1).id(reset)
-                        .frame(height: 400).background(Color.surface, in: .corner(.hero)).clipShape(.corner(.hero))
-                        .overlay(alignment: .bottom) {
+                    VStack(spacing: 0) {
+                        FigureView(movement: movement, playing: playing, speed: slow ? 0.4 : 1).id(reset).frame(height: 360)
                             HStack(spacing: Space.s) {
                                 control(playing ? "Pause" : "Play", playing ? "pause.fill" : "play.fill") { playing.toggle() }
                                 control(slow ? "Normal speed" : "Slow motion", slow ? "hare.fill" : "tortoise.fill") { slow.toggle() }
                                 control("Reset view", "arrow.counterclockwise") { reset += 1 }
                             }
                             .padding(Space.m)
-                        }
+                    }
+                    .frame(maxWidth: .infinity).background(Color.surface, in: .corner(.hero)).clipShape(.corner(.hero))
                     VStack(alignment: .leading, spacing: Space.l) {
                         ForEach(Array(movement.steps.enumerated()), id: \.offset) { i, s in
                             HStack(alignment: .firstTextBaseline, spacing: Space.m) {

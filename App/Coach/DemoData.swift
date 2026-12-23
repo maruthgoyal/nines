@@ -58,7 +58,7 @@ enum DemoData {
         guard store.isDemo, store.entries.isEmpty else { return }
         let start = today.adding(-56)
         store.changePlan(reason: "Demo history") { p in
-            for i in p.commitments.indices { if let s = p.commitments[i].phases.first?.schedule { p.commitments[i].phases = [.init(from: start, schedule: s)] } }
+            for i in p.commitments.indices { if var s = p.commitments[i].phases.first?.schedule { if case .everyDays(let n, _) = s { s = .everyDays(n, from: start) }; p.commitments[i].phases = [.init(from: start, schedule: s)] } }
         }
         var rng = Seeded(state: 11)
         for c in store.commitments {

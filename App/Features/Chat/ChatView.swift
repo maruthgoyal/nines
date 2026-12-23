@@ -64,6 +64,14 @@ struct ChatView: View {
             }
             .padding(.horizontal, Space.l).padding(.vertical, Space.m)
         }
+        .overlay {
+            if app.store.chat.isEmpty, !compact, !app.coach.isWorking, app.coach.failure == nil {
+                VStack(spacing: Space.l) {
+                    Text("What's on your mind?").font(.ui(.title3, .semibold))
+                    ForEach(["What should I do today?", "I'm wiped out", "Change something in my plan"], id: \.self) { p in Chip(p) { app.coach.send(p) } }
+                }
+            }
+        }
         .defaultScrollAnchor(.bottom)
         .defaultScrollAnchor(.top, for: .alignment)
         .scrollDismissesKeyboard(.interactively)
@@ -129,7 +137,7 @@ private struct Answers: View {
                 Button("Send") { app.coach.send(picked.joined(separator: ", ")) }.buttonStyle(.primary).disabled(picked.isEmpty)
             }
         }
-        .padding(.horizontal, Space.l)
+        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Space.l)
     }
 }
 
