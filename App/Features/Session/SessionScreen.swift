@@ -302,7 +302,7 @@ private struct HoldView: View {
         let ink = cloth.ink
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top) { Minimise(ink: ink, run: minimise); Spacer(); CabinTile(session: session, open: showAll) }.padding(.horizontal, -Space.m)
-            Text(step.exercise.name).display(34).lineLimit(2).minimumScaleFactor(0.7).padding(.top, Space.m)
+            Text(step.exercise.name).display(34).lineLimit(2).minimumScaleFactor(0.7).accessibilityAddTraits(.isHeader).padding(.top, Space.m)
             Text(step.line).lineLimit(2).padding(.top, Space.xs)
             Spacer(minLength: Space.m)
             TimelineView(.animation(minimumInterval: 0.05, paused: paused)) { t in

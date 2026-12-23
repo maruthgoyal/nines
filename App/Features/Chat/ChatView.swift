@@ -220,7 +220,7 @@ struct Bubble: View {
     let mine: Bool
 
     var body: some View {
-        Text(text).foregroundStyle(mine ? Color.canvas : .ink).textSelection(.enabled)
+        Text(text).foregroundStyle(mine ? Color.canvas : .ink).textSelection(.enabled).accessibilityLabel(mine ? "You: \(text)" : text)
             .padding(.horizontal, 14).padding(.vertical, 9)
             .background(mine ? Color.ink : .surface, in: .corner(.bubble))
             .frame(maxWidth: 280, alignment: mine ? .trailing : .leading)

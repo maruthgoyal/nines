@@ -47,7 +47,7 @@ struct ProgressScreen: View {
 
     private func hero(_ rate: Double) -> some View {
         ViewThatFits(in: .horizontal) {
-            HStack(alignment: .lastTextBaseline) { NinesText(rate: rate); Spacer(); Text("of what was\nin your control").multilineTextAlignment(.trailing) }
+            HStack(alignment: .lastTextBaseline) { NinesText(rate: rate); Spacer(); Text("of what was\nin your control").accessibilityLabel("of what was in your control").multilineTextAlignment(.trailing) }
             VStack(alignment: .leading) { NinesText(rate: rate, size: 60); Text("of what was in your control") }
         }
         .font(.ui(.subheadline)).foregroundStyle(.inkSoft).padding(.horizontal, Space.page)

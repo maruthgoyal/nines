@@ -276,6 +276,18 @@ final class FlowTests: XCTestCase {
         see(button("3 days"), 20)
     }
 
+    func testVoiceOverHearsTheNumbers() {
+        launch("session", ["-sets", "5"])
+        let reps = see(app.descendants(matching: .any)["reps"].firstMatch)
+        XCTAssertEqual(reps.value as? String, "8")
+        XCTAssertEqual(app.descendants(matching: .any)["kg"].firstMatch.value as? String, "20")
+        launch("movement:goblet-squat")
+        let at = see(app.descendants(matching: .any)["Position in the movement"].firstMatch)
+        XCTAssertTrue((at.value as? String ?? "").hasSuffix("percent"), "\(String(describing: at.value))")
+        launch("coach", ["-say", "had eggs"])
+        see(text("You: had eggs"))
+    }
+
     func testBadKeyIsExplained() {
         launch(demo: nil, ["-mode", "none"])
         see(button("Meet your coach")).tap()
