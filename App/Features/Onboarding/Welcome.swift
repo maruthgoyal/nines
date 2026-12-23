@@ -78,7 +78,7 @@ private struct Idea: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Space.xxl) {
+            VStack(alignment: .leading, spacing: Space.xl) {
                 Text("You can't control the scale. You can control whether you show up.")
                     .font(.display(.title)).fixedSize(horizontal: false, vertical: true)
                 VStack(alignment: .leading, spacing: Space.l) {
@@ -87,7 +87,7 @@ private struct Idea: View {
                     Slider(value: $rate, in: 0.4...0.99).tint(.accent).accessibilityLabel("Reliability").accessibilityValue(Fmt.percent(rate))
                     Text(line).foregroundStyle(.inkSoft).frame(maxWidth: .infinity, minHeight: 48, alignment: .topLeading).animation(.standard, value: line)
                 }
-                .card(Space.xl)
+                .card(Space.l)
                 VStack(alignment: .leading, spacing: Space.l) {
                     point("checkmark.circle.fill", "We agree on a few promises", "Things you fully control, like training or getting to bed.")
                     point("arrow.up.right", "Then we make them reliable", "If you're slipping, the plan changes before you quit.")
@@ -96,7 +96,7 @@ private struct Idea: View {
             }
             .padding(Space.xl)
         }
-        .safeAreaInset(edge: .bottom) { Button("Makes sense", action: next).buttonStyle(.primary).padding(Space.xl) }
+        .safeAreaInset(edge: .bottom) { Button("Makes sense", action: next).buttonStyle(.primary).padding(.horizontal, Space.xl).padding(.vertical, Space.m).background(Color.canvas) }
         .background(Color.canvas.ignoresSafeArea())
         .sensoryFeedback(.selection, trigger: kept / 4)
     }
