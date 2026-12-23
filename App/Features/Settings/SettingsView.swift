@@ -8,93 +8,284 @@ struct SettingsView: View {
     @State private var editingKey = false
     @State private var checking = false
     @State private var problem: String?
+    @State private var keyProblem: String?
     @State private var confirmWipe = false
     @State private var confirmLeave = false
+    @State private var picking: Picking?
+
+    private struct Picking: Identifiable { let id: String }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                if app.store.isDemo {
-                    Section {
-                        Text("You're in the demo. Everything here is sample data.")
-                        Button("Leave the demo") { confirmLeave = true }
-                    }
-                } else { brain }
-                Section {
-                    toggle("Apple Health", on: app.store.prefs.healthConnected, note: "Demo mode keeps away from your real Health data.") { problem = await app.connectHealth() }
-                    if app.store.prefs.healthConnected { Toggle("Save workouts to Health", isOn: pref(\.saveWorkoutsToHealth)) }
-                    toggle("Calendar", on: app.store.prefs.calendarConnected, note: "Demo mode keeps away from your real calendar.") { if await !app.connectCalendar() { problem = "Calendar access is off. Turn it on in the Settings app." } }
-                    toggle("Notifications", on: app.store.prefs.notifications, note: nil) { if await !app.connectNotifications() { problem = "Notifications are off. Turn them on in the Settings app." } }
-                } header: { Text("Connections") } footer: {
-                    Text(problem ?? "Whoop, Oura, Garmin, scales and most apps can sync into Apple Health, and your coach reads them there.")
-                }
-                Section("Coach") {
-                    Toggle("Checks in on its own", isOn: pref(\.proactive))
-                    Picker("Thinks", selection: pref(\.effort)) {
-                        Text("Quick").tag("low")
-                        Text("Balanced").tag("medium")
-                        Text("Deep, costs more").tag("high")
-                    }
-                }
-                Section("Training") {
-                    Picker("Weights", selection: Binding(get: { app.store.profile.weightUnit }, set: { v in app.store.updateProfile { $0.weightUnit = v } })) { Text("kg").tag("kg"); Text("lb").tag("lb") }
-                    Picker("Reliability target", selection: Binding(get: { app.store.profile.reliabilityTarget }, set: { v in app.store.updateProfile { $0.reliabilityTarget = v } })) {
-                        ForEach(targets, id: \.self) { Text(Fmt.percent($0)).tag($0) }
-                    }
-                    Toggle("Timer sounds", isOn: pref(\.sounds))
-                }
-                if !app.store.profile.facts.isEmpty {
-                    Section("What your coach remembers") {
-                        ForEach(app.store.profile.facts) { Text($0.text) }
-                            .onDelete { i in app.store.updateProfile { $0.facts.remove(atOffsets: i) } }
-                    }
-                }
+        ScrollView {
+            VStack(alignment: .leading, spacing: Space.xxl) {
+                ScreenTitle(title: "Settings") { CloseButton() }
+                if app.store.isDemo { demo }
+                target
+                if !app.store.pickable.isEmpty { cloths }
+                coach
+                connected
+                Memories()
                 if !app.store.isDemo {
-                    Section { Button("Erase everything", role: .destructive) { confirmWipe = true } }
+                    brain
+                    Button("Erase everything") { confirmWipe = true }.buttonStyle(.admit)
                 }
             }
-            .navigationTitle("Settings").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Close", systemImage: "xmark") { dismiss() } } }
-            .confirmationDialog("Leave the demo?", isPresented: $confirmLeave, titleVisibility: .visible) {
-                Button("Leave") { dismiss(); app.leave() }
-            } message: { Text("The sample data goes away. You can connect your own coach next.") }
-            .confirmationDialog("Erase everything?", isPresented: $confirmWipe, titleVisibility: .visible) {
-                Button("Erase everything", role: .destructive) { dismiss(); app.store.wipe(); Keychain.setClaudeKey(nil); app.leave() }
-            } message: { Text("Your plan, logs, workouts, photos, chat and Claude key are deleted from this phone. Anything already saved to Apple Health stays there. This can't be undone.") }
+            .padding(.horizontal, Space.page).padding(.top, Space.xl).padding(.bottom, Space.xxl)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .background(Color.canvas.ignoresSafeArea()).tint(.toggle)
+        .sheet(item: $picking) { p in ClothPicker(ids: [p.id]) { picking = nil } }
+        .confirmationDialog("Leave the demo?", isPresented: $confirmLeave, titleVisibility: .visible) {
+            Button("Leave") { dismiss(); app.leave() }
+        } message: { Text("The sample data goes away. You can connect your own coach next.") }
+        .confirmationDialog("Erase everything?", isPresented: $confirmWipe, titleVisibility: .visible) {
+            Button("Erase everything", role: .destructive) { dismiss(); app.store.wipe(); Keychain.setClaudeKey(nil); app.leave() }
+        } message: { Text("Your plan, logs, workouts, photos, chat and Claude key are deleted from this phone. Anything already saved to Apple Health stays there. This can't be undone.") }
+    }
+
+    private var demo: some View {
+        VStack(alignment: .leading, spacing: Space.m) {
+            Text("You're in the demo. Everything here is sample data.")
+            Button("Leave the demo") { confirmLeave = true }.buttonStyle(QuietButton(height: 50))
+        }
+        .card()
+    }
+
+    // MARK: Target
+
+    private var target: some View {
+        let now = app.store.profile.reliabilityTarget
+        return VStack(alignment: .leading, spacing: Space.l) {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .lastTextBaseline, spacing: Space.l) { NinesText(rate: now); Spacer(minLength: 0); Text(room).multilineTextAlignment(.trailing).frame(maxWidth: 170, alignment: .trailing) }
+                VStack(alignment: .leading) { NinesText(rate: now, size: 60); Text(room) }
+            }
+            .font(.ui(.subheadline)).foregroundStyle(.inkSoft)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Space.s), count: targets.count > 6 ? 4 : 6), spacing: Space.s) {
+                ForEach(targets, id: \.self) { t in
+                    let on = abs(t - now) < 0.0001
+                    Button { app.store.updateProfile { $0.reliabilityTarget = t }; Haptics.tick() } label: {
+                        Text(String(Fmt.precise(t).dropLast())).display(18, .bold).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6).foregroundStyle(on ? .canvas : .ink)
+                            .frame(maxWidth: .infinity, minHeight: 48).background(on ? Color.ink : .raised, in: .corner(.button))
+                    }
+                    .buttonStyle(.plain).accessibilityLabel(Fmt.precise(t)).accessibilityAddTraits(on ? .isSelected : [])
+                }
+            }
         }
     }
 
-    private var targets: [Double] { Array(Set([0.7, 0.8, 0.85, 0.9, 0.95, 0.99, app.store.profile.reliabilityTarget])).sorted() }
+    private var room: String { "Your target. " + Self.room(due: (1...7).reduce(0) { $0 + app.store.pieces(on: Day.today.adding($1 - 1)).count }, target: app.store.profile.reliabilityTarget) }
+
+    static func room(due: Int, target: Double) -> String {
+        let n = Int((Double(due) * (1 - target)).rounded())
+        return n == 0 ? "Room for less than one miss a week." : "Room for about \(n) miss\(n == 1 ? "" : "es") a week."
+    }
+
+    private var targets: [Double] {
+        let usual = [0.7, 0.8, 0.85, 0.9, 0.95, 0.99], now = app.store.profile.reliabilityTarget
+        return usual.contains { abs($0 - now) < 0.0001 } ? usual : (usual + [now]).sorted()
+    }
+
+    // MARK: Cloths
+
+    private var cloths: some View {
+        VStack(alignment: .leading, spacing: Space.m) {
+            SectionTitle("Your cloths")
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 3), spacing: 0) {
+                ForEach(app.store.pickable) { c in
+                    let cloth = c.cloth ?? .teal
+                    Button { picking = .init(id: c.id) } label: {
+                        ZStack(alignment: .bottomLeading) {
+                            GeometryReader { g in ClothPiece(outline: .init(CGRect(x: 0, y: 0, width: 1, height: 1), in: g.size), cloth: cloth, sewn: .kept) }
+                            Text(c.title).display(17).foregroundStyle(cloth.ink).lineLimit(3).minimumScaleFactor(0.6).multilineTextAlignment(.leading).padding(14)
+                        }
+                        .frame(minHeight: 92).contentShape(.rect)
+                    }
+                    .buttonStyle(.plain).accessibilityLabel(c.title).accessibilityValue(cloth.rawValue).accessibilityHint("Changes its cloth")
+                }
+            }
+        }
+    }
+
+    // MARK: Rows
+
+    private var coach: some View {
+        VStack(alignment: .leading, spacing: Space.m) {
+            SectionTitle("Coach")
+            Rows {
+                Toggle("Texts you first", isOn: pref(\.proactive))
+                pick("Thinks", pref(\.effort), [("low", "Quick"), ("medium", "Balanced"), ("high", "Deep, costs more")])
+                Toggle("Timer sounds", isOn: pref(\.sounds))
+                pick("Weights", Binding(get: { app.store.profile.weightUnit }, set: { v in app.store.updateProfile { $0.weightUnit = v } }), [("kg", "kg"), ("lb", "lb")])
+            }
+        }
+    }
+
+    private func pick(_ name: String, _ value: Binding<String>, _ options: [(String, String)]) -> some View {
+        HStack {
+            Text(name)
+            Spacer()
+            Menu {
+                Picker(name, selection: value) { ForEach(options, id: \.0) { Text($0.1).tag($0.0) } }
+            } label: {
+                HStack(spacing: Space.xs) { Text(options.first { $0.0 == value.wrappedValue }?.1 ?? value.wrappedValue); Image(systemName: "chevron.down").font(.icon(12, .bold)) }.foregroundStyle(.inkSoft).frame(minHeight: 44).contentShape(.rect)
+            }
+            .accessibilityLabel(name).accessibilityValue(options.first { $0.0 == value.wrappedValue }?.1 ?? "")
+        }
+    }
+
+    private var connected: some View {
+        VStack(alignment: .leading, spacing: Space.m) {
+            SectionTitle("Connected")
+            Rows {
+                source("Apple Health", "Sleep, steps, workouts", on: app.store.prefs.healthConnected, demo: "Demo mode keeps away from your real Health data.") { problem = await app.connectHealth() }
+                if app.store.prefs.healthConnected { Toggle("Save workouts to Health", isOn: pref(\.saveWorkoutsToHealth)) }
+                source("Calendar", "So sessions fit your day", on: app.store.prefs.calendarConnected, demo: "Demo mode keeps away from your real calendar.") { if await !app.connectCalendar() { problem = "Calendar access is off. Turn it on in the Settings app." } }
+                source("Notifications", nil, on: app.store.prefs.notifications, demo: nil) { if await !app.connectNotifications() { problem = "Notifications are off. Turn them on in the Settings app." } }
+            }
+            if let problem { Text(problem).font(.ui(.subheadline, .medium)) }
+            Text("Whoop, Oura, Garmin, scales and most apps can sync into Apple Health, and your coach reads them there.").font(.ui(.footnote)).foregroundStyle(.inkSoft)
+        }
+    }
+
+    private func source(_ name: String, _ detail: String?, on: Bool, demo: String?, connect: @escaping () async -> Void) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: Space.hair) { Text(name); if let detail { Text(detail).font(.ui(.footnote)).foregroundStyle(.inkSoft) } }
+            Spacer()
+            if on { Text("On").foregroundStyle(.inkSoft) }
+            else {
+                small("Connect") { if app.store.isDemo, let demo { problem = demo } else { problem = nil; Task { await connect() } } }.accessibilityLabel("Connect \(name)")
+            }
+        }
+    }
+
+    private func small(_ title: String, _ run: @escaping () -> Void) -> some View {
+        Button(action: run) { Text(title).font(.ui(.subheadline, .semibold)).foregroundStyle(.ink).padding(.horizontal, Space.m).frame(minHeight: 40).background(Color.raised, in: .corner(.button)).frame(minHeight: 44).contentShape(.rect) }.buttonStyle(.plain)
+    }
 
     private var brain: some View {
-        Section {
-            if hasKey, !editingKey {
-                LabeledContent("Claude key") { Text("In your Keychain") }
-                Button("Change key") { editingKey = true }
-                Button("Remove key", role: .destructive) { _ = Keychain.setClaudeKey(nil); hasKey = false }
-            } else {
-                SecureField("sk-ant-…", text: $key).textInputAutocapitalization(.never).autocorrectionDisabled()
-                Button(checking ? "Checking" : "Save key") {
-                    checking = true
-                    Task {
-                        problem = await KeyField.save(key)
-                        checking = false
-                        if problem == nil { key = ""; hasKey = true; editingKey = false }
+        VStack(alignment: .leading, spacing: Space.m) {
+            SectionTitle("Claude key")
+            Rows {
+                if hasKey, !editingKey {
+                    HStack { Text("In your Keychain"); Spacer(); small("Change") { editingKey = true } }
+                } else {
+                    SecureField("sk-ant-…", text: $key).textInputAutocapitalization(.never).autocorrectionDisabled().font(.code).accessibilityLabel("Claude key")
+                    HStack(spacing: Space.s) {
+                        if hasKey {
+                            small("Cancel") { key = ""; keyProblem = nil; editingKey = false }
+                            small("Remove") { _ = Keychain.setClaudeKey(nil); hasKey = false; key = "" }
+                        }
+                        Spacer()
+                        Button(checking ? "Checking" : "Save") {
+                            checking = true
+                            Task {
+                                keyProblem = await KeyField.save(key)
+                                checking = false
+                                if keyProblem == nil { key = ""; hasKey = true; editingKey = false }
+                            }
+                        }
+                        .buttonStyle(SolidButton(height: 44)).fixedSize().disabled(key.count < 20 || checking)
                     }
                 }
-                .disabled(key.count < 20 || checking)
             }
-        } header: { Text("Brain") } footer: { Text("Your messages, photos, files, logs and any Health summaries your coach reads go to Anthropic with your key.") }
+            if let keyProblem { Text(keyProblem).font(.ui(.subheadline, .medium)) }
+            Text("Your messages, photos, files, logs and any Health summaries your coach reads go to Anthropic with your key.").font(.ui(.footnote)).foregroundStyle(.inkSoft)
+        }
     }
 
     private func pref<T>(_ k: WritableKeyPath<Prefs, T>) -> Binding<T> {
         Binding(get: { app.store.prefs[keyPath: k] }, set: { v in app.store.updatePrefs { $0[keyPath: k] = v } })
     }
+}
 
-    @ViewBuilder private func toggle(_ name: String, on: Bool, note: String?, connect: @escaping () async -> Void) -> some View {
-        LabeledContent(name) {
-            if on { Text("On") }
-            else { Button("Connect") { if app.store.isDemo, let note { problem = note } else { problem = nil; Task { await connect() } } } }
+/// Rows on a white card, with a hairline between each.
+private struct Rows<Content: View>: View {
+    @ViewBuilder var content: Content
+    var body: some View {
+        VStack(spacing: 0) {
+            Group(subviews: content) { rows in
+                ForEach(rows) { r in
+                    if r.id != rows.first?.id { Rectangle().fill(Color.hairline).frame(height: 1) }
+                    r.padding(.horizontal, Space.l).padding(.vertical, Space.xs).frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)
+                }
+            }
         }
+        .background(Color.surface, in: .corner(.card)).clipShape(.corner(.card))
+    }
+}
+
+/// What the coach remembers. Removing one leaves a way back for five seconds, in its place.
+private struct Memories: View {
+    @Environment(AppModel.self) private var app
+    /// Facts just removed, and the one that came after each.
+    @State private var removed: [Removed] = []
+
+    struct Removed: Identifiable { let fact: Profile.Fact, before: String?; var id: String { fact.id } }
+
+    /// Facts and gaps, in the order they were.
+    private var rows: [(fact: Profile.Fact, gone: Bool)] {
+        var out = app.store.profile.facts.map { (fact: $0, gone: false) }
+        // Neighbours can both be gone, so place whichever has its next one in the list first.
+        var left = removed
+        while !left.isEmpty {
+            let i = left.firstIndex { r in r.before == nil || out.contains { $0.fact.id == r.before } } ?? 0, r = left.remove(at: i)
+            out.insert((r.fact, true), at: r.before.flatMap { b in out.firstIndex { $0.fact.id == b } } ?? out.count)
+        }
+        return out
+    }
+
+    var body: some View {
+        let rows = rows
+        if !rows.isEmpty {
+            VStack(alignment: .leading, spacing: Space.m) {
+                SectionTitle("What your coach remembers")
+                Rows {
+                    ForEach(rows, id: \.fact.id) { r in
+                        if r.gone {
+                            HStack { Text("Removed").foregroundStyle(.inkSoft); Spacer(); Button("Undo") { undo(r.fact.id) }.buttonStyle(.plain).font(.ui(.body, .semibold)).frame(minWidth: 60, minHeight: 44, alignment: .trailing).contentShape(.rect) }
+                        } else {
+                            SwipeAway { remove(r.fact) } content: {
+                                HStack {
+                                    Text(r.fact.text).fixedSize(horizontal: false, vertical: true)
+                                    Spacer(minLength: Space.s)
+                                    Button { remove(r.fact) } label: { Image(systemName: "xmark").font(.icon(14, .bold)).foregroundStyle(.inkSoft).frame(width: 44, height: 44, alignment: .trailing).contentShape(.rect) }.buttonStyle(.plain).accessibilityLabel("Forget \(r.fact.text)")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            .animation(.quick, value: rows.map { "\($0.fact.id)\($0.gone)" })
+        }
+    }
+
+    private func remove(_ f: Profile.Fact) {
+        let all = rows.map(\.fact), i = all.firstIndex { $0.id == f.id } ?? 0
+        removed.append(.init(fact: f, before: i + 1 < all.count ? all[i + 1].id : nil))
+        app.store.updateProfile { $0.facts.removeAll { $0.id == f.id } }
+        Haptics.soft()
+        Task { try? await Task.sleep(for: .seconds(5)); removed.removeAll { $0.id == f.id } }
+    }
+
+    private func undo(_ id: String) {
+        // Everything still here, plus this one, in the order on screen.
+        let back = rows.filter { !$0.gone || $0.fact.id == id }.map(\.fact)
+        app.store.updateProfile { $0.facts = back }
+        removed.removeAll { $0.id == id }
+        Haptics.tick()
+    }
+}
+
+private struct SwipeAway<Content: View>: View {
+    let action: () -> Void
+    @ViewBuilder var content: Content
+    @State private var x: CGFloat = 0
+
+    var body: some View {
+        content.offset(x: x).opacity(1 + x / 260)
+            .simultaneousGesture(DragGesture(minimumDistance: 24)
+                .onChanged { g in if abs(g.translation.width) > abs(g.translation.height) { x = min(0, g.translation.width) } }
+                .onEnded { g in if x < -110 { action() }; withAnimation(.quick) { x = 0 } })
     }
 }
