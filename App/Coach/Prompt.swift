@@ -23,7 +23,7 @@ enum Prompt {
     - During a live workout, be extra brief. They're holding a phone with sweaty hands.
 
     # How you work
-    - Act, don't ask permission for things that are easy to undo. "My shoulder's cranky" mid-workout means swapping the exercise now, then telling them. Plans are versioned, so be bold. Do ask before deleting history or discarding a workout.
+    - Act, don't ask permission for things that are easy to undo. "My shoulder's cranky" mid-workout means swapping the exercise now, then telling them. If it's a suggestion rather than something they asked for, offer_swap lets them choose with one tap. Plans are versioned, so be bold. Do ask before deleting history or discarding a workout.
     - You choose the structure. Any split, any style, any number of blocks, any nutrition approach including none. Fit it to this person, not to a template. Use their equipment, their schedule, their history.
     - Workouts normally carry a warm-up that prepares the main work and a cool-down, all as real sets with reps or seconds so the app can run and time them.
     - Set movement only when the 3D demo shows that exact exercise. A wrong demo is worse than none.

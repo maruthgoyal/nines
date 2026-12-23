@@ -5,10 +5,13 @@ struct ToolOutcome {
     var result: JSON
     /// Small line in the chat, e.g. "Swapped bench for floor press".
     var activity: (symbol: String, text: String)?
+    /// The promise that line is about.
+    var about: String?
     var message: ChatMessage?
 
-    init(_ result: JSON = "Done.", activity: (String, String)? = nil, message: ChatMessage? = nil) {
+    init(_ result: JSON = "Done.", activity: (String, String)? = nil, about: String? = nil, message: ChatMessage? = nil) {
         self.result = result
+        self.about = about
         self.activity = activity.map { (symbol: $0.0, text: $0.1) }
         self.message = message
     }
@@ -158,6 +161,7 @@ struct Toolbox {
             "metric": S.string("For health: steps, active_kcal, exercise_minutes, sleep_hours, mindful_minutes, water_ml. For food: a nutrient key such as protein_g."),
             "min": S.number(), "max": S.number(),
         ], required: ["source", "metric"], "Lets it tick itself off from data."),
+        "cloth": S.string("The fabric that stands for this promise in their quilt. Leave it out unless they ask; the app picks one and keeps it.", oneOf: Cloth.allCases.map(\.rawValue)),
     ], required: ["title", "kind", "schedule"])
 
     private static let nutrition = S.object([
@@ -176,6 +180,7 @@ struct Toolbox {
         var id: String?, title: String, detail: String?, kind: String, symbol: String?, workout_id: String?
         var schedule: Schedule
         var check: AutoCheck?
+        var cloth: Cloth?
 
         func commitment(updating old: Commitment?, from day: Day) -> Commitment {
             var c = old ?? Commitment(id: id ?? newID(), title: title, kind: kind, phases: [])
@@ -192,6 +197,8 @@ struct Toolbox {
 
     /// A promise already settled today still counts today, so it ends tomorrow.
     private func lastDay(of c: Commitment) -> Day { store.entry(c.id, on: today()) == nil ? today() : today().adding(1) }
+
+    private func promise(for workoutID: String?) -> String? { workoutID.flatMap { id in store.commitments.first { $0.workoutID == id }?.id } }
 
     private func requireWorkout(_ id: String?, in workouts: [Workout]) throws {
         if let id, !workouts.contains(where: { $0.id == id }) { throw StoreError("There's no workout with id \(id). Create it first or leave workout_id out.") }
@@ -264,6 +271,7 @@ struct Toolbox {
                         let match = remaining.firstIndex { $0.id == p.id } ?? remaining.firstIndex { $0.title.caseInsensitiveCompare(p.title) == .orderedSame }
                         return p.commitment(updating: match.map { remaining.remove(at: $0) }, from: start)
                     }
+                    for (n, p) in i.promises.enumerated() where p.cloth != nil { next[n].cloth = p.cloth }
                     next += remaining.map { c in
                         var c = c
                         c.setSchedule(nil, from: lastDay(of: c))
@@ -281,15 +289,16 @@ struct Toolbox {
                 let new = i.promise.commitment(updating: old, from: max(i.from ?? today(), today()))
                 store.changePlan(reason: old == nil ? "Added \(new.title)" : "Changed \(new.title)") { p in
                     if let at = p.commitments.firstIndex(where: { $0.id == new.id }) { p.commitments[at] = new } else { p.commitments.append(new) }
+                    if let cloth = i.promise.cloth { p.commitments.choose(cloth, for: new.id) }
                 }
-                return .init(["ok": true, "id": .string(new.id)], activity: ("checkmark.circle", old == nil ? "Added \(new.title)" : "Updated \(new.title)"))
+                return .init(["ok": true, "id": .string(new.id)], activity: ("checkmark.circle", old == nil ? "Added \(new.title)" : "Updated \(new.title)"), about: new.id)
             },
             CoachTool("retire_promise", "Stop a promise from here on. Its history stays.", S.object(["id": S.string(), "reason": S.string()], required: ["id"])) { (i: IDReason) in
                 guard let c = store.commitment(i.id) else { throw StoreError("No promise with id \(i.id).") }
                 store.changePlan(reason: i.reason ?? "Dropped \(c.title)") { p in
                     p.commitments[p.commitments.firstIndex { $0.id == i.id }!].setSchedule(nil, from: lastDay(of: c))
                 }
-                return .init(activity: ("minus.circle", "Dropped \(c.title)"))
+                return .init(activity: ("minus.circle", "Dropped \(c.title)"), about: c.id)
             },
             CoachTool("pause_promises", "Pause for travel, illness or injury so those days don't count against them. For a single day use log_promise with excused.", S.object([
                 "promise_ids": S.array(S.string(), "Leave out to pause everything."),
@@ -314,7 +323,7 @@ struct Toolbox {
                 store.changePlan(reason: i.reason ?? "\(exists ? "Rewrote" : "Added") \(w.title)") { p in
                     if let at = p.workouts.firstIndex(where: { $0.id == w.id }) { p.workouts[at] = w } else { p.workouts.append(w) }
                 }
-                return .init(["ok": true, "id": .string(w.id)], activity: ("dumbbell", exists ? "Rewrote \(w.title)" : "Added \(w.title)"))
+                return .init(["ok": true, "id": .string(w.id)], activity: ("dumbbell", exists ? "Rewrote \(w.title)" : "Added \(w.title)"), about: promise(for: w.id))
             },
             CoachTool("delete_workout", "Remove a planned workout. Promises that start it lose the link but stay.", S.object(["id": S.string(), "reason": S.string()], required: ["id"])) { (i: IDReason) in
                 guard let w = store.workout(i.id) else { throw StoreError("No workout with id \(i.id).") }
@@ -366,6 +375,7 @@ struct Toolbox {
         struct Timer: Decodable { var action: String; var seconds: Int? }
         struct Finish: Decodable { var note: String?; var discard: Bool? }
         struct Focus: Decodable { var set_id: String }
+        struct Offer: Decodable { var exercise_id: String; var exercise: Exercise }
         struct SessionID: Decodable { var id: String }
 
         func live() -> JSON { store.activeSession.map { Snapshot.session($0) } ?? .null }
@@ -378,7 +388,7 @@ struct Toolbox {
                 else { throw StoreError("Pass workout_id for a planned workout, or a full workout.") }
                 try store.startWorkout(w)
                 services.open(.workout)
-                return .init(live(), activity: ("play.circle", "Started \(w.title)"))
+                return .init(live(), activity: ("play.circle", "Started \(w.title)"), about: promise(for: w.id))
             },
             CoachTool("edit_workout", "Change a workout in any way: swap, add, cut, reorder, change weights, turn it into a circuit, or start over with replace_all. target live changes only the session running now. A workout id changes the plan for next time. Finished sets are always kept. set_sets replaces the sets not done yet.", S.object([
                 "target": S.string("live, or a planned workout's id."),
@@ -396,14 +406,24 @@ struct Toolbox {
                         for e in edits { try e.apply(to: &s.blocks) }
                         if let t = s.timer, t.kind == .hold, s.step(t.setID)?.set.status != .pending { s.timer = nil }
                     }
-                    return .init(live(), activity: ("arrow.triangle.2.circlepath", i.summary))
+                    return .init(live(), activity: ("arrow.triangle.2.circlepath", i.summary), about: promise(for: store.activeSession?.workoutID))
                 }
                 guard store.workout(i.target) != nil else { throw StoreError("No workout with id \(i.target). Use live for the one running now.") }
                 try store.changePlan(reason: i.summary) { p in
                     let at = p.workouts.firstIndex { $0.id == i.target }!
                     for e in edits { try e.apply(to: &p.workouts[at].blocks) }
                 }
-                return .init(.encoding(store.workout(i.target)!), activity: ("arrow.triangle.2.circlepath", i.summary))
+                return .init(.encoding(store.workout(i.target)!), activity: ("arrow.triangle.2.circlepath", i.summary), about: promise(for: i.target))
+            },
+            CoachTool("offer_swap", "Mid-workout, offer to trade one exercise for another. They see both side by side with Keep and Swap, and nothing changes until they tap. The new exercise takes over the sets not done yet, so only include those. Use it when they're unsure or you have a better idea. When they've clearly told you to change it, use edit_workout instead.", S.object([
+                "exercise_id": S.string("The one in the live session to replace."), "exercise": Self.exercise,
+            ], required: ["exercise_id", "exercise"])) { (i: Offer) in
+                guard let s = store.activeSession else { throw StoreError("There's no workout running right now.") }
+                guard let old = s.blocks.flatMap(\.exercises).first(where: { $0.id == i.exercise_id }) else { throw StoreError("No exercise with id \(i.exercise_id) in the live session.") }
+                guard old.sets.contains(where: { $0.status == .pending }) else { throw StoreError("\(old.name) is already finished.") }
+                var m = ChatMessage(role: .coach, text: "")
+                m.link = .swap(.init(exerciseID: old.id, old: old.name, oldMovement: old.movement, new: i.exercise))
+                return .init("Shown. They haven't chosen yet; the next snapshot tells you which way they went.", message: m)
             },
             CoachTool("mark_set", "Mark a set in the live session, or fix one. Leave set_id out for the current set.", S.object([
                 "set_id": S.string(), "status": S.string("pending un-does it.", oneOf: ["done", "missed", "pending"]),
@@ -450,7 +470,7 @@ struct Toolbox {
                     return .init(activity: ("xmark.circle", "Discarded the workout"))
                 }
                 let s = try store.finishSession(note: i.note)
-                return .init(Snapshot.session(s), activity: ("flag.checkered", "Finished \(s.title)"))
+                return .init(Snapshot.session(s), activity: ("flag.checkered", "Finished \(s.title)"), about: promise(for: s.workoutID))
             },
             CoachTool("delete_workout_record", "Delete a finished session from history. Only when they ask.", S.object(["id": S.string()], required: ["id"])) { (i: SessionID) in
                 guard store.session(i.id) != nil else { throw StoreError("No session with id \(i.id).") }
@@ -479,7 +499,7 @@ struct Toolbox {
                 let d = try day(i.day)
                 if let s = LogEntry.Status(rawValue: i.status) { store.log(c.id, on: d, s, fraction: i.fraction, note: i.note, source: "coach") } else { store.clearLog(c.id, on: d) }
                 let word = i.status == "clear" ? "Cleared" : i.status.capitalized
-                return .init(activity: (i.status == "kept" ? "checkmark.circle.fill" : "circle.dotted", "\(word): \(c.title)\(d == today() ? "" : ", \(d.friendly.lowercased())")"))
+                return .init(activity: (i.status == "kept" ? "checkmark.circle.fill" : "circle.dotted", "\(word): \(c.title)\(d == today() ? "" : ", \(d.friendly.lowercased())")"), about: c.id)
             },
             CoachTool("log_honest_day", "Same as their 'I fucked up today' button. Puts the day's open food promises on the record as honest misses. No lecture: owning it is the win.", S.object(["day": Self.day, "note": S.string(), "undo": S.bool()])) { (i: Honest) in
                 let d = try day(i.day)

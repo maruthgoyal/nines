@@ -323,7 +323,7 @@ final class CoachEngine {
             }
             status = Self.label(for: name)
             let (o, isError) = await toolbox.call(name, block["input"] ?? [:])
-            if let a = o.activity, !isError { store.appendChat(ChatMessage(role: .activity, text: a.text, symbol: a.symbol)) }
+            if let a = o.activity, !isError { store.appendChat(ChatMessage(role: .activity, text: a.text, symbol: a.symbol, commitmentID: o.about)) }
             if let m = o.message { store.appendChat(m) }
             let text = o.result.string ?? o.result.text
             results.append(.obj(["type": "tool_result", "tool_use_id": .string(id), "is_error": isError ? true : nil, "content": .string(text)]))

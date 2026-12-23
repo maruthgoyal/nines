@@ -6,12 +6,15 @@ struct CoachScreen: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        NavigationStack {
-            ChatView()
-                .navigationTitle("Coach").navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Settings", systemImage: "gearshape") { app.sheet = .settings } } }
-                .background(Color.canvas.ignoresSafeArea())
-        }
+        ChatView()
+            .safeAreaInset(edge: .top, spacing: 0) {
+                ScreenTitle(title: "Coach") {
+                    Button { app.sheet = .settings } label: { Image(systemName: "slider.horizontal.3").font(.icon(22, .medium)).frame(width: 44, height: 44, alignment: .trailing).contentShape(.rect) }
+                        .buttonStyle(.plain).accessibilityLabel("Settings")
+                }
+                .padding(.horizontal, Space.page).padding(.vertical, Space.xs).background(Color.canvas)
+            }
+            .background(Color.canvas.ignoresSafeArea())
     }
 }
 
@@ -25,9 +28,12 @@ struct SessionChat: View {
                 .navigationTitle("Coach").navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Close", systemImage: "xmark") { dismiss() } } }
         }
-        .presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
+        .presentationDetents([.medium, .large]).presentationDragIndicator(.visible).presentationBackground(Color.canvas)
     }
 }
+
+/// Where the coach's words start: past its mark.
+private let gutter: CGFloat = 34 + Space.s
 
 struct ChatView: View {
     @Environment(AppModel.self) private var app
@@ -35,41 +41,40 @@ struct ChatView: View {
     var compact = false
     @State private var limit = 80
 
-    private var messages: [ChatMessage] {
-        let all = app.store.chat
-        return Array(all.suffix(compact ? 14 : limit))
-    }
-
     var body: some View {
+        let all = app.store.chat, messages = Array(all.suffix(compact ? 14 : limit))
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: Space.xs) {
-                if !compact, app.store.chat.count > limit {
-                    Button("Earlier messages") { limit += 80 }.font(.ui(.subheadline)).frame(maxWidth: .infinity, minHeight: 44)
+            LazyVStack(alignment: .leading, spacing: 0) {
+                if !compact, all.count > limit {
+                    Button("Earlier messages") { limit += 80 }.font(.ui(.subheadline, .semibold)).foregroundStyle(.inkSoft).frame(maxWidth: .infinity, minHeight: 44)
                 }
                 ForEach(Array(messages.enumerated()), id: \.element.id) { i, m in
-                    let before = i > 0 ? messages[i - 1] : nil
-                    if before == nil || m.at.timeIntervalSince(before!.at) > 3600 {
-                        Text(Fmt.when(m.at)).font(.ui(.caption)).foregroundStyle(.inkSoft).frame(maxWidth: .infinity).padding(.top, i == 0 ? Space.xs : Space.l).padding(.bottom, Space.xs)
-                    }
-                    MessageRow(message: m).padding(.top, before != nil && before!.role != m.role ? Space.s : 0)
+                    let before = i > 0 ? messages[i - 1] : nil, after = i + 1 < messages.count ? messages[i + 1] : nil
+                    seam(m, before)
+                    MessageRow(message: m, last: !(after?.role == .coach && after?.text.isEmpty == false && Day(containing: after!.at) == Day(containing: m.at)))
+                        .padding(.top, before == nil ? 0 : before!.role == m.role ? Space.xs : Space.s)
                 }
-                if app.coach.isWorking { Working() }
+                if app.coach.isWorking { Working().padding(.top, Space.s) }
                 if let f = app.coach.failure {
-                    VStack(alignment: .leading, spacing: Space.s) {
-                        Text(f).font(.ui(.subheadline))
-                        Button("Try again") { app.coach.retry() }.font(.ui(.subheadline, .semibold))
+                    VStack(alignment: .leading, spacing: Space.m) {
+                        Text(f)
+                        Button("Try again") { app.coach.retry() }.buttonStyle(SolidButton(height: 46)).fixedSize()
                     }
-                    .padding(Space.m).background(Color.raised, in: .corner(.bubble)).padding(.top, Space.s)
+                    .padding(Space.l).background(Color.raised, in: .corner(.bubble))
+                    .overlay { RoundedRectangle(cornerRadius: Corner.bubble.rawValue).inset(by: 1).stroke(Color.ink.opacity(0.75), style: Stroke.admit) }
+                    .frame(maxWidth: 280, alignment: .leading).padding(.leading, gutter).padding(.top, Space.s)
                 }
             }
             .padding(.horizontal, Space.l).padding(.vertical, Space.m)
         }
         .overlay {
-            if app.store.chat.isEmpty, !compact, !app.coach.isWorking, app.coach.failure == nil {
+            if all.isEmpty, !compact, !app.coach.isWorking, app.coach.failure == nil {
                 VStack(spacing: Space.l) {
-                    Text("What's on your mind?").font(.ui(.title3, .semibold))
+                    CoachMark(size: 96)
+                    Text("What's on your mind?").display(28).multilineTextAlignment(.center).padding(.bottom, Space.s)
                     ForEach(["What should I do today?", "I'm wiped out", "Change something in my plan"], id: \.self) { p in Chip(p) { app.coach.send(p) } }
                 }
+                .padding(Space.page)
             }
         }
         .defaultScrollAnchor(.bottom)
@@ -83,7 +88,40 @@ struct ChatView: View {
                 }
                 Composer(compact: compact)
             }
-            .animation(.quick, value: app.coach.isWorking)
+            .padding(.top, Space.s).animation(.quick, value: app.coach.isWorking)
+        }
+    }
+
+    /// Each day opens with a strip of its cloth. Later gaps in the same day only show the time.
+    @ViewBuilder private func seam(_ m: ChatMessage, _ before: ChatMessage?) -> some View {
+        let day = Day(containing: m.at)
+        if before == nil || Day(containing: before!.at) != day {
+            DaySeam(day: day, at: m.at).padding(.top, before == nil ? 0 : Space.xl).padding(.bottom, Space.m)
+        } else if m.at.timeIntervalSince(before!.at) > 3600 {
+            Text(m.at.formatted(date: .omitted, time: .shortened)).font(.ui(.footnote, .semibold)).foregroundStyle(.inkSoft).padding(.top, Space.l).padding(.bottom, Space.s)
+        }
+    }
+}
+
+private struct DaySeam: View {
+    @Environment(AppModel.self) private var app
+    let day: Day, at: Date
+
+    var body: some View {
+        let p = app.store.pieces(on: day), inQuilt = Day.today.days(until: day) > -28
+        VStack(alignment: .leading, spacing: Space.s) {
+            if !p.isEmpty {
+                Button { app.quiltDay = day; app.sheet = nil; app.showSession = false; app.tab = .progress } label: {
+                    Canvas { g, s in
+                        let w = s.width / CGFloat(p.count)
+                        for (i, x) in p.enumerated() { g.sew(.init(CGRect(x: 0, y: 0, width: 1, height: 1), in: CGSize(width: w - 1, height: s.height)).moved(x: CGFloat(i) * w, y: 0), x.cloth, Sewn(x.outcome), seam: 0) }
+                    }
+                    .frame(height: 14).background(day < .today ? Color.batting : .clear).contentShape(.rect.inset(by: -12))
+                }
+                .buttonStyle(.plain).disabled(!inQuilt)
+                .accessibilityLabel("\(day.friendly) in the quilt").accessibilityValue(p.map { "\($0.commitment.title), \($0.outcome.spoken)" }.joined(separator: ". "))
+            }
+            Text("\(day.friendly), \(at.formatted(date: .omitted, time: .shortened))").font(.ui(.footnote, .semibold)).foregroundStyle(.inkSoft)
         }
     }
 }
@@ -100,6 +138,7 @@ private struct QuickPhrases: View {
     }
 }
 
+/// Something to say with one tap.
 struct Chip: View {
     let title: String
     var selected = false
@@ -108,10 +147,9 @@ struct Chip: View {
 
     var body: some View {
         Button(action: action) {
-            Text(title).font(.ui(.subheadline, .medium)).foregroundStyle(selected ? Color.onAccent : .ink)
-                .padding(.horizontal, Space.l).frame(minHeight: 44)
-                .background(selected ? Color.accent : Color.surface, in: .capsule)
-                .overlay { Capsule().strokeBorder(selected ? .clear : Color.hairline) }
+            Text(title).font(.ui(.callout, .semibold)).foregroundStyle(selected ? Color.canvas : .ink).multilineTextAlignment(.leading)
+                .padding(.horizontal, Space.l).padding(.vertical, Space.s).frame(minHeight: 46)
+                .background(selected ? Color.ink : .surface, in: .corner(.button))
         }
         .buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -134,29 +172,30 @@ private struct Answers: View {
                 }
             }
             if question.multiple {
-                Button("Send") { app.coach.send(picked.joined(separator: ", ")) }.buttonStyle(.primary).disabled(picked.isEmpty)
+                Button("Send") { app.coach.send(picked.joined(separator: ", ")) }.buttonStyle(SolidButton(height: 50)).disabled(picked.isEmpty)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Space.l)
     }
 }
 
+/// The mark sews itself together while the coach thinks.
 private struct Working: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let parts = CoachEngine.bubbles(app.coach.draft)
         VStack(alignment: .leading, spacing: Space.xs) {
-            ForEach(Array(parts.enumerated()), id: \.offset) { _, p in Bubble(text: p, mine: false) }
-            if parts.isEmpty {
-                HStack(spacing: Space.s) {
-                    Image(systemName: "ellipsis").symbolEffect(.variableColor.iterative, options: .repeating).font(.ui(.title3))
-                    Text(app.coach.status ?? "Thinking").font(.ui(.subheadline))
+            ForEach(Array(parts.enumerated()), id: \.offset) { _, p in Bubble(text: p, mine: false).padding(.leading, gutter) }
+            HStack(spacing: Space.s) {
+                TimelineView(.periodic(from: .now, by: reduceMotion ? 60 : 0.18)) { t in
+                    CoachMark(sewn: reduceMotion ? 9 : Int(t.date.timeIntervalSinceReferenceDate / 0.18) % 10)
                 }
-                .foregroundStyle(.inkSoft).padding(.horizontal, Space.m).frame(minHeight: 40)
+                Text(app.coach.status ?? (parts.isEmpty ? "Thinking" : "")).font(.ui(.subheadline, .medium)).foregroundStyle(.inkSoft)
             }
+            .frame(minHeight: 40).accessibilityElement(children: .combine)
         }
-        .padding(.top, Space.xs)
     }
 }
 
@@ -165,10 +204,10 @@ struct Bubble: View {
     let mine: Bool
 
     var body: some View {
-        Text(text).foregroundStyle(mine ? Color.onAccent : .ink).textSelection(.enabled)
-            .padding(.horizontal, Space.l).padding(.vertical, Space.s)
-            .background(mine ? Color.accent : Color.surface, in: .corner(.bubble))
-            .frame(maxWidth: 300, alignment: mine ? .trailing : .leading)
+        Text(text).foregroundStyle(mine ? Color.canvas : .ink).textSelection(.enabled)
+            .padding(.horizontal, 14).padding(.vertical, 9)
+            .background(mine ? Color.ink : .surface, in: .corner(.bubble))
+            .frame(maxWidth: 280, alignment: mine ? .trailing : .leading)
             .frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)
     }
 }
@@ -176,14 +215,20 @@ struct Bubble: View {
 private struct MessageRow: View {
     @Environment(AppModel.self) private var app
     let message: ChatMessage
+    /// The last text of a run carries the coach's mark.
+    let last: Bool
 
     var body: some View {
         switch message.role {
         case .activity:
-            Label(message.text, systemImage: message.symbol.flatMap { UIImage(systemName: $0) != nil ? $0 : nil } ?? "checkmark")
-                .font(.ui(.footnote, .medium)).foregroundStyle(.inkSoft).padding(.vertical, Space.xs).padding(.leading, Space.xs)
+            HStack(spacing: Space.s) {
+                if let id = message.commitmentID, let c = app.store.commitment(id) { Swatch(cloth: c.cloth ?? .teal, size: 20) }
+                else { Image(systemName: "checkmark").font(.icon(13, .bold)).frame(width: 20, height: 20) }
+                Text(message.text).font(.ui(.subheadline, .medium))
+            }
+            .foregroundStyle(.inkSoft).frame(minHeight: 28).padding(.leading, gutter).accessibilityElement(children: .combine)
         case .notice:
-            Text(message.text).font(.ui(.subheadline)).foregroundStyle(.inkSoft).padding(Space.m).background(Color.raised, in: .corner(.bubble))
+            Text(message.text).font(.ui(.subheadline)).foregroundStyle(.inkSoft).padding(Space.m).background(Color.raised, in: .corner(.bubble)).padding(.leading, gutter)
         case .user:
             VStack(alignment: .trailing, spacing: Space.xs) {
                 ForEach(message.attachments) { AttachmentThumb(attachment: $0) }
@@ -192,22 +237,32 @@ private struct MessageRow: View {
             .frame(maxWidth: .infinity, alignment: .trailing)
         case .coach:
             VStack(alignment: .leading, spacing: Space.xs) {
-                if !message.text.isEmpty { Bubble(text: message.text, mine: false) }
-                if let l = message.link { LinkCard(link: l) }
-                if let s = message.sources {
-                    ScrollView(.horizontal) {
-                        HStack {
-                            ForEach(s.prefix(6), id: \.self) { s in
-                                if let u = URL(string: s.url), ["http", "https"].contains(u.scheme) {
-                                    Link(destination: u) { Text(u.host()?.replacingOccurrences(of: "www.", with: "") ?? s.title).font(.ui(.caption, .medium)).padding(.horizontal, Space.s).frame(minHeight: 32).background(Color.raised, in: .capsule) }
-                                }
-                            }
-                        }
+                if !message.text.isEmpty {
+                    HStack(alignment: .bottom, spacing: Space.s) {
+                        if last { CoachMark().accessibilityHidden(true) } else { Color.clear.frame(width: 34, height: 1) }
+                        Bubble(text: message.text, mine: false)
                     }
-                    .scrollIndicators(.hidden).foregroundStyle(.inkSoft).accessibilityLabel("Sources")
+                }
+                Group {
+                    if let l = message.link { LinkCard(message: message, link: l) }
+                    if let s = message.sources { sources(s) }
+                }
+                .padding(.leading, gutter)
+            }
+        }
+    }
+
+    private func sources(_ s: [ChatMessage.Source]) -> some View {
+        ScrollView(.horizontal) {
+            HStack {
+                ForEach(s.prefix(6), id: \.self) { s in
+                    if let u = URL(string: s.url), ["http", "https"].contains(u.scheme) {
+                        Link(destination: u) { Text(u.host()?.replacingOccurrences(of: "www.", with: "") ?? s.title).font(.ui(.caption, .medium)).padding(.horizontal, Space.m).frame(minHeight: 32).background(Color.raised, in: .capsule) }
+                    }
                 }
             }
         }
+        .scrollIndicators(.hidden).foregroundStyle(.inkSoft).accessibilityLabel("Sources")
     }
 }
 
@@ -220,12 +275,12 @@ struct AttachmentThumb: View {
         Group {
             if attachment.kind == .image {
                 Color.raised.overlay { if let image { Image(uiImage: image).resizable().scaledToFill() } }
-                    .frame(width: size, height: size).clipShape(.corner(size > 100 ? .bubble : .small))
+                    .frame(width: size, height: size).clipShape(.corner(size > 100 ? .bubble : .button))
                     .task { if image == nil { image = await UIImage(contentsOfFile: AttachmentFiles.url(attachment.id).path)?.byPreparingThumbnail(ofSize: CGSize(width: size * 3, height: size * 3)) } }
                     .accessibilityLabel(attachment.name)
             } else {
                 Label(attachment.name, systemImage: attachment.kind == .pdf ? "doc.richtext" : "doc.text").font(.ui(.subheadline, .medium)).lineLimit(1)
-                    .padding(.horizontal, Space.m).frame(minHeight: 44).background(Color.raised, in: .capsule)
+                    .padding(.horizontal, Space.l).frame(minHeight: 48).background(Color.raised, in: .corner(.card))
             }
         }
     }
@@ -233,6 +288,7 @@ struct AttachmentThumb: View {
 
 private struct LinkCard: View {
     @Environment(AppModel.self) private var app
+    let message: ChatMessage
     let link: ChatMessage.Link
     @State private var busy = false
     @State private var problem: String?
@@ -242,40 +298,65 @@ private struct LinkCard: View {
             switch link {
             case .movement(let k):
                 if let m = MovementLibrary.movement(k) {
+                    let s = app.store.activeSession, e = s?.blocks.flatMap(\.exercises).first { $0.demo?.id == k }, cloth = e.flatMap { s?.cloths[$0.id] } ?? .teal
                     Button { app.sheet = .movement(k) } label: {
                         VStack(alignment: .leading, spacing: 0) {
-                            FigureView(movement: m, interactive: false).frame(height: 220)
-                            HStack { Text(m.name).font(.ui(.headline)); Spacer(); Image(systemName: "rotate.3d").foregroundStyle(.inkSoft) }.padding(Space.l)
+                            FigureStage(movement: m, cloth: cloth).frame(height: 212)
+                            VStack(alignment: .leading, spacing: Space.hair) {
+                                Text(m.name).display(20)
+                                Text("Turn it around").font(.ui(.subheadline)).foregroundStyle(.inkSoft)
+                            }
+                            .padding(.horizontal, Space.l).padding(.vertical, Space.m)
                         }
-                        .background(Color.surface, in: .corner(.card))
+                        .background(Color.surface).clipShape(.corner(.card)).contentShape(.rect)
                     }
                     .buttonStyle(.plain)
                 }
             case .plan:
-                row("list.bullet.rectangle", app.store.plan?.title ?? "Your plan", "See the plan") { app.tab = .plan }
+                let next = Day.today.adding(1)
+                card { SmallDay(pieces: app.store.pieces(on: next), day: next, ahead: true) } title: { app.store.plan?.title ?? "Your plan" } detail: { nil } action: {
+                    Button("See it") { app.sheet = nil; app.showSession = false; app.tab = .plan }.buttonStyle(SolidButton(height: 46))
+                }
             case .workout(let id):
-                if let w = app.store.workout(id) { row("dumbbell.fill", w.title, "Start") { app.start(w) } }
+                if let w = app.store.workout(id) {
+                    card { SmallCabin(cabin: Session(workout: w).cabin.unsewn) } title: { w.title } detail: { w.shape } action: {
+                        Button("Start") { app.start(w) }.buttonStyle(.cloth(app.store.commitments.first { $0.workoutID == id }?.cloth ?? .teal, height: 46))
+                    }
+                }
             case .connect(let what): connect(what)
+            case .swap(let s): SwapCard(messageID: message.id, swap: s)
             }
         }
         .frame(maxWidth: 300)
     }
 
-    private func row(_ symbol: String, _ title: String, _ action: String, done: Bool = false, _ run: @escaping () -> Void) -> some View {
+    private func card(@ViewBuilder _ thumb: () -> some View, title: () -> String, detail: () -> String?, @ViewBuilder action: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: Space.m) {
-            Label(title, systemImage: symbol).font(.ui(.headline))
+            HStack(spacing: Space.m) {
+                thumb().frame(width: 56, height: 56)
+                VStack(alignment: .leading, spacing: Space.hair) {
+                    Text(title()).display(19).lineLimit(3).minimumScaleFactor(0.8)
+                    if let d = detail() { Text(d).font(.ui(.footnote)).foregroundStyle(.inkSoft) }
+                }
+                Spacer(minLength: 0)
+                action().fixedSize()
+            }
             if let problem { Text(problem).font(.ui(.subheadline)).foregroundStyle(.inkSoft) }
-            if done { Label("Connected", systemImage: "checkmark").font(.ui(.subheadline, .medium)).foregroundStyle(.inkSoft) }
-            else { Button(action, action: run).buttonStyle(.primary).disabled(busy) }
         }
-        .card()
+        .card(Space.m)
+    }
+
+    private func connection(_ symbol: String, _ title: String, _ action: String, done: Bool, _ run: @escaping () -> Void) -> some View {
+        card { Image(systemName: symbol).font(.icon(26, .semibold)) } title: { title } detail: { nil } action: {
+            if done { Text("On").foregroundStyle(.inkSoft).padding(.trailing, Space.s) } else { Button(action, action: run).buttonStyle(SolidButton(height: 46)).disabled(busy) }
+        }
     }
 
     @ViewBuilder private func connect(_ what: String) -> some View {
         switch what {
         case "health":
             VStack(alignment: .leading, spacing: Space.s) {
-                row("heart.fill", "Apple Health", "Connect", done: app.store.prefs.healthConnected) {
+                connection("heart.fill", "Apple Health", "Connect", done: app.store.prefs.healthConnected) {
                     guard !app.store.isDemo else { problem = "Demo mode keeps away from your real Health data."; return }
                     busy = true
                     Task { problem = await app.connectHealth(); busy = false; if problem == nil { app.coach.send("Connected Apple Health") } }
@@ -283,17 +364,77 @@ private struct LinkCard: View {
                 Text("Includes anything that syncs to Health, like Whoop, Oura, Garmin or your scale. Summaries your coach reads are sent to Anthropic.").font(.ui(.caption)).foregroundStyle(.inkSoft).padding(.horizontal, Space.xs)
             }
         case "notifications":
-            row("bell.fill", "Let me check in on you", "Turn on", done: app.store.prefs.notifications) {
+            connection("bell.fill", "Let me check in on you", "Turn on", done: app.store.prefs.notifications) {
                 busy = true
                 Task { if await !app.connectNotifications() { problem = "Notifications are off. You can turn them on in the Settings app." }; busy = false }
             }
         default:
-            row("calendar", "Your calendar", "Connect", done: app.store.prefs.calendarConnected) {
+            connection("calendar", "Your calendar", "Connect", done: app.store.prefs.calendarConnected) {
                 guard !app.store.isDemo else { problem = "Demo mode keeps away from your real calendar."; return }
                 busy = true
                 Task { if await !app.connectCalendar() { problem = "Calendar access is off. You can turn it on in the Settings app." }; busy = false }
             }
         }
+    }
+}
+
+extension LogCabin {
+    /// The same block before anything's been done.
+    var unsewn: LogCabin {
+        func open(_ p: Patch) -> Patch { var p = p; p.state = .pending; return p }
+        return LogCabin(centre: centre.map(open), strips: strips.map { $0.map(open) })
+    }
+}
+
+/// Old piece out, new piece in, and it's their call.
+private struct SwapCard: View {
+    @Environment(AppModel.self) private var app
+    let messageID: String, swap: ChatMessage.Swap
+    @State private var problem: String?
+
+    var body: some View {
+        let s = app.store.activeSession, old = s?.blocks.flatMap(\.exercises).first { $0.id == swap.exerciseID }
+        let cloth = old.flatMap { s?.cloths[$0.id] } ?? .mustard, left = swap.new.sets.count
+        VStack(alignment: .leading, spacing: Space.m) {
+            HStack(spacing: Space.l) {
+                piece(MovementLibrary.movement(swap.oldMovement) ?? MovementLibrary.match(name: swap.old), cloth, .missed).accessibilityLabel(swap.old)
+                Image(systemName: "arrow.right").font(.icon(20, .bold)).accessibilityLabel("for")
+                piece(swap.new.demo, cloth, .kept).accessibilityLabel(swap.new.name)
+            }
+            VStack(alignment: .leading, spacing: Space.xs) {
+                Text(swap.new.name).display(22)
+                Text("\(left) set\(left == 1 ? "" : "s"), \(swap.new.sets.first?.summary ?? "")." + (old?.sets.contains { $0.status != .pending } == true ? " What you've finished still counts." : "")).font(.ui(.subheadline)).foregroundStyle(.inkSoft)
+            }
+            if let problem { Text(problem).font(.ui(.subheadline)) }
+            if let taken = swap.taken { Text(taken ? "Swapped" : "Kept \(swap.old)").font(.ui(.subheadline, .semibold)).foregroundStyle(.inkSoft) }
+            else if old == nil { Text("That exercise isn't in the workout any more.").font(.ui(.subheadline)).foregroundStyle(.inkSoft) }
+            else {
+                HStack(spacing: Space.s) {
+                    Button("Keep") { settle(false) }.buttonStyle(AdmitButton(height: 50)).frame(width: 90).accessibilityLabel("Keep \(swap.old)")
+                    Button("Swap it") { take() }.buttonStyle(.cloth(cloth, height: 50))
+                }
+            }
+        }
+        .card(Space.l)
+    }
+
+    private func piece(_ m: Movement?, _ cloth: Cloth, _ sewn: Sewn) -> some View {
+        ZStack {
+            GeometryReader { g in ClothPiece(outline: PieceOutline(points: [CGPoint(x: 0.03, y: 0), CGPoint(x: 1, y: 0.03), CGPoint(x: 0.97, y: 1), CGPoint(x: 0, y: 0.97)]).scaled(to: g.size), cloth: cloth, sewn: sewn, seam: 0) }
+            if let m { FigureSilhouette(movement: m, color: sewn == .kept ? cloth.ink : .inkSoft).padding(16) }
+        }
+        .frame(width: 88, height: 88).accessibilityElement(children: .ignore)
+    }
+
+    private func settle(_ taken: Bool) {
+        app.store.updateChat(messageID) { if case .swap(var s)? = $0.link { s.taken = taken; $0.link = .swap(s) } }
+        taken ? Haptics.sew() : Haptics.soft()
+    }
+    private func take() {
+        do {
+            try app.store.updateSession { try WorkoutEdit.replaceExercise(id: swap.exerciseID, with: swap.new).apply(to: &$0.blocks); if $0.timer?.kind == .hold { $0.timer = nil } }
+            settle(true)
+        } catch { problem = error.localizedDescription }
     }
 }
 
@@ -311,7 +452,7 @@ struct Composer: View {
     @FocusState private var focused: Bool
 
     private var canSend: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty }
-    private var placeholder: String { app.store.openQuestion?.question?.placeholder ?? (compact ? "What needs to change?" : "Message") }
+    private var placeholder: String { app.store.openQuestion.map { $0.question?.placeholder ?? "Or tell me what's up" } ?? "Message your coach" }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.s) {
@@ -328,30 +469,24 @@ struct Composer: View {
                 }
                 .scrollIndicators(.hidden)
             }
-            HStack(alignment: .bottom, spacing: Space.s) {
+            HStack(alignment: .bottom, spacing: 0) {
                 Menu {
                     Button("Photos", systemImage: "photo.on.rectangle") { pickingPhotos = true }
                     if UIImagePickerController.isSourceTypeAvailable(.camera) { Button("Camera", systemImage: "camera") { camera = true } }
                     Button("PDF or file", systemImage: "doc") { pickingFile = true }
                     if !compact { Button("Form check", systemImage: "figure.strengthtraining.traditional") { app.sheet = .formCheck(exercise: nil) } }
-                } label: {
-                    Image(systemName: "plus").font(.ui(.headline)).frame(width: 44, height: 44).contentShape(.circle)
+                } label: { Image(systemName: "plus").font(.icon(20, .semibold)).frame(width: 48, height: 52).contentShape(.rect) }
+                    .foregroundStyle(.ink).accessibilityLabel("Add")
+                TextField(voice.isListening ? "Listening" : placeholder, text: $text, axis: .vertical).lineLimit(1...6).focused($focused).padding(.vertical, Space.m).frame(minHeight: 52).accessibilityIdentifier("composer")
+                Button(action: tapTrailing) {
+                    Image(systemName: canSend ? "arrow.up" : voice.isListening ? "stop.fill" : "mic.fill").font(.icon(17, .bold))
+                        .foregroundStyle(.canvas).frame(width: 44, height: 44).background(Color.ink, in: .circle).contentTransition(.symbolEffect(.replace))
                 }
-                .foregroundStyle(.ink).floating(.circle).accessibilityLabel("Add")
-
-                HStack(alignment: .bottom, spacing: Space.xs) {
-                    TextField(voice.isListening ? "Listening" : placeholder, text: $text, axis: .vertical).lineLimit(1...6).focused($focused).padding(.vertical, Space.m).padding(.leading, Space.l)
-                    Button(action: tapTrailing) {
-                        Image(systemName: canSend ? "arrow.up" : voice.isListening ? "stop.fill" : "mic.fill").font(.ui(.subheadline, .bold))
-                            .foregroundStyle(canSend || voice.isListening ? Color.onAccent : .inkSoft).frame(width: 34, height: 34)
-                            .background(canSend || voice.isListening ? Color.accent : .clear, in: .circle).frame(width: 44, height: 44).contentTransition(.symbolEffect(.replace))
-                    }
-                    .buttonStyle(.plain).accessibilityLabel(canSend ? "Send" : voice.isListening ? "Stop listening" : "Talk")
-                }
-                .floating(.corner(.field), interactive: false)
+                .buttonStyle(.plain).padding(Space.xs).accessibilityLabel(canSend ? "Send" : voice.isListening ? "Stop listening" : "Talk")
             }
+            .background(Color.surface, in: RoundedRectangle(cornerRadius: 26, style: .continuous)).shadow(color: .black.opacity(0.06), radius: 8, y: 2)
         }
-        .padding(.horizontal, Space.m).padding(.bottom, Space.s)
+        .padding(.horizontal, Space.l).padding(.bottom, Space.s)
         .photosPicker(isPresented: $pickingPhotos, selection: $photos, maxSelectionCount: 6, matching: .images)
         .onChange(of: photos) { _, items in
             guard !items.isEmpty else { return }
