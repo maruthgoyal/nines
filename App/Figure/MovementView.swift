@@ -29,7 +29,7 @@ struct MovementView: View {
                         icon("Reset view", "arrow.triangle.2.circlepath") { reset += 1 }
                     }
                     .padding(Space.s)
-                    Text("Drag to turn, pinch to zoom").font(.ui(.footnote, .medium)).foregroundStyle(cloth.ink).padding(.bottom, Space.m).frame(maxHeight: .infinity, alignment: .bottom).allowsHitTesting(false)
+                    Text("Drag to turn, pinch to zoom").font(.ui(.footnote, .medium)).dynamicTypeSize(...DynamicTypeSize.accessibility1).foregroundStyle(cloth.ink).padding(.bottom, Space.m).frame(maxHeight: .infinity, alignment: .bottom).allowsHitTesting(false)
                 }
                 .containerRelativeFrame(.vertical) { h, _ in h * 0.6 }
 

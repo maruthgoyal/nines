@@ -293,7 +293,7 @@ final class FlowTests: XCTestCase {
 
     func testAudits() throws {
         continueAfterFailure = true
-        for screen in ["today", "progress", "plan", "coach", "settings", "food", "session", "session-rest", "session-hold", "movement:plank"] {
+        for screen in ["today", "progress", "plan", "coach", "settings", "food", "form_check", "session", "session-rest", "session-hold", "movement:plank"] {
             launch(screen)
             sleep(5)
             try app.performAccessibilityAudit(for: [.contrast, .elementDetection, .hitRegion, .sufficientElementDescription, .trait]) { issue in

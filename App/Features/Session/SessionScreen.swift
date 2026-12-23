@@ -36,6 +36,8 @@ struct SessionScreen: View {
             else if let t = s.timer, let step = s.step(t.setID) { HoldView(session: s, step: step, timer: t, minimise: minimise) { showList = true } }
             else if let step = s.current { StepView(session: s, step: step, minimise: minimise) { showList = true }.id(step.exercise.id) }
         }
+        // Past this size the numbers and buttons no longer fit on a screen together.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility3)
         .transition(.opacity)
         .animation(.quick, value: s.timer?.kind).animation(.standard, value: s.current?.exercise.id)
         .sheet(isPresented: $showList) { SessionList { showList = false; confirmEnd = true } }
@@ -109,7 +111,7 @@ private struct Staged<Stage: View, Details: View, Actions: View>: View {
 
     var body: some View {
         if type >= .accessibility1 {
-            ScrollView { VStack(spacing: 0) { stage.frame(height: 300); details } }.ignoresSafeArea(edges: .top)
+            ScrollView { VStack(spacing: 0) { stage.frame(height: type >= .accessibility3 ? 190 : 260); details } }.ignoresSafeArea(edges: .top)
                 .safeAreaInset(edge: .bottom) { actions.padding(.top, Space.s).background(Color.canvas) }
         } else {
             VStack(spacing: 0) {
@@ -311,7 +313,7 @@ private struct HoldView: View {
                     VStack(spacing: 0) {
                         if let m = step.exercise.demo { FigureSilhouette(movement: m, color: ink).frame(maxWidth: 170, maxHeight: 78).opacity(lead > 0 ? 0.4 : 1) }
                         Text(number >= 100 ? Fmt.clock(number) : "\(number)").display(number >= 100 ? 84 : 132, .black, tracking: 0).monospacedDigit().lineLimit(1).minimumScaleFactor(0.4).contentTransition(.numericText(countsDown: true))
-                        Text(lead > 0 ? "Get set" : paused ? "Paused" : number >= 100 ? "left" : number == 1 ? "second left" : "seconds left")
+                        Text(lead > 0 ? "Get set" : paused ? "Paused" : number >= 100 ? "left" : number == 1 ? "second left" : "seconds left").dynamicTypeSize(...DynamicTypeSize.accessibility1)
                     }
                     .padding(Space.xl)
                 }

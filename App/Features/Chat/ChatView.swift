@@ -48,6 +48,7 @@ struct ChatView: View {
     /// In a workout: only recent messages, plus quick phrases.
     var compact = false
     @State private var limit = 80
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         let all = app.store.chat, messages = Array(all.suffix(compact ? 14 : limit))
@@ -94,7 +95,9 @@ struct ChatView: View {
             VStack(spacing: Space.s) {
                 if compact, !app.coach.isWorking { QuickPhrases() }
                 if let q = app.store.openQuestion, let question = q.question, !question.options.isEmpty, !app.coach.isWorking {
-                    Answers(question: question).id(q.id).transition(.move(edge: .bottom).combined(with: .opacity))
+                    let answers = Answers(question: question)
+                    // Huge text would push the question itself off the screen, so the choices scroll.
+                    Group { if type.isAccessibilitySize { ViewThatFits(in: .vertical) { answers; ScrollView { answers } }.frame(maxHeight: 290) } else { answers } }.id(q.id).transition(.move(edge: .bottom).combined(with: .opacity))
                 }
                 Composer(compact: compact)
             }

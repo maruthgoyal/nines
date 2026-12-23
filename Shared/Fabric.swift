@@ -51,6 +51,8 @@ struct ClothFill: View {
                 if cloth == .lilac { Print(cloth: cloth, second: true).fill(.white.opacity(Print.strength(cloth))) }
             }
         }
+        // The slanted stripes run past the edge. They mustn't take taps meant for what's beside them.
+        .clipped().contentShape(.rect)
     }
 }
 
@@ -76,6 +78,10 @@ struct ClothPiece<Words: View>: View {
     @State private var raised = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    /// With Reduce Motion: how it looked before, fading out over how it looks now.
+    @State private var before: Sewn?
+    @State private var ghost = 0.0
+
     private var drawn: Sewn { shown ?? sewn }
 
     var body: some View {
@@ -85,7 +91,8 @@ struct ClothPiece<Words: View>: View {
             if cover < 1 || lift > 0 { shape.fill(cloth.open) }
             // Turns about its top edge, so a lifted piece stays clear of what's above it.
             ZStack {
-                layer(shape, side, stitches: cut.inset(min(7.5, side * 0.2)).path).opacity(cover).accessibilityHidden(true)
+                layer(drawn, shape, side, stitches: cut.inset(min(7.5, side * 0.2)).path).opacity(cover).accessibilityHidden(true)
+                if let before { layer(before, shape, side, stitches: cut.inset(min(7.5, side * 0.2)).path).opacity(ghost).accessibilityHidden(true) }
                 words.transaction(value: sewn) { $0.animation = nil }
             }
             .scaleEffect(1 + 0.06 * lift, anchor: .top).rotationEffect(.degrees((outline.bounds.width > 300 ? -1 : -2) * lift), anchor: .top).offset(y: -14 * lift)
@@ -94,8 +101,8 @@ struct ClothPiece<Words: View>: View {
         .onChange(of: sewn) { old, new in change(from: old, to: new) }
     }
 
-    @ViewBuilder private func layer(_ shape: Path, _ side: CGFloat, stitches: Path) -> some View {
-        switch drawn {
+    @ViewBuilder private func layer(_ state: Sewn, _ shape: Path, _ side: CGFloat, stitches: Path) -> some View {
+        switch state {
         case .kept:
             ClothFill(cloth: cloth, printed: side >= 40).clipShape(shape.scaleless)
             stitches.trim(from: 0, to: thread).stroke(cloth.stitch, style: Stroke.stitch()).opacity(quiet ? 0 : 1)
@@ -129,7 +136,10 @@ struct ClothPiece<Words: View>: View {
 
     private func change(from old: Sewn, to new: Sewn) {
         func settle() { shown = nil; lift = 0; thread = 1; cover = 1; raised = false }
-        guard !reduceMotion else { settle(); return withAnimation(.easeInOut(duration: 0.2)) { cover = 1 } }
+        guard !reduceMotion else {
+            settle(); before = old; ghost = 1
+            return withAnimation(.easeInOut(duration: 0.2)) { ghost = 0 } completion: { if sewn == new { before = nil } }
+        }
         switch new {
         case .kept, .partly, .missed:
             shown = nil; cover = 1; lift = 1; thread = 0; raised = true

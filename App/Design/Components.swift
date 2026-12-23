@@ -14,7 +14,7 @@ struct SolidButton: ButtonStyle {
     var height: CGFloat = 60
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.display(19, .bold).foregroundStyle(cloth?.ink ?? .canvas).multilineTextAlignment(.center)
+        configuration.label.display(19, .bold).foregroundStyle(cloth?.ink ?? .canvas).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.5)
             .padding(.horizontal, Space.m).frame(maxWidth: .infinity, minHeight: height)
             .background(cloth?.color ?? .ink, in: .corner(.button)).opacity(enabled ? 1 : 0.35).pressed(configuration)
     }
@@ -197,6 +197,6 @@ struct FlowLayout: Layout {
 struct DemoTag: View {
     var body: some View {
         Label("Demo. Sample data and a scripted coach.", systemImage: "theatermasks")
-            .font(.ui(.footnote, .medium)).foregroundStyle(.inkSoft)
+            .font(.ui(.footnote, .medium)).foregroundStyle(.inkSoft).dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 }

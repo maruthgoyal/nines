@@ -24,17 +24,31 @@ private struct Hero: View {
     @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
-        VStack(spacing: 0) {
-            SampleQuilt().frame(minHeight: 120, maxHeight: .infinity)
-            VStack(alignment: .leading, spacing: Space.m) {
-                Text("Every day you show up gets sewn in.").display(36).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
-                Text("You pick the goal. I'll handle the plan. We only count what's in your control.").foregroundStyle(.inkSoft).fixedSize(horizontal: false, vertical: true)
-                Button("Meet your coach", action: next).buttonStyle(.cloth(.mustard)).padding(.top, Space.l)
+        Group {
+            if type.isAccessibilitySize {
+                // Too much to fit at once: the words scroll and the button stays put.
+                ScrollView { VStack(spacing: 0) { SampleQuilt().frame(height: 160); words } }
+                    .safeAreaInset(edge: .bottom) { start.padding(.horizontal, Space.xl).padding(.vertical, Space.s).background(Color.canvas) }
+            } else {
+                VStack(spacing: 0) {
+                    SampleQuilt().frame(minHeight: 120, maxHeight: .infinity)
+                    words
+                    start.padding(.horizontal, Space.xl).padding(.top, Space.l + Space.m).padding(.bottom, Space.l)
+                }
             }
-            .padding(.horizontal, Space.xl).padding(.top, Space.xxl).padding(.bottom, Space.l)
         }
         .ignoresSafeArea(edges: .top).onCanvas().environment(\.colorScheme, .dark).statusBarHidden()
         .toolbarVisibility(.hidden, for: .navigationBar)
+    }
+
+    private var start: some View { Button("Meet your coach", action: next).buttonStyle(.cloth(.mustard)) }
+
+    private var words: some View {
+            VStack(alignment: .leading, spacing: Space.m) {
+                Text("Every day you show up gets sewn in.").display(36).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                Text("You pick the goal. I'll handle the plan. We only count what's in your control.").foregroundStyle(.inkSoft).fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Space.xl).padding(.top, Space.xxl)
     }
 }
 

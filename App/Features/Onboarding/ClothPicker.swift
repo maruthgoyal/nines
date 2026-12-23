@@ -30,6 +30,7 @@ struct ClothPicker: View {
                             Text(c.title).display(o.bounds.width > 200 ? 26 : 17).foregroundStyle(sewn == .open ? .ink : shown.ink).lineLimit(3).minimumScaleFactor(0.6).multilineTextAlignment(.leading)
                                 .padding(o.textInsets).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
                         }
+                        .contentShape(o.path).contentShape(.accessibility, o.path)
                     }
                     .buttonStyle(.plain).accessibilityLabel(c.title).accessibilityValue(shown.rawValue).accessibilityAddTraits(mine ? .isSelected : [])
                 }
@@ -75,6 +76,7 @@ struct ClothPicker: View {
                     Text(users.count > 1 ? "Also \(u) +\(users.count - 1)" : "Also \(u)").font(.ui(.caption2)).foregroundStyle(.inkSoft).lineLimit(2).multilineTextAlignment(.center)
                 }
             }
+            .contentShape(.rect).contentShape(.accessibility, .rect)
         }
         .buttonStyle(.plain).accessibilityLabel(c.rawValue.capitalizedFirst).accessibilityValue(users.isEmpty ? "" : "Used by \(users.joined(separator: ", "))").accessibilityAddTraits(picked ? .isSelected : [])
     }

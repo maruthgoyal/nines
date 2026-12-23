@@ -17,6 +17,8 @@ struct FoodSheet: View {
         return app.store.foods.sorted { $0.at > $1.at }.filter { seen.insert($0.title.lowercased()).inserted }.prefix(6).map { $0 }
     }
 
+    @Environment(\.dynamicTypeSize) private var type
+
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -30,6 +32,7 @@ struct FoodSheet: View {
                             if UIImagePickerController.isSourceTypeAvailable(.camera) { Button { camera = true } label: { tile("Snap it", "camera.fill") }.buttonStyle(.plain) }
                             PhotosPicker(selection: $picked, matching: .images) { tile("Pick a photo", "photo.fill") }.buttonStyle(.plain)
                         }
+                        .fixedSize(horizontal: false, vertical: true)
                     }
                     TextField(text: $text, prompt: Text(photo == nil ? "Or just say what you ate" : "Anything I can't see? Oil, sauce, seconds").foregroundStyle(.inkSoft), axis: .vertical) { Text("What you ate") }.lineLimit(2...5).focused($focused).padding(Space.l).background(Color.surface, in: .corner(.card))
                     if let problem { Text(problem).font(.ui(.subheadline)).foregroundStyle(.inkSoft) }
@@ -44,10 +47,14 @@ struct FoodSheet: View {
                                         Haptics.success()
                                         dismiss()
                                     } label: {
+                                        let row = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
                                         HStack {
-                                            Text(f.title).multilineTextAlignment(.leading)
-                                            Spacer()
+                                            row {
+                                                Text(f.title).multilineTextAlignment(.leading)
+                                                if !type.isAccessibilitySize { Spacer() }
                                             if let k = f.nutrients["kcal"] { Text("\(Fmt.number(k.rounded())) kcal").font(.ui(.subheadline)).foregroundStyle(.inkSoft).monospacedDigit() }
+                                            }
+                                            .frame(maxWidth: .infinity, alignment: .leading)
                                             Image(systemName: "plus").font(.ui(.subheadline, .semibold)).foregroundStyle(Color.ink)
                                         }
                                         .padding(.horizontal, Space.l).frame(minHeight: 52).contentShape(.rect)
@@ -80,7 +87,7 @@ struct FoodSheet: View {
 
     private func tile(_ t: String, _ s: String) -> some View {
         VStack(spacing: Space.s) { Image(systemName: s).font(.ui(.title2)).foregroundStyle(Color.ink); Text(t).font(.ui(.headline)) }
-            .frame(maxWidth: .infinity, minHeight: 120).background(Color.surface, in: .corner(.card)).contentShape(.rect)
+            .frame(maxWidth: .infinity, minHeight: 120, maxHeight: .infinity).background(Color.surface, in: .corner(.card)).contentShape(.rect)
     }
 
     private func send() {
