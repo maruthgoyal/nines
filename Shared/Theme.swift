@@ -136,18 +136,18 @@ private struct DisplayType: ViewModifier {
     @ScaledMetric private var size: CGFloat
     let weight: Font.Weight, tracking: CGFloat
 
-    init(_ size: CGFloat, _ weight: Font.Weight, _ style: Font.TextStyle) {
+    init(_ size: CGFloat, _ weight: Font.Weight, _ style: Font.TextStyle, tracking: CGFloat?) {
         _size = ScaledMetric(wrappedValue: size, relativeTo: style)
         self.weight = weight
-        tracking = size >= 34 ? -0.02 : -0.01
+        self.tracking = tracking ?? (size >= 34 ? -0.02 : -0.01)
     }
     func body(content: Content) -> some View { content.font(Typeface.font(size, weight)).tracking(size * tracking) }
 }
 
 extension View {
     /// Big sizes grow less, so a headline number still fits at the largest text sizes.
-    func display(_ size: CGFloat, _ weight: Font.Weight = .heavy) -> some View {
-        modifier(DisplayType(size, weight, size >= 28 ? .largeTitle : size >= 20 ? .title3 : .body))
+    func display(_ size: CGFloat, _ weight: Font.Weight = .heavy, tracking: CGFloat? = nil) -> some View {
+        modifier(DisplayType(size, weight, size >= 28 ? .largeTitle : size >= 20 ? .title3 : .body, tracking: tracking))
     }
 }
 

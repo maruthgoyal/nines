@@ -519,7 +519,7 @@ struct Composer: View {
                     if !compact { Button("Form check", systemImage: "figure.strengthtraining.traditional") { app.sheet = .formCheck(exercise: nil) } }
                 } label: { Image(systemName: "plus").font(.icon(20, .semibold)).frame(width: 48, height: 52).contentShape(.rect) }
                     .foregroundStyle(.ink).accessibilityLabel("Add")
-                TextField(voice.isListening ? "Listening" : placeholder, text: $text, axis: .vertical).lineLimit(1...6).focused($focused).padding(.vertical, Space.m).frame(minHeight: 52).accessibilityIdentifier("composer")
+                TextField(text: $text, prompt: Text(voice.isListening ? "Listening" : placeholder).foregroundStyle(.inkSoft), axis: .vertical) { EmptyView() }.lineLimit(1...6).focused($focused).padding(.vertical, Space.m).frame(minHeight: 52).accessibilityIdentifier("composer")
                 Button(action: tapTrailing) {
                     Image(systemName: canSend ? "arrow.up" : voice.isListening ? "stop.fill" : "mic.fill").font(.icon(17, .bold))
                         .foregroundStyle(.canvas).frame(width: 44, height: 44).background(Color.ink, in: .circle).contentTransition(.symbolEffect(.replace))

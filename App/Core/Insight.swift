@@ -5,9 +5,15 @@ struct SlipPattern: Equatable {
     let commitmentID: String, title: String, weekday: Int
     let misses: Int, total: Int
 
+    var headline: String { "\(Day.fullName(weekday: weekday))s are the weak spot" }
+    var detail: String { "\(title): \(misses == total ? "all \(total)" : "\(misses) of \(total)") misses. Want a \(Day.fullName(weekday: weekday)) default?" }
+
     static func find(_ e: ReliabilityEngine) -> SlipPattern? {
         e.commitments.filter { $0.isCurrent(e.today) }.compactMap { c -> SlipPattern? in
-            let missed = e.occurrences(of: c, in: e.window(28)).filter { o in
+            let due = e.occurrences(of: c, in: e.window(28))
+            // Only ever due on one weekday? Then that day proves nothing.
+            guard Set(due.map(\.day.weekday)).count > 1 else { return nil }
+            let missed = due.filter { o in
                 switch o.outcome { case .honestMiss, .unlogged: true; default: false }
             }
             let days = Dictionary(grouping: missed, by: \.day.weekday)

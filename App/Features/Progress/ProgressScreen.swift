@@ -68,8 +68,8 @@ struct ProgressScreen: View {
                 HStack(spacing: Space.l) {
                     Swatch(cloth: .teal, sewn: .missed, size: 46)
                     VStack(alignment: .leading, spacing: Space.xs) {
-                        Text("\(s.title) slips on \(day)s").display(19)
-                        Text((s.misses == s.total ? "All \(s.total) misses." : "\(s.misses) of \(s.total) misses.") + " Want a \(day) default?").font(.ui(.subheadline)).foregroundStyle(.inkSoft)
+                        Text(s.headline).display(19)
+                        Text(s.detail).font(.ui(.subheadline)).foregroundStyle(.inkSoft)
                     }
                     .multilineTextAlignment(.leading)
                 }

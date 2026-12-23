@@ -19,7 +19,7 @@ struct FormCheckView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.xl) {
                     ScreenTitle(title: "Form check") { CloseButton() }
-                    TextField("Which exercise?", text: $exercise).display(24).textInputAutocapitalization(.sentences).padding(.horizontal, Space.l).frame(minHeight: 60).background(Color.surface, in: .corner(.card))
+                    TextField(text: $exercise, prompt: Text("Which exercise?").foregroundStyle(.inkSoft)) { Text("Which exercise?") }.display(24).textInputAutocapitalization(.sentences).padding(.horizontal, Space.l).frame(minHeight: 60).background(Color.surface, in: .corner(.card))
                     if stills.isEmpty { start } else { result }
                     if let problem { Text(problem).foregroundStyle(.inkSoft) }
                 }

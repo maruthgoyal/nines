@@ -157,6 +157,17 @@ final class ReliabilityTests: XCTestCase {
         }
     }
 
+    func testThePatternSaysOnlyWhatTheNumbersSay() {
+        let all = SlipPattern(commitmentID: "p", title: "Hit your protein", weekday: 6, misses: 4, total: 4)
+        XCTAssertEqual(all.headline, "Saturdays are the weak spot")
+        XCTAssertEqual(all.detail, "Hit your protein: all 4 misses. Want a Saturday default?")
+        XCTAssertEqual(SlipPattern(commitmentID: "p", title: "Walk", weekday: 1, misses: 3, total: 5).detail, "Walk: 3 of 5 misses. Want a Monday default?")
+        // A promise that's only ever due on Saturdays can't be weaker on Saturdays.
+        let only = promise(.weekdays([6]))
+        let missed = (0..<28).map { mon.adding($0) }.filter { $0.weekday == 6 }.map { log($0, .missed) }
+        XCTAssertNil(SlipPattern.find(ReliabilityEngine(commitments: [only], entries: missed, today: mon.adding(27))))
+    }
+
     func testAPatternNeedsMostSlipsOnOneWeekday() {
         let today = mon.adding(28)
         func find(_ missed: Set<Int>) -> SlipPattern? {

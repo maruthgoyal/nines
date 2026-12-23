@@ -310,7 +310,7 @@ private struct HoldView: View {
                     StitchSquare(seconds: timer.length, passed: timer.length - left, color: ink)
                     VStack(spacing: 0) {
                         if let m = step.exercise.demo { FigureSilhouette(movement: m, color: ink).frame(maxWidth: 170, maxHeight: 78).opacity(lead > 0 ? 0.4 : 1) }
-                        Text(number >= 100 ? Fmt.clock(number) : "\(number)").display(number >= 100 ? 84 : 132, .black).monospacedDigit().lineLimit(1).minimumScaleFactor(0.4).contentTransition(.numericText(countsDown: true))
+                        Text(number >= 100 ? Fmt.clock(number) : "\(number)").display(number >= 100 ? 84 : 132, .black, tracking: 0).monospacedDigit().lineLimit(1).minimumScaleFactor(0.4).contentTransition(.numericText(countsDown: true))
                         Text(lead > 0 ? "Get set" : paused ? "Paused" : number >= 100 ? "left" : number == 1 ? "second left" : "seconds left")
                     }
                     .padding(Space.xl)

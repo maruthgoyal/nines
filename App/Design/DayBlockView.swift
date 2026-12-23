@@ -62,7 +62,7 @@ struct DayBlockView: View {
             if type.isAccessibilitySize {
                 VStack(spacing: 0) { ForEach(pieces) { DayRow(piece: $0, day: day, past: past) } }.background(Color.surface)
             } else {
-                Patchwork(items: pieces, key: day.key) { i, p, o in DayPieceView(piece: p, outline: o, day: day, past: past, lead: i == 0) }
+                Patchwork(items: pieces, key: day.key) { i, p, o in DayPieceView(piece: p, outline: o, day: day, past: past, quiet: lapShown, lead: i == 0) }
                     .frame(height: height)
                     .background(past ? Color.batting : .clear)
                     .overlay { if lapShown { Rectangle().inset(by: 4).trim(from: 0, to: lap).stroke(Color.ink, style: Stroke.stitch(2.4)).allowsHitTesting(false).transition(.opacity) } }
@@ -76,7 +76,8 @@ struct DayBlockView: View {
             try? await Task.sleep(for: .seconds(0.7))
             Haptics.success()
             guard !reduceMotion else { return }
-            lap = 0; lapShown = true
+            lap = 0
+            withAnimation(.quick) { lapShown = true }
             withAnimation(.easeInOut(duration: 0.8)) { lap = 1 }
             try? await Task.sleep(for: .seconds(1.6))
             withAnimation(.standard) { lapShown = false }
@@ -111,7 +112,7 @@ private struct PieceActions {
 
 private struct DayPieceView: View {
     @Environment(AppModel.self) private var app
-    let piece: DayPiece, outline: PieceOutline, day: Day, past: Bool
+    let piece: DayPiece, outline: PieceOutline, day: Day, past: Bool, quiet: Bool
     /// The biggest piece.
     let lead: Bool
 
@@ -128,8 +129,7 @@ private struct DayPieceView: View {
     var body: some View {
         let act = PieceActions(app: app, piece: piece, day: day), workout = act.workout, shape = outline.path
         let hero = lead && workout != nil && !past
-        ZStack {
-            ClothPiece(outline: outline, cloth: piece.cloth, sewn: sewn)
+        ClothPiece(outline: outline, cloth: piece.cloth, sewn: sewn, quiet: quiet) {
             if hero, let m = workout?.lead {
                 FigureSilhouette(movement: m, color: sewn == .kept ? piece.cloth.ink.opacity(0.92) : piece.cloth.digit)
                     .frame(width: outline.bounds.width * 0.42, height: outline.bounds.height * 0.34)
@@ -142,7 +142,7 @@ private struct DayPieceView: View {
             } else if past, sewn == .blank {
                 Menu { act.menu } label: { words(workout, big: false, act).contentShape(shape) }
             } else {
-                Button(action: act.tap) { words(workout, big: hero, act).contentShape(shape) }.buttonStyle(.plain).contextMenu { act.menu }
+                Button(action: act.tap) { words(workout, big: hero, act).contentShape(shape) }.buttonStyle(Still()).contextMenu { act.menu }
             }
         }
         .contentShape(.contextMenuPreview, shape)
@@ -180,9 +180,12 @@ private struct DayPieceView: View {
         .foregroundStyle(ink)
         .padding(outline.insets(wordsAt: band(big)))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .animation(.quick, value: sewn)
+        // The words change at once; a button's own fade would show both sets on the new cloth.
+        .transaction { $0.animation = nil; $0.disablesAnimations = true }
     }
 }
+
+private struct Still: ButtonStyle { func makeBody(configuration: Configuration) -> some View { configuration.label } }
 
 /// The same piece as a row, for the largest text sizes.
 private struct DayRow: View {
@@ -244,17 +247,23 @@ extension AppModel {
         case .excused: return "Doesn't count"
         case .unlogged: return "Not logged"
         case .kept(let f):
+            if f < 1 { return "Partly" }
             if c.isWorkout, let s = store.sessions.last(where: { $0.day == day && !$0.isActive && $0.doneCount > 0 }) {
                 return "\(max(1, Int((s.endedAt ?? s.startedAt).timeIntervalSince(s.startedAt) / 60))) min, \(s.doneCount) of \(s.totalCount) sets"
             }
-            if entry?.source == "auto", let n = entry?.note, let v = Double(n.replacingOccurrences(of: ",", with: "")) { return amount(v, c.check?.metric) }
-            return f < 1 ? "Partly" : c.detail
+            let noted = entry?.source == "auto" ? entry?.note.flatMap { Double($0.replacingOccurrences(of: ",", with: "")) } : nil
+            // A number only when it really meets the promise; their word for it is enough otherwise.
+            guard let check = c.check, let v = noted ?? measured(check, on: day), v >= check.min ?? 0, v <= check.max ?? .infinity else { return "Kept" }
+            return amount(v.rounded(), check.metric)
         case .pending:
             if let w = c.workoutID.flatMap(store.workout) { return w.shape }
             guard let check = c.check, let goal = check.min ?? check.max else { return c.detail }
-            let now = check.source == "food" ? (store.foods(on: day).isEmpty ? nil : store.nutrients(on: day)[check.metric] ?? 0) : store.readings[check.metric]?[day]
-            return now.map { "\(Fmt.number($0.rounded())) of \(amount(goal, check.metric))" } ?? c.detail
+            return measured(check, on: day).map { "\(Fmt.number($0.rounded())) of \(amount(goal, check.metric))" } ?? c.detail
         }
+    }
+
+    private func measured(_ check: AutoCheck, on day: Day) -> Double? {
+        check.source == "food" ? (store.foods(on: day).isEmpty ? nil : store.nutrients(on: day)[check.metric] ?? 0) : store.readings[check.metric]?[day]
     }
 
     private func amount(_ v: Double, _ metric: String?) -> String {

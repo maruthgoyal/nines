@@ -62,13 +62,18 @@ enum Sewn: Equatable {
 }
 
 /// One piece at full size. Changing `sewn` sews it in, or unpicks it.
-struct ClothPiece: View {
+struct ClothPiece<Words: View>: View {
     let outline: PieceOutline, cloth: Cloth, sewn: Sewn
     var seam: CGFloat = 3
+    /// Lets another line of stitches have the stage.
+    var quiet = false
+    /// What's written on it. Moves with the cloth.
+    @ViewBuilder var words: Words
     @State private var shown: Sewn?
     @State private var lift = 0.0
     @State private var thread = 1.0
     @State private var cover = 1.0
+    @State private var raised = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var drawn: Sewn { shown ?? sewn }
@@ -78,27 +83,29 @@ struct ClothPiece: View {
         ZStack {
             // Under a piece that's being unpicked or set down.
             if cover < 1 || lift > 0 { shape.fill(cloth.open) }
-            layer(shape, side, stitches: cut.inset(min(7.5, side * 0.2)).path)
-                .scaleEffect(1 + 0.06 * lift).rotationEffect(.degrees(-2 * lift)).offset(y: -14 * lift)
-                .opacity(cover)
+            // Turns about its top edge, so a lifted piece stays clear of what's above it.
+            ZStack {
+                layer(shape, side, stitches: cut.inset(min(7.5, side * 0.2)).path).opacity(cover).accessibilityHidden(true)
+                words.transaction(value: sewn) { $0.animation = nil }
+            }
+            .scaleEffect(1 + 0.06 * lift, anchor: .top).rotationEffect(.degrees((outline.bounds.width > 300 ? -1 : -2) * lift), anchor: .top).offset(y: -14 * lift)
         }
-        .zIndex(lift > 0 ? 1 : 0)
+        .zIndex(raised ? 1 : 0)
         .onChange(of: sewn) { old, new in change(from: old, to: new) }
-        .accessibilityHidden(true)
     }
 
     @ViewBuilder private func layer(_ shape: Path, _ side: CGFloat, stitches: Path) -> some View {
         switch drawn {
         case .kept:
             ClothFill(cloth: cloth, printed: side >= 40).clipShape(shape.scaleless)
-            stitches.trim(from: 0, to: thread).stroke(cloth.stitch, style: Stroke.stitch())
+            stitches.trim(from: 0, to: thread).stroke(cloth.stitch, style: Stroke.stitch()).opacity(quiet ? 0 : 1)
         case .partly:
             ZStack {
                 shape.fill(Color.plainCloth)
-                stitches.trim(from: 0, to: thread).stroke(Color.missStitch, style: Stroke.miss())
+                stitches.trim(from: 0, to: thread).stroke(Color.missStitch, style: Stroke.miss()).opacity(quiet ? 0 : 1)
                 ZStack {
                     ClothFill(cloth: cloth, printed: side >= 40)
-                    stitches.trim(from: 0, to: thread).stroke(cloth.stitch, style: Stroke.stitch())
+                    stitches.trim(from: 0, to: thread).stroke(cloth.stitch, style: Stroke.stitch()).opacity(quiet ? 0 : 1)
                 }
                 .clipShape(Half())
             }
@@ -109,7 +116,7 @@ struct ClothPiece: View {
             stitches.stroke(cloth.digit, style: Stroke.miss(2))
         case .missed:
             shape.fill(Color.plainCloth)
-            if side >= 24 { stitches.trim(from: 0, to: thread).stroke(Color.missStitch, style: Stroke.miss()) }
+            if side >= 24 { stitches.trim(from: 0, to: thread).stroke(Color.missStitch, style: Stroke.miss()).opacity(quiet ? 0 : 1) }
             else { Diagonal().stroke(Color.missStitch, style: Stroke.miss(1.2)).clipShape(shape.scaleless) }
         case .blank: shape.fill(.clear)
         case .excused:
@@ -121,12 +128,12 @@ struct ClothPiece: View {
     }
 
     private func change(from old: Sewn, to new: Sewn) {
-        func settle() { shown = nil; lift = 0; thread = 1; cover = 1 }
+        func settle() { shown = nil; lift = 0; thread = 1; cover = 1; raised = false }
         guard !reduceMotion else { settle(); return withAnimation(.easeInOut(duration: 0.2)) { cover = 1 } }
         switch new {
         case .kept, .partly, .missed:
-            shown = nil; cover = 1; lift = 1; thread = 0
-            withAnimation(new == .missed ? .lay : .sew) { lift = 0 }
+            shown = nil; cover = 1; lift = 1; thread = 0; raised = true
+            withAnimation(new == .missed ? .lay : .sew) { lift = 0 } completion: { raised = false }
             withAnimation(.stitch.delay(0.18)) { thread = 1 }
         case .open where old != .now:
             shown = old
@@ -136,9 +143,14 @@ struct ClothPiece: View {
         }
     }
 
-    private struct Half: Shape {
-        func path(in r: CGRect) -> Path { Path { $0.addLines([r.origin, CGPoint(x: r.maxX, y: r.minY), CGPoint(x: r.minX, y: r.maxY)]); $0.closeSubpath() } }
-    }
+}
+
+extension ClothPiece where Words == EmptyView {
+    init(outline: PieceOutline, cloth: Cloth, sewn: Sewn, seam: CGFloat = 3) { self.init(outline: outline, cloth: cloth, sewn: sewn, seam: seam) { EmptyView() } }
+}
+
+private struct Half: Shape {
+    func path(in r: CGRect) -> Path { Path { $0.addLines([r.origin, CGPoint(x: r.maxX, y: r.minY), CGPoint(x: r.minX, y: r.maxY)]); $0.closeSubpath() } }
 }
 
 struct Diagonal: Shape {
@@ -182,11 +194,12 @@ extension GraphicsContext {
             fill(path, with: .color(.plainCloth))
             var c = self
             c.clip(to: path)
-            if min(b.width, b.height) < 40 { c.stroke(Diagonal().path(in: b), with: .color(.missStitch), style: .init(lineWidth: 1, dash: [2.5, 2])) }
+            // At every size: without it, a miss that was owned up to looks like nothing happened.
+            c.stroke(Diagonal().path(in: b), with: .color(.missStitch), style: .init(lineWidth: 1, dash: [2.5, 2]))
         case .blank: break
         case .excused:
             fill(path, with: .color(.restCloth))
-            let s = min(5, b.width * 0.4, b.height * 0.4)
+            let s = min(max(5, min(b.width, b.height) * 0.12), b.width * 0.4, b.height * 0.4)
             stroke(Knot().path(in: CGRect(x: b.midX - s / 2, y: b.midY - s / 2, width: s, height: s)), with: .color(.inkSoft), lineWidth: 1)
         }
     }

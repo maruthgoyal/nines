@@ -182,7 +182,7 @@ struct SettingsView: View {
                 if hasKey, !editingKey {
                     HStack { Text("In your Keychain"); Spacer(); small("Change") { editingKey = true } }
                 } else {
-                    SecureField("sk-ant-…", text: $key).textInputAutocapitalization(.never).autocorrectionDisabled().font(.code).accessibilityLabel("Claude key")
+                    SecureField(text: $key, prompt: Text("sk-ant-…").foregroundStyle(.inkSoft)) { EmptyView() }.textInputAutocapitalization(.never).autocorrectionDisabled().font(.code).accessibilityLabel("Claude key")
                     HStack(spacing: Space.s) {
                         if hasKey {
                             small("Cancel") { key = ""; keyProblem = nil; editingKey = false }

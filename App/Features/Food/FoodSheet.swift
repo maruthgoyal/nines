@@ -31,7 +31,7 @@ struct FoodSheet: View {
                             PhotosPicker(selection: $picked, matching: .images) { tile("Pick a photo", "photo.fill") }.buttonStyle(.plain)
                         }
                     }
-                    TextField(photo == nil ? "Or just say what you ate" : "Anything I can't see? Oil, sauce, seconds", text: $text, axis: .vertical).lineLimit(2...5).focused($focused).padding(Space.l).background(Color.surface, in: .corner(.card))
+                    TextField(text: $text, prompt: Text(photo == nil ? "Or just say what you ate" : "Anything I can't see? Oil, sauce, seconds").foregroundStyle(.inkSoft), axis: .vertical) { Text("What you ate") }.lineLimit(2...5).focused($focused).padding(Space.l).background(Color.surface, in: .corner(.card))
                     if let problem { Text(problem).font(.ui(.subheadline)).foregroundStyle(.inkSoft) }
                     if !usual.isEmpty, photo == nil, text.isEmpty {
                         VStack(alignment: .leading, spacing: Space.m) {

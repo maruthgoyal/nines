@@ -192,7 +192,7 @@ struct KeyField: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.s) {
             HStack {
-                SecureField("sk-ant-…", text: $key).textContentType(.none).autocorrectionDisabled().textInputAutocapitalization(.never).font(.code)
+                SecureField(text: $key, prompt: Text("sk-ant-…").foregroundStyle(.inkSoft)) { EmptyView() }.textContentType(.none).autocorrectionDisabled().textInputAutocapitalization(.never).font(.code)
                 PasteButton(payloadType: String.self) { s in Task { @MainActor in key = (s.first ?? "").trimmingCharacters(in: .whitespacesAndNewlines) } }.labelStyle(.iconOnly).buttonBorderShape(.capsule).tint(.inkSoft)
             }
             .padding(.leading, Space.l).padding(.trailing, Space.s).frame(minHeight: 54).background(Color.surface, in: .corner(.button))

@@ -72,6 +72,14 @@ struct MainView: View {
                     TabBar(tab: $app.tab)
                 }
                 .padding(.top, Space.xs)
+                // Content fades out under the bar instead of showing cut in half around it.
+                .background(alignment: .top) {
+                    VStack(spacing: 0) {
+                        LinearGradient(colors: [.canvas.opacity(0), .canvas], startPoint: .top, endPoint: .bottom).frame(height: 24 + 34)
+                        Color.canvas
+                    }
+                    .padding(.top, -24).ignoresSafeArea(edges: .bottom).allowsHitTesting(false)
+                }
             }
         }
         .onChange(of: app.tab, initial: true) { old, t in
