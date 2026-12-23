@@ -89,7 +89,8 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
 }
 
 final class CalendarService: @unchecked Sendable {
-    private let events = EKEventStore()
+    /// Slow to make, so it waits until the calendar is really used.
+    private lazy var events = EKEventStore()
 
     func connect() async -> Bool { (try? await events.requestFullAccessToEvents()) ?? false }
 

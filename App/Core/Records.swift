@@ -59,6 +59,7 @@ final class RecordStore {
             } else {
                 context.insert(Record(kind: kind.rawValue, key: key, order: order, payload: data))
             }
+            guard !holding else { return }
             try context.save()
             if lastError != nil { lastError = nil }
         } catch {
@@ -80,7 +81,17 @@ final class RecordStore {
 
     func wipe() { Kind.allCases.forEach(deleteAll) }
 
+    private var holding = false
+    /// Many changes, one save at the end.
+    func together(_ work: () -> Void) {
+        holding = true
+        work()
+        holding = false
+        save()
+    }
+
     private func save() {
+        guard !holding else { return }
         do { try context.save(); if lastError != nil { lastError = nil } } catch { lastError = "Couldn't save: \(error.localizedDescription)" }
     }
 

@@ -91,14 +91,14 @@ struct ClothPiece: View {
         switch drawn {
         case .kept:
             ClothFill(cloth: cloth, printed: side >= 40).clipShape(shape.scaleless)
-            stitches.trimmedPath(from: 0, to: thread).stroke(cloth.stitch, style: Stroke.stitch())
+            stitches.trim(from: 0, to: thread).stroke(cloth.stitch, style: Stroke.stitch())
         case .partly:
             ZStack {
                 shape.fill(Color.plainCloth)
-                stitches.trimmedPath(from: 0, to: thread).stroke(Color.missStitch, style: Stroke.miss())
+                stitches.trim(from: 0, to: thread).stroke(Color.missStitch, style: Stroke.miss())
                 ZStack {
                     ClothFill(cloth: cloth, printed: side >= 40)
-                    stitches.trimmedPath(from: 0, to: thread).stroke(cloth.stitch, style: Stroke.stitch())
+                    stitches.trim(from: 0, to: thread).stroke(cloth.stitch, style: Stroke.stitch())
                 }
                 .clipShape(Half())
             }
@@ -109,7 +109,7 @@ struct ClothPiece: View {
             stitches.stroke(cloth.digit, style: Stroke.miss(2))
         case .missed:
             shape.fill(Color.plainCloth)
-            if side >= 24 { stitches.trimmedPath(from: 0, to: thread).stroke(Color.missStitch, style: Stroke.miss()) }
+            if side >= 24 { stitches.trim(from: 0, to: thread).stroke(Color.missStitch, style: Stroke.miss()) }
             else { Diagonal().stroke(Color.missStitch, style: Stroke.miss(1.2)).clipShape(shape.scaleless) }
         case .blank: shape.fill(.clear)
         case .excused:

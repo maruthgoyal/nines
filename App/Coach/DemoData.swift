@@ -54,7 +54,9 @@ enum DemoData {
 
     /// Eight weeks of believable, imperfect history behind the demo plan.
     @MainActor
-    static func seedHistory(_ store: Store, today: Day = .today) {
+    static func seedHistory(_ store: Store, today: Day = .today) { store.records.together { fill(store, today: today) } }
+
+    @MainActor private static func fill(_ store: Store, today: Day) {
         guard store.isDemo, store.entries.isEmpty else { return }
         let start = today.adding(-56)
         store.changePlan(reason: "Demo history", versioned: false) { p in
