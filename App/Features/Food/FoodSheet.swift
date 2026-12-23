@@ -62,7 +62,7 @@ struct FoodSheet: View {
                 .padding(Space.page)
             }
             .scrollDismissesKeyboard(.interactively)
-            .background(Color.canvas.ignoresSafeArea())
+            .onCanvas()
             .toolbarVisibility(.hidden, for: .navigationBar)
             .safeAreaInset(edge: .bottom) {
                 if photo != nil || !text.isEmpty { Button("Log it") { send() }.buttonStyle(.cloth(app.foodCloth)).padding(.horizontal, Space.page).padding(.vertical, Space.s).background(Color.canvas).disabled(app.coach.isWorking) }

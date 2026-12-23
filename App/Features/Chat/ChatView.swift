@@ -14,7 +14,7 @@ struct CoachScreen: View {
                 }
                 .padding(.horizontal, Space.page).padding(.vertical, Space.xs).background(Color.canvas)
             }
-            .background(Color.canvas.ignoresSafeArea())
+            .onCanvas()
     }
 }
 

@@ -96,7 +96,9 @@ extension Cloth {
     var ink: Color { isDeep ? .white : Hue(0x1D1519, 0x1D1519).color }
     var stitch: Color { isDeep ? .white.opacity(0.42) : Hue(0x1D1519, 0x1D1519).color.opacity(0.38) }
     /// Still open: the same cloth, not sewn in yet.
-    var open: Color { hue.over(.surface, light: 0.30, dark: 0.45).color }
+    var open: Color { openHue.color }
+    /// Mixed, plum would pass for the grey of a day that doesn't count.
+    var openHue: Hue { self == .plum ? Hue(0xDDBFD3, 0x56294A) : hue.over(.surface, light: 0.30, dark: 0.45) }
     var floor: Color { hue.darkened(0.22).color }
     /// Bright enough to be read as a digit on a dark background.
     var digit: Color {

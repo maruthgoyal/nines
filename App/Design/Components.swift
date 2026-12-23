@@ -31,7 +31,7 @@ struct QuietButton: ButtonStyle {
 
 /// For owning up: a dashed outline, never filled.
 struct AdmitButton: ButtonStyle {
-    var height: CGFloat = 60
+    var height: CGFloat = 52
     var ink = Color.ink
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.display(18, .bold).foregroundStyle(ink).lineLimit(1).minimumScaleFactor(0.35)
@@ -39,6 +39,11 @@ struct AdmitButton: ButtonStyle {
             .overlay { RoundedRectangle(cornerRadius: Corner.button.rawValue).inset(by: 1).stroke(ink.opacity(0.75), style: Stroke.admit) }
             .contentShape(.rect).pressed(configuration)
     }
+}
+
+extension View {
+    /// Every page: ink on canvas, so nothing falls back to pure black or white.
+    func onCanvas() -> some View { foregroundStyle(Color.ink).background(Color.canvas.ignoresSafeArea()) }
 }
 
 private extension View {

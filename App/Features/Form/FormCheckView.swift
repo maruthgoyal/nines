@@ -26,7 +26,7 @@ struct FormCheckView: View {
                 .padding(Space.page)
             }
             .scrollDismissesKeyboard(.interactively)
-            .background(Color.canvas.ignoresSafeArea())
+            .onCanvas()
             .toolbarVisibility(.hidden, for: .navigationBar)
             .safeAreaInset(edge: .bottom) {
                 if !stills.isEmpty { Button("Ask my coach") { send() }.buttonStyle(.primary).padding(.horizontal, Space.page).padding(.vertical, Space.s).background(Color.canvas).disabled(exercise.isEmpty || app.coach.isWorking) }

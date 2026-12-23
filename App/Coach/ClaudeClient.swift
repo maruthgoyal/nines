@@ -70,7 +70,7 @@ struct ClaudeClient: ModelClient {
         c.timeoutIntervalForRequest = 120   // between bytes; keepalives arrive about once a second
         c.timeoutIntervalForResource = 900
         c.waitsForConnectivity = false
-        #if DEBUG
+        #if DEBUG && os(iOS)
         if BadNetwork.mode != nil { c.protocolClasses = [BadNetwork.self] }
         #endif
         return URLSession(configuration: c)

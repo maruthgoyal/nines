@@ -366,6 +366,26 @@ struct WorkSet: Codable, Equatable, Identifiable {
 
     var isHold: Bool { seconds != nil && reps == nil }
 
+    /// As many as they can: no top, and maybe no number at all.
+    var isOpenEnded: Bool {
+        guard seconds == nil, meters == nil, let l = label?.lowercased() else { return false }
+        return ["amrap", "as many", "max rep", "max effort", "to failure"].contains { l.contains($0) }
+    }
+
+    /// The one number to start from: last time's when it still fits the plan, otherwise the plan's low end.
+    func startingReps(last: Int?) -> Int? {
+        guard let low = reps else { return isOpenEnded ? last : nil }
+        guard let last, last >= low, isOpenEnded || last <= repsMax ?? low else { return low }
+        return last
+    }
+
+    /// "aim for 8 to 10", when there's more to say than one number.
+    var aim: String? {
+        guard let low = reps else { return nil }
+        if isOpenEnded { return "aim for \(low) or more" }
+        return repsMax.flatMap { $0 > low ? "aim for \(low) to \($0)" : nil }
+    }
+
     func fresh() -> WorkSet {
         var s = self
         s.id = newID(); s.status = .pending; s.actualReps = nil; s.actualWeight = nil; s.actualSeconds = nil; s.finishedAt = nil

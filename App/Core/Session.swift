@@ -14,6 +14,8 @@ struct Session: Codable, Equatable, Identifiable {
     var focus: String?
     var timer: SetTimer?
     var note: String?
+    /// Reps done last time, set by set, for each exercise by lowercased name.
+    var lastReps: [String: [Int?]]?
 
     struct SetTimer: Codable, Equatable {
         enum Kind: String, Codable { case rest, hold }
@@ -99,6 +101,31 @@ struct Session: Codable, Equatable, Identifiable {
         steps.filter { $0.set.status == .done }.reduce(0) { $0 + Double($1.set.actualReps ?? $1.set.reps ?? 0) * ($1.set.actualWeight ?? $1.set.weight ?? 0) }
     }
 
+    // MARK: The number on screen
+
+    /// The set as shown: before it's done it carries the one number that Done will log.
+    func shown(_ step: Step) -> WorkSet {
+        var s = step.set
+        if s.status == .pending, s.actualReps == nil {
+            let last = lastReps?[step.exercise.name.lowercased()] ?? []
+            s.actualReps = s.startingReps(last: last.isEmpty ? nil : last[min(step.number - 1, last.count - 1)])
+        }
+        return s
+    }
+
+    /// Looks up last time for any exercise it hasn't yet, including ones the coach just added.
+    mutating func recall(_ sets: (String) -> [WorkSet]) {
+        for name in Set(blocks.flatMap(\.exercises).map(\.name)) where lastReps?[name.lowercased()] == nil {
+            lastReps = (lastReps ?? [:]).merging([name.lowercased(): sets(name).map { $0.actualReps ?? $0.reps }]) { a, _ in a }
+        }
+    }
+
+    /// Changes what a set that's still to do will log.
+    mutating func adjust(_ setID: String, reps: Int? = nil, weight: Double? = nil) {
+        guard step(setID)?.set.status == .pending else { return }
+        _ = edit(setID) { if let reps { $0.actualReps = reps }; if let weight { $0.actualWeight = weight } }
+    }
+
     // MARK: Doing it
 
     private mutating func edit(_ setID: String, _ change: (inout WorkSet) -> Void) -> Bool {
@@ -117,13 +144,16 @@ struct Session: Codable, Equatable, Identifiable {
     /// tap on the Lock Screen can't skip ahead.
     @discardableResult
     mutating func mark(_ setID: String, _ status: WorkSet.Status, reps: Int? = nil, weight: Double? = nil, seconds: Int? = nil, now: Date = .now) -> Bool {
-        guard let before = step(setID)?.set else { return false }
+        guard let step = step(setID) else { return false }
+        let before = step.set, showing = shown(step)
         _ = edit(setID) {
             $0.status = status
             if status == .pending {
                 $0.actualReps = nil; $0.actualWeight = nil; $0.actualSeconds = nil; $0.finishedAt = nil
             } else {
                 if let reps { $0.actualReps = reps }
+                // Never the plan's range: whoever tapped Done saw one number.
+                else if before.status == .pending, status == .done { $0.actualReps = showing.actualReps }
                 if let weight { $0.actualWeight = weight }
                 if let seconds { $0.actualSeconds = seconds }
                 if before.status == .pending { $0.finishedAt = now }

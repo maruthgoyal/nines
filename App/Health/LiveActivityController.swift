@@ -43,10 +43,11 @@ final class LiveActivityController {
         if let t = s.timer { mode = t.pausedRemaining != nil ? .paused : t.kind == .rest ? .rest : .hold }
         // During a rest the current set is the one coming up.
         let resting = s.timer.flatMap { s.step($0.setID)?.exercise.id }
-        let after = step.map { $0.exercise.id == resting ? "set \($0.number), \($0.set.summary)" : "\($0.exercise.name), \($0.set.summary)" }
+        let set = step.map(s.shown)
+        let after = step.map { $0.exercise.id == resting ? "set \($0.number), \(set!.summary)" : "\($0.exercise.name), \(set!.summary)" }
         return .init(mode: mode, setID: step?.id ?? "", exercise: step?.exercise.name ?? "All sets done",
                      position: step.map { "Set \($0.number) of \($0.exercise.sets.count)" } ?? "Open the app to finish",
-                     target: step?.set.summary ?? "", timerStart: s.timer?.startedAt, timerEnd: s.timer?.endsAt,
+                     target: set?.summary ?? "", timerStart: s.timer?.startedAt, timerEnd: s.timer?.endsAt,
                      pausedText: s.timer?.pausedRemaining.map { Fmt.clock(Int($0.rounded(.up))) },
                      next: after, done: s.doneCount, missed: s.missedCount, total: s.totalCount, isTimed: step?.set.isHold ?? false,
                      cabin: s.cabin, cloth: step.flatMap { s.cloths[$0.exercise.id] } ?? .teal)

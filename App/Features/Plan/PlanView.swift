@@ -34,7 +34,7 @@ struct PlanView: View {
                 }
                 .padding(.top, Space.s).padding(.bottom, Space.xxl)
             }
-            .background(Color.canvas.ignoresSafeArea())
+            .onCanvas()
             .toolbarVisibility(.hidden, for: .navigationBar)
             .navigationDestination(for: Workout.self) { WorkoutDetail(id: $0.id) }
             .confirmationDialog("Go back to this plan?", isPresented: Binding(get: { restoring != nil }, set: { if !$0 { restoring = nil } }), titleVisibility: .visible, presenting: restoring) { v in
@@ -201,7 +201,7 @@ struct WorkoutDetail: View {
                 }
                 .padding(.horizontal, Space.l).padding(.bottom, Space.xl)
             }
-            .background(Color.canvas.ignoresSafeArea())
+            .onCanvas()
             .safeAreaInset(edge: .bottom) { Button("Start workout") { app.start(w) }.buttonStyle(.cloth(app.store.commitments.first { $0.workoutID == w.id }?.cloth ?? .teal)).padding(.horizontal, Space.page).padding(.bottom, Space.s) }
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Change this workout", systemImage: "square.and.pencil") { app.ask("In \(w.title), I'd like to ") } } }
         }

@@ -35,7 +35,7 @@ struct SettingsView: View {
             .padding(.horizontal, Space.page).padding(.top, Space.xl).padding(.bottom, Space.xxl)
         }
         .scrollDismissesKeyboard(.interactively)
-        .background(Color.canvas.ignoresSafeArea()).tint(.toggle)
+        .onCanvas().tint(.toggle)
         .sheet(isPresented: $showLicence) {
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.l) {
@@ -44,7 +44,7 @@ struct SettingsView: View {
                 }
                 .padding(.horizontal, Space.page).padding(.vertical, Space.xl)
             }
-            .background(Color.canvas.ignoresSafeArea())
+            .onCanvas()
         }
         .sheet(item: $picking) { p in ClothPicker(ids: [p.id]) { picking = nil } }
         .confirmationDialog("Leave the demo?", isPresented: $confirmLeave, titleVisibility: .visible) {

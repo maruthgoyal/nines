@@ -126,6 +126,44 @@ final class SessionTests: XCTestCase {
         XCTAssertTrue(s.steps.contains { $0.exercise.name == "Walk" })
     }
 
+    func testDoneLogsTheOneNumberOnScreen() {
+        func session(_ set: WorkSet, last: [WorkSet] = []) -> Session {
+            var s = Session(workout: Workout(title: "T", blocks: [Block(title: "B", role: "main", exercises: [Exercise(name: "Row", sets: [set, set])])]))
+            s.recall { _ in last }
+            return s
+        }
+        func did(_ n: Int?) -> WorkSet { var w = WorkSet(reps: 8, repsMax: 10); w.actualReps = n; w.status = .done; return w }
+        func log(_ s: Session) -> Int? { var s = s; let shown = s.shown(s.steps[0]).actualReps; s.mark(s.steps[0].id, .done); XCTAssertEqual(s.steps[0].set.actualReps, shown); return shown }
+
+        let range = WorkSet(reps: 8, repsMax: 10)
+        XCTAssertEqual(log(session(range)), 8, "First time: the low end")
+        XCTAssertEqual(log(session(range, last: [did(9)])), 9, "Last time's, inside the range")
+        XCTAssertEqual(log(session(range, last: [did(12)])), 8, "Outside the range: the low end")
+        XCTAssertEqual(log(session(range, last: [did(6)])), 8)
+        XCTAssertEqual(session(range, last: [did(9)]).shown(session(range, last: [did(9)]).steps[0]).summary, "9 reps")
+        XCTAssertEqual(log(session(WorkSet(reps: 5), last: [did(4)])), 5, "A fixed count stays what it is")
+        XCTAssertNil(log(session(WorkSet(seconds: 45))), "Nothing to count")
+        XCTAssertNil(log(session(WorkSet(meters: 400))))
+        XCTAssertNil(log(session(WorkSet(label: "AMRAP"))), "Nobody saw a number, so none is made up")
+        XCTAssertEqual(log(session(WorkSet(label: "AMRAP"), last: [did(17)])), 17)
+        XCTAssertEqual(log(session(WorkSet(reps: 8, label: "As many as you can"), last: [did(14)])), 14, "No top to stay under")
+
+        // What they dialled in wins, wherever Done is tapped, and Missed makes nothing up.
+        var s = session(range, last: [did(9)])
+        s.adjust(s.steps[0].id, reps: 10, weight: 22.5)
+        XCTAssertEqual(LiveNumbers.target(s), "10 × 22.5 kg")
+        s.mark(s.steps[0].id, .done)
+        XCTAssertEqual(s.steps[0].set.actualReps, 10); XCTAssertEqual(s.steps[0].set.actualWeight, 22.5)
+        s.adjust(s.steps[0].id, reps: 3)
+        XCTAssertEqual(s.steps[0].set.actualReps, 10, "Finished sets aren't changed this way")
+        s.mark(s.steps[1].id, .missed)
+        XCTAssertNil(s.steps[1].set.actualReps)
+        s.mark(s.steps[0].id, .pending)
+        XCTAssertEqual(s.shown(s.steps[0]).actualReps, 9, "Undone, it starts over")
+    }
+
+    private enum LiveNumbers { static func target(_ s: Session) -> String { s.shown(s.current!).summary } }
+
     func testLiveActivityState() async {
         var s = session()
         s.mark(s.steps[0].id, .done, now: t0)

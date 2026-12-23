@@ -182,7 +182,8 @@ final class Store {
     @discardableResult
     func startWorkout(_ workout: Workout) throws -> Session {
         if let a = activeSession { throw StoreError("\(a.title) is already running. Finish or discard it first.") }
-        let s = Session(workout: workout)
+        var s = Session(workout: workout)
+        s.recall { lastSets(named: $0) }
         sessions.append(s)
         persist(s)
         onSession?(s)
@@ -195,6 +196,7 @@ final class Store {
         guard let i = sessions.lastIndex(where: \.isActive) else { throw StoreError("There's no workout running right now.") }
         var s = sessions[i]
         let r = try change(&s)
+        s.recall { lastSets(named: $0) }
         if s != sessions[i] {
             sessions[i] = s
             persist(s)

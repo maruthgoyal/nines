@@ -12,6 +12,7 @@ struct TodayView: View {
         let due = app.store.pieces(on: today)
         return ScrollView {
             VStack(alignment: .leading, spacing: Space.xl) {
+              VStack(alignment: .leading, spacing: Space.l) {
                 VStack(alignment: .leading, spacing: Space.s) {
                     if app.store.isDemo { DemoTag().padding(.horizontal, Space.page) }
                     header(today).padding(.horizontal, Space.page)
@@ -19,12 +20,13 @@ struct TodayView: View {
                 }
                 LatestTexts(day: today)
                 HonestButton(day: today).padding(.horizontal, Space.page)
+              }
                 if app.store.plan?.nutrition != nil || !app.store.foods(on: today).isEmpty { FoodCard(day: today).padding(.horizontal, Space.page) }
                 Yesterday(day: today.adding(-1))
             }
             .padding(.top, Space.xs).padding(.bottom, Space.xl)
         }
-        .background(Color.canvas.ignoresSafeArea())
+        .onCanvas()
     }
 
     private func header(_ today: Day) -> some View {

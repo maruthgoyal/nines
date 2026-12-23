@@ -57,7 +57,7 @@ struct MovementView: View {
             .padding(.bottom, Space.l)
         }
         .scrollBounceBehavior(.basedOnSize).ignoresSafeArea(edges: .top)
-        .background(Color.canvas.ignoresSafeArea())
+        .onCanvas()
         .safeAreaInset(edge: .bottom) {
             Button { app.sheet = .formCheck(exercise: movement.name) } label: { Label("Check my form", systemImage: "camera") }
                 .buttonStyle(.cloth(cloth)).padding(.horizontal, Space.page).padding(.vertical, Space.s).background(Color.canvas)

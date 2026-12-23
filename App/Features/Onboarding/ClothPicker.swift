@@ -44,7 +44,7 @@ struct ClothPicker: View {
             }
             .padding(.vertical, Space.l)
         }
-        .background(Color.canvas.ignoresSafeArea())
+        .onCanvas()
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: Space.xs) {
                 Button("Sew it in") { sew(cloth) }.buttonStyle(.cloth(cloth)).accessibilityIdentifier("sew-cloth")

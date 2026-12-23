@@ -20,6 +20,18 @@ struct Patchwork<Item: Identifiable, Piece: View>: View {
 
 extension PieceOutline {
     /// The part of a piece where text is safe from its slanted sides.
+    /// Text insets with the left one measured where the words are, 16 pt in from a slanted edge.
+    func insets(wordsAt band: ClosedRange<CGFloat>) -> EdgeInsets {
+        var i = textInsets
+        let edge = stride(from: band.lowerBound, through: band.upperBound, by: 4).compactMap { y -> CGFloat? in
+            zip(points, points.dropFirst() + points.prefix(1)).compactMap { a, b in
+                (a.y <= y) == (b.y <= y) ? nil : a.x + (b.x - a.x) * (y - a.y) / (b.y - a.y)
+            }.min()
+        }.max()
+        if let edge { i.leading = edge + 16 }
+        return i
+    }
+
     var textInsets: EdgeInsets {
         let b = bounds
         func edge(_ pick: (CGPoint) -> CGFloat, _ mid: CGFloat, _ low: Bool) -> CGFloat {
@@ -141,6 +153,12 @@ private struct DayPieceView: View {
         .accessibilityIdentifier("piece-\(piece.commitment.id)")
     }
 
+    /// Roughly how far up (or down) the words reach.
+    private func band(_ big: Bool) -> ClosedRange<CGFloat> {
+        let b = outline.bounds, tall = min(b.height - 28, big ? 150 : 62)
+        return sewn == .partly ? 14...max(15, 14 + tall) : max(0, b.height - 14 - tall)...max(1, b.height - 14)
+    }
+
     private func words(_ workout: Workout?, big: Bool, _ act: PieceActions) -> some View {
         VStack(alignment: .leading, spacing: big ? 3 : 2) {
             if sewn == .kept {
@@ -160,7 +178,7 @@ private struct DayPieceView: View {
             }
         }
         .foregroundStyle(ink)
-        .padding(outline.textInsets)
+        .padding(outline.insets(wordsAt: band(big)))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .animation(.quick, value: sewn)
     }

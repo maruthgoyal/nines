@@ -52,7 +52,7 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
         addLights(look)
         if detail == .full {
             if shot == .orbit { addFloor(look) }
-            joints = Joints(movement: movement, scale: radius, in: scene.rootNode)
+            joints = Joints(movement: movement, scale: radius, stage: shot == .stage, in: scene.rootNode)
         } else {
             scene.rootNode.enumerateHierarchy { n, _ in n.geometry?.materials = [Self.flat(.white)] }
         }
@@ -363,6 +363,7 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
             d = max(wide / (t * aspect), half.y / t) * 1.06 + deep
         }
         d = max(d, 2)
+        joints?.dash(point: 2 * d * t / Float(size.height))
         camera.simdPosition = focus + back * d
         camera.simdLook(at: focus)
         let v = camera.simdTransform.inverse * SIMD4(focus.x, 0, focus.z, 1)
@@ -374,32 +375,28 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
 
 /// White lines from joint to joint, drawn over the body, with the path the big joints take.
 private final class Joints {
-    private struct Side { var parts: [SCNNode], trail: SCNNode, sign: Float }
+    private struct Side { var parts: [SCNNode], trail: SCNNode, ghosts: SCNNode, paths: [[V3]], sign: Float }
     private var sides: [Side] = []
     private let root = SCNNode()
     private let line: CGFloat, dot: CGFloat
 
-    init(movement: Movement, scale: Float, in parent: SCNNode) {
+    init(movement: Movement, scale: Float, stage: Bool, in parent: SCNNode) {
         line = CGFloat(max(scale, 0.7)) * 0.0062
         dot = CGFloat(max(scale, 0.7)) * 0.021
         parent.addChildNode(root)
         // Quarter of the way through each stage of the movement, faintly.
         let stops = movement.keys.count > 1 ? stride(from: 0.0, to: Double(movement.duration), by: Double(movement.duration) / 60).map { movement.pose(at: $0).solve() } : []
         for sign: Float in [1, -1] {
-            let trail = SCNNode()
-            var still = true
-            for bone in sign > 0 ? [Bone.upperArmL, .thighL, .shinL] : [.upperArmR, .thighR, .shinR] {
-                let path = stops.map { $0[bone].origin }
-                guard let far = path.map({ simd_distance($0, path[0]) }).max(), far > 0.1 else { continue }
-                still = false
-                dash(path, into: trail)
-            }
-            if !still, let first = stops.first {
+            let trail = SCNNode(), ghosts = SCNNode()
+            var paths = (sign > 0 ? [Bone.upperArmL, .thighL, .shinL] : [.upperArmR, .thighR, .shinR]).map { bone in stops.map { $0[bone].origin } }.filter { Self.reach($0) > 0.1 }
+            // Beside the set there's room for one: the joint that goes farthest.
+            if stage, let far = paths.max(by: { Self.reach($0) < Self.reach($1) }) { paths = [far] }
+            if !paths.isEmpty, let first = stops.first {
                 // Ghosts of the body on its way.
                 let far = stops.indices.max { spread(stops[$0], first) < spread(stops[$1], first) }!
                 for f in [0.0, 0.33, 0.66] {
                     let p = Self.points(stops[Int(Double(far) * f)], sign)
-                    for (a, b) in Self.ghost { trail.addChildNode(bar(p[a], p[b], line * 0.8, 0.22)) }
+                    for (a, b) in Self.ghost { ghosts.addChildNode(bar(p[a], p[b], line * 0.8, 0.22, order: stage ? -10 : 10)) }
                 }
             }
             let parts = Self.links.map { _ in bar(.zero, V3(0, 1, 0), line, 1) } + Self.dots.map { _ in
@@ -407,7 +404,8 @@ private final class Joints {
             }
             parts.forEach(root.addChildNode)
             root.addChildNode(trail)
-            sides.append(Side(parts: parts, trail: trail, sign: sign))
+            root.addChildNode(ghosts)
+            sides.append(Side(parts: parts, trail: trail, ghosts: ghosts, paths: paths, sign: sign))
         }
     }
 
@@ -421,19 +419,19 @@ private final class Joints {
     }
     private func spread(_ a: Skeleton, _ b: Skeleton) -> Float { [Bone.upperArmL, .upperArmR, .thighL, .shinL, .shinR].reduce(0) { $0 + simd_distance(a[$1].origin, b[$1].origin) } }
 
-    private func paint(_ n: SCNNode, _ alpha: CGFloat) {
+    private func paint(_ n: SCNNode, _ alpha: CGFloat, order: Int? = nil) {
         let m = FigureScene.flat(SceneColor(white: 1, alpha: alpha))
         m.readsFromDepthBuffer = false
         m.writesToDepthBuffer = false
         n.geometry!.materials = [m]
-        n.renderingOrder = alpha == 1 ? 20 : 10
+        n.renderingOrder = order ?? (alpha == 1 ? 20 : 10)
         n.castsShadow = false
     }
-    private func bar(_ a: V3, _ b: V3, _ r: CGFloat, _ alpha: CGFloat) -> SCNNode {
+    private func bar(_ a: V3, _ b: V3, _ r: CGFloat, _ alpha: CGFloat, order: Int? = nil) -> SCNNode {
         let c = SCNCylinder(radius: r, height: 1)
         c.radialSegmentCount = 12
         let n = SCNNode(geometry: c)
-        paint(n, alpha)
+        paint(n, alpha, order: order)
         place(n, a, b)
         return n
     }
@@ -443,16 +441,28 @@ private final class Joints {
         n.simdOrientation = simd_quatf(from: V3(0, 1, 0), to: d / l)
         n.simdScale = V3(1, l, 1)
     }
-    private func dash(_ path: [V3], into parent: SCNNode) {
+    private static func reach(_ path: [V3]) -> Float { path.map { simd_distance($0, path[0]) }.max() ?? 0 }
+
+    /// Draws the trails again for a view where one point is this many metres: dashes of 7 pt, gaps of 6.
+    func dash(point: Float) {
+        for side in sides {
+            side.trail.childNodes.forEach { $0.removeFromParentNode() }
+            for path in side.paths { dash(path, on: 7 * point, off: 6 * point, into: side.trail) }
+        }
+    }
+
+    private func dash(_ path: [V3], on: Float, off: Float, into parent: SCNNode) {
         // Out to the far end and no further: the way back is the same line.
-        let end = path.indices.max { simd_distance(path[$0], path[0]) < simd_distance(path[$1], path[0]) }!
-        var run: Float = 0, on = true, from = path[0]
-        let long = Float(line) * 7
-        for (a, b) in zip(path[...end], path[...end].dropFirst()) {
-            run += simd_distance(a, b)
-            guard run >= long else { continue }
-            if on { parent.addChildNode(bar(from, b, line * 0.9, 1)) }
-            on.toggle(); from = b; run = 0
+        let end = path.indices.max { simd_distance(path[$0], path[0]) < simd_distance(path[$1], path[0]) }!, way = Array(path[...end])
+        var far: [Float] = [0]
+        for (a, b) in zip(way, way.dropFirst()) { far.append(far.last! + simd_distance(a, b)) }
+        func at(_ d: Float) -> V3 {
+            guard let i = far.firstIndex(where: { $0 >= d }), i > 0 else { return d <= 0 ? way[0] : way.last! }
+            return mix(way[i - 1], way[i], t: (d - far[i - 1]) / max(far[i] - far[i - 1], 1e-6))
+        }
+        // A last dash that would come out short is left off.
+        for start in stride(from: Float(0), through: max(0, far.last! - on), by: on + off) {
+            for k in 0..<3 { parent.addChildNode(bar(at(start + on * Float(k) / 3), at(start + on * Float(k + 1) / 3), line * 0.9, 1)) }
         }
     }
 
@@ -467,6 +477,7 @@ private final class Joints {
             let show = CGFloat(simd_smoothstep(-0.75, -0.5, near))
             for n in side.parts { n.opacity = show }
             side.trail.opacity = near > 0 ? 1 : 0
+            side.ghosts.opacity = near > 0 ? 1 : 0
         }
     }
 }

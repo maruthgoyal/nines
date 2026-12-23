@@ -16,6 +16,7 @@ struct SessionScreen: View {
             else if let s = app.store.activeSession { live(s) }
             else { Color.clear.onAppear { end() } }
         }
+        .foregroundStyle(Color.ink)
         .animation(.standard, value: finished?.id)
         .sheet(item: $app.sheet) { SheetContent(sheet: $0) }
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
@@ -92,9 +93,9 @@ extension Session {
 }
 
 private extension Session.Step {
-    /// "Set 3 of 4, each side. Knees out, chest tall."
+    /// "Set 3 of 4, each side, aim for 8 to 10. Knees out, chest tall."
     var line: String {
-        let place = ["Set \(number) of \(exercise.sets.count)", self.set.side, self.set.reps == nil ? nil : self.set.label, self.set.rpe.map { "RPE \(Fmt.number($0))" }].compactMap { $0 }.joined(separator: ", ")
+        let place = ["Set \(number) of \(exercise.sets.count)", self.set.side, self.set.reps == nil && !self.set.isOpenEnded ? nil : self.set.label, self.set.aim, self.set.rpe.map { "RPE \(Fmt.number($0))" }].compactMap { $0 }.joined(separator: ", ")
         return place + "." + ((exercise.cue ?? block.note).map { " \($0)" + ($0.last?.isPunctuation == true ? "" : ".") } ?? "")
     }
 }
@@ -128,10 +129,8 @@ private struct StepView: View {
     @Environment(\.dynamicTypeSize) private var type
     let session: Session, step: Session.Step
     let minimise: () -> Void, showAll: () -> Void
-    @State private var reps: Int?
-    @State private var weight: Double?
 
-    private var set: WorkSet { step.set }
+    private var set: WorkSet { session.shown(step) }
     private var cloth: Cloth { session.cloths[step.exercise.id] ?? .teal }
 
     var body: some View {
@@ -153,7 +152,6 @@ private struct StepView: View {
             }
             .padding(.horizontal, Space.page).padding(.bottom, Space.s)
         }
-        .onChange(of: step.id) { reps = nil; weight = nil }
     }
 
     private var stage: some View {
@@ -179,25 +177,29 @@ private struct StepView: View {
     private var target: some View {
         let hasWeight = (set.weight ?? 0) > 0
         return HStack(alignment: .top, spacing: Space.m) {
-            if set.reps != nil {
-                Adjuster(value: reps.map(String.init) ?? set.headline, unit: "reps", down: { reps = max(0, (reps ?? set.reps!) - 1) }, up: { reps = (reps ?? set.reps!) + 1 })
+            if set.reps != nil || set.isOpenEnded {
+                let n = set.actualReps
+                Adjuster(value: n.map(String.init) ?? "–", unit: "reps", down: { adjust(reps: max(0, (n ?? 0) - 1)) }, up: { adjust(reps: (n ?? 0) + 1) })
             } else {
                 Text(set.headline).display(58, .black).monospacedDigit().lineLimit(1).minimumScaleFactor(0.4).frame(maxWidth: .infinity, alignment: hasWeight ? .center : .leading)
             }
             if hasWeight {
-                let w = set.weight!, unit = set.weightUnit ?? "kg", jump = unit == "lb" ? 5 : 2.5
-                Adjuster(value: Fmt.number(weight ?? w), unit: unit, down: { weight = max(0, (weight ?? w) - jump) }, up: { weight = (weight ?? w) + jump })
+                let w = set.actualWeight ?? set.weight!, unit = set.weightUnit ?? "kg", jump = unit == "lb" ? 5 : 2.5
+                Adjuster(value: Fmt.number(w), unit: unit, down: { adjust(weight: max(0, w - jump)) }, up: { adjust(weight: w + jump) })
             }
         }
     }
 
+    /// Kept with the workout, so the Lock Screen shows and logs the same number.
+    private func adjust(reps: Int? = nil, weight: Double? = nil) { try? app.store.updateSession { $0.adjust(step.id, reps: reps, weight: weight) } }
+
     private var buttons: some View {
         HStack(spacing: Space.m) {
-            Button("Missed") { app.mark(step.id, .missed, reps: reps, weight: weight) }.buttonStyle(.admit).containerRelativeFrame(.horizontal) { w, _ in w * 0.29 }
+            Button("Missed") { app.mark(step.id, .missed) }.buttonStyle(.admit).containerRelativeFrame(.horizontal) { w, _ in w * 0.29 }
             if set.isHold {
                 Button { Haptics.tap(); try? app.store.updateSession { $0.startHold() } } label: { Label("Start", systemImage: "play.fill") }.buttonStyle(.cloth(cloth)).accessibilityIdentifier("hold-start")
             } else {
-                Button { app.mark(step.id, .done, reps: reps, weight: weight) } label: { Label("Done", systemImage: "checkmark") }.buttonStyle(.cloth(cloth)).accessibilityIdentifier("set-done")
+                Button { app.mark(step.id, .done) } label: { Label("Done", systemImage: "checkmark") }.buttonStyle(.cloth(cloth)).accessibilityIdentifier("set-done")
             }
         }
     }
@@ -217,10 +219,10 @@ private struct Adjuster: View {
         HStack(alignment: .top, spacing: 0) {
             step("minus", down)
             VStack(spacing: 0) {
-                // A range is wider and shrinks; keep its line as tall as a single number's.
+                // Three digits shrink; keep their line as tall as one's.
                 Text("0").display(58, .black).hidden().frame(maxWidth: .infinity)
                     .overlay { Text(value).display(58, .black).monospacedDigit().contentTransition(.numericText()).lineLimit(1).minimumScaleFactor(0.4) }
-                Text(unit).font(.ui(.subheadline)).foregroundStyle(.inkSoft)
+                Text(unit).font(.ui(.subheadline)).foregroundStyle(.inkSoft).padding(.top, -12)
             }
             .frame(maxWidth: .infinity)
             step("plus", up)
@@ -265,7 +267,7 @@ private struct RestView<MenuButton: View>: View {
             .padding(.horizontal, Space.page).padding(.top, Space.l)
             if let n = session.current {
                 let same = session.step(timer.setID)?.exercise.id == n.exercise.id
-                Text(same ? "Next: set \(n.number), \(n.set.summary)" : "Next: \(n.exercise.name), \(n.set.summary)").foregroundStyle(.inkSoft).monospacedDigit()
+                Text(same ? "Next: set \(n.number), \(session.shown(n).summary)" : "Next: \(n.exercise.name), \(session.shown(n).summary)").foregroundStyle(.inkSoft).monospacedDigit()
                     .lineLimit(2).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Space.page).padding(.top, Space.m)
             }
             Spacer(minLength: Space.l)
@@ -278,7 +280,7 @@ private struct RestView<MenuButton: View>: View {
             }
             .padding(.horizontal, Space.page).padding(.bottom, Space.s)
         }
-        .background(Color.canvas.ignoresSafeArea())
+        .onCanvas()
         // Holds sound off elsewhere; a finished set only needs the needle.
         .onAppear { if abs(timer.startedAt.timeIntervalSinceNow) < 1.5 { Haptics.sew() } }
     }
@@ -364,7 +366,7 @@ private struct AllDone: View {
             }
             .padding(.horizontal, Space.page).padding(.bottom, Space.s)
         }
-        .background(Color.canvas.ignoresSafeArea()).onAppear { Haptics.sew() }
+        .onCanvas().onAppear { Haptics.sew() }
     }
 }
 

@@ -16,7 +16,7 @@ struct InterviewView: View {
                 .confirmationDialog("Go back to the start?", isPresented: $confirmLeave, titleVisibility: .visible) {
                     Button("Go back") { app.leave() }
                 } message: { Text(app.store.isDemo ? "The demo starts over next time." : "Your answers so far are kept for when you come back.") }
-                .background(Color.canvas.ignoresSafeArea())
+                .onCanvas()
         }
     }
 }
@@ -82,7 +82,7 @@ struct PlanReveal: View {
             }
             .padding(.horizontal, Space.xl).padding(.vertical, Space.m).background(Color.canvas)
         }
-        .background(Color.canvas.ignoresSafeArea())
+        .onCanvas()
         .task {
             for i in 0...promises.count {
                 withAnimation(.reveal) { shown = i }

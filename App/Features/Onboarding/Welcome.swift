@@ -33,7 +33,7 @@ private struct Hero: View {
             }
             .padding(.horizontal, Space.xl).padding(.top, Space.xxl).padding(.bottom, Space.l)
         }
-        .ignoresSafeArea(edges: .top).background(Color.canvas.ignoresSafeArea()).environment(\.colorScheme, .dark).statusBarHidden()
+        .ignoresSafeArea(edges: .top).onCanvas().environment(\.colorScheme, .dark).statusBarHidden()
         .toolbarVisibility(.hidden, for: .navigationBar)
     }
 }
@@ -121,7 +121,7 @@ private struct Idea: View {
             .padding(Space.xl)
         }
         .safeAreaInset(edge: .bottom) { Button("Makes sense", action: next).buttonStyle(.primary).padding(.horizontal, Space.xl).padding(.vertical, Space.m).background(Color.canvas) }
-        .background(Color.canvas.ignoresSafeArea())
+        .onCanvas()
         .sensoryFeedback(.selection, trigger: kept / 4)
     }
 
@@ -165,7 +165,7 @@ struct ConnectBrain: View {
             .padding(Space.xl)
         }
         .scrollDismissesKeyboard(.interactively)
-        .background(Color.canvas.ignoresSafeArea())
+        .onCanvas()
     }
 
     private func note(_ symbol: String, _ text: String) -> some View {
