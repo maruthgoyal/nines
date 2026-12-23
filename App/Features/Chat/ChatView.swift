@@ -352,7 +352,7 @@ private struct LinkCard: View {
                     Text(title()).display(19).lineLimit(3).minimumScaleFactor(0.8)
                     if let d = detail() { Text(d).font(.ui(.footnote)).foregroundStyle(.inkSoft) }
                 }
-                Spacer(minLength: 0)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 action().fixedSize()
             }
             if let problem { Text(problem).font(.ui(.subheadline)).foregroundStyle(.inkSoft) }

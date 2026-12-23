@@ -157,6 +157,15 @@ final class ReliabilityTests: XCTestCase {
         }
     }
 
+    #if os(iOS)
+    func testCalendarTimesAreTheClockOnTheWall() {
+        let d = ISO8601DateFormatter().date(from: "2026-12-24T17:05:00Z")!
+        XCTAssertEqual(CalendarService.local(d, false, zone: TimeZone(identifier: "America/Los_Angeles")!), "2026-12-24T09:05")
+        XCTAssertEqual(CalendarService.local(d, false, zone: TimeZone(identifier: "Asia/Tokyo")!), "2026-12-25T02:05")
+        XCTAssertEqual(CalendarService.local(d, true, zone: TimeZone(identifier: "America/Los_Angeles")!), "2026-12-24")
+    }
+    #endif
+
     func testThePatternSaysOnlyWhatTheNumbersSay() {
         let all = SlipPattern(commitmentID: "p", title: "Hit your protein", weekday: 6, misses: 4, total: 4)
         XCTAssertEqual(all.headline, "Saturdays are the weak spot")

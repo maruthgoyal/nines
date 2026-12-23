@@ -1,3 +1,4 @@
+#if os(iOS)
 import SwiftUI
 import XCTest
 @testable import Coach
@@ -38,3 +39,4 @@ final class ClothLookTests: XCTestCase {
         }
     }
 }
+#endif
