@@ -168,14 +168,16 @@ enum MovementLibrary {
         Movement(id: "calf-raise", name: "Calf raise", aliases: ["Standing calf raise", "Bodyweight calf raise"], primary: [.calves], secondary: [],
                  steps: ["Balls of your feet on the edge, heels hanging.", "Rise as high as you can and pause.", "Lower slowly past level."],
                  props: [.step(z: 0.1, height: 0.12)], keys: {
-                     func at(_ pitch: Float, _ y: Float) -> Pose {
+                     func at(_ pitch: Float) -> Pose {
                          pose { p in
-                             p.pelvis = V3(0, Body.standing + y, 0)
-                             p.feet { s in Limb(at: V3(0.1 * s, Body.ankle + y, 0), bend: V3(0, 0, 1), pitch: pitch) }
+                             // The ball of the foot stays put on the edge, and the ankle turns around it.
+                             let a = pitch * .pi / 180, ankle = V3(0, 0.12, 0.145) - V3(0, -Body.ankle * cos(a) - 0.13 * sin(a), -Body.ankle * sin(a) + 0.13 * cos(a))
+                             p.pelvis = V3(0, ankle.y - Body.ankle + Body.standing, ankle.z)
+                             p.feet { s in Limb(at: ankle + V3(0.1 * s, 0, 0), bend: V3(0, 0, 1), pitch: pitch) }
                              p.hands { p, s in Limb(at: p.shoulder(s) + V3(0.07 * s, -0.608, 0.05), bend: V3(0.3 * s, 0, -1)) }
                          }
                      }
-                     return [(0.9, at(-18, 0.085)), (0.9, at(32, 0.205)), (0.6, at(32, 0.205)), (1.3, at(-18, 0.085))]
+                     return [(0.9, at(-18)), (0.9, at(32)), (0.6, at(32)), (1.3, at(-18))]
                  }(), view: 75),
     ]
 
@@ -276,14 +278,13 @@ enum MovementLibrary {
         Movement(id: "push-up", name: "Push-up", aliases: ["Pushup", "Press-up"], primary: [.chest, .triceps], secondary: [.shoulders, .core],
                  steps: ["Hands under your shoulders, body in one line.", "Lower together until your chest nearly touches.", "Push the floor away. Hips don't sag."],
                  props: [.mat], keys: {
-                     func at(_ pelvis: V3, _ pitch: Float, _ foot: Float) -> Pose {
+                     func at(_ pitch: Float, _ foot: Float) -> Pose {
                          pose { p in
-                             p.pelvis = pelvis; p.pitch = pitch; p.neck = -12
-                             p.feet { s in Limb(at: V3(0.08 * s, 0.125, -0.865), bend: V3(0, -1, 0.1), pitch: foot) }
+                             straighten(&p, pitch: pitch, foot: foot, z: -0.865); p.neck = -12
                              p.hands { p, s in Limb(at: V3(0.25 * s, 0.035, 0.50), bend: V3(0.9 * s, 0.4, -1), aim: V3(0, -0.12, 1)) }
                          }
                      }
-                     let up = at(V3(0, 0.40, -0.03), 68, 62), down = at(V3(0, 0.185, 0.0), 84, 72)
+                     let up = at(71.5, 62), down = at(87.5, 68)
                      return [(0.4, up), (1.2, down), (0.2, down), (0.9, up)]
                  }(), view: 65),
         Movement(id: "overhead-press", name: "Overhead press", aliases: ["Barbell overhead press", "Standing overhead press", "Military press"], primary: [.shoulders, .triceps], secondary: [.core, .upperBack],
@@ -415,12 +416,19 @@ enum MovementLibrary {
         return [(2, p), (2, b)]
     }
 
+    /// Face down on the toes, ankles to shoulders in one line.
+    private static func straighten(_ p: inout Pose, pitch: Float, foot: Float, z: Float) {
+        let a = pitch * .pi / 180, ankle = V3(0, 0.155, z), line = V3(0, cos(a), sin(a))
+        p.pitch = pitch
+        p.pelvis = ankle + line * (Body.shin + Body.thigh + Body.hipDrop - 0.001)
+        p.feet { s in Limb(at: ankle + V3(0.08 * s, 0, 0), bend: V3(0, -1, 0.1), pitch: foot) }
+    }
+
     private static let floor: [Movement] = [
         Movement(id: "plank", name: "Plank", aliases: ["Forearm plank", "Front plank", "Elbow plank"], primary: [.core], secondary: [.shoulders, .glutes],
                  steps: ["Elbows under your shoulders.", "Squeeze your glutes and pull your ribs down.", "One straight line. Keep breathing."],
                  props: [.mat], keys: breathing(pose { p in
-                     p.pelvis = V3(0, 0.275, -0.05); p.pitch = 81; p.neck = -8
-                     p.feet { s in Limb(at: V3(0.08 * s, 0.125, -0.92), bend: V3(0, -1, 0.1), pitch: 66) }
+                     straighten(&p, pitch: 82, foot: 66, z: -0.92); p.neck = -8
                      p.hands { p, s in Limb(at: V3(0.13 * s, 0.05, 0.70), bend: V3(0.25 * s, -1, -0.45)) }
                  }), view: 70),
         Movement(id: "side-plank", name: "Side plank", aliases: ["Forearm side plank"], primary: [.obliques], secondary: [.core, .shoulders, .glutes],
@@ -428,7 +436,7 @@ enum MovementLibrary {
                  props: [.mat], keys: breathing(pose { p in
                      // On the right forearm, facing the camera.
                      p.pelvis = V3(0.0, 0.335, 0); p.roll = 71
-                     p.footR = Limb(at: V3(0.84, 0.075, 0.0), bend: V3(0, 0, 1), pitch: 20)
+                     p.footR = Limb(at: V3(0.84, 0.095, 0.0), bend: V3(0, 0, 1), pitch: 20)
                      p.footL = Limb(at: V3(0.835, 0.165, 0.0), bend: V3(0, 0, 1), pitch: 20)
                      p.handR = Limb(at: V3(-0.40, 0.055, 0.30), bend: V3(0, -0.8, -0.6))
                      p.handL = Limb(at: V3(0.02, 0.46, 0.06), bend: V3(0.4, 1, 0))
@@ -486,17 +494,25 @@ enum MovementLibrary {
                      let a = pose { p in
                          p.pelvis = V3(0, 0.40, -0.03); p.pitch = 66; p.neck = -10
                          p.hands { p, s in Limb(at: V3(0.2 * s, 0.035, 0.45), bend: V3(0.6 * s, 0, -1), aim: V3(0, -0.12, 1)) }
-                         p.footL = Limb(at: V3(0.08, 0.125, -0.84), bend: V3(1.6, 0.4, 0), pitch: 62)
+                         p.footL = Limb(at: V3(0.08, 0.15, -0.84), bend: V3(1.6, 0.4, 0), pitch: 62)
                          p.footR = Limb(at: V3(-0.09, 0.15, -0.12), bend: V3(-0.1, -0.1, 1), pitch: 50)
                      }
                      return [(0.32, a), (0.32, a.mirrored)]
                  }(), view: 65),
     ]
 
-    private static let allFours = pose { p in
-        p.pelvis = V3(0, 0.555, -0.3); p.pitch = 88; p.neck = -8
-        p.feet { s in Limb(at: V3(0.092 * s, 0.055, -0.70), bend: V3(0, -1, 0.35), pitch: 88) }
-        p.hands { p, s in Limb(at: V3(0.18 * s, 0.035, 0.19), bend: V3(0.6 * s, 0, -1), aim: V3(0, -0.1, 1)) }
+    private static let allFours = allFours(spine: 0, neck: -8)
+    /// Hands and knees, tops of the feet on the mat. The hips tip until the shoulders sit over the hands at arm's length, so the elbows stay straight whatever the back does.
+    private static func allFours(spine: Float, neck: Float) -> Pose {
+        var p = pose { p in
+            p.pelvis = V3(0, 0.545, -0.3); p.spine = spine; p.neck = neck
+            p.feet { s in Limb(at: V3(0.092 * s, 0.055, -0.70), bend: V3(0, -1, 0.35), pitch: 166) }
+        }
+        var low: Float = 10, high: Float = 130
+        for _ in 0..<24 { p.pitch = (low + high) / 2; if p.shoulder(1).y > 0.578 { low = p.pitch } else { high = p.pitch } }
+        let z = p.shoulder(1).z
+        p.hands { _, s in Limb(at: V3(0.18 * s, 0.035, z + 0.08), bend: V3(0.6 * s, 0, -1), aim: V3(0, -0.1, 1)) }
+        return p
     }
 
     // MARK: Warm-ups and stretches
@@ -505,16 +521,17 @@ enum MovementLibrary {
         Movement(id: "cat-cow", name: "Cat-cow", aliases: ["Cat cow", "Cat cow stretch"], primary: [.lowerBack], secondary: [.core, .upperBack],
                  steps: ["On all fours, move with your breath.", "Breathe out and round your whole back up.", "Breathe in and let your belly drop, chest forward."],
                  props: [.mat], keys: {
-                     var cat = allFours, cow = allFours
-                     cat.pitch = 45; cat.spine = 72; cat.neck = 30; cat.pelvis += V3(0, -0.02, 0.05)
-                     cow.pitch = 101; cow.spine = -28; cow.neck = -34; cow.pelvis += V3(0, -0.02, 0.0)
+                     var cat = allFours(spine: 62, neck: 32), cow = allFours(spine: -28, neck: -34)
+                     // The hands don't move, so the hips do.
+                     for z in [cat.handL.at.z - allFours.handL.at.z] { cat.pelvis.z -= z; cat.handL.at.z -= z; cat.handR.at.z -= z }
+                     for z in [cow.handL.at.z - allFours.handL.at.z] { cow.pelvis.z -= z; cow.handL.at.z -= z; cow.handR.at.z -= z }
                      return [(2.0, cat), (0.4, cat), (2.0, cow), (0.4, cow)]
                  }(), view: 80),
         Movement(id: "childs-pose", name: "Child's pose", aliases: ["Childs pose"], primary: [.lats, .lowerBack], secondary: [.glutes],
                  steps: ["Sit your hips back onto your heels.", "Reach your arms long and let your chest sink.", "Slow breaths into your back."],
                  props: [.mat], keys: breathing(pose { p in
-                     p.pelvis = V3(0, 0.255, -0.42); p.pitch = 98; p.spine = 10; p.neck = 2
-                     p.feet { s in Limb(at: V3(0.1 * s, 0.055, -0.5), bend: V3(0.35 * s, -0.25, 1), pitch: 88) }
+                     p.pelvis = V3(0, 0.255, -0.42); p.pitch = 93; p.spine = 12; p.neck = -4
+                     p.feet { s in Limb(at: V3(0.1 * s, 0.055, -0.5), bend: V3(0.35 * s, -0.25, 1), pitch: 166) }
                      p.hands { p, s in Limb(at: V3(0.17 * s, 0.035, 0.555), bend: V3(1 * s, 0.5, 0), aim: V3(0, -0.05, 1)) }
                  }), view: 70),
         Movement(id: "hip-flexor-stretch", name: "Half-kneeling hip flexor stretch", aliases: ["Hip flexor stretch", "Kneeling hip flexor stretch"], primary: [.hipFlexors], secondary: [.quads],
@@ -524,7 +541,7 @@ enum MovementLibrary {
                          pose { p in
                              p.pelvis = V3(0, y, z); p.pitch = -5
                              p.footL = Limb(at: V3(0.1, Body.ankle, 0.42), bend: V3(0.05, 0.4, 1))
-                             p.footR = Limb(at: V3(-0.1, 0.055, -0.49), bend: V3(0, -0.8, 1), pitch: 88)
+                             p.footR = Limb(at: V3(-0.1, 0.055, -0.49), bend: V3(0, -0.8, 1), pitch: 166)
                              p.hands { p, s in Limb(at: V3(0.13 * s, y + 0.02, z + 0.12), bend: V3(1 * s, 0, -0.6)) }
                          }
                      }

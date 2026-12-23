@@ -31,6 +31,10 @@ case "sheet":
         for k in m.keys { worst = max(worst, k.pose.solve().error) }
         let low = m.keys.flatMap { k in k.pose.solve().bones.map(\.origin.y) }.min()!
         if worst > 0.012 || low < 0.02 { print("\(m.id): reach error \(worst), lowest joint \(low)") }
+        for (i, k) in m.keys.enumerated() {
+            let b = k.pose.solve(), toe = min(b[.footL].point(V3(0, -0.05, 0.16)).y, b[.footR].point(V3(0, -0.05, 0.16)).y), head = b[.head].point(V3(0, 0.1, 0.03)).y
+            if toe < -0.015 || head < 0.085 { print("\(m.id) key \(i): through the floor, toes \(toe), head \(head)") }
+        }
         let f = FigureScene(movement: m, look: FigureLook(stage: stage), skin: skin, shot: orbit ? .orbit : .stage)
         r.scene = f.scene
         r.pointOfView = f.camera
