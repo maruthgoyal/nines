@@ -18,7 +18,7 @@ struct FormCheckView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.xl) {
-                    TextField("Which exercise?", text: $exercise).font(.display(.title2)).textInputAutocapitalization(.sentences).padding(.horizontal, Space.xs)
+                    TextField("Which exercise?", text: $exercise).display(24).textInputAutocapitalization(.sentences).padding(.horizontal, Space.xs)
                     if stills.isEmpty { start } else { result }
                     if let problem { Text(problem).foregroundStyle(.inkSoft) }
                 }
@@ -122,7 +122,7 @@ struct JointOverlay: View {
                 var path = Path(); path.move(to: a); path.addLine(to: b)
                 g.stroke(path, with: .color(Color.onPhoto), style: .init(lineWidth: 4, lineCap: .round))
             }
-            for n in joints.keys where n != "neck" { if let c = p(n) { g.fill(Path(ellipseIn: CGRect(x: c.x - 5, y: c.y - 5, width: 10, height: 10)), with: .color(.accent)) } }
+            for n in joints.keys where n != "neck" { if let c = p(n) { g.fill(Path(ellipseIn: CGRect(x: c.x - 5, y: c.y - 5, width: 10, height: 10)), with: .color(.ink)) } }
         }
         .accessibilityHidden(true)
     }

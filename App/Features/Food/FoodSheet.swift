@@ -21,16 +21,17 @@ struct FoodSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.xl) {
+                    ScreenTitle(title: "Add food") { CloseButton() }
                     if let photo {
                         AttachmentThumb(attachment: photo, size: 200).frame(maxWidth: .infinity)
-                            .overlay(alignment: .bottom) { Button("Remove photo") { self.photo = nil }.font(.ui(.subheadline, .semibold)).padding(.horizontal, Space.m).frame(minHeight: 36).background(.overlay, in: .capsule).padding(Space.s) }
+                            .overlay(alignment: .bottom) { Button("Remove photo") { self.photo = nil }.font(.ui(.subheadline, .semibold)).padding(.horizontal, Space.m).frame(minHeight: 44).background(Color.surface, in: .corner(.button)).padding(Space.s) }
                     } else {
                         HStack(spacing: Space.m) {
                             if UIImagePickerController.isSourceTypeAvailable(.camera) { Button { camera = true } label: { tile("Snap it", "camera.fill") }.buttonStyle(.plain) }
                             PhotosPicker(selection: $picked, matching: .images) { tile("Pick a photo", "photo.fill") }.buttonStyle(.plain)
                         }
                     }
-                    TextField(photo == nil ? "Or just say what you ate" : "Anything I can't see? Oil, sauce, seconds", text: $text, axis: .vertical).lineLimit(2...5).focused($focused).padding(Space.l).background(Color.surface, in: .corner(.field))
+                    TextField(photo == nil ? "Or just say what you ate" : "Anything I can't see? Oil, sauce, seconds", text: $text, axis: .vertical).lineLimit(2...5).focused($focused).padding(Space.l).background(Color.surface, in: .corner(.card))
                     if let problem { Text(problem).font(.ui(.subheadline)).foregroundStyle(.inkSoft) }
                     if !usual.isEmpty, photo == nil, text.isEmpty {
                         VStack(alignment: .leading, spacing: Space.m) {
@@ -47,7 +48,7 @@ struct FoodSheet: View {
                                             Text(f.title).multilineTextAlignment(.leading)
                                             Spacer()
                                             if let k = f.nutrients["kcal"] { Text("\(Fmt.number(k.rounded())) kcal").font(.ui(.subheadline)).foregroundStyle(.inkSoft).monospacedDigit() }
-                                            Image(systemName: "plus").font(.ui(.subheadline, .semibold)).foregroundStyle(Color.accent)
+                                            Image(systemName: "plus").font(.ui(.subheadline, .semibold)).foregroundStyle(Color.ink)
                                         }
                                         .padding(.horizontal, Space.l).frame(minHeight: 52).contentShape(.rect)
                                     }
@@ -58,13 +59,13 @@ struct FoodSheet: View {
                         }
                     }
                 }
-                .padding(Space.xl)
+                .padding(Space.page)
             }
+            .scrollDismissesKeyboard(.interactively)
             .background(Color.canvas.ignoresSafeArea())
-            .navigationTitle("Add food").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarLeading) { Button("Close", systemImage: "xmark") { dismiss() } } }
+            .toolbarVisibility(.hidden, for: .navigationBar)
             .safeAreaInset(edge: .bottom) {
-                if photo != nil || !text.isEmpty { Button("Log it") { send() }.buttonStyle(.primary).padding(Space.xl).disabled(app.coach.isWorking) }
+                if photo != nil || !text.isEmpty { Button("Log it") { send() }.buttonStyle(.cloth(app.foodCloth)).padding(.horizontal, Space.page).padding(.vertical, Space.s).background(Color.canvas).disabled(app.coach.isWorking) }
             }
             .onChange(of: picked) { _, p in
                 guard let p else { return }
@@ -78,7 +79,7 @@ struct FoodSheet: View {
     }
 
     private func tile(_ t: String, _ s: String) -> some View {
-        VStack(spacing: Space.s) { Image(systemName: s).font(.ui(.title2)).foregroundStyle(Color.accent); Text(t).font(.ui(.headline)) }
+        VStack(spacing: Space.s) { Image(systemName: s).font(.ui(.title2)).foregroundStyle(Color.ink); Text(t).font(.ui(.headline)) }
             .frame(maxWidth: .infinity, minHeight: 120).background(Color.surface, in: .corner(.card)).contentShape(.rect)
     }
 
@@ -87,4 +88,9 @@ struct FoodSheet: View {
         dismiss()
         if !app.showSession { app.tab = .coach }
     }
+}
+
+extension AppModel {
+    /// The cloth of the promise that food counts towards.
+    var foodCloth: Cloth { (store.commitments.first { $0.check?.source == "food" && $0.isActive(on: .today) } ?? store.commitments.first { $0.kind == "nutrition" && $0.isActive(on: .today) })?.cloth ?? .crimson }
 }
