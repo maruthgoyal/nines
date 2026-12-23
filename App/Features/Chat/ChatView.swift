@@ -91,6 +91,8 @@ struct ChatView: View {
                 Composer(compact: compact)
             }
             .padding(.top, Space.s).animation(.quick, value: app.coach.isWorking)
+            // Keeps scraps of text from showing between the message box and the bars below it.
+            .background { LinearGradient(stops: [.init(color: .canvas.opacity(0), location: 0), .init(color: .canvas, location: 0.2)], startPoint: .top, endPoint: .bottom).ignoresSafeArea(edges: .bottom) }
         }
     }
 
@@ -233,7 +235,16 @@ private struct MessageRow: View {
             Text(message.text).font(.ui(.subheadline)).foregroundStyle(.inkSoft).padding(Space.m).background(Color.raised, in: .corner(.bubble)).padding(.leading, gutter)
         case .user:
             VStack(alignment: .trailing, spacing: Space.xs) {
-                ForEach(message.attachments) { AttachmentThumb(attachment: $0) }
+                // A form check sends up to 12 frames, which would bury the conversation at full size.
+                if message.attachments.count > 2 {
+                    LazyVGrid(columns: Array(repeating: GridItem(.fixed(64), spacing: Space.xs), count: 4), spacing: Space.xs) {
+                        ForEach(message.attachments.filter { $0.kind == .image }) { AttachmentThumb(attachment: $0, size: 64) }
+                    }
+                    .fixedSize()
+                    ForEach(message.attachments.filter { $0.kind != .image }) { AttachmentThumb(attachment: $0) }
+                } else {
+                    ForEach(message.attachments) { AttachmentThumb(attachment: $0) }
+                }
                 if !message.text.isEmpty { Bubble(text: message.text, mine: true) }
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
@@ -397,7 +408,7 @@ private struct FormCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let image {
-                Image(uiImage: image).resizable().scaledToFit().overlay { JointOverlay(joints: fix.joints, fix: fix) }
+                Image(uiImage: image).resizable().scaledToFit().overlay { JointOverlay(joints: fix.joints, fix: fix) }.frame(maxWidth: .infinity, maxHeight: 340).background(Color.batting)
             } else { Color.raised.frame(height: 212) }
             HStack(spacing: Space.l) {
                 key("Yours", Cloth.pink.color, []); key("Aim for", Cloth.mustard.color, [6, 6])

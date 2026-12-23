@@ -70,8 +70,9 @@ struct MovementView: View {
     }
 }
 
-private struct Scrubber: View {
+struct Scrubber: View {
     let value: Double, color: Color
+    var label = "Position in the movement"
     let move: (Double) -> Void
 
     var body: some View {
@@ -84,7 +85,7 @@ private struct Scrubber: View {
             .gesture(DragGesture(minimumDistance: 0).onChanged { move(min(max($0.location.x / g.size.width, 0), 0.999)) })
         }
         .frame(height: 48)
-        .accessibilityElement().accessibilityLabel("Position in the movement").accessibilityValue("\(Int(value * 100)) percent")
+        .accessibilityElement().accessibilityLabel(label).accessibilityValue("\(Int(value * 100)) percent")
         .accessibilityAdjustableAction { move(min(max(value + ($0 == .increment ? 0.1 : -0.1), 0), 0.999)) }
     }
 }

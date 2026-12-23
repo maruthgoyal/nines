@@ -39,6 +39,24 @@ struct FormCheckView: View {
                     picked = nil
                 }
             }
+            #if DEBUG
+            // `-clip name.mp4` stands in for picking a video; there's no way to script the system picker.
+            .task {
+                guard Sandbox.name != nil, let c = UserDefaults.standard.string(forKey: "clip") else { return }
+                let to = FileManager.default.temporaryDirectory.appending(path: "\(newID()).mp4")
+                try? FileManager.default.copyItem(at: DebugPort.folder.appending(path: c), to: to)
+                exercise = "Goblet squat"
+                await analyze(to)
+                // The simulator can't find bodies, so the joints can come from the Mac: `name.json`.
+                struct Seen: Decodable { var time: Double; var joints: [String: [CGFloat]] }
+                guard let d = try? Data(contentsOf: DebugPort.folder.appending(path: c.replacingOccurrences(of: ".mp4", with: ".json"))), let seen = try? JSONDecoder().decode([Seen].self, from: d) else { return }
+                stills = stills.map { s in
+                    let j = seen.min { abs($0.time - s.time) < abs($1.time - s.time) }!.joints.mapValues { CGPoint(x: $0[0], y: $0[1]) }
+                    return .init(time: s.time, image: s.image, joints: j, angles: FormCheck.angles(j, size: s.image.size))
+                }
+                index = stills.indices.min { (stills[$0].angles["left knee"] ?? 180) < (stills[$1].angles["left knee"] ?? 180) } ?? 0
+            }
+            #endif
             .fullScreenCover(isPresented: $camera) { CameraPicker(onVideo: { u in Task { await analyze(u) } }).ignoresSafeArea() }
         }
     }
@@ -69,7 +87,10 @@ struct FormCheckView: View {
         return VStack(alignment: .leading, spacing: Space.l) {
             Image(uiImage: s.image).resizable().scaledToFit().overlay { JointOverlay(joints: s.joints) }.clipShape(.corner(.card)).frame(maxWidth: .infinity).frame(maxHeight: 440)
             if stills.count > 1 {
-                Slider(value: Binding(get: { Double(index) }, set: { index = Int($0.rounded()) }), in: 0...Double(stills.count - 1), step: 1).accessibilityLabel("Frame")
+                Scrubber(value: Double(index) / Double(stills.count - 1), color: .ink, label: "Position in your video") {
+                    let i = Int(($0 * Double(stills.count - 1)).rounded())
+                    if i != index { index = i; Haptics.tick() }
+                }
             }
             if ranges.isEmpty { Text("Couldn't make out your joints in this one. More light or a clearer angle helps.").foregroundStyle(.inkSoft) }
             else {
