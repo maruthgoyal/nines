@@ -114,7 +114,8 @@ final class HealthService: Sendable {
     func save(_ s: Session) async throws {
         guard let end = s.endedAt, end > s.startedAt, hk.authorizationStatus(for: .workoutType()) == .sharingAuthorized else { return }
         let c = HKWorkoutConfiguration()
-        c.activityType = .traditionalStrengthTraining
+        // The coach can program anything, so only call it strength when something was lifted.
+        c.activityType = s.volume > 0 ? .traditionalStrengthTraining : .other
         let b = HKWorkoutBuilder(healthStore: hk, configuration: c, device: .local())
         try await b.beginCollection(at: s.startedAt)
         try await b.addMetadata([HKMetadataKeyWorkoutBrandName: s.title, HKMetadataKeyExternalUUID: s.id])

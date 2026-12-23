@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import SwiftData
 
 /// One row of anything. The coach shapes the data, so the database stays generic:
@@ -17,7 +18,7 @@ final class Record {
     }
 }
 
-@MainActor
+@MainActor @Observable
 final class RecordStore {
     enum Kind: String, CaseIterable {
         case profile, prefs, plan, planVersion, entry, honestDay, session, food, measurement, checkIn, chat, wire, thread
@@ -59,7 +60,7 @@ final class RecordStore {
                 context.insert(Record(kind: kind.rawValue, key: key, order: order, payload: data))
             }
             try context.save()
-            lastError = nil
+            if lastError != nil { lastError = nil }
         } catch {
             lastError = "Couldn't save: \(error.localizedDescription)"
         }
@@ -80,7 +81,7 @@ final class RecordStore {
     func wipe() { Kind.allCases.forEach(deleteAll) }
 
     private func save() {
-        do { try context.save(); lastError = nil } catch { lastError = "Couldn't save: \(error.localizedDescription)" }
+        do { try context.save(); if lastError != nil { lastError = nil } } catch { lastError = "Couldn't save: \(error.localizedDescription)" }
     }
 
     func all<T: Decodable>(_ kind: Kind, as type: T.Type) -> [T] {
@@ -107,6 +108,9 @@ enum AttachmentFiles {
 
     static func url(_ id: String) -> URL { directory.appending(path: id) }
     static func data(_ id: String) -> Data? { try? Data(contentsOf: url(id)) }
+
+    static func delete(_ ids: some Sequence<String>) { for id in ids { try? FileManager.default.removeItem(at: url(id)) } }
+    static func deleteAll() { delete((try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []) }
 
     static func save(_ data: Data, kind: Attachment.Kind, name: String, mime: String) throws -> Attachment {
         let a = Attachment(kind: kind, name: name, mime: mime)

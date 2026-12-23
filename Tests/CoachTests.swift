@@ -150,6 +150,18 @@ final class ToolTests: XCTestCase {
         XCTAssertEqual(b.entries.count, a.entries.count)
     }
 
+    func testLeavingTheDemoKeepsRealPhotos() throws {
+        let real = try AttachmentFiles.save(Data([1]), kind: .image, name: "real", mime: "image/jpeg")
+        let fake = try AttachmentFiles.save(Data([2]), kind: .image, name: "demo", mime: "image/jpeg")
+        defer { AttachmentFiles.delete([real.id, fake.id]) }
+        let demo = Store(records: try RecordStore(name: nil), isDemo: true)
+        demo.appendChat(ChatMessage(role: .user, text: "", attachments: [fake]))
+        demo.wipe()
+        XCTAssertNotNil(AttachmentFiles.data(real.id))
+        XCTAssertNil(AttachmentFiles.data(fake.id))
+        XCTAssertTrue(demo.chat.isEmpty)
+    }
+
     func testDemoHistoryIsImperfectAndOnlyInDemo() async throws {
         await ok("set_plan", DemoData.plan)
         DemoData.seedHistory(store)

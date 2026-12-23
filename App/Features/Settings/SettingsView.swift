@@ -59,8 +59,8 @@ struct SettingsView: View {
                 Button("Leave") { dismiss(); app.leave() }
             } message: { Text("The sample data goes away. You can connect your own coach next.") }
             .confirmationDialog("Erase everything?", isPresented: $confirmWipe, titleVisibility: .visible) {
-                Button("Erase everything", role: .destructive) { dismiss(); app.store.wipe(); app.leave() }
-            } message: { Text("Your plan, logs, workouts, photos and chat are deleted from this phone. This can't be undone.") }
+                Button("Erase everything", role: .destructive) { dismiss(); app.store.wipe(); Keychain.setClaudeKey(nil); app.leave() }
+            } message: { Text("Your plan, logs, workouts, photos, chat and Claude key are deleted from this phone. Anything already saved to Apple Health stays there. This can't be undone.") }
         }
     }
 
