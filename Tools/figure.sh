@@ -1,0 +1,7 @@
+#!/bin/zsh
+# Builds the figure tool for macOS from the app's own source and runs it.
+set -e
+cd "$(dirname "$0")/.."
+mkdir -p build
+swiftc -O -swift-version 5 App/Figure/Rig.swift App/Figure/Skin.swift App/Figure/Movements.swift App/Figure/FigureScene.swift Tools/figure/main.swift -o build/figure
+build/figure "$@"

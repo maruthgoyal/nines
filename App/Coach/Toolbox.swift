@@ -1,0 +1,631 @@
+import Foundation
+
+/// What a tool did: the result Claude reads, and what the person sees of it.
+struct ToolOutcome {
+    var result: JSON
+    /// Small line in the chat, e.g. "Swapped bench for floor press".
+    var activity: (symbol: String, text: String)?
+    var message: ChatMessage?
+
+    init(_ result: JSON = "Done.", activity: (String, String)? = nil, message: ChatMessage? = nil) {
+        self.result = result
+        self.activity = activity.map { (symbol: $0.0, text: $0.1) }
+        self.message = message
+    }
+}
+
+struct CoachTool {
+    let name: String
+    let description: String
+    let schema: JSON
+    let run: @MainActor (JSON) async throws -> ToolOutcome
+
+    init<Input: Decodable>(_ name: String, _ description: String, _ schema: JSON, _ run: @escaping @MainActor (Input) async throws -> ToolOutcome) {
+        self.name = name
+        self.description = description
+        self.schema = schema
+        self.run = { json in try await run(json.decode(Input.self)) }
+    }
+
+    var definition: JSON {
+        .obj(["name": .string(name), "description": .string(description), "input_schema": schema, "eager_input_streaming": true])
+    }
+}
+
+enum Screen: String, CaseIterable { case today, plan, coach, progress, workout, food, form_check, settings }
+
+/// Doors out of the store that some tools need. Tests and demo mode leave them at their defaults.
+@MainActor
+struct ToolServices {
+    var open: (Screen) -> Void = { _ in }
+    var readHealth: ([String], Int) async throws -> JSON = { _, _ in throw StoreError("Apple Health isn't connected. Offer the connect_health card.") }
+    var readCalendar: (Int) async throws -> JSON = { _ in throw StoreError("The calendar isn't connected. Offer the connect_calendar card.") }
+}
+
+@MainActor
+struct Toolbox {
+    let store: Store
+    var services = ToolServices()
+    var today: () -> Day = { .today }
+
+    static let webSearch: JSON = ["type": "web_search_20260318", "name": "web_search", "max_uses": 6]
+
+    /// Runs a tool call. Never throws: Claude gets a readable error and can fix its own mistake.
+    func call(_ name: String, _ input: JSON) async -> (outcome: ToolOutcome, isError: Bool) {
+        guard let tool = tools.first(where: { $0.name == name }) else { return (.init(.string("There's no tool called \(name).")), true) }
+        let problems = S.problems(input, against: tool.schema)
+        guard problems.isEmpty else { return (.init(.string("Nothing was changed. Fix these and call again:\n" + problems.prefix(12).joined(separator: "\n"))), true) }
+        do {
+            return (try await tool.run(normalize(input)), false)
+        } catch let e as DecodingError {
+            return (.init(.string("Nothing was changed. " + Self.explain(e))), true)
+        } catch {
+            return (.init(.string("Nothing was changed. " + error.localizedDescription)), true)
+        }
+    }
+
+    private static func explain(_ e: DecodingError) -> String {
+        switch e {
+        case .dataCorrupted(let c), .typeMismatch(_, let c), .valueNotFound(_, let c), .keyNotFound(_, let c):
+            let path = c.codingPath.map { $0.intValue.map { "[\($0)]" } ?? $0.stringValue }.joined(separator: ".")
+            return path.isEmpty ? c.debugDescription : "\(path): \(c.debugDescription)"
+        @unknown default: return e.localizedDescription
+        }
+    }
+
+    /// Expands {"count": 4} set shorthand and fills in the person's weight unit.
+    func normalize(_ j: JSON) -> JSON {
+        switch j {
+        case .array(let a): return .array(a.map(normalize))
+        case .object(let members):
+            return .object(members.map { m in
+                guard m.key == "sets", let sets = m.value.array else { return .init(key: m.key, value: normalize(m.value)) }
+                let expanded = sets.flatMap { s -> [JSON] in
+                    var s = s
+                    let n = min(max(s["count"]?.int ?? 1, 1), 50)
+                    s["count"] = nil
+                    if s["weight"] != nil, s["weight_unit"] == nil { s["weight_unit"] = .string(store.profile.weightUnit) }
+                    return Array(repeating: s, count: n)
+                }
+                return .init(key: m.key, value: .array(expanded))
+            })
+        default: return j
+        }
+    }
+
+    // MARK: Shared schemas
+
+    private static let day = S.string("Day as YYYY-MM-DD. Defaults to today.")
+
+    private static let schedule = S.object([
+        "type": S.string(oneOf: ["weekdays", "every_days", "times_per_week", "dates"]),
+        "weekdays": S.array(S.integer(min: 1, max: 7), "For weekdays: 1 = Monday to 7 = Sunday."),
+        "every_days": S.integer("For every_days: 1 is daily, 2 is every other day.", min: 1, max: 365),
+        "from": S.string("For every_days: the day counting starts, YYYY-MM-DD."),
+        "times": S.integer("For times_per_week: how many, on any days they like.", min: 1, max: 7),
+        "dates": S.array(S.string(), "For dates: YYYY-MM-DD."),
+    ], required: ["type"])
+
+    private static let setSpec = S.object([
+        "count": S.integer("Repeat this set this many times. Use instead of writing identical sets.", min: 1, max: 50),
+        "reps": S.integer(min: 1, max: 1000),
+        "reps_max": S.integer("Top of a rep range.", min: 1, max: 1000),
+        "weight": S.number(min: 0),
+        "weight_unit": S.string("Defaults to their unit."),
+        "seconds": S.integer("Timed work: holds, carries, intervals, stretches. The app runs the timer.", min: 1, max: 14400),
+        "meters": S.number(min: 0),
+        "rpe": S.number(min: 1, max: 10),
+        "side": S.string("e.g. left, right, each side"),
+        "label": S.string("Anything the other fields can't say, e.g. AMRAP, tempo 3-1-1."),
+        "rest": S.integer("Seconds of rest after this set. The app runs the timer.", min: 0, max: 3600),
+    ])
+
+    private static let exercise = S.object([
+        "id": S.string("Leave out for new exercises."),
+        "name": S.string(),
+        "movement": S.string("3D demo to show. Only set it when the demo is the same movement and equipment. Leave it out otherwise and the app will say there's no demo.", oneOf: MovementLibrary.keys),
+        "cue": S.string("One short thing to think about, under 60 characters."),
+        "sets": S.array(setSpec, min: 1),
+    ], required: ["name", "sets"])
+
+    private static let block = S.object([
+        "id": S.string("Leave out for new blocks."),
+        "title": S.string("e.g. Warm-up, Main lift, Finisher"),
+        "role": S.string("warmup, main, cooldown, or your own word."),
+        "alternate": S.bool("true rotates through the exercises set by set: supersets, circuits."),
+        "note": S.string(),
+        "exercises": S.array(exercise, min: 1),
+    ], required: ["title", "role", "exercises"])
+
+    private static let workout = S.object([
+        "id": S.string("Keep the same id to update a workout. Choose a short readable one for new workouts, e.g. push-a."),
+        "title": S.string(),
+        "focus": S.string("A few words, e.g. Chest and triceps."),
+        "minutes": S.integer("Realistic length with rest.", min: 1, max: 600),
+        "blocks": S.array(block, "Include a warm-up and a cool-down unless there's a reason not to.", min: 1),
+    ], required: ["id", "title", "blocks"])
+
+    private static let promise = S.object([
+        "id": S.string("Keep the id to change an existing promise and its history. Leave out for new ones."),
+        "title": S.string("Something fully in their control, e.g. Train, Hit protein, In bed by 11. Never an outcome like a weight or a PR."),
+        "detail": S.string("One short line."),
+        "kind": S.string("workout, nutrition, sleep, habit, or your own word. Food promises must be nutrition so the one-tap honest button covers them."),
+        "symbol": S.string("SF Symbol name."),
+        "workout_id": S.string("Workout this promise starts. Finishing it keeps the promise."),
+        "schedule": schedule,
+        "check": S.object([
+            "source": S.string("health reads Apple Health. food reads what they log here.", oneOf: ["health", "food"]),
+            "metric": S.string("For health: steps, active_kcal, exercise_minutes, sleep_hours, mindful_minutes, water_ml. For food: a nutrient key such as protein_g."),
+            "min": S.number(), "max": S.number(),
+        ], required: ["source", "metric"], "Lets it tick itself off from data."),
+    ], required: ["title", "kind", "schedule"])
+
+    private static let nutrition = S.object([
+        "summary": S.string("The approach in a sentence or two."),
+        "targets": S.array(S.object([
+            "key": S.string("Nutrient key used on food logs: kcal, protein_g, carbs_g, fat_g, fiber_g, or your own."),
+            "label": S.string(), "unit": S.string(), "min": S.number(), "max": S.number(),
+        ], required: ["key", "label", "unit"])),
+        "guidelines": S.array(S.string()),
+        "meals": S.array(S.object(["title": S.string(), "detail": S.string(), "nutrients": S.map("Nutrient key to amount.")], required: ["title"])),
+    ], required: ["summary"])
+
+    // MARK: Inputs
+
+    private struct PromiseInput: Decodable {
+        var id: String?, title: String, detail: String?, kind: String, symbol: String?, workout_id: String?
+        var schedule: Schedule
+        var check: AutoCheck?
+
+        func commitment(updating old: Commitment?, from day: Day) -> Commitment {
+            var c = old ?? Commitment(title: title, kind: kind, phases: [])
+            c.title = title; c.detail = detail; c.kind = kind; c.symbol = symbol; c.workoutID = workout_id; c.check = check
+            c.setSchedule(schedule, from: day)
+            return c
+        }
+    }
+    private struct NutritionInput: Decodable {
+        var summary: String, targets: [NutritionPlan.Target]?, guidelines: [String]?, meals: [NutritionPlan.Meal]?
+        var plan: NutritionPlan { .init(summary: summary, targets: targets ?? [], guidelines: guidelines ?? [], meals: meals ?? []) }
+    }
+    private struct Empty: Decodable {}
+
+    /// A promise already settled today still counts today, so it ends tomorrow.
+    private func lastDay(of c: Commitment) -> Day { store.entry(c.id, on: today()) == nil ? today() : today().adding(1) }
+
+    private func requireWorkout(_ id: String?, in workouts: [Workout]) throws {
+        if let id, !workouts.contains(where: { $0.id == id }) { throw StoreError("There's no workout with id \(id). Create it first or leave workout_id out.") }
+    }
+    private func day(_ d: Day?) throws -> Day {
+        let d = d ?? today()
+        guard d <= today().adding(1) else { throw StoreError("\(d.key) is in the future.") }
+        return d
+    }
+
+    // MARK: Tools
+
+    var tools: [CoachTool] { reading + planning + training + logging + talking }
+
+    private var reading: [CoachTool] {
+        struct ReadInput: Decodable { var sections: [String]; var days: Int? }
+        struct HealthInput: Decodable { var metrics: [String]; var days: Int? }
+        struct CalendarInput: Decodable { var days: Int? }
+        return [
+            CoachTool("read_data", "Read anything the app knows, with ids. You already get a short snapshot with every message, so use this for detail and history.", S.object([
+                "sections": S.array(S.string(oneOf: Snapshot.sections), min: 1),
+                "days": S.integer("How far back for logs and history. Default 14.", min: 1, max: 400),
+            ], required: ["sections"])) { (i: ReadInput) in
+                .init(Snapshot(store: store, today: today()).read(i.sections, days: i.days ?? 14))
+            },
+            CoachTool("read_health", "Daily values from Apple Health, which also carries data from Whoop, Oura, Garmin, Strava, scales and other apps that sync to it.", S.object([
+                "metrics": S.array(S.string(oneOf: HealthMetric.allCases.map(\.rawValue)), min: 1),
+                "days": S.integer("Default 14.", min: 1, max: 365),
+            ], required: ["metrics"])) { (i: HealthInput) in
+                .init(try await services.readHealth(i.metrics, i.days ?? 14), activity: ("heart", "Checked Apple Health"))
+            },
+            CoachTool("read_calendar", "Busy times from their calendar, to fit training around real life.", S.object(["days": S.integer("Days ahead. Default 7.", min: 1, max: 30)])) { (i: CalendarInput) in
+                .init(try await services.readCalendar(i.days ?? 7), activity: ("calendar", "Checked your calendar"))
+            },
+        ]
+    }
+
+    private var planning: [CoachTool] {
+        struct PlanInput: Decodable {
+            var title: String, summary: String, reason: String?, starts_on: Day?
+            var promises: [PromiseInput], workouts: [Workout]?, nutrition: NutritionInput?
+        }
+        struct SavePromise: Decodable { var promise: PromiseInput; var from: Day? }
+        struct IDReason: Decodable { var id: String; var reason: String? }
+        struct Pause: Decodable { var promise_ids: [String]?; var from: Day?; var resume_on: Day }
+        struct SaveWorkout: Decodable { var workout: Workout; var reason: String? }
+        struct NutritionChange: Decodable { var nutrition: NutritionInput?; var reason: String? }
+
+        return [
+            CoachTool("set_plan", "Create the whole plan or replace it. For smaller changes use the narrower tools. Promises you leave out are retired; matching ids or titles keep their history. Every version is saved and can be restored.", S.object([
+                "title": S.string("Short and theirs, e.g. Strong for ski season."),
+                "summary": S.string("Two sentences at most: what this is and why it fits them."),
+                "promises": S.array(Self.promise, "The few things they'll be measured on. Three to five is plenty to start: reliability comes from promises they can keep on a bad day.", min: 1),
+                "workouts": S.array(Self.workout),
+                "nutrition": Self.nutrition,
+                "starts_on": S.string("YYYY-MM-DD. Defaults to today."),
+                "reason": S.string("Why you're changing it, in a few words."),
+            ], required: ["title", "summary", "promises"])) { (i: PlanInput) in
+                let start = max(i.starts_on ?? today(), today())
+                var workouts = i.workouts ?? []
+                guard Set(workouts.map(\.id)).count == workouts.count else { throw StoreError("Two workouts share an id.") }
+                for w in workouts.indices { workouts[w].blocks.makeIDsUnique() }
+                for p in i.promises { try requireWorkout(p.workout_id, in: workouts) }
+                let replacing = store.plan != nil
+                store.changePlan(reason: i.reason ?? "New plan") { plan in
+                    var remaining = plan.commitments
+                    var next: [Commitment] = i.promises.map { p in
+                        let match = remaining.firstIndex { $0.id == p.id } ?? remaining.firstIndex { $0.title.caseInsensitiveCompare(p.title) == .orderedSame }
+                        return p.commitment(updating: match.map { remaining.remove(at: $0) }, from: start)
+                    }
+                    next += remaining.map { c in
+                        var c = c
+                        c.setSchedule(nil, from: lastDay(of: c))
+                        return c
+                    }
+                    plan = Plan(title: i.title, summary: i.summary, commitments: next, workouts: workouts, nutrition: i.nutrition?.plan)
+                }
+                return .init(["ok": true, "promises": .array(store.commitments.filter { $0.isActive(on: start) }.map { ["id": .string($0.id), "title": .string($0.title)] })],
+                             activity: ("checklist", replacing ? "Rebuilt your plan" : "Built your plan"))
+            },
+            CoachTool("save_promise", "Add a promise or change one. Past days keep the schedule they had.", S.object(["promise": Self.promise, "from": Self.day], required: ["promise"])) { (i: SavePromise) in
+                try requireWorkout(i.promise.workout_id, in: store.plan?.workouts ?? [])
+                let old = i.promise.id.flatMap(store.commitment)
+                if i.promise.id != nil, old == nil { throw StoreError("No promise with that id. Leave id out to add a new one.") }
+                let new = i.promise.commitment(updating: old, from: max(i.from ?? today(), today()))
+                store.changePlan(reason: old == nil ? "Added \(new.title)" : "Changed \(new.title)") { p in
+                    if let at = p.commitments.firstIndex(where: { $0.id == new.id }) { p.commitments[at] = new } else { p.commitments.append(new) }
+                }
+                return .init(["ok": true, "id": .string(new.id)], activity: ("checkmark.circle", old == nil ? "Added \(new.title)" : "Updated \(new.title)"))
+            },
+            CoachTool("retire_promise", "Stop a promise from here on. Its history stays.", S.object(["id": S.string(), "reason": S.string()], required: ["id"])) { (i: IDReason) in
+                guard let c = store.commitment(i.id) else { throw StoreError("No promise with id \(i.id).") }
+                store.changePlan(reason: i.reason ?? "Dropped \(c.title)") { p in
+                    p.commitments[p.commitments.firstIndex { $0.id == i.id }!].setSchedule(nil, from: lastDay(of: c))
+                }
+                return .init(activity: ("minus.circle", "Dropped \(c.title)"))
+            },
+            CoachTool("pause_promises", "Pause for travel, illness or injury so those days don't count against them. For a single day use log_promise with excused.", S.object([
+                "promise_ids": S.array(S.string(), "Leave out to pause everything."),
+                "from": Self.day, "resume_on": S.string("First day back, YYYY-MM-DD."),
+            ], required: ["resume_on"])) { (i: Pause) in
+                let from = max(i.from ?? today(), today())
+                guard i.resume_on > from else { throw StoreError("resume_on has to be after the pause starts.") }
+                for id in i.promise_ids ?? [] where store.commitment(id) == nil { throw StoreError("No promise with id \(id).") }
+                store.changePlan(reason: "Paused until \(i.resume_on.friendly)") { p in
+                    for n in p.commitments.indices where i.promise_ids?.contains(p.commitments[n].id) ?? true {
+                        guard let s = p.commitments[n].schedule(on: from) else { continue }
+                        p.commitments[n].setSchedule(nil, from: from)
+                        p.commitments[n].phases.append(.init(from: i.resume_on, schedule: s))
+                    }
+                }
+                return .init(activity: ("pause.circle", "Paused until \(i.resume_on.friendly)"))
+            },
+            CoachTool("save_workout", "Create or fully rewrite one planned workout. To change the workout running right now use edit_workout with target live.", S.object(["workout": Self.workout, "reason": S.string()], required: ["workout"])) { (i: SaveWorkout) in
+                var w = i.workout
+                w.blocks.makeIDsUnique()
+                let exists = store.workout(w.id) != nil
+                store.changePlan(reason: i.reason ?? "\(exists ? "Rewrote" : "Added") \(w.title)") { p in
+                    if let at = p.workouts.firstIndex(where: { $0.id == w.id }) { p.workouts[at] = w } else { p.workouts.append(w) }
+                }
+                return .init(["ok": true, "id": .string(w.id)], activity: ("dumbbell", exists ? "Rewrote \(w.title)" : "Added \(w.title)"))
+            },
+            CoachTool("delete_workout", "Remove a planned workout. Promises that start it lose the link but stay.", S.object(["id": S.string(), "reason": S.string()], required: ["id"])) { (i: IDReason) in
+                guard let w = store.workout(i.id) else { throw StoreError("No workout with id \(i.id).") }
+                store.changePlan(reason: i.reason ?? "Removed \(w.title)") { p in
+                    p.workouts.removeAll { $0.id == i.id }
+                    for n in p.commitments.indices where p.commitments[n].workoutID == i.id { p.commitments[n].workoutID = nil }
+                }
+                return .init(activity: ("trash", "Removed \(w.title)"))
+            },
+            CoachTool("set_nutrition", "Replace the nutrition side of the plan. Leave nutrition out to remove it.", S.object(["nutrition": Self.nutrition, "reason": S.string()])) { (i: NutritionChange) in
+                store.changePlan(reason: i.reason ?? "Changed nutrition") { $0.nutrition = i.nutrition?.plan }
+                return .init(activity: ("fork.knife", i.nutrition == nil ? "Removed nutrition targets" : "Updated your nutrition"))
+            },
+            CoachTool("restore_plan", "Go back to a saved plan version. Get ids from read_data plan_versions.", S.object(["id": S.string()], required: ["id"])) { (i: IDReason) in
+                try store.restorePlan(i.id, today: today())
+                return .init(activity: ("arrow.uturn.backward", "Went back to an earlier plan"))
+            },
+        ]
+    }
+
+    private var training: [CoachTool] {
+        struct Start: Decodable { var workout_id: String?; var workout: Workout? }
+        struct Edit: Decodable { var target: String; var edits: [Op]; var summary: String }
+        struct Op: Decodable {
+            var op: String
+            var exercise_id: String?, block_id: String?, after_exercise_id: String?, position: Int?
+            var exercise: Exercise?, block: Block?, blocks: [Block]?, sets: [WorkSet]?
+            var title: String?, note: String?, alternate: Bool?
+
+            func edit() throws -> WorkoutEdit {
+                func need<T>(_ v: T?, _ name: String) throws -> T {
+                    guard let v else { throw StoreError("\(op) needs \(name).") }
+                    return v
+                }
+                switch op {
+                case "replace_exercise": return try .replaceExercise(id: need(exercise_id, "exercise_id"), with: need(exercise, "exercise"))
+                case "add_exercise": return try .addExercise(blockID: need(block_id, "block_id"), afterID: after_exercise_id, need(exercise, "exercise"))
+                case "remove_exercise": return try .removeExercise(id: need(exercise_id, "exercise_id"))
+                case "move_exercise": return try .moveExercise(id: need(exercise_id, "exercise_id"), blockID: need(block_id, "block_id"), position: need(position, "position"))
+                case "set_sets": return try .setSets(exerciseID: need(exercise_id, "exercise_id"), need(sets, "sets"))
+                case "add_block": return try .addBlock(need(block, "block"), position: position)
+                case "remove_block": return try .removeBlock(id: need(block_id, "block_id"))
+                case "update_block": return try .updateBlock(id: need(block_id, "block_id"), title: title, note: note, alternate: alternate)
+                default: return try .replaceAll(need(blocks, "blocks"))
+                }
+            }
+        }
+        struct Mark: Decodable { var set_id: String?; var status: WorkSet.Status; var reps: Int?; var weight: Double?; var seconds: Int? }
+        struct Timer: Decodable { var action: String; var seconds: Int? }
+        struct Finish: Decodable { var note: String?; var discard: Bool? }
+        struct Focus: Decodable { var set_id: String }
+        struct SessionID: Decodable { var id: String }
+
+        func live() -> JSON { store.activeSession.map { Snapshot.session($0) } ?? .null }
+
+        return [
+            CoachTool("start_workout", "Start a session and open it. Pass a planned workout's id, or a full workout for something one-off.", S.object(["workout_id": S.string(), "workout": Self.workout])) { (i: Start) in
+                var w: Workout
+                if let one = i.workout { w = one; if store.workout(one.id) == nil { w.blocks.makeIDsUnique() } }
+                else if let id = i.workout_id, let planned = store.workout(id) { w = planned }
+                else { throw StoreError("Pass workout_id for a planned workout, or a full workout.") }
+                try store.startWorkout(w)
+                services.open(.workout)
+                return .init(live(), activity: ("play.circle", "Started \(w.title)"))
+            },
+            CoachTool("edit_workout", "Change a workout in any way: swap, add, cut, reorder, change weights, turn it into a circuit, or start over with replace_all. target live changes only the session running now. A workout id changes the plan for next time. Finished sets are always kept. set_sets replaces the sets not done yet.", S.object([
+                "target": S.string("live, or a planned workout's id."),
+                "summary": S.string("What changed, as a short past-tense line they'll see, e.g. Swapped bench for floor press."),
+                "edits": S.array(S.object([
+                    "op": S.string(oneOf: ["replace_exercise", "add_exercise", "remove_exercise", "move_exercise", "set_sets", "add_block", "remove_block", "update_block", "replace_all"]),
+                    "exercise_id": S.string(), "block_id": S.string(), "after_exercise_id": S.string(), "position": S.integer("From 0.", min: 0),
+                    "exercise": Self.exercise, "block": Self.block, "blocks": S.array(Self.block, min: 1), "sets": S.array(Self.setSpec, min: 1),
+                    "title": S.string(), "note": S.string(), "alternate": S.bool(),
+                ], required: ["op"]), "Applied in order, all or nothing.", min: 1),
+            ], required: ["target", "summary", "edits"])) { (i: Edit) in
+                let edits = try i.edits.map { try $0.edit() }
+                if i.target == "live" {
+                    try store.updateSession { s in
+                        for e in edits { try e.apply(to: &s.blocks) }
+                        if let t = s.timer, t.kind == .hold, s.step(t.setID)?.set.status != .pending { s.timer = nil }
+                    }
+                    return .init(live(), activity: ("arrow.triangle.2.circlepath", i.summary))
+                }
+                guard store.workout(i.target) != nil else { throw StoreError("No workout with id \(i.target). Use live for the one running now.") }
+                try store.changePlan(reason: i.summary) { p in
+                    let at = p.workouts.firstIndex { $0.id == i.target }!
+                    for e in edits { try e.apply(to: &p.workouts[at].blocks) }
+                }
+                return .init(.encoding(store.workout(i.target)!), activity: ("arrow.triangle.2.circlepath", i.summary))
+            },
+            CoachTool("mark_set", "Mark a set in the live session, or fix one. Leave set_id out for the current set.", S.object([
+                "set_id": S.string(), "status": S.string("pending un-does it.", oneOf: ["done", "missed", "pending"]),
+                "reps": S.integer(min: 0), "weight": S.number(min: 0), "seconds": S.integer(min: 0),
+            ], required: ["status"])) { (i: Mark) in
+                try store.updateSession { s in
+                    guard let id = i.set_id ?? s.current?.id else { throw StoreError("Every set is already finished.") }
+                    guard s.mark(id, i.status, reps: i.reps, weight: i.weight, seconds: i.seconds) else { throw StoreError("No set with id \(id).") }
+                }
+                return .init(live(), activity: ("checkmark", "Marked a set \(i.status.rawValue)"))
+            },
+            CoachTool("jump_to_set", "Move the live session to a different set.", S.object(["set_id": S.string()], required: ["set_id"])) { (i: Focus) in
+                try store.updateSession { s in
+                    guard s.step(i.set_id)?.set.status == .pending else { throw StoreError("That set doesn't exist or is already finished.") }
+                    s.focus = i.set_id
+                    s.timer = nil
+                }
+                return .init(live())
+            },
+            CoachTool("control_timer", "Run the live session's timer.", S.object([
+                "action": S.string("add changes the running timer by seconds, which can be negative.", oneOf: ["start_hold", "start_rest", "pause", "resume", "stop", "add"]),
+                "seconds": S.integer("For start_rest and add.", min: -3600, max: 3600),
+            ], required: ["action"])) { (i: Timer) in
+                try store.updateSession { s in
+                    switch i.action {
+                    case "start_hold":
+                        guard s.current?.set.seconds != nil else { throw StoreError("The current set isn't timed.") }
+                        s.startHold()
+                    case "start_rest":
+                        guard let n = i.seconds, n > 0 else { throw StoreError("start_rest needs seconds.") }
+                        s.startRest(seconds: n)
+                    case "pause": s.pauseTimer()
+                    case "resume": s.resumeTimer()
+                    case "add": s.extendTimer(by: Double(i.seconds ?? 0))
+                    default: s.timer = nil
+                    }
+                }
+                return .init(live(), activity: ("timer", "Adjusted the timer"))
+            },
+            CoachTool("finish_workout", "End the live session and log it. discard throws it away as if it never started: only when they ask.", S.object(["note": S.string("Something worth remembering next time."), "discard": S.bool()])) { (i: Finish) in
+                if i.discard == true {
+                    guard store.activeSession != nil else { throw StoreError("There's no workout running right now.") }
+                    store.discardSession()
+                    return .init(activity: ("xmark.circle", "Discarded the workout"))
+                }
+                let s = try store.finishSession(note: i.note)
+                return .init(Snapshot.session(s), activity: ("flag.checkered", "Finished \(s.title)"))
+            },
+            CoachTool("delete_workout_record", "Delete a finished session from history. Only when they ask.", S.object(["id": S.string()], required: ["id"])) { (i: SessionID) in
+                guard store.session(i.id) != nil else { throw StoreError("No session with id \(i.id).") }
+                store.deleteSession(i.id)
+                return .init(activity: ("trash", "Deleted a workout from history"))
+            },
+        ]
+    }
+
+    private var logging: [CoachTool] {
+        struct LogPromise: Decodable { var promise_id: String; var day: Day?; var status: String; var fraction: Double?; var note: String? }
+        struct Honest: Decodable { var day: Day?; var note: String?; var undo: Bool? }
+        struct Food: Decodable { var id: String?; var title: String; var detail: String?; var nutrients: [String: Double]; var estimated: Bool; var at: Date? }
+        struct ID: Decodable { var id: String }
+        struct Measures: Decodable {
+            var measurements: [M]
+            struct M: Decodable { var id: String?; var name: String; var value: Double; var unit: String; var date: Day?; var source: String?; var note: String? }
+        }
+        return [
+            CoachTool("log_promise", "Record how a promise went. excused means it shouldn't count (sick, travel, your call). clear removes the log.", S.object([
+                "promise_id": S.string(), "day": Self.day,
+                "status": S.string(oneOf: ["kept", "partial", "missed", "excused", "clear"]),
+                "fraction": S.number("For partial, 0 to 1.", min: 0, max: 1), "note": S.string(),
+            ], required: ["promise_id", "status"])) { (i: LogPromise) in
+                guard let c = store.commitment(i.promise_id) else { throw StoreError("No promise with id \(i.promise_id).") }
+                let d = try day(i.day)
+                if let s = LogEntry.Status(rawValue: i.status) { store.log(c.id, on: d, s, fraction: i.fraction, note: i.note, source: "coach") } else { store.clearLog(c.id, on: d) }
+                let word = i.status == "clear" ? "Cleared" : i.status.capitalized
+                return .init(activity: (i.status == "kept" ? "checkmark.circle.fill" : "circle.dotted", "\(word): \(c.title)\(d == today() ? "" : ", \(d.friendly.lowercased())")"))
+            },
+            CoachTool("log_honest_day", "Same as their 'I fucked up today' button. Puts the day's open food promises on the record as honest misses. No lecture: owning it is the win.", S.object(["day": Self.day, "note": S.string(), "undo": S.bool()])) { (i: Honest) in
+                let d = try day(i.day)
+                if i.undo == true { store.undoFuckedUp(on: d) } else { store.fuckedUp(on: d, note: i.note) }
+                return .init(activity: ("hand.raised", i.undo == true ? "Took that back" : "On the record. Honest day logged"))
+            },
+            CoachTool("log_food", "Log food or fix a logged one (pass its id). Work out nutrients from a photo, a description, a label or web search. One entry per meal.", S.object([
+                "id": S.string("Only to update an entry."), "title": S.string("Short, e.g. Chicken burrito bowl"),
+                "detail": S.string("Portions you assumed, so they can correct you."),
+                "nutrients": S.map("Totals as nutrient key to amount, e.g. {\"kcal\": 640, \"protein_g\": 42, \"carbs_g\": 60, \"fat_g\": 22}. Always include every key the nutrition targets use."),
+                "estimated": S.bool("false only if it came from a label or a published source."),
+                "at": S.string("When they ate, as local YYYY-MM-DDTHH:MM. Defaults to now."),
+            ], required: ["title", "nutrients", "estimated"])) { (i: Food) in
+                guard i.nutrients.values.allSatisfy({ $0 >= 0 && $0 < 100_000 }) else { throw StoreError("Nutrient amounts look wrong.") }
+                let old = i.id.flatMap { id in store.foods.first { $0.id == id } }
+                if i.id != nil, old == nil { throw StoreError("No food entry with that id.") }
+                let at = i.at ?? old?.at ?? .now
+                guard Day(containing: at) <= today() else { throw StoreError("That time is in the future.") }
+                let photo = store.chat.last { $0.role == .user }?.attachments.first { $0.kind == .image }?.id
+                let f = FoodEntry(id: old?.id ?? newID(), at: at, title: i.title, detail: i.detail, nutrients: i.nutrients, estimated: i.estimated, attachmentID: old?.attachmentID ?? photo)
+                store.saveFood(f)
+                return .init(["ok": true, "id": .string(f.id), "day_totals": .encoding(store.nutrients(on: f.day))],
+                             activity: ("fork.knife", "\(old == nil ? "Logged" : "Fixed") \(i.title)\(i.nutrients["kcal"].map { " · \(i.estimated ? "~" : "")\(Fmt.number($0)) kcal" } ?? "")"))
+            },
+            CoachTool("delete_food", "Remove a food entry.", S.object(["id": S.string()], required: ["id"])) { (i: ID) in
+                guard let f = store.foods.first(where: { $0.id == i.id }) else { throw StoreError("No food entry with id \(i.id).") }
+                store.deleteFood(i.id)
+                return .init(activity: ("trash", "Removed \(f.title)"))
+            },
+            CoachTool("save_measurements", "Store body measurements and test results, such as numbers read from a DEXA scan or blood test. These are outcomes: worth tracking, never part of reliability.", S.object([
+                "measurements": S.array(S.object([
+                    "id": S.string("Only to fix an existing one."),
+                    "name": S.string("Lowercase and consistent over time, e.g. body weight, body fat, lean mass, bone density."),
+                    "value": S.number(), "unit": S.string(), "date": S.string("Date it was measured, YYYY-MM-DD, not today's date for an old report."),
+                    "source": S.string("e.g. DEXA scan"), "note": S.string(),
+                ], required: ["name", "value", "unit"]), min: 1),
+            ], required: ["measurements"])) { (i: Measures) in
+                for m in i.measurements where m.id != nil && !store.measurements.contains(where: { $0.id == m.id }) { throw StoreError("No measurement with id \(m.id!).") }
+                for m in i.measurements {
+                    let d = try day(m.date)
+                    store.saveMeasurement(Measurement(id: m.id ?? newID(), name: m.name.lowercased(), value: m.value, unit: m.unit, at: d == today() ? .now : d.date, source: m.source ?? "coach", note: m.note))
+                }
+                return .init(activity: ("ruler", i.measurements.count == 1 ? "Saved \(i.measurements[0].name)" : "Saved \(i.measurements.count) measurements"))
+            },
+            CoachTool("delete_measurement", "Remove a measurement.", S.object(["id": S.string()], required: ["id"])) { (i: ID) in
+                guard store.measurements.contains(where: { $0.id == i.id }) else { throw StoreError("No measurement with id \(i.id).") }
+                store.deleteMeasurement(i.id)
+                return .init(activity: ("trash", "Removed a measurement"))
+            },
+        ]
+    }
+
+    private var talking: [CoachTool] {
+        struct Ask: Decodable { var question: String; var options: [String]?; var multiple: Bool?; var placeholder: String? }
+        struct ProfileInput: Decodable {
+            var name: String?, weight_unit: String?, reliability_target: Double?, goals: [G]?
+            struct G: Decodable { var title: String; var why: String?; var by: Day? }
+        }
+        struct Remember: Decodable { var add: [String]?; var forget_ids: [String]? }
+        struct CheckInInput: Decodable { var id: String?; var at: Date; var message: String; var follow_up: String?; var repeat_days: Int? }
+        struct ID: Decodable { var id: String }
+        struct Card: Decodable { var card: String; var movement: String?; var workout_id: String? }
+        struct Open: Decodable { var screen: String }
+        struct Settings: Decodable { var proactive: Bool?; var save_workouts_to_health: Bool?; var sounds: Bool? }
+
+        return [
+            CoachTool("ask", "Ask one question with tappable answers. They can always type instead. The answer comes back as their next message, so end your turn after calling this. Don't repeat the question in text.", S.object([
+                "question": S.string("Short, how you'd text it."), "options": S.array(S.string("Under 30 characters."), "Two to six likely answers."),
+                "multiple": S.bool("Let them pick several."), "placeholder": S.string("Hint for typing their own."),
+            ], required: ["question"])) { (i: Ask) in
+                .init("Shown. Their answer will be the next message. End your turn now.",
+                      message: ChatMessage(role: .coach, text: i.question, question: .init(options: i.options ?? [], multiple: i.multiple ?? false, placeholder: i.placeholder)))
+            },
+            CoachTool("update_profile", "Update who they are and what they want. goals replaces the full list.", S.object([
+                "name": S.string(), "weight_unit": S.string(oneOf: ["kg", "lb"]),
+                "reliability_target": S.number("Share of promises to keep, 0.5 to 0.999. Start around 0.8 to 0.9 and raise it as they earn it.", min: 0.5, max: 0.999),
+                "goals": S.array(S.object(["title": S.string(), "why": S.string("Their real reason, in their words."), "by": S.string("YYYY-MM-DD")], required: ["title"])),
+            ])) { (i: ProfileInput) in
+                store.updateProfile { p in
+                    if let n = i.name { p.name = n }
+                    if let u = i.weight_unit { p.weightUnit = u }
+                    if let t = i.reliability_target { p.reliabilityTarget = t }
+                    if let g = i.goals { p.goals = g.map { .init(title: $0.title, why: $0.why, by: $0.by) } }
+                }
+                return .init(activity: i.goals != nil ? ("scope", "Saved your goals") : nil)
+            },
+            CoachTool("remember", "Your long-term memory. Save anything a good coach would never forget: injuries, equipment, schedule, foods they hate, what motivates them. Older chat drops out of view; this doesn't.", S.object([
+                "add": S.array(S.string("One fact.")), "forget_ids": S.array(S.string()),
+            ])) { (i: Remember) in
+                store.updateProfile { p in
+                    p.facts.removeAll { i.forget_ids?.contains($0.id) ?? false }
+                    p.facts += (i.add ?? []).map { .init(text: $0) }
+                }
+                return .init(["ok": true, "facts": .encoding(store.profile.facts.suffix(max(i.add?.count ?? 0, 1)))], activity: i.add?.isEmpty == false ? ("brain", "Noted") : nil)
+            },
+            CoachTool("schedule_check_in", "Reach out later on your own. message is sent word for word as a notification, so write it now as if you were texting them then. Use follow_up for what you want to look at when they next open the app after it.", S.object([
+                "id": S.string("Only to change an existing one."), "at": S.string("Local YYYY-MM-DDTHH:MM."), "message": S.string(),
+                "follow_up": S.string(), "repeat_days": S.integer("7 is weekly.", min: 1, max: 90),
+            ], required: ["at", "message"])) { (i: CheckInInput) in
+                guard i.at > .now else { throw StoreError("That time has already passed.") }
+                if let id = i.id, !store.checkIns.contains(where: { $0.id == id }) { throw StoreError("No check-in with id \(id).") }
+                let c = CheckIn(id: i.id ?? newID(), at: i.at, message: i.message, followUp: i.follow_up, repeatDays: i.repeat_days)
+                store.saveCheckIn(c)
+                return .init(["ok": true, "id": .string(c.id), "notifications_on": .bool(store.prefs.notifications)], activity: ("bell", "Check-in set for \(i.at.formatted(.dateTime.weekday(.abbreviated).hour().minute()))"))
+            },
+            CoachTool("cancel_check_in", "Cancel a check-in that no longer makes sense.", S.object(["id": S.string()], required: ["id"])) { (i: ID) in
+                guard store.checkIns.contains(where: { $0.id == i.id }) else { throw StoreError("No check-in with id \(i.id).") }
+                store.deleteCheckIn(i.id)
+                return .init(activity: ("bell.slash", "Cancelled a check-in"))
+            },
+            CoachTool("show_card", "Put a native card in the chat: a 3D demo they can spin around, the plan, a workout with a start button, or a button to connect a data source.", S.object([
+                "card": S.string(oneOf: ["movement", "plan", "workout", "connect_health", "connect_notifications", "connect_calendar"]),
+                "movement": S.string(oneOf: MovementLibrary.keys), "workout_id": S.string(),
+            ], required: ["card"])) { (i: Card) in
+                var m = ChatMessage(role: .coach, text: "")
+                switch i.card {
+                case "movement":
+                    guard let k = i.movement else { throw StoreError("Which movement?") }
+                    m.link = .movement(k)
+                case "plan":
+                    guard store.plan != nil else { throw StoreError("There's no plan yet.") }
+                    m.link = .plan
+                case "workout":
+                    guard let id = i.workout_id, store.workout(id) != nil else { throw StoreError("Pass the id of a planned workout.") }
+                    m.link = .workout(id)
+                default: m.link = .connect(String(i.card.dropFirst("connect_".count)))
+                }
+                return .init("Shown.", message: m)
+            },
+            CoachTool("open_screen", "Take them to a screen.", S.object(["screen": S.string(oneOf: Screen.allCases.map(\.rawValue))], required: ["screen"])) { (i: Open) in
+                services.open(Screen(rawValue: i.screen)!)
+                return .init()
+            },
+            CoachTool("update_settings", "Change app settings when they ask.", S.object([
+                "proactive": S.bool("Whether you may message first."), "save_workouts_to_health": S.bool(), "sounds": S.bool(),
+            ])) { (i: Settings) in
+                store.updatePrefs { p in
+                    if let v = i.proactive { p.proactive = v }
+                    if let v = i.save_workouts_to_health { p.saveWorkoutsToHealth = v }
+                    if let v = i.sounds { p.sounds = v }
+                }
+                return .init(activity: ("gearshape", "Changed settings"))
+            },
+            CoachTool("finish_onboarding", "Call once the first plan is saved. Shows the plan reveal, where they commit to it.", S.object([:])) { (_: Empty) in
+                guard store.plan != nil else { throw StoreError("Save a plan with set_plan first.") }
+                store.updateProfile { $0.onboarded = true }
+                return .init("The plan reveal is on screen. Keep any closing message to one short line.")
+            },
+        ]
+    }
+}

@@ -1,0 +1,80 @@
+import ActivityKit
+import AppIntents
+import Foundation
+
+/// What the Lock Screen and Dynamic Island show during a workout.
+struct SessionActivityAttributes: ActivityAttributes {
+    struct ContentState: Codable, Hashable {
+        enum Mode: String, Codable { case set, hold, rest, paused, finished }
+
+        var mode: Mode
+        var setID: String
+        var exercise: String
+        /// "Set 2 of 4"
+        var position: String
+        /// "8 × 60 kg" or "45s"
+        var target: String
+        var timerStart: Date?
+        var timerEnd: Date?
+        /// Set while paused, as "0:32".
+        var pausedText: String?
+        var next: String?
+        var done: Int
+        var missed: Int
+        var total: Int
+        /// The set can be started as a timed hold.
+        var isTimed: Bool
+    }
+
+    var title: String
+}
+
+/// Live Activity buttons. LiveActivityIntent runs in the app's own process, so a tap
+/// on the Lock Screen goes through the same store as a tap in the app.
+@MainActor
+enum SessionActions {
+    static var mark: ((_ setID: String, _ done: Bool) async -> Void)?
+    static var skipRest: (() async -> Void)?
+    static var startHold: ((_ setID: String) async -> Void)?
+}
+
+struct MarkSetIntent: LiveActivityIntent {
+    static let title: LocalizedStringResource = "Mark Set"
+    static let isDiscoverable = false
+
+    @Parameter(title: "Set") var setID: String
+    @Parameter(title: "Done") var done: Bool
+
+    init() {}
+    init(setID: String, done: Bool) { self.setID = setID; self.done = done }
+
+    func perform() async throws -> some IntentResult {
+        await SessionActions.mark?(setID, done)
+        return .result()
+    }
+}
+
+struct SkipRestIntent: LiveActivityIntent {
+    static let title: LocalizedStringResource = "Skip Rest"
+    static let isDiscoverable = false
+
+    func perform() async throws -> some IntentResult {
+        await SessionActions.skipRest?()
+        return .result()
+    }
+}
+
+struct StartHoldIntent: LiveActivityIntent {
+    static let title: LocalizedStringResource = "Start Timer"
+    static let isDiscoverable = false
+
+    @Parameter(title: "Set") var setID: String
+
+    init() {}
+    init(setID: String) { self.setID = setID }
+
+    func perform() async throws -> some IntentResult {
+        await SessionActions.startHold?(setID)
+        return .result()
+    }
+}

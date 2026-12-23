@@ -1,0 +1,114 @@
+import Foundation
+
+/// Sample plan and history for demo mode. Lives in its own database, never mixed with real data.
+enum DemoData {
+    static let plan: JSON = [
+        "title": "Strong, on your worst week",
+        "summary": "Three short full-body sessions and a few daily basics. Small enough to survive a busy week, solid enough to build on.",
+        "promises": [
+            ["id": "train", "title": "Train", "detail": "About 40 minutes. A short one still counts.", "kind": "workout", "symbol": "dumbbell.fill", "workout_id": "full-a", "schedule": ["type": "weekdays", "weekdays": [1, 3, 5]]],
+            ["id": "protein", "title": "Hit your protein", "detail": "130 g or more", "kind": "nutrition", "symbol": "fork.knife", "schedule": ["type": "every_days", "every_days": 1]],
+            ["id": "walk", "title": "Walk after lunch", "detail": "Ten minutes, phone away", "kind": "habit", "symbol": "figure.walk", "schedule": ["type": "weekdays", "weekdays": [1, 2, 3, 4, 5]]],
+            ["id": "sleep", "title": "In bed by 11", "kind": "sleep", "symbol": "moon.fill", "schedule": ["type": "every_days", "every_days": 1]],
+        ],
+        "workouts": [
+            ["id": "full-a", "title": "Full body A", "focus": "Squat, push, pull", "minutes": 40, "blocks": [
+                ["title": "Warm-up", "role": "warmup", "exercises": [
+                    ["name": "Cat-cow", "movement": "cat-cow", "cue": "Move with your breath", "sets": [["seconds": 40]]],
+                    ["name": "Bodyweight squat", "movement": "bodyweight-squat", "cue": "Loosen up, no rush", "sets": [["reps": 10]]],
+                    ["name": "Arm circles", "movement": "arm-circles", "sets": [["seconds": 30]]],
+                ]],
+                ["title": "Main work", "role": "main", "exercises": [
+                    ["name": "Goblet squat", "movement": "goblet-squat", "cue": "Elbows inside your knees", "sets": [["count": 3, "reps": 8, "reps_max": 10, "weight": 20, "rest": 90]]],
+                    ["name": "Dumbbell bench press", "movement": "dumbbell-bench-press", "cue": "Shoulder blades pinned", "sets": [["count": 3, "reps": 8, "reps_max": 10, "weight": 18, "rest": 90]]],
+                    ["name": "One-arm dumbbell row", "movement": "one-arm-dumbbell-row", "cue": "Pull to your hip", "sets": [["count": 3, "reps": 10, "weight": 20, "side": "each side", "rest": 75]]],
+                    ["name": "Plank", "movement": "plank", "cue": "Squeeze your glutes, keep breathing", "sets": [["count": 3, "seconds": 40, "rest": 45]]],
+                ]],
+                ["title": "Cool-down", "role": "cooldown", "exercises": [
+                    ["name": "Half-kneeling hip flexor stretch", "movement": "hip-flexor-stretch", "sets": [["seconds": 40, "side": "left"], ["seconds": 40, "side": "right"]]],
+                    ["name": "Child's pose", "movement": "childs-pose", "cue": "Slow breaths into your back", "sets": [["seconds": 60]]],
+                ]],
+            ]],
+            ["id": "full-b", "title": "Full body B", "focus": "Hinge, press, carry", "minutes": 40, "blocks": [
+                ["title": "Warm-up", "role": "warmup", "exercises": [
+                    ["name": "Glute bridge", "movement": "glute-bridge", "sets": [["reps": 12]]],
+                    ["name": "Bird dog", "movement": "bird-dog", "sets": [["reps": 8, "side": "each side"]]],
+                ]],
+                ["title": "Main work", "role": "main", "exercises": [
+                    ["name": "Romanian deadlift", "movement": "romanian-deadlift", "cue": "Hips back, not down", "sets": [["count": 3, "reps": 8, "weight": 50, "rest": 120]]],
+                ]],
+                ["title": "Superset", "role": "main", "alternate": true, "exercises": [
+                    ["name": "Dumbbell shoulder press", "movement": "dumbbell-shoulder-press", "sets": [["count": 3, "reps": 10, "weight": 12]]],
+                    ["name": "Farmer's carry", "cue": "Tall and tight, small steps", "sets": [["count": 3, "seconds": 40, "weight": 24, "rest": 75]]],
+                ]],
+                ["title": "Cool-down", "role": "cooldown", "exercises": [["name": "Standing forward fold", "movement": "standing-forward-fold", "sets": [["seconds": 60]]]]],
+            ]],
+        ],
+        "nutrition": [
+            "summary": "No banned foods and no tracking for life. Protein first, plants most meals, the rest takes care of itself.",
+            "targets": [["key": "protein_g", "label": "Protein", "unit": "g", "min": 130], ["key": "kcal", "label": "Energy", "unit": "kcal", "min": 2100, "max": 2500]],
+            "guidelines": ["Protein at every meal, about a palm and a half", "Two fists of veg by dinner", "Drinks count, but nobody's judging"],
+            "meals": [["title": "Greek yogurt, berries, oats", "detail": "Two minutes, eaten standing up", "nutrients": ["kcal": 430, "protein_g": 34]], ["title": "Chicken burrito bowl", "nutrients": ["kcal": 690, "protein_g": 48]]],
+        ],
+    ]
+
+    /// Eight weeks of believable, imperfect history behind the demo plan.
+    @MainActor
+    static func seedHistory(_ store: Store, today: Day = .today) {
+        guard store.isDemo, store.entries.isEmpty else { return }
+        let start = today.adding(-56)
+        store.changePlan(reason: "Demo history") { p in
+            for i in p.commitments.indices { if let s = p.commitments[i].phases.first?.schedule { p.commitments[i].phases = [.init(from: start, schedule: s)] } }
+            // Alternate A and B through the promise's history; today uses A.
+        }
+        var rng = Seeded(state: 11)
+        for c in store.commitments {
+            for o in store.engine(today: today).occurrences(of: c, in: start...today.adding(-1)) {
+                let age = Double(o.day.days(until: today))
+                let odds = 0.965 - age / 56 * 0.26 - (c.id == "sleep" ? 0.06 : 0)
+                let roll = Double.random(in: 0...1, using: &rng)
+                if o.day == today.adding(-1) { store.log(c.id, on: o.day, .kept); continue }
+                if roll < odds { store.log(c.id, on: o.day, .kept) }
+                else if roll < odds + 0.03 { store.log(c.id, on: o.day, .partial, fraction: 0.5) }
+                else if age < 30 || roll < odds + 0.12 { store.log(c.id, on: o.day, .missed, source: "honest") }
+            }
+        }
+        store.fuckedUp(on: today.adding(-9))
+        guard let a = store.workout("full-a"), let b = store.workout("full-b") else { return }
+        for (n, day) in store.engine(today: today).occurrences(of: store.commitment("train")!, in: start...today.adding(-1)).filter({ if case .kept = $0.outcome { true } else { false } }).map(\.day).enumerated() {
+            var s = Session(workout: n.isMultiple(of: 2) ? a : b, day: day, now: day.date.addingTimeInterval(6 * 3600))
+            for step in s.steps {
+                let w = step.set.weight.map { $0 - max(0, Double(16 - n)) * ($0 > 30 ? 1.25 : 0.5) }
+                s.mark(step.id, .done, reps: step.set.reps, weight: w.map { ($0 * 2).rounded() / 2 }, now: s.startedAt.addingTimeInterval(60))
+            }
+            s.timer = nil
+            s.endedAt = s.startedAt.addingTimeInterval(Double.random(in: 34...46, using: &rng) * 60)
+            store.importSession(s)
+        }
+        for i in 0..<14 {
+            let d = today.adding(-i)
+            let meals: [(String, Double, Double, Int)] = i == 0 ? [("Greek yogurt, berries, oats", 430, 34, 8)] : [("Greek yogurt, berries, oats", 430, 34, 8), ("Chicken burrito bowl", 690, 48, 13), ("Salmon, potatoes, greens", 720, 46, 19)]
+            for (t, k, p, h) in meals where i == 0 || Double.random(in: 0...1, using: &rng) > 0.12 {
+                let at = Calendar.current.date(bySettingHour: h, minute: 10, second: 0, of: d.date)!
+                store.saveFood(FoodEntry(at: min(at, .now), title: t, nutrients: ["kcal": k, "protein_g": p], estimated: true))
+            }
+        }
+        for w in 0...8 {
+            let at = today.adding(-7 * w).date
+            store.saveMeasurement(Measurement(name: "body weight", value: 82.4 + Double(w) * 0.22 + Double.random(in: -0.4...0.4, using: &rng), unit: "kg", at: min(at, .now), source: "Demo"))
+        }
+        store.saveMeasurement(Measurement(name: "body fat", value: 21.8, unit: "%", at: today.adding(-50).date, source: "Demo"))
+        store.saveMeasurement(Measurement(name: "body fat", value: 20.9, unit: "%", at: today.adding(-4).date, source: "Demo"))
+    }
+
+    struct Seeded: RandomNumberGenerator {
+        var state: UInt64
+        mutating func next() -> UInt64 {
+            state &+= 0x9E3779B97F4A7C15
+            var z = state
+            z = (z ^ (z >> 30)) &* 0xBF58476D1CE4E5B9
+            z = (z ^ (z >> 27)) &* 0x94D049BB133111EB
+            return z ^ (z >> 31)
+        }
+    }
+}

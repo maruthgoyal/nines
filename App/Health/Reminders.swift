@@ -1,0 +1,90 @@
+import EventKit
+import Foundation
+import UserNotifications
+
+/// The coach's check-ins and workout timers as local notifications. No server involved.
+@MainActor
+final class Reminders: NSObject, UNUserNotificationCenterDelegate {
+    private let center = UNUserNotificationCenter.current()
+    var onOpen: (() -> Void)?
+
+    override init() {
+        super.init()
+        center.delegate = self
+    }
+
+    func connect() async -> Bool { (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) ?? false }
+
+    func isAllowed() async -> Bool {
+        let s = await center.notificationSettings().authorizationStatus
+        return s == .authorized || s == .provisional
+    }
+
+    func sync(_ checkIns: [CheckIn]) {
+        Task {
+            let old = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix("checkin-") }
+            center.removePendingNotificationRequests(withIdentifiers: old)
+            // iOS keeps 64 pending notifications per app. Repeats are laid out ahead of time.
+            var times: [(CheckIn, Date)] = []
+            for c in checkIns where !c.delivered {
+                for n in 0..<(c.repeatDays == nil ? 1 : 6) {
+                    let at = Calendar.current.date(byAdding: .day, value: n * (c.repeatDays ?? 0), to: c.at)!
+                    if at > .now { times.append((c, at)) }
+                }
+            }
+            for (n, (c, at)) in times.sorted(by: { $0.1 < $1.1 }).prefix(50).enumerated() {
+                let content = UNMutableNotificationContent()
+                content.title = "Coach"
+                content.body = c.message
+                content.sound = .default
+                let when = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: at)
+                try? await center.add(UNNotificationRequest(identifier: "checkin-\(n)-\(c.id)", content: content, trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: false)))
+            }
+        }
+    }
+
+    func post(_ text: String) {
+        let c = UNMutableNotificationContent()
+        c.title = "Coach"
+        c.body = text
+        c.sound = .default
+        center.add(UNNotificationRequest(identifier: "coach-\(newID())", content: c, trigger: nil))
+    }
+
+    /// Buzzes when a rest or hold ends while the phone is locked.
+    func syncTimer(_ s: Session?) {
+        center.removePendingNotificationRequests(withIdentifiers: ["timer"])
+        guard let t = s?.timer, t.pausedRemaining == nil, let s else { return }
+        let left = t.endsAt.timeIntervalSinceNow
+        guard left > 1 else { return }
+        let c = UNMutableNotificationContent()
+        c.title = t.kind == .rest ? "Rest's up" : "Time! Nice hold"
+        c.body = (t.kind == .rest ? s.current : s.next).map { "\($0.exercise.name), \($0.set.summary)" } ?? "That's the last one."
+        c.sound = .default
+        c.interruptionLevel = .timeSensitive
+        center.add(UNNotificationRequest(identifier: "timer", content: c, trigger: UNTimeIntervalNotificationTrigger(timeInterval: left, repeats: false)))
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent n: UNNotification) async -> UNNotificationPresentationOptions {
+        // In the app, the chat and the timer already show it.
+        []
+    }
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive r: UNNotificationResponse) async {
+        if r.notification.request.identifier != "timer" { await MainActor.run { onOpen?() } }
+    }
+}
+
+final class CalendarService: @unchecked Sendable {
+    private let events = EKEventStore()
+
+    func connect() async -> Bool { (try? await events.requestFullAccessToEvents()) ?? false }
+
+    func busy(days: Int) throws -> JSON {
+        guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else { throw StoreError("The calendar isn't connected. Offer the connect_calendar card.") }
+        let p = events.predicateForEvents(withStart: .now, end: .now.addingTimeInterval(Double(days) * 86400), calendars: nil)
+        return .array(events.events(matching: p).filter { $0.availability != .free }.prefix(150).map { e in
+            ["title": .string(e.title ?? "Busy"), "start": .string(e.startDate.formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false).timeZone(separator: .omitted))),
+             "end": .string(e.endDate.formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false).timeZone(separator: .omitted))), "all_day": .bool(e.isAllDay)]
+        })
+    }
+}

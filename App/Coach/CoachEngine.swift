@@ -1,0 +1,375 @@
+import CryptoKit
+import Foundation
+import Observation
+
+/// Runs the conversation with Claude: sends messages, executes tools, and keeps an
+/// append-only transcript that is always replayed exactly as it happened.
+@MainActor @Observable
+final class CoachEngine {
+    private(set) var isWorking = false
+    /// What the coach is up to, for the typing indicator.
+    private(set) var status: String?
+    /// Text still being written. Becomes real messages when the block is complete.
+    private(set) var draft = ""
+    private(set) var failure: String?
+
+    @ObservationIgnored let store: Store
+    @ObservationIgnored let client: ModelClient
+    @ObservationIgnored var toolbox: Toolbox
+    @ObservationIgnored private var thread: Thread
+    @ObservationIgnored private var wire: [JSON]
+    @ObservationIgnored private var queue: [Turn] = []
+    @ObservationIgnored private var task: Task<Void, Never>?
+
+    /// Past this many tokens the next turn starts a fresh thread, carried over by memory and a recap.
+    static let rolloverTokens = 150_000
+
+    private struct Thread: Codable {
+        var id = newID()
+        /// Hash of model, prompt and tools. Editing any of them would invalidate the thinking in this thread.
+        var fingerprint: String
+        var container: String?
+        var tokens = 0
+    }
+    private struct WireRow: Codable { var thread: String; var index: Int; var message: JSON }
+
+    struct Turn {
+        var text: String
+        var attachments: [Attachment] = []
+        /// Set for things the app noticed rather than something the person said.
+        var isEvent = false
+        /// Extra content only the coach sees, e.g. form check angles.
+        var hidden: String?
+    }
+
+    init(store: Store, client: ModelClient, services: ToolServices? = nil) {
+        self.store = store
+        self.client = client
+        toolbox = Toolbox(store: store, services: services ?? ToolServices())
+        let print = Self.fingerprint(toolbox)
+        if let t = store.records.one(.thread, as: Thread.self), t.fingerprint == print {
+            thread = t
+            wire = store.records.all(.wire, as: WireRow.self).filter { $0.thread == t.id }.sorted { $0.index < $1.index }.map(\.message)
+        } else {
+            thread = Thread(fingerprint: print)
+            wire = []
+        }
+    }
+
+    private static func fingerprint(_ t: Toolbox) -> String {
+        let s = ClaudeClient.model + Prompt.system + toolDefinitions(t).text
+        return SHA256.hash(data: Data(s.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+    private static func toolDefinitions(_ t: Toolbox) -> JSON { .array(t.tools.map(\.definition) + [Toolbox.webSearch]) }
+
+    // MARK: Talking to the coach
+
+    func send(_ text: String, attachments: [Attachment] = [], hidden: String? = nil) {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty || !attachments.isEmpty else { return }
+        if let q = store.chat.last(where: { $0.question != nil }), q.question?.answered == false {
+            store.updateChat(q.id) { $0.question?.answered = true }
+        }
+        store.appendChat(ChatMessage(role: .user, text: text, attachments: attachments))
+        enqueue(Turn(text: text, attachments: attachments, hidden: hidden))
+    }
+
+    /// Something happened that the coach may want to act on. It's allowed to say nothing.
+    func notify(_ event: String) {
+        guard store.prefs.proactive || !store.profile.onboarded else { return }
+        enqueue(Turn(text: event, isEvent: true))
+    }
+
+    func retry() {
+        guard failure != nil, !isWorking else { return }
+        failure = nil
+        run()
+    }
+
+    func stop() {
+        task?.cancel()
+        queue.removeAll()
+    }
+
+    /// Waits for everything queued to finish. Used by background check-ins and tests.
+    func settle() async { while let t = task { await t.value; if task == t { break } } }
+
+    private func enqueue(_ t: Turn) {
+        queue.append(t)
+        failure = nil
+        if !isWorking { run() }
+    }
+
+    private func run() {
+        isWorking = true
+        task = Task {
+            while true {
+                do {
+                    if !queue.isEmpty { try absorbQueue() }
+                    else if wire.last?["role"]?.string != "user" { break }
+                    try await converse()
+                    if queue.isEmpty { break }
+                } catch is CancellationError {
+                    break
+                } catch let e as URLError where e.code == .cancelled {
+                    break
+                } catch {
+                    failure = Self.describe(error)
+                    break
+                }
+            }
+            draft = ""
+            status = nil
+            isWorking = false
+            task = nil
+        }
+    }
+
+    private static func describe(_ e: Error) -> String {
+        if let e = e as? URLError {
+            return e.code == .notConnectedToInternet ? "You're offline. Try again when you're back." : "Couldn't reach Claude. \(e.localizedDescription)"
+        }
+        return e.localizedDescription
+    }
+
+    // MARK: Transcript
+
+    private func append(_ message: JSON) {
+        store.records.put(.wire, key: "\(thread.id)-\(wire.count)", order: Double(wire.count), WireRow(thread: thread.id, index: wire.count, message: message))
+        wire.append(message)
+    }
+
+    private func truncate(to count: Int) {
+        while wire.count > count {
+            wire.removeLast()
+            store.records.delete(.wire, key: "\(thread.id)-\(wire.count)")
+        }
+    }
+
+    private func newThread() {
+        store.records.deleteAll(.wire)
+        thread = Thread(fingerprint: Self.fingerprint(toolbox))
+        wire = []
+        saveThread()
+    }
+    private func saveThread() { store.records.put(.thread, key: "current", thread) }
+
+    private func absorbQueue() throws {
+        if thread.tokens > Self.rolloverTokens { newThread() }
+        let turns = queue
+        queue.removeAll()
+        append(["role": "user", "content": .array(content(for: turns, recap: wire.isEmpty))])
+    }
+
+    private func content(for turns: [Turn], recap: Bool) -> [JSON] {
+        var blocks: [JSON] = []
+        for t in turns {
+            for a in t.attachments { blocks += Self.reference(a) }
+        }
+        var preface = "<app_snapshot>\n\(Snapshot(store: store).brief)\n</app_snapshot>"
+        if recap {
+            // The current message is already in the chat, so leave it out of the recap.
+            let said = store.chat.filter { $0.role == .user || $0.role == .coach }.dropLast(turns.filter { !$0.isEvent }.count).suffix(30)
+            if !said.isEmpty {
+                preface += "\n<earlier_chat>\n" + said.map { "\($0.role == .user ? "Them" : "You"): \($0.text.isEmpty ? "(attachment or card)" : $0.text)" }.joined(separator: "\n") + "\n</earlier_chat>"
+            }
+        }
+        blocks.append(["type": "text", "text": .string(preface)])
+        for t in turns {
+            if let h = t.hidden { blocks.append(["type": "text", "text": .string(h)]) }
+            let text = t.isEvent ? "<app_event>\n\(t.text)\n</app_event>" : t.text
+            if !text.isEmpty { blocks.append(["type": "text", "text": .string(text)]) }
+        }
+        return blocks
+    }
+
+    /// Files are stored once on disk and referenced in the transcript, then filled in when sending.
+    private static func reference(_ a: Attachment) -> [JSON] {
+        let label: JSON = ["type": "text", "text": .string("Attached: \(a.name)")]
+        switch a.kind {
+        case .image: return [["type": "image", "source": ["type": "base64", "media_type": .string(a.mime), "data": .string("@file:\(a.id)")]]]
+        case .pdf: return [["type": "document", "source": ["type": "base64", "media_type": "application/pdf", "data": .string("@file:\(a.id)")], "title": .string(a.name)]]
+        case .text: return [label, ["type": "document", "source": ["type": "text", "media_type": "text/plain", "data": .string("@text:\(a.id)")], "title": .string(a.name)]]
+        }
+    }
+
+    nonisolated static func hydrate(_ message: JSON) -> JSON {
+        guard message["role"]?.string == "user", let content = message["content"]?.array else { return message }
+        var message = message
+        message["content"] = .array(content.map { block in
+            guard var source = block["source"], let ref = source["data"]?.string else { return block }
+            var block = block
+            if ref.hasPrefix("@file:"), let d = AttachmentFiles.data(String(ref.dropFirst(6))) {
+                source["data"] = .string(d.base64EncodedString())
+            } else if ref.hasPrefix("@text:"), let d = AttachmentFiles.data(String(ref.dropFirst(6))) {
+                source["data"] = .string(String(decoding: d, as: UTF8.self))
+            } else {
+                return ["type": "text", "text": "(This attachment is no longer on the phone.)"]
+            }
+            block["source"] = source
+            return block
+        })
+        return message
+    }
+
+    private func request() async -> JSON {
+        let system = Prompt.system, tools = Self.toolDefinitions(toolbox), effort = store.prefs.effort
+        let messages = wire, container = thread.container
+        return await Task.detached(priority: .userInitiated) {
+            .obj([
+                "model": .string(ClaudeClient.model),
+                "max_tokens": 32000,
+                "stream": true,
+                "thinking": ["type": "adaptive"],
+                "output_config": ["effort": .string(effort)],
+                "fallbacks": "default",
+                "cache_control": ["type": "ephemeral"],
+                "container": container.map(JSON.string),
+                "system": [["type": "text", "text": .string(system)]],
+                "tools": tools,
+                "messages": .array(messages.map(Self.hydrate)),
+            ])
+        }.value
+    }
+
+    // MARK: The loop
+
+    private func converse() async throws {
+        // A retry can resume after tool results, so find where this turn really began.
+        var turnStart = wire.lastIndex { m in m["role"]?.string == "user" && !(m["content"]?.array?.contains { $0["type"]?.string == "tool_result" } ?? false) } ?? 0
+        var rounds = 0, pauses = 0, restarted = false
+
+        while true {
+            try Task.checkCancellation()
+            draft = ""
+            status = status ?? "Thinking"
+            let reply: ModelReply
+            do {
+                reply = try await client.send(await request()) { [weak self] u in
+                    Task { @MainActor in self?.show(u) }
+                }
+            } catch let ClaudeError.http(400, _, message) where !restarted && Self.needsFreshThread(message) {
+                // The transcript can't be continued. Start clean: state, memory and a recap carry over.
+                restarted = true
+                let last = wire[turnStart]
+                newThread()
+                turnStart = 0
+                let blocks = last["content"]?.array?.filter { !($0["text"]?.string?.hasPrefix("<app_snapshot>") ?? false) } ?? []
+                append(["role": "user", "content": .array(content(for: [], recap: true) + blocks)])
+                continue
+            }
+            try Task.checkCancellation()
+            draft = ""
+            if let c = reply.containerID { thread.container = c }
+            thread.tokens = reply.inputTokens
+            saveThread()
+
+            switch reply.stopReason {
+            case "refusal":
+                truncate(to: min(turnStart, wire.count))
+                notice("I can't help with that one. Try putting it another way, or ask me something else.")
+                return
+            case "max_tokens", "model_context_window_exceeded":
+                truncate(to: min(turnStart, wire.count))
+                if reply.stopReason != "max_tokens" { newThread() }
+                notice("That one ran long and got cut off. Ask me again, maybe in smaller pieces.")
+                return
+            case "pause_turn":
+                append(["role": "assistant", "content": .array(reply.content)])
+                post(reply.content)
+                pauses += 1
+                if pauses > 8 { throw ClaudeError.stream("a search took too long") }
+            case "tool_use":
+                rounds += 1
+                post(reply.content)
+                let results = await runTools(reply)
+                append(["role": "assistant", "content": .array(reply.content)])
+                append(["role": "user", "content": .array(results)])
+                if rounds >= 30 { throw ClaudeError.stream("I got stuck in a loop") }
+            default:
+                if reply.content.isEmpty { truncate(to: min(turnStart, wire.count)) } else { append(["role": "assistant", "content": .array(reply.content)]) }
+                post(reply.content)
+                return
+            }
+        }
+    }
+
+    private static func needsFreshThread(_ m: String) -> Bool {
+        let m = m.lowercased()
+        return ["thinking", "too long", "container", "tool_result", "tool_use", "exceed"].contains { m.contains($0) }
+    }
+
+    private func runTools(_ reply: ModelReply) async -> [JSON] {
+        var results: [JSON] = []
+        for block in reply.content where block["type"]?.string == "tool_use" {
+            let id = block["id"]?.string ?? "", name = block["name"]?.string ?? ""
+            if let raw = reply.invalidInputs[id] {
+                results.append(["type": "tool_result", "tool_use_id": .string(id), "is_error": true, "content": .string((["INVALID_JSON": .string(raw)] as JSON).text)])
+                continue
+            }
+            status = Self.label(for: name)
+            let (o, isError) = await toolbox.call(name, block["input"] ?? [:])
+            if let a = o.activity, !isError { store.appendChat(ChatMessage(role: .activity, text: a.text, symbol: a.symbol)) }
+            if let m = o.message { store.appendChat(m) }
+            let text = o.result.string ?? o.result.text
+            results.append(.obj(["type": "tool_result", "tool_use_id": .string(id), "is_error": isError ? true : nil, "content": .string(text)]))
+        }
+        return results
+    }
+
+    // MARK: Showing it
+
+    private func show(_ u: StreamUpdate) {
+        guard isWorking else { return }
+        switch u {
+        case .text(_, let t): draft = t.hasPrefix("[") ? "" : t
+        case .tool(let name): status = Self.label(for: name)
+        case .thinking: status = "Thinking"
+        }
+    }
+
+    private static func label(for tool: String) -> String {
+        switch tool {
+        case "web_search", "code_execution", "bash_code_execution": "Looking that up"
+        case "set_plan": "Writing your plan"
+        case "edit_workout", "save_workout": "Changing your workout"
+        case "read_health": "Checking Apple Health"
+        case "read_data": "Looking back"
+        case "log_food": "Working out the numbers"
+        case "read_calendar": "Checking your calendar"
+        default: "On it"
+        }
+    }
+
+    private func notice(_ text: String) { store.appendChat(ChatMessage(role: .notice, text: text)) }
+
+    /// Text split over blank lines becomes separate bubbles, the way people text.
+    private func post(_ content: [JSON]) {
+        let texts = content.filter { $0["type"]?.string == "text" }
+        var sources: [ChatMessage.Source] = []
+        for c in texts.flatMap({ $0["citations"]?.array ?? [] }) {
+            if let url = c["url"]?.string, !sources.contains(where: { $0.url == url }) { sources.append(.init(title: c["title"]?.string ?? url, url: url)) }
+        }
+        // Cited text arrives in many small blocks that belong together; text either side of a tool call doesn't.
+        var joined = "", gap = false
+        for b in content {
+            if let t = b["type"]?.string == "text" ? b["text"]?.string : nil { joined += (gap && !joined.isEmpty ? "\n\n" : "") + t; gap = false } else { gap = true }
+        }
+        let bubbles = Self.bubbles(joined)
+        for (i, b) in bubbles.enumerated() {
+            store.appendChat(ChatMessage(role: .coach, text: b, at: .now.addingTimeInterval(Double(i) / 1000), sources: i == bubbles.count - 1 && !sources.isEmpty ? sources : nil))
+        }
+    }
+
+    nonisolated static func bubbles(_ text: String) -> [String] {
+        text.replacingOccurrences(of: "[quiet]", with: "").replacingOccurrences(of: "**", with: "")
+            .components(separatedBy: "\n\n").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+    }
+
+    /// Forget the conversation but keep the plan, logs and memory.
+    func startOver() {
+        stop()
+        newThread()
+        store.chat.forEach { store.removeChat($0.id) }
+    }
+}

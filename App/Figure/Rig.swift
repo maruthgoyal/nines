@@ -1,0 +1,175 @@
+import Foundation
+import simd
+
+typealias V3 = SIMD3<Float>
+
+/// The skeleton. Units are metres, Y is up, the figure faces +Z and its left side is +X.
+enum Bone: Int, CaseIterable {
+    case pelvis, spine, chest, neck, head
+    case upperArmL, forearmL, handL, upperArmR, forearmR, handR
+    case thighL, shinL, footL, thighR, shinR, footR
+}
+
+enum Body {
+    static let hipDrop: Float = 0.04, hipWidth: Float = 0.092
+    static let lower: Float = 0.20, upper: Float = 0.30        // pelvis→mid spine→base of neck
+    static let shoulderUp: Float = 0.245, shoulderWidth: Float = 0.178
+    static let neck: Float = 0.10
+    static let upperArm: Float = 0.29, forearm: Float = 0.26, grip: Float = 0.07
+    static let thigh: Float = 0.43, shin: Float = 0.42, ankle: Float = 0.08
+    static let standing: Float = ankle + shin + thigh + hipDrop - 0.004
+}
+
+struct Limb: Equatable {
+    /// Hand: centre of the grip. Foot: the ankle.
+    var at: V3
+    /// Which way the elbow or knee points.
+    var bend: V3
+    /// Hand: where the fingers point (nil follows the forearm). Foot: ignored.
+    var aim: V3?
+    /// Foot only, degrees. Positive pitch points the toes down.
+    var pitch: Float = 0
+    var yaw: Float = 0
+}
+
+struct Pose: Equatable {
+    var pelvis = V3(0, Body.standing, 0)
+    /// Degrees. Positive leans forward; 90 is face down, -90 is on your back.
+    var pitch: Float = 0
+    var roll: Float = 0
+    var yaw: Float = 0
+    /// Extra bend of the upper back relative to the pelvis.
+    var spine: Float = 0
+    var twist: Float = 0
+    var neck: Float = 0
+    var handL = Limb(at: .zero, bend: V3(0.2, 0, -1))
+    var handR = Limb(at: .zero, bend: V3(-0.2, 0, -1))
+    var footL = Limb(at: V3(0.11, Body.ankle, 0), bend: V3(0.1, 0, 1), yaw: 8)
+    var footR = Limb(at: V3(-0.11, Body.ankle, 0), bend: V3(-0.1, 0, 1), yaw: 8)
+
+    static func mix(_ a: Pose, _ b: Pose, _ t: Float) -> Pose {
+        func m(_ x: Float, _ y: Float) -> Float { x + (y - x) * t }
+        func limb(_ x: Limb, _ y: Limb) -> Limb {
+            let aim: V3? = x.aim == nil && y.aim == nil ? nil : simd_mix(x.aim ?? y.aim!, y.aim ?? x.aim!, V3(repeating: t))
+            return Limb(at: simd_mix(x.at, y.at, V3(repeating: t)), bend: simd_mix(x.bend, y.bend, V3(repeating: t)), aim: aim, pitch: m(x.pitch, y.pitch), yaw: m(x.yaw, y.yaw))
+        }
+        return Pose(pelvis: simd_mix(a.pelvis, b.pelvis, V3(repeating: t)), pitch: m(a.pitch, b.pitch), roll: m(a.roll, b.roll), yaw: m(a.yaw, b.yaw),
+                    spine: m(a.spine, b.spine), twist: m(a.twist, b.twist), neck: m(a.neck, b.neck),
+                    handL: limb(a.handL, b.handL), handR: limb(a.handR, b.handR), footL: limb(a.footL, b.footL), footR: limb(a.footR, b.footR))
+    }
+}
+
+struct Frame { var origin: V3; var rotation: simd_quatf
+    var matrix: simd_float4x4 {
+        var m = simd_float4x4(rotation)
+        m.columns.3 = SIMD4(origin, 1)
+        return m
+    }
+    func point(_ p: V3) -> V3 { origin + rotation.act(p) }
+}
+
+struct Skeleton {
+    var bones: [Frame]
+    /// How far any hand or foot is from where the pose asked for it. Should be ~0.
+    var error: Float
+    subscript(b: Bone) -> Frame { bones[b.rawValue] }
+}
+
+private func quat(_ degrees: Float, _ axis: V3) -> simd_quatf { simd_quatf(angle: degrees * .pi / 180, axis: axis) }
+
+/// Orientation whose Y runs along `dir` and whose Z leans toward `front`.
+private func basis(_ dir: V3, _ front: V3) -> simd_quatf {
+    let y = simd_normalize(dir)
+    var z = front - y * simd_dot(front, y)
+    if simd_length(z) < 1e-4 { z = simd_cross(y, V3(1, 0, 0)) }
+    z = simd_normalize(z)
+    return simd_quatf(simd_float3x3(simd_cross(y, z), y, z))
+}
+
+private func twoBone(_ root: V3, _ target: V3, _ a: Float, _ b: Float, bend: V3) -> (mid: V3, end: V3) {
+    let to = target - root
+    let far = simd_length(to)
+    let d = min(max(far, abs(a - b) + 1e-3), a + b - 1e-3)
+    let dir = far > 1e-5 ? to / far : V3(0, -1, 0)
+    var side = bend - dir * simd_dot(bend, dir)
+    side = simd_length(side) > 1e-4 ? simd_normalize(side) : simd_normalize(simd_cross(dir, V3(1, 0, 0)))
+    let along = (a * a - b * b + d * d) / (2 * d)
+    let out = max(0, a * a - along * along).squareRoot()
+    return (root + dir * along + side * out, root + dir * d)
+}
+
+extension Pose {
+    private var torso: (pelvis: simd_quatf, spine: simd_quatf, chest: simd_quatf, mid: V3, neck: V3) {
+        let p = quat(yaw, V3(0, 1, 0)) * quat(roll, V3(0, 0, 1)) * quat(pitch, V3(1, 0, 0))
+        let s = p * quat(spine * 0.5, V3(1, 0, 0)) * quat(twist * 0.5, V3(0, 1, 0))
+        let c = p * quat(spine, V3(1, 0, 0)) * quat(twist, V3(0, 1, 0))
+        let mid = pelvis + s.act(V3(0, Body.lower, 0))
+        return (p, s, c, mid, mid + c.act(V3(0, Body.upper, 0)))
+    }
+
+    /// Where the left (side 1) or right (side -1) shoulder is, for placing hands relative to the body.
+    func shoulder(_ side: Float) -> V3 {
+        let t = torso
+        return t.mid + t.chest.act(V3(Body.shoulderWidth * side, Body.shoulderUp - 0.05, 0))
+    }
+    var chestFrame: Frame { let t = torso; return Frame(origin: t.mid, rotation: t.chest) }
+    var pelvisFrame: Frame { Frame(origin: pelvis, rotation: torso.pelvis) }
+
+    func solve() -> Skeleton {
+        var out = [Frame](repeating: Frame(origin: .zero, rotation: simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)), count: Bone.allCases.count)
+        var error: Float = 0
+        let t = torso
+        out[Bone.pelvis.rawValue] = Frame(origin: pelvis, rotation: t.pelvis)
+        out[Bone.spine.rawValue] = Frame(origin: pelvis, rotation: t.spine)
+        out[Bone.chest.rawValue] = Frame(origin: t.mid, rotation: t.chest)
+        let n = t.chest * quat(neck * 0.5, V3(1, 0, 0)), h = t.chest * quat(neck, V3(1, 0, 0))
+        out[Bone.neck.rawValue] = Frame(origin: t.neck, rotation: n)
+        out[Bone.head.rawValue] = Frame(origin: t.neck + n.act(V3(0, Body.neck, 0)), rotation: h)
+
+        for (side, hand, ids) in [(Float(1), handL, [Bone.upperArmL, .forearmL, .handL]), (-1, handR, [.upperArmR, .forearmR, .handR])] {
+            let root = shoulder(side)
+            // The hand reaches past the wrist, so aim the wrist short of the grip.
+            var wrist: V3
+            var mid: V3
+            if let aim = hand.aim {
+                wrist = hand.at - simd_normalize(aim) * Body.grip
+                (mid, wrist) = twoBone(root, wrist, Body.upperArm, Body.forearm, bend: hand.bend)
+                let tip = wrist + simd_normalize(aim) * Body.grip
+                error = max(error, simd_distance(tip, hand.at))
+                out[ids[2].rawValue] = Frame(origin: wrist, rotation: basis(-aim, -hand.bend))
+            } else {
+                let end: V3
+                (mid, end) = twoBone(root, hand.at, Body.upperArm, Body.forearm + Body.grip, bend: hand.bend)
+                error = max(error, simd_distance(end, hand.at))
+                wrist = mid + simd_normalize(end - mid) * Body.forearm
+                out[ids[2].rawValue] = Frame(origin: wrist, rotation: basis(wrist - end, -hand.bend))
+            }
+            // Limb bones point their Y back up the limb, matching the rest pose.
+            out[ids[0].rawValue] = Frame(origin: root, rotation: basis(root - mid, -hand.bend))
+            out[ids[1].rawValue] = Frame(origin: mid, rotation: basis(mid - wrist, -hand.bend))
+        }
+        for (side, foot, ids) in [(Float(1), footL, [Bone.thighL, .shinL, .footL]), (-1, footR, [.thighR, .shinR, .footR])] {
+            let root = pelvis + t.pelvis.act(V3(Body.hipWidth * side, -Body.hipDrop, 0))
+            let (mid, end) = twoBone(root, foot.at, Body.thigh, Body.shin, bend: foot.bend)
+            error = max(error, simd_distance(end, foot.at))
+            out[ids[0].rawValue] = Frame(origin: root, rotation: basis(root - mid, foot.bend))
+            out[ids[1].rawValue] = Frame(origin: mid, rotation: basis(mid - end, foot.bend))
+            out[ids[2].rawValue] = Frame(origin: end, rotation: quat(foot.yaw * side, V3(0, 1, 0)) * quat(foot.pitch, V3(1, 0, 0)))
+        }
+        return Skeleton(bones: out, error: error)
+    }
+
+    /// The neutral stance the skin was modelled in: arms a little out, feet apart.
+    static let bind: Pose = {
+        var p = Pose()
+        for side: Float in [1, -1] {
+            let s = p.shoulder(side)
+            let dir = simd_normalize(V3(0.62 * side, -0.78, 0))
+            let hand = Limb(at: s + dir * (Body.upperArm + Body.forearm + Body.grip - 0.0012), bend: V3(0, 0, -1))
+            let foot = Limb(at: V3(0.15 * side, Body.ankle, 0), bend: V3(0, 0, 1))
+            if side > 0 { p.handL = hand; p.footL = foot } else { p.handR = hand; p.footR = foot }
+        }
+        p.pelvis.y = Body.standing - 0.006
+        return p
+    }()
+}

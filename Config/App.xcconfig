@@ -1,0 +1,6 @@
+// The one place the app's name lives. Change it here and it changes everywhere
+// (home screen, permission prompts, in-app copy via Brand.name).
+APP_DISPLAY_NAME = Nines
+
+// Optional, git-ignored: DEVELOPMENT_TEAM = XXXXXXXXXX for running on a real iPhone.
+#include? "Local.xcconfig"

@@ -1,0 +1,77 @@
+name: Coach
+options:
+  bundleIdPrefix: com.maruthgoyal
+  deploymentTarget: { iOS: "26.0" }
+  createIntermediateGroups: true
+configFiles:
+  Debug: Config/App.xcconfig
+  Release: Config/App.xcconfig
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1"
+    CODE_SIGN_STYLE: Automatic
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+targets:
+  Coach:
+    type: application
+    platform: iOS
+    sources: [App, Shared]
+    dependencies:
+      - target: CoachWidgets
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.maruthgoyal.coach
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+    entitlements:
+      path: Config/Coach.entitlements
+      properties:
+        com.apple.developer.healthkit: true
+    info:
+      path: Config/Coach-Info.plist
+      properties:
+        CFBundleDisplayName: $(APP_DISPLAY_NAME)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: { UIColorName: LaunchBackground }
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        ITSAppUsesNonExemptEncryption: false
+        NSSupportsLiveActivities: true
+        UIBackgroundModes: [fetch, processing]
+        BGTaskSchedulerPermittedIdentifiers: [com.maruthgoyal.coach.checkin]
+        NSHealthShareUsageDescription: Your coach reads steps, sleep, heart, body and workout data to shape your plan and check off things you've done.
+        NSHealthUpdateUsageDescription: Finished workouts and logged food can be saved to Apple Health.
+        NSCameraUsageDescription: Snap a meal to estimate nutrition, or film a set for a form check.
+        NSMicrophoneUsageDescription: Talk to your coach hands-free, and record audio with form check videos.
+        NSSpeechRecognitionUsageDescription: Turns what you say into a message to your coach.
+        NSCalendarsFullAccessUsageDescription: Lets your coach plan training around your day.
+  CoachWidgets:
+    type: app-extension
+    platform: iOS
+    sources: [Widgets, Shared]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.maruthgoyal.coach.widgets
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+    info:
+      path: Config/Widgets-Info.plist
+      properties:
+        CFBundleDisplayName: $(APP_DISPLAY_NAME)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension: { NSExtensionPointIdentifier: com.apple.widgetkit-extension }
+  CoachTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    dependencies: [{ target: Coach }]
+    settings:
+      base: { GENERATE_INFOPLIST_FILE: YES }
+schemes:
+  Coach:
+    build: { targets: { Coach: all, CoachTests: [test] } }
+    run: { config: Debug }
+    test: { targets: [CoachTests] }

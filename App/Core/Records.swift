@@ -1,0 +1,116 @@
+import Foundation
+import SwiftData
+
+/// One row of anything. The coach shapes the data, so the database stays generic:
+/// a kind, a key, and a JSON payload decoded into the models above.
+@Model
+final class Record {
+    #Unique<Record>([\.kind, \.key])
+    #Index<Record>([\.kind, \.order])
+    var kind: String
+    var key: String
+    var order: Double
+    var payload: Data
+
+    init(kind: String, key: String, order: Double, payload: Data) {
+        self.kind = kind; self.key = key; self.order = order; self.payload = payload
+    }
+}
+
+@MainActor
+final class RecordStore {
+    enum Kind: String, CaseIterable {
+        case profile, prefs, plan, planVersion, entry, honestDay, session, food, measurement, checkIn, chat, wire, thread
+    }
+
+    let container: ModelContainer
+    private var context: ModelContext { container.mainContext }
+    /// Shown in the app: silently losing someone's log would be the worst bug this app could have.
+    private(set) var lastError: String?
+
+    /// `name` nil keeps everything in memory (tests).
+    init(name: String?) throws {
+        let config: ModelConfiguration
+        if let name {
+            let dir = URL.applicationSupportDirectory
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            config = ModelConfiguration(name, url: dir.appending(path: "\(name).store"), cloudKitDatabase: .none)
+        } else {
+            config = ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+        }
+        container = try ModelContainer(for: Record.self, configurations: config)
+        container.mainContext.autosaveEnabled = false
+    }
+
+    private func fetch(_ kind: Kind, key: String) -> Record? {
+        let k = kind.rawValue
+        var d = FetchDescriptor<Record>(predicate: #Predicate { $0.kind == k && $0.key == key })
+        d.fetchLimit = 1
+        return try? context.fetch(d).first
+    }
+
+    func put<T: Encodable>(_ kind: Kind, key: String, order: Double = 0, _ value: T) {
+        do {
+            let data = try JSON.encoder.encode(value)
+            if let r = fetch(kind, key: key) {
+                r.payload = data
+                r.order = order
+            } else {
+                context.insert(Record(kind: kind.rawValue, key: key, order: order, payload: data))
+            }
+            try context.save()
+            lastError = nil
+        } catch {
+            lastError = "Couldn't save: \(error.localizedDescription)"
+        }
+    }
+
+    func delete(_ kind: Kind, key: String) {
+        guard let r = fetch(kind, key: key) else { return }
+        context.delete(r)
+        save()
+    }
+
+    func deleteAll(_ kind: Kind) {
+        let k = kind.rawValue
+        try? context.fetch(FetchDescriptor<Record>(predicate: #Predicate { $0.kind == k })).forEach(context.delete)
+        save()
+    }
+
+    func wipe() { Kind.allCases.forEach(deleteAll) }
+
+    private func save() {
+        do { try context.save(); lastError = nil } catch { lastError = "Couldn't save: \(error.localizedDescription)" }
+    }
+
+    func all<T: Decodable>(_ kind: Kind, as type: T.Type) -> [T] {
+        let k = kind.rawValue
+        let rows = (try? context.fetch(FetchDescriptor<Record>(predicate: #Predicate { $0.kind == k }, sortBy: [SortDescriptor(\.order)]))) ?? []
+        return rows.compactMap { row in
+            do { return try JSON.decoder.decode(T.self, from: row.payload) } catch {
+                lastError = "One saved \(k) couldn't be read and was left alone."
+                return nil
+            }
+        }
+    }
+
+    func one<T: Decodable>(_ kind: Kind, as type: T.Type) -> T? { all(kind, as: type).last }
+}
+
+/// Photos, PDFs and text files, kept outside the database.
+enum AttachmentFiles {
+    static let directory: URL = {
+        let d = URL.applicationSupportDirectory.appending(path: "attachments")
+        try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        return d
+    }()
+
+    static func url(_ id: String) -> URL { directory.appending(path: id) }
+    static func data(_ id: String) -> Data? { try? Data(contentsOf: url(id)) }
+
+    static func save(_ data: Data, kind: Attachment.Kind, name: String, mime: String) throws -> Attachment {
+        let a = Attachment(kind: kind, name: name, mime: mime)
+        try data.write(to: url(a.id), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        return a
+    }
+}

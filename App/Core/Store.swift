@@ -1,0 +1,373 @@
+import Foundation
+import Observation
+
+/// The single source of truth. Every change a person can make in the UI is a method
+/// here, and every method here is reachable from a coach tool.
+@MainActor @Observable
+final class Store {
+    let isDemo: Bool
+    @ObservationIgnored let records: RecordStore
+
+    private(set) var profile = Profile()
+    private(set) var prefs = Prefs()
+    private(set) var plan: Plan?
+    private(set) var planVersions: [PlanVersion] = []
+    private(set) var entries: [String: LogEntry] = [:]
+    private(set) var honestDays: [Day: HonestDay] = [:]
+    private(set) var sessions: [Session] = []
+    private(set) var foods: [FoodEntry] = []
+    private(set) var measurements: [Measurement] = []
+    private(set) var checkIns: [CheckIn] = []
+    private(set) var chat: [ChatMessage] = []
+
+    /// The first plan is ready and waiting for a yes.
+    var isRevealing: Bool { profile.onboarded && !profile.committed }
+
+    /// Things that happen outside the store when data changes (Live Activity, Health, notifications).
+    @ObservationIgnored var onSession: ((Session?) -> Void)?
+    @ObservationIgnored var onSessionFinished: ((Session) -> Void)?
+    @ObservationIgnored var onFood: ((FoodEntry) -> Void)?
+    @ObservationIgnored var onCheckIns: (([CheckIn]) -> Void)?
+
+    init(records: RecordStore, isDemo: Bool = false) {
+        self.records = records
+        self.isDemo = isDemo
+        load()
+    }
+
+    var saveError: String? { records.lastError }
+
+    private func load() {
+        profile = records.one(.profile, as: Profile.self) ?? Profile()
+        prefs = records.one(.prefs, as: Prefs.self) ?? Prefs()
+        plan = records.one(.plan, as: Plan.self)
+        planVersions = records.all(.planVersion, as: PlanVersion.self)
+        entries = Dictionary(records.all(.entry, as: LogEntry.self).map { ($0.id, $0) }, uniquingKeysWith: { $1 })
+        honestDays = Dictionary(records.all(.honestDay, as: HonestDay.self).map { ($0.day, $0) }, uniquingKeysWith: { $1 })
+        sessions = records.all(.session, as: Session.self)
+        foods = records.all(.food, as: FoodEntry.self)
+        measurements = records.all(.measurement, as: Measurement.self)
+        checkIns = records.all(.checkIn, as: CheckIn.self)
+        chat = records.all(.chat, as: ChatMessage.self)
+    }
+
+    // MARK: Person
+
+    func updateProfile(_ change: (inout Profile) -> Void) {
+        change(&profile)
+        records.put(.profile, key: "me", profile)
+    }
+    func updatePrefs(_ change: (inout Prefs) -> Void) {
+        change(&prefs)
+        records.put(.prefs, key: "me", prefs)
+    }
+
+    // MARK: Plan
+
+    var commitments: [Commitment] { plan?.commitments ?? [] }
+    func commitment(_ id: String) -> Commitment? { commitments.first { $0.id == id } }
+    func workout(_ id: String) -> Workout? { plan?.workouts.first { $0.id == id } }
+
+    /// Every plan change is versioned, so the coach can be bold and you can go back.
+    func changePlan(reason: String, _ change: (inout Plan) throws -> Void) rethrows {
+        var next = plan ?? Plan(title: "Your plan", summary: "")
+        try change(&next)
+        guard next != plan else { return }
+        if let plan {
+            let v = PlanVersion(reason: reason, plan: plan)
+            planVersions.append(v)
+            records.put(.planVersion, key: v.id, order: v.date.timeIntervalSince1970, v)
+            while planVersions.count > 30 { records.delete(.planVersion, key: planVersions.removeFirst().id) }
+        }
+        plan = next
+        records.put(.plan, key: "current", next)
+    }
+
+    /// Restores content from an old version while keeping the record of what was promised since.
+    func restorePlan(_ versionID: String, today: Day = .today) throws {
+        guard let v = planVersions.first(where: { $0.id == versionID }) else { throw StoreError("No plan version with id \(versionID).") }
+        changePlan(reason: "Before going back to an earlier plan") { p in
+            var old = v.plan
+            for i in old.commitments.indices {
+                let wanted = old.commitments[i].schedule(on: today)
+                if let live = p.commitments.first(where: { $0.id == old.commitments[i].id }) {
+                    old.commitments[i].phases = live.phases
+                    old.commitments[i].setSchedule(wanted, from: today)
+                }
+            }
+            for c in p.commitments where !old.commitments.contains(where: { $0.id == c.id }) {
+                var c = c
+                c.setSchedule(nil, from: today)
+                old.commitments.append(c)
+            }
+            p = old
+        }
+    }
+
+    // MARK: Reliability
+
+    func engine(today: Day = .today) -> ReliabilityEngine { ReliabilityEngine(commitments: commitments, entries: entries.values, today: today) }
+
+    /// Promises due on a day, plus anything already logged that day.
+    func due(on day: Day, today: Day = .today) -> [(commitment: Commitment, outcome: Occurrence.Outcome)] {
+        let e = engine(today: today)
+        return commitments.compactMap { c in
+            if let o = e.occurrences(of: c, in: day...day).first { return (c, o.outcome) }
+            if let l = entries["\(c.id)@\(day.key)"] {
+                return (c, l.status == .excused ? .excused : l.status == .missed ? .honestMiss : .kept(l.credit))
+            }
+            return nil
+        }
+    }
+
+    func entry(_ commitmentID: String, on day: Day) -> LogEntry? { entries["\(commitmentID)@\(day.key)"] }
+
+    func log(_ commitmentID: String, on day: Day = .today, _ status: LogEntry.Status, fraction: Double? = nil, note: String? = nil, source: String = "you") {
+        let e = LogEntry(commitmentID: commitmentID, day: day, status: status, fraction: fraction, note: note, source: source)
+        entries[e.id] = e
+        records.put(.entry, key: e.id, order: e.day.date.timeIntervalSince1970, e)
+    }
+    func clearLog(_ commitmentID: String, on day: Day) {
+        let id = "\(commitmentID)@\(day.key)"
+        entries[id] = nil
+        records.delete(.entry, key: id)
+    }
+
+    /// One tap, no questions. Food promises still open today go on the record as honest
+    /// misses. Everything else stays open, because the day isn't over.
+    @discardableResult
+    func fuckedUp(on day: Day = .today, note: String? = nil) -> HonestDay {
+        if var existing = honestDays[day] {
+            if let note { existing.note = note; honestDays[day] = existing; records.put(.honestDay, key: existing.id, order: day.date.timeIntervalSince1970, existing) }
+            return existing
+        }
+        var h = HonestDay(day: day, note: note)
+        for c in commitments where c.isNutrition && c.isActive(on: day) && entry(c.id, on: day) == nil {
+            guard due(on: day, today: max(day, .today)).contains(where: { $0.commitment.id == c.id }) else { continue }
+            log(c.id, on: day, .missed, source: "honest")
+            h.createdEntries.append(c.id)
+        }
+        honestDays[day] = h
+        records.put(.honestDay, key: h.id, order: day.date.timeIntervalSince1970, h)
+        return h
+    }
+
+    func undoFuckedUp(on day: Day = .today) {
+        guard let h = honestDays[day] else { return }
+        for id in h.createdEntries where entry(id, on: day)?.source == "honest" { clearLog(id, on: day) }
+        honestDays[day] = nil
+        records.delete(.honestDay, key: day.key)
+    }
+
+    // MARK: Workout sessions
+
+    var activeSession: Session? { sessions.last { $0.isActive } }
+    func session(_ id: String) -> Session? { sessions.first { $0.id == id } }
+
+    @discardableResult
+    func startWorkout(_ workout: Workout) throws -> Session {
+        if let a = activeSession { throw StoreError("\(a.title) is already running. Finish or discard it first.") }
+        let s = Session(workout: workout)
+        sessions.append(s)
+        persist(s)
+        onSession?(s)
+        return s
+    }
+
+    /// Only the active session can change this way; finished ones are history.
+    @discardableResult
+    func updateSession<T>(_ change: (inout Session) throws -> T) throws -> T {
+        guard let i = sessions.lastIndex(where: \.isActive) else { throw StoreError("There's no workout running right now.") }
+        var s = sessions[i]
+        let r = try change(&s)
+        if s != sessions[i] {
+            sessions[i] = s
+            persist(s)
+            onSession?(s)
+        }
+        return r
+    }
+
+    @discardableResult
+    func finishSession(note: String? = nil, now: Date = .now) throws -> Session {
+        guard let i = sessions.lastIndex(where: \.isActive) else { throw StoreError("There's no workout running right now.") }
+        sessions[i].endedAt = now
+        sessions[i].timer = nil
+        if let note { sessions[i].note = note }
+        let s = sessions[i]
+        persist(s)
+        // Its own promise, or else today's open workout promise: doing a different session still counts as training.
+        var kept = commitments.filter { s.workoutID != nil && $0.workoutID == s.workoutID && $0.isActive(on: s.day) }
+        if kept.isEmpty, let c = due(on: s.day, today: s.day).first(where: { $0.commitment.isWorkout && $0.outcome == .pending })?.commitment { kept = [c] }
+        for c in kept { log(c.id, on: s.day, s.credit, fraction: s.credit == .partial ? s.fraction : nil, source: "workout") }
+        onSession?(nil)
+        onSessionFinished?(s)
+        return s
+    }
+
+    func discardSession() {
+        guard let i = sessions.lastIndex(where: \.isActive) else { return }
+        records.delete(.session, key: sessions[i].id)
+        sessions.remove(at: i)
+        onSession?(nil)
+    }
+
+    func deleteSession(_ id: String) {
+        if activeSession?.id == id { return discardSession() }
+        sessions.removeAll { $0.id == id }
+        records.delete(.session, key: id)
+    }
+
+    /// Adds a finished session as it is. Demo history uses this.
+    func importSession(_ s: Session) {
+        guard !s.isActive else { return }
+        sessions.append(s)
+        sessions.sort { $0.startedAt < $1.startedAt }
+        persist(s)
+    }
+
+    private func persist(_ s: Session) { records.put(.session, key: s.id, order: s.startedAt.timeIntervalSince1970, s) }
+
+    /// The last time this exercise was finished, for "last time" hints.
+    func lastSets(named name: String, before: Date = .now) -> [WorkSet] {
+        for s in sessions.reversed() where !s.isActive && s.startedAt < before {
+            if let e = s.blocks.flatMap(\.exercises).first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
+                let done = e.sets.filter { $0.status == .done }
+                if !done.isEmpty { return done }
+            }
+        }
+        return []
+    }
+
+    // MARK: Food
+
+    func foods(on day: Day) -> [FoodEntry] { foods.filter { $0.day == day }.sorted { $0.at < $1.at } }
+    func nutrients(on day: Day) -> [String: Double] { foods(on: day).reduce(into: [:]) { $0.merge($1.nutrients, uniquingKeysWith: +) } }
+
+    func saveFood(_ f: FoodEntry) {
+        let isNew = !foods.contains { $0.id == f.id }
+        let oldDay = foods.first { $0.id == f.id }?.day
+        foods.removeAll { $0.id == f.id }
+        foods.append(f)
+        records.put(.food, key: f.id, order: f.at.timeIntervalSince1970, f)
+        runFoodChecks(on: f.day)
+        if let oldDay, oldDay != f.day { runFoodChecks(on: oldDay) }
+        if isNew { onFood?(f) }
+    }
+    func deleteFood(_ id: String) {
+        guard let f = foods.first(where: { $0.id == id }) else { return }
+        foods.removeAll { $0.id == id }
+        records.delete(.food, key: id)
+        runFoodChecks(on: f.day)
+    }
+
+    // MARK: Promises that check themselves
+
+    func runFoodChecks(on day: Day, today: Day = .today) {
+        let totals = nutrients(on: day), any = !foods(on: day).isEmpty
+        for c in commitments where c.check?.source == "food" {
+            apply(c, value: any ? totals[c.check!.metric] ?? 0 : nil, on: day, today: today)
+        }
+    }
+
+    func runHealthCheck(metric: String, values: [Day: Double], today: Day = .today) {
+        for c in commitments where c.check?.source == "health" && c.check?.metric == metric {
+            for (day, v) in values { apply(c, value: v, on: day, today: today) }
+        }
+    }
+
+    private func apply(_ c: Commitment, value: Double?, on day: Day, today: Day) {
+        // What a person or the coach said always beats a sensor.
+        if let e = entry(c.id, on: day), e.source != "auto" { return }
+        guard let check = c.check, c.isActive(on: day) else { return }
+        guard let value else { return clearLog(c.id, on: day) }
+        let over = check.max.map { value > $0 } ?? false
+        let reached = check.min.map { value >= $0 } ?? true
+        let dayDone = day < today
+        // A ceiling can only be confirmed once the day is over; going past it is known right away.
+        if over { log(c.id, on: day, .missed, note: Fmt.number(value), source: "auto") }
+        else if reached && (check.max == nil || dayDone) { log(c.id, on: day, .kept, note: Fmt.number(value), source: "auto") }
+        else if dayDone { log(c.id, on: day, .missed, note: Fmt.number(value), source: "auto") }
+        else { clearLog(c.id, on: day) }
+    }
+
+    /// Settles recent days whose ceilings couldn't be judged while they were still going.
+    func settleChecks(today: Day = .today) {
+        for i in 0...7 { runFoodChecks(on: today.adding(-i), today: today) }
+    }
+
+    // MARK: Measurements
+
+    func saveMeasurement(_ m: Measurement) {
+        measurements.removeAll { $0.id == m.id }
+        measurements.append(m)
+        measurements.sort { $0.at < $1.at }
+        records.put(.measurement, key: m.id, order: m.at.timeIntervalSince1970, m)
+    }
+    func deleteMeasurement(_ id: String) {
+        measurements.removeAll { $0.id == id }
+        records.delete(.measurement, key: id)
+    }
+
+    // MARK: Check-ins
+
+    func saveCheckIn(_ c: CheckIn) {
+        checkIns.removeAll { $0.id == c.id }
+        checkIns.append(c)
+        checkIns.sort { $0.at < $1.at }
+        records.put(.checkIn, key: c.id, order: c.at.timeIntervalSince1970, c)
+        onCheckIns?(checkIns)
+    }
+    func deleteCheckIn(_ id: String) {
+        checkIns.removeAll { $0.id == id }
+        records.delete(.checkIn, key: id)
+        onCheckIns?(checkIns)
+    }
+
+    /// Moves due check-ins into the chat. Returns the ones that want the coach to follow up.
+    func deliverCheckIns(now: Date = .now) -> [CheckIn] {
+        var due: [CheckIn] = []
+        for c in checkIns where !c.delivered && c.at <= now {
+            due.append(c)
+            appendChat(ChatMessage(role: .coach, text: c.message, at: c.at))
+            var c = c
+            if let every = c.repeatDays, every > 0 {
+                while c.at <= now { c.at = Calendar.current.date(byAdding: .day, value: every, to: c.at)! }
+            } else {
+                c.delivered = true
+            }
+            saveCheckIn(c)
+        }
+        return due
+    }
+
+    // MARK: Chat
+
+    func appendChat(_ m: ChatMessage) {
+        chat.append(m)
+        records.put(.chat, key: m.id, order: m.at.timeIntervalSince1970, m)
+    }
+    func updateChat(_ id: String, persist: Bool = true, _ change: (inout ChatMessage) -> Void) {
+        guard let i = chat.lastIndex(where: { $0.id == id }) else { return }
+        change(&chat[i])
+        if persist { records.put(.chat, key: id, order: chat[i].at.timeIntervalSince1970, chat[i]) }
+    }
+    func removeChat(_ id: String) {
+        chat.removeAll { $0.id == id }
+        records.delete(.chat, key: id)
+    }
+
+    // MARK: Everything
+
+    func wipe() {
+        discardSession()
+        records.wipe()
+        load()
+        onCheckIns?([])
+    }
+}
+
+struct StoreError: LocalizedError, Equatable {
+    let errorDescription: String?
+    init(_ s: String) { errorDescription = s }
+}
