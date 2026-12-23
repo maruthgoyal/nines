@@ -137,7 +137,11 @@ final class CoachEngine {
 
     private static func describe(_ e: Error) -> String {
         if let e = e as? URLError {
-            return e.code == .notConnectedToInternet ? "You're offline. Try again when you're back." : "Couldn't reach Claude. \(e.localizedDescription)"
+            return switch e.code {
+            case .notConnectedToInternet, .dataNotAllowed: "You're offline. Try again when you're back."
+            case .networkConnectionLost, .timedOut: "The connection dropped before the reply finished."
+            default: "Couldn't reach Claude. Check your connection and try again."
+            }
         }
         return e.localizedDescription
     }

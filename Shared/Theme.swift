@@ -112,8 +112,8 @@ extension Cloth {
 // MARK: - Type. Everything scales with Dynamic Type.
 
 enum Typeface {
-    /// Names and numbers. nil is the system font; set it to a bundled family to switch everywhere.
-    static let display: String? = nil
+    /// Names and numbers. nil is the system font. Gabarito is open source, its licence is in Settings.
+    static let display: String? = "Gabarito-Regular"
 
     fileprivate static func font(_ size: CGFloat, _ weight: Font.Weight) -> Font {
         display.map { .custom($0, fixedSize: size).weight(weight) } ?? .system(size: size, weight: weight, design: .rounded)

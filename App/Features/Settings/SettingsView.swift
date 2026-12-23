@@ -12,6 +12,7 @@ struct SettingsView: View {
     @State private var confirmWipe = false
     @State private var confirmLeave = false
     @State private var picking: Picking?
+    @State private var showLicence = false
 
     private struct Picking: Identifiable { let id: String }
 
@@ -29,11 +30,22 @@ struct SettingsView: View {
                     brain
                     Button("Erase everything") { confirmWipe = true }.buttonStyle(.admit)
                 }
+                Button("Font licence") { showLicence = true }.buttonStyle(.plain).font(.ui(.footnote)).foregroundStyle(.inkSoft).frame(maxWidth: .infinity, minHeight: 44).contentShape(.rect)
             }
             .padding(.horizontal, Space.page).padding(.top, Space.xl).padding(.bottom, Space.xxl)
         }
         .scrollDismissesKeyboard(.interactively)
         .background(Color.canvas.ignoresSafeArea()).tint(.toggle)
+        .sheet(isPresented: $showLicence) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: Space.l) {
+                    ScreenTitle(title: "Gabarito") { CloseButton() }
+                    Text((try? String(contentsOf: Bundle.main.url(forResource: "OFL", withExtension: "txt")!, encoding: .utf8)) ?? "SIL Open Font License 1.1").font(.ui(.footnote)).textSelection(.enabled)
+                }
+                .padding(.horizontal, Space.page).padding(.vertical, Space.xl)
+            }
+            .background(Color.canvas.ignoresSafeArea())
+        }
         .sheet(item: $picking) { p in ClothPicker(ids: [p.id]) { picking = nil } }
         .confirmationDialog("Leave the demo?", isPresented: $confirmLeave, titleVisibility: .visible) {
             Button("Leave") { dismiss(); app.leave() }
