@@ -151,7 +151,7 @@ final class Store {
     /// One tap, no questions. Food promises still open today go on the record as honest
     /// misses. Everything else stays open, because the day isn't over.
     @discardableResult
-    func fuckedUp(on day: Day = .today, note: String? = nil) -> HonestDay {
+    func ownBadDay(on day: Day = .today, note: String? = nil) -> HonestDay {
         if var existing = honestDays[day] {
             if let note { existing.note = note; honestDays[day] = existing; records.put(.honestDay, key: existing.id, order: day.date.timeIntervalSince1970, existing) }
             return existing
@@ -167,7 +167,7 @@ final class Store {
         return h
     }
 
-    func undoFuckedUp(on day: Day = .today) {
+    func undoBadDay(on day: Day = .today) {
         guard let h = honestDays[day] else { return }
         for id in h.createdEntries where entry(id, on: day)?.source == "honest" { clearLog(id, on: day) }
         honestDays[day] = nil

@@ -136,7 +136,7 @@ final class ToolTests: XCTestCase {
         XCTAssertEqual(store.entry("protein", on: .today)?.status, .missed)
         XCTAssertNil(store.entry("sleep", on: .today), "the rest of the day still counts")
         XCTAssertNotNil(store.honestDays[.today])
-        store.fuckedUp()   // tapping twice changes nothing
+        store.ownBadDay()   // saying it twice changes nothing
         XCTAssertEqual(store.entries.count, 1)
         await ok("log_honest_day", ["undo": true])
         XCTAssertTrue(store.entries.isEmpty)
@@ -146,7 +146,7 @@ final class ToolTests: XCTestCase {
     func testHonestDayNeverOverwritesAKeptPromise() async {
         await ok("set_plan", DemoData.plan)
         store.log("protein", .kept)
-        store.fuckedUp()
+        store.ownBadDay()
         XCTAssertEqual(store.entry("protein", on: .today)?.status, .kept)
     }
 
@@ -178,7 +178,7 @@ final class ToolTests: XCTestCase {
         _ = await Toolbox(store: a, services: ToolServices()).call("set_plan", DemoData.plan)
         try a.startWorkout(a.workout("full-a")!)
         try a.updateSession { $0.mark($0.current!.id, .done) }
-        a.fuckedUp()
+        a.ownBadDay()
         let b = Store(records: records)
         XCTAssertEqual(b.plan?.commitments, a.plan?.commitments)
         XCTAssertEqual(b.plan?.workouts, a.plan?.workouts)

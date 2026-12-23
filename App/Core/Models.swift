@@ -173,8 +173,11 @@ struct LogEntry: Codable, Equatable, Identifiable {
     }
 }
 
-/// "I fucked up today", on the record.
+/// A bad day they owned up to, on the record.
 struct HonestDay: Codable, Equatable, Identifiable {
+    /// What the button on Today says.
+    static let label = "Rough day"
+
     var id: String { day.key }
     var day: Day
     var at = Date.now

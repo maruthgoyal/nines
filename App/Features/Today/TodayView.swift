@@ -190,10 +190,10 @@ private struct HonestButton: View {
             HStack {
                 Text(h.createdEntries.isEmpty ? "Logged. The rest of today still counts." : "Food logged as missed.").font(.ui(.subheadline)).foregroundStyle(.inkSoft)
                 Spacer()
-                Button("Undo") { app.store.undoFuckedUp(on: day); Haptics.soft() }.buttonStyle(.plain).display(17, .bold).frame(minWidth: 60, minHeight: 60, alignment: .trailing).contentShape(.rect)
+                Button("Undo") { app.store.undoBadDay(on: day); Haptics.soft() }.buttonStyle(.plain).display(17, .bold).frame(minWidth: 60, minHeight: 60, alignment: .trailing).contentShape(.rect)
             }
         } else {
-            Button("I fucked up today") { app.fuckedUp() }.buttonStyle(.admit).accessibilityHint("Logs today's food promises as an honest miss")
+            Button(HonestDay.label) { app.ownBadDay() }.buttonStyle(.admit).accessibilityLabel("\(HonestDay.label). Logs the rest of today's food as missed").accessibilityIdentifier("bad-day")
         }
     }
 }

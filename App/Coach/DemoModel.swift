@@ -72,12 +72,12 @@ struct DemoModel: ModelClient {
         if tools.contains("edit_workout") { return "Sorted. Same muscles, no drama.\n\nIf it still bugs you, stop and tell me." }
         if tools.contains("log_food") { return "Demo mode can't work out real food, so that's a made-up sample entry. With a Claude key I'd estimate it properly from your photo or description." }
         if tools.contains("show_card") { return "Drag to spin it round, pinch to zoom." }
-        if tools.contains("log_honest_day") { return "Respect for owning it. Onwards." }
+        if tools.contains("log_honest_day") { return "Respect for owning it. That counts for more than you think.\n\nNothing to make up for. Next meal's just a normal meal." }
         return "Done."
     }
 
     private func event(_ e: String) -> Reply {
-        if e.contains("I fucked up today") { return Reply(text: "Respect for owning it. That counts for more than you think.\n\nNothing to make up for. Next meal's just a normal meal.") }
+        if e.contains(HonestDay.label) { return Reply(text: "Respect for owning it. That counts for more than you think.\n\nNothing to make up for. Next meal's just a normal meal.") }
         if e.contains("just finished") { return Reply(text: "That's another one in the bank 🔥\n\nShowing up is the whole game.") }
         return Reply(text: "[quiet]")
     }
@@ -89,7 +89,7 @@ struct DemoModel: ModelClient {
         if hasPhoto || has("i ate", "i had", "for lunch", "for breakfast", "for dinner", "log food") {
             return Reply(tools: [("log_food", ["title": "Sample meal (demo)", "detail": "Made-up numbers. Demo mode can't see or estimate food.", "nutrients": ["kcal": 620, "protein_g": 42, "carbs_g": 58, "fat_g": 22], "estimated": true])])
         }
-        if has("fucked up", "messed up", "blew it") { return Reply(tools: [("log_honest_day", [:])]) }
+        if has("fucked up", "messed up", "blew it", "bad day", "rough day", "went badly") { return Reply(tools: [("log_honest_day", [:])]) }   // only what they might type
         if let live, let blocks = live["blocks"]?.array {
             let exercises = blocks.flatMap { $0["exercises"]?.array ?? [] }
             func open(_ e: JSON) -> [JSON] { (e["sets"]?.array ?? []).filter { $0["status"]?.string == "pending" } }

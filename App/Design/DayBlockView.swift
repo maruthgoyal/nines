@@ -96,9 +96,11 @@ private struct PieceActions {
     func tap() {
         if piece.outcome == .pending {
             if let workout { app.start(workout) } else { app.store.log(id, on: day, .kept); Haptics.sew() }
-        } else if workout == nil { app.store.clearLog(id, on: day); Haptics.soft() }
+        } else if undoes { app.store.clearLog(id, on: day); Haptics.soft() }
     }
-    var hint: String { piece.outcome == .pending ? (workout == nil ? "Marks it kept" : "Starts the workout") : workout == nil ? "Undoes it" : "" }
+    /// A finished workout isn't undone by a stray tap.
+    var undoes: Bool { if case .kept = piece.outcome { workout == nil } else { true } }
+    var hint: String { piece.outcome == .pending ? (workout == nil ? "Marks it kept" : "Starts the workout") : undoes ? "Undoes it" : "" }
 
     @ViewBuilder var menu: some View {
         if let workout, piece.outcome == .pending {

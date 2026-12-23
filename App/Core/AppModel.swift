@@ -153,10 +153,10 @@ final class AppModel {
         }
     }
 
-    func fuckedUp() {
-        store.fuckedUp()
+    func ownBadDay() {
+        store.ownBadDay()
         Haptics.soft()
-        coach.notify("They tapped 'I fucked up today'. It's logged as an honest day. One short, kind text. No questions about what they ate.")
+        coach.notify("They tapped '\(HonestDay.label)'. Today's open food promises are logged as honest misses. One short, kind text. No questions about what they ate.")
     }
 
     // MARK: Connections

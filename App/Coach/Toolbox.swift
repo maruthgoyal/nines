@@ -501,9 +501,9 @@ struct Toolbox {
                 let word = i.status == "clear" ? "Cleared" : i.status.capitalized
                 return .init(activity: (i.status == "kept" ? "checkmark.circle.fill" : "circle.dotted", "\(word): \(c.title)\(d == today() ? "" : ", \(d.friendly.lowercased())")"), about: c.id)
             },
-            CoachTool("log_honest_day", "Same as their 'I fucked up today' button. Puts the day's open food promises on the record as honest misses. No lecture: owning it is the win.", S.object(["day": Self.day, "note": S.string(), "undo": S.bool()])) { (i: Honest) in
+            CoachTool("log_honest_day", "The same as their '\(HonestDay.label)' button, for when they tell you the day went badly. Puts the day's open food promises on the record as honest misses. The rest stays open, because the day isn't over: use log_promise for anything else they say they missed. undo takes it back. No lecture: owning it is the win.", S.object(["day": Self.day, "note": S.string(), "undo": S.bool()])) { (i: Honest) in
                 let d = try day(i.day)
-                if i.undo == true { store.undoFuckedUp(on: d) } else { store.fuckedUp(on: d, note: i.note) }
+                if i.undo == true { store.undoBadDay(on: d) } else { store.ownBadDay(on: d, note: i.note) }
                 return .init(activity: ("hand.raised", i.undo == true ? "Took that back" : "On the record. Honest day logged"))
             },
             CoachTool("log_food", "Log food or fix a logged one (pass its id). Work out nutrients from a photo, a description, a label or web search. One entry per meal.", S.object([

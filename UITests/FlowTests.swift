@@ -60,17 +60,38 @@ final class FlowTests: XCTestCase {
         walk.press(forDuration: 1); see(button("Clear")).tap(); wait(walk, value: "Open")
     }
 
+    func testHoldingAPieceMarksAMissAndATapUndoesIt() {
+        launch()
+        let food = see(button("piece-protein")), walk = button("piece-walk")
+        walk.tap(); wait(walk, value: "Kept")
+        food.press(forDuration: 1); see(button("Missed")).tap()
+        wait(food, value: "Missed"); wait(walk, value: "Kept"); snap("missed")
+        food.tap(); wait(food, value: "Open")
+        // A workout too: only a finished one stays put.
+        let train = button("piece-train")
+        train.press(forDuration: 1); see(button("Missed")).tap()
+        wait(train, value: "Missed"); train.tap(); wait(train, value: "Open")
+    }
+
     func testBadDayIsOneTapAndUndoes() {
         launch()
         let food = see(button("piece-protein")), walk = button("piece-walk")
         walk.tap(); wait(walk, value: "Kept")
-        scroll(to: button("I fucked up today"))
-        button("I fucked up today").tap()
+        scroll(to: button("bad-day"))
+        button("bad-day").tap()
         wait(food, value: "Missed"); wait(walk, value: "Kept")
         see(text("Respect for owning it")); snap("bad-day")
         button("Undo").tap()
         wait(food, value: "Open")
-        see(button("I fucked up today"))
+        see(button("bad-day"))
+    }
+
+    func testABadDayToldToTheCoach() {
+        launch("coach", demo: "main", ["-say", "today was a bad day"])
+        see(text("Respect for owning it")); snap("bad-day")
+        button("Today").tap()
+        wait(see(button("piece-protein")), value: "Missed"); wait(button("piece-sleep"), value: "Open")
+        button("piece-protein").tap(); wait(button("piece-protein"), value: "Open")
     }
 
     func testStatePersistsThroughAKill() {

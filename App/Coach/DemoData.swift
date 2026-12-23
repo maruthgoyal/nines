@@ -76,7 +76,7 @@ enum DemoData {
                 else if age < 30 || roll < odds + 0.12 { store.log(c.id, on: o.day, .missed, source: "honest") }
             }
         }
-        store.fuckedUp(on: today.adding(-9))
+        store.ownBadDay(on: today.adding(-9))
         guard let a = store.workout("full-a"), let b = store.workout("full-b"), let train = store.commitment("train") else { return }
         for (n, day) in store.engine(today: today).occurrences(of: train, in: start...today.adding(-1)).filter({ if case .kept = $0.outcome { true } else { false } }).map(\.day).enumerated() {
             var s = Session(workout: n.isMultiple(of: 2) ? a : b, day: day, now: day.date.addingTimeInterval(6 * 3600))
