@@ -104,10 +104,13 @@ final class Store {
             var old = v.plan
             for i in old.commitments.indices {
                 let wanted = old.commitments[i].schedule(on: today)
+                // Whatever was planned to start or change later still does.
+                let later = old.commitments[i].phases.filter { $0.from > today }
                 if let live = p.commitments.first(where: { $0.id == old.commitments[i].id }) {
-                    old.commitments[i].phases = live.phases
+                    old.commitments[i].phases = live.phases.filter { $0.from < today }
                     old.commitments[i].cloth = live.cloth
-                    old.commitments[i].setSchedule(wanted, from: today)
+                    if wanted != nil || !old.commitments[i].phases.isEmpty { old.commitments[i].setSchedule(wanted, from: today) }
+                    old.commitments[i].phases += later
                 }
             }
             for c in p.commitments where !old.commitments.contains(where: { $0.id == c.id }) {

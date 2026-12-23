@@ -52,6 +52,9 @@ enum DebugPort {
         default: break
         }
         if let v = c["calendar"]?.string { do { try app.calendar.seed(clear: v == "clear"); result = "ok" } catch { result = .string(error.localizedDescription) } }
+        if let n = c["fill"]?.int {
+            for i in 0..<n { app.store.appendChat(ChatMessage(role: i % 3 == 0 ? .user : .coach, text: i % 3 == 0 ? "Old question \(i)" : "Old answer \(i), long enough that it wraps onto a second line in the bubble")) }
+        }
         if c["pending"]?.bool == true { result = .array(await app.reminders.pending().map(JSON.string)) }
         if let s = c["screen"]?.string {
             app.sheet = nil

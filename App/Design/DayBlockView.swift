@@ -135,7 +135,7 @@ private struct DayPieceView: View {
         let act = PieceActions(app: app, piece: piece, day: day), workout = act.workout, shape = outline.path
         let hero = lead && workout != nil && !past
         ClothPiece(outline: outline, cloth: piece.cloth, sewn: sewn, quiet: quiet) {
-            if hero, let m = workout?.lead, sewn != .excused {
+            if hero, !snug, let m = workout?.lead, sewn != .excused {
                 FigureSilhouette(movement: m, color: sewn == .kept ? piece.cloth.ink.opacity(0.92) : piece.cloth.digit)
                     .frame(width: outline.bounds.width * 0.42, height: outline.bounds.height * 0.34)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(outline.textInsets).padding(.trailing, Space.xl)
@@ -163,27 +163,31 @@ private struct DayPieceView: View {
         .accessibilityIdentifier("piece-\(piece.commitment.id)")
     }
 
+    /// On a crowded day even the workout's piece is small: just its name and the button then.
+    private var snug: Bool { outline.bounds.height < 190 || outline.bounds.width < 170 }
+
     /// Roughly how far up (or down) the words reach.
     private func band(_ big: Bool) -> ClosedRange<CGFloat> {
         let b = outline.bounds, tall = min(b.height - 28, big ? 150 : 62)
         return sewn == .partly ? 14...max(15, 14 + tall) : max(0, b.height - 14 - tall)...max(1, b.height - 14)
     }
 
-    private func words(_ workout: Workout?, big: Bool, _ act: PieceActions) -> some View {
-        VStack(alignment: .leading, spacing: big ? 3 : 2) {
+    private func words(_ workout: Workout?, big lead: Bool, _ act: PieceActions) -> some View {
+        let big = lead && !snug, start = lead && sewn == .open
+        return VStack(alignment: .leading, spacing: big ? 3 : 2) {
             if sewn == .kept {
                 Image(systemName: "checkmark").font(.icon(big ? 20 : 15, .heavy)).frame(maxWidth: .infinity, alignment: .trailing)
             }
             // On a half-sewn piece the cloth is top left, so the words go there.
             if sewn != .partly { Spacer(minLength: 0) }
             Text(workout?.title ?? piece.commitment.title).display(big ? 32 : outline.bounds.height < 90 ? 16 : 19)
-                .lineLimit(big ? 2 : 3).minimumScaleFactor(0.65).multilineTextAlignment(.leading)
-            if let d = app.detail(piece, on: day) {
+                .lineLimit(big ? 2 : start ? 1 : 3).minimumScaleFactor(0.65).multilineTextAlignment(.leading)
+            if big || !start, let d = app.detail(piece, on: day) {
                 Text(d).font(.ui(big ? .subheadline : .footnote)).opacity(0.9).lineLimit(big ? 2 : outline.bounds.height < 110 ? 1 : 2).minimumScaleFactor(0.8).multilineTextAlignment(.leading).monospacedDigit()
             }
             if sewn == .partly { Spacer(minLength: 0) }
-            if big, sewn == .open, let workout {
-                Button(act.running ? "Back to it" : "Start") { app.start(workout) }.buttonStyle(.cloth(piece.cloth, height: 48)).frame(maxWidth: 156).padding(.top, Space.s)
+            if start, let workout {
+                Button(act.running ? "Back to it" : "Start") { app.start(workout) }.buttonStyle(.cloth(piece.cloth, height: big ? 48 : 44)).frame(maxWidth: 156).padding(.top, big ? Space.s : Space.hair)
                     .accessibilityIdentifier("start-workout")
             }
         }

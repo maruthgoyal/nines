@@ -235,6 +235,19 @@ final class ToolTests: XCTestCase {
         XCTAssertEqual(store.entry("sleep", on: .today)?.status, .kept)
     }
 
+    func testGoingBackKeepsPromisesThatHaventStarted() async throws {
+        await ok("set_plan", DemoData.plan)
+        let t = Day.today, daily: JSON = ["type": "every_days", "every_days": 1, "from": .string(t.adding(5).key)]
+        await ok("save_promise", ["from": .string(t.adding(5).key), "promise": ["title": "Read", "kind": "habit", "schedule": daily]])
+        let read = store.commitments.last!
+        await ok("set_nutrition", ["reason": "no numbers"])
+        try store.restorePlan(store.planVersions.last!.id)
+        XCTAssertEqual(store.commitment(read.id)!.phases, read.phases)
+        XCTAssertFalse(store.commitment(read.id)!.isActive(on: t))
+        XCTAssertTrue(store.commitment(read.id)!.isActive(on: t.adding(5)))
+        XCTAssertNotNil(store.plan!.nutrition)
+    }
+
     func testDataSurvivesARestart() async throws {
         let records = try RecordStore(name: nil)
         let a = Store(records: records)
