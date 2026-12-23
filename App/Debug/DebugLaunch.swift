@@ -8,6 +8,7 @@ enum DebugLaunch {
     private static func arg(_ name: String) -> String? { UserDefaults.standard.string(forKey: name) }
 
     static func prepare() {
+        if arg("store") != nil { ClaudeClient.onUsage = DebugPort.record }
         guard let d = arg("demo") else { return }
         UserDefaults.standard.set(d == "welcome" ? nil : "demo", forKey: "mode")
     }

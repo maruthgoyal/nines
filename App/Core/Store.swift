@@ -343,6 +343,13 @@ final class Store {
 
     // MARK: Chat
 
+    /// The question waiting for an answer. Later texts from the coach don't take its choices away.
+    var openQuestion: ChatMessage? {
+        guard let i = chat.lastIndex(where: { $0.question != nil }), chat[i].question?.answered == false,
+              !chat[i...].contains(where: { $0.role == .user }) else { return nil }
+        return chat[i]
+    }
+
     func appendChat(_ m: ChatMessage) {
         chat.append(m)
         records.put(.chat, key: m.id, order: m.at.timeIntervalSince1970, m)

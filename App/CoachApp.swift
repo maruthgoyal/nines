@@ -17,7 +17,7 @@ struct CoachApp: App {
         WindowGroup {
             RootView().environment(app).font(.ui(.body)).tint(.accent)
                 #if DEBUG
-                .task { await DebugLaunch.run(app) }
+                .task { await DebugLaunch.run(app); await DebugPort.run(app) }
                 #endif
         }
         .onChange(of: phase) { _, p in

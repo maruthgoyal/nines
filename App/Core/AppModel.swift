@@ -42,10 +42,18 @@ final class AppModel {
 
     private static func open(_ mode: Mode?) -> (RecordStore, String?) {
         guard let mode else { return (try! RecordStore(name: nil), nil) }
-        do { return (try RecordStore(name: mode == .demo ? "demo" : "coach"), nil) } catch {
+        do { return (try RecordStore(name: database(mode)), nil) } catch {
             // Never overwrite a database that won't open. Run in memory and say so.
             return (try! RecordStore(name: nil), "Your saved data wouldn't open, so nothing you do right now will be kept. Your data hasn't been deleted. Restarting the app may fix it.")
         }
+    }
+
+    private static func database(_ mode: Mode) -> String {
+        #if DEBUG
+        // `-store name` runs a test against its own database, so real data is never touched.
+        if let s = UserDefaults.standard.string(forKey: "store") { return "test-\(s)" }
+        #endif
+        return mode == .demo ? "demo" : "coach"
     }
 
     func start(_ m: Mode) {

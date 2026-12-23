@@ -396,6 +396,13 @@ enum Fmt {
         return s % 60 == 0 ? "\(s / 60) min" : String(format: "%d:%02d", s / 60, s % 60)
     }
     static func clock(_ s: Int) -> String { String(format: "%d:%02d", max(s, 0) / 60, max(s, 0) % 60) }
+    /// Chat timestamps. Fixed, so they stay true however long the screen is open.
+    static func when(_ d: Date, now: Date = .now) -> String {
+        let c = Calendar.current, time = d.formatted(date: .omitted, time: .shortened)
+        if c.isDate(d, inSameDayAs: now) { return "Today \(time)" }
+        if let y = c.date(byAdding: .day, value: -1, to: now), c.isDate(d, inSameDayAs: y) { return "Yesterday \(time)" }
+        return d.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).hour().minute())
+    }
     static func distance(_ m: Double) -> String { m >= 1000 ? "\(number(m / 1000)) km" : "\(number(m)) m" }
     static func percent(_ d: Double) -> String {
         // Never round a miss away: 99.6% isn't 100%.

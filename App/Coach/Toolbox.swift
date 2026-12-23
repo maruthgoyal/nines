@@ -550,8 +550,14 @@ struct Toolbox {
                 "question": S.string("Short, how you'd text it."), "options": S.array(S.string("Under 30 characters."), "Two to six likely answers."),
                 "multiple": S.bool("Let them pick several."), "placeholder": S.string("Hint for typing their own."),
             ], required: ["question"])) { (i: Ask) in
-                .init("Shown. Their answer will be the next message. End your turn now.",
-                      message: ChatMessage(role: .coach, text: i.question, question: .init(options: i.options ?? [], multiple: i.multiple ?? false, placeholder: i.placeholder)))
+                var options: [String] = []
+                for o in (i.options ?? []).map({ $0.trimmingCharacters(in: .whitespacesAndNewlines) }) where !o.isEmpty && !options.contains(o) { options.append(o) }
+                // Never tell someone to pick from choices that aren't there.
+                if options.count < 2, i.options != nil || i.multiple == true {
+                    throw StoreError("Nothing was shown: a question with choices needs at least two different, non-empty options. Ask again with options, or leave out options and multiple for an open question.")
+                }
+                return .init("Shown. Their answer will be the next message. End your turn now.",
+                      message: ChatMessage(role: .coach, text: i.question, question: .init(options: options, multiple: i.multiple ?? false, placeholder: i.placeholder)))
             },
             CoachTool("update_profile", "Update who they are and what they want. goals replaces the full list.", S.object([
                 "name": S.string(), "weight_unit": S.string(oneOf: ["kg", "lb"]),

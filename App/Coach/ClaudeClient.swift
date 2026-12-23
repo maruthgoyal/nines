@@ -14,6 +14,8 @@ struct ModelReply: Sendable {
     var containerID: String?
     /// Everything the model read this turn, cached or not.
     var inputTokens = 0
+    /// The usage numbers exactly as the API reported them.
+    var usage: JSON?
     /// Tool calls whose streamed input wasn't valid JSON, by tool_use id, with the raw text.
     var invalidInputs: [String: String] = [:]
 }
@@ -58,6 +60,9 @@ struct ClaudeClient: ModelClient {
     static let version = "2026-10-21"
     /// If a safety classifier declines a turn by mistake, Anthropic retries it on another model.
     static let betas = "server-side-fallback-2026-07-01"
+
+    /// Test runs add up token counts here.
+    nonisolated(unsafe) static var onUsage: ((JSON?) -> Void)?
 
     var key: @Sendable () -> String?
     var session: URLSession = {
@@ -107,13 +112,16 @@ struct ClaudeClient: ModelClient {
             if let u = try acc.consume(event) { onUpdate(u) }
             if acc.finished { break }
         }
-        return try acc.reply()
+        let reply = try acc.reply()
+        Self.onUsage?(reply.usage)
+        return reply
     }
 }
 
 /// Rebuilds the full message from server-sent events, keeping every block (including
 /// ones this app doesn't know about) intact for replay.
 struct StreamAccumulator {
+    private var usage: JSON = [:]
     private var blocks: [Int: JSON] = [:]
     private var partialInput: [Int: String] = [:]
     private var invalid: [String: String] = [:]
@@ -181,12 +189,13 @@ struct StreamAccumulator {
 
     private mutating func readUsage(_ u: JSON?) {
         guard let u else { return }
+        for m in u.members ?? [] where m.value != .null { usage[m.key] = m.value }
         let total = ["input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"].reduce(0) { $0 + (u[$1]?.int ?? 0) }
         tokens = max(tokens, total)
     }
 
     func reply() throws -> ModelReply {
         guard finished, let stopReason else { throw ClaudeError.incomplete }
-        return ModelReply(content: blocks.keys.sorted().map { blocks[$0]! }, stopReason: stopReason, containerID: container, inputTokens: tokens, invalidInputs: invalid)
+        return ModelReply(content: blocks.keys.sorted().map { blocks[$0]! }, stopReason: stopReason, containerID: container, inputTokens: tokens, usage: usage, invalidInputs: invalid)
     }
 }

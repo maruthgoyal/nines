@@ -49,7 +49,7 @@ struct ChatView: View {
                 ForEach(Array(messages.enumerated()), id: \.element.id) { i, m in
                     let before = i > 0 ? messages[i - 1] : nil
                     if before == nil || m.at.timeIntervalSince(before!.at) > 3600 {
-                        Text(m.at.formatted(.relative(presentation: .named, unitsStyle: .wide))).font(.ui(.caption)).foregroundStyle(.inkSoft).frame(maxWidth: .infinity).padding(.top, i == 0 ? Space.xs : Space.l).padding(.bottom, Space.xs)
+                        Text(Fmt.when(m.at)).font(.ui(.caption)).foregroundStyle(.inkSoft).frame(maxWidth: .infinity).padding(.top, i == 0 ? Space.xs : Space.l).padding(.bottom, Space.xs)
                     }
                     MessageRow(message: m).padding(.top, before != nil && before!.role != m.role ? Space.s : 0)
                 }
@@ -70,8 +70,8 @@ struct ChatView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: Space.s) {
                 if compact, !app.coach.isWorking { QuickPhrases() }
-                if let q = app.store.chat.last(where: { $0.role != .activity }), let question = q.question, !question.answered, !app.coach.isWorking {
-                    Answers(question: question).transition(.move(edge: .bottom).combined(with: .opacity))
+                if let q = app.store.openQuestion, let question = q.question, !question.options.isEmpty, !app.coach.isWorking {
+                    Answers(question: question).id(q.id).transition(.move(edge: .bottom).combined(with: .opacity))
                 }
                 Composer(compact: compact)
             }
@@ -125,7 +125,7 @@ private struct Answers: View {
                     }
                 }
             }
-            if question.multiple, !question.options.isEmpty {
+            if question.multiple {
                 Button("Send") { app.coach.send(picked.joined(separator: ", ")) }.buttonStyle(.primary).disabled(picked.isEmpty)
             }
         }
@@ -303,7 +303,7 @@ struct Composer: View {
     @FocusState private var focused: Bool
 
     private var canSend: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty }
-    private var placeholder: String { app.store.chat.last { $0.question?.answered == false }?.question?.placeholder ?? (compact ? "What needs to change?" : "Message") }
+    private var placeholder: String { app.store.openQuestion?.question?.placeholder ?? (compact ? "What needs to change?" : "Message") }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.s) {

@@ -53,7 +53,11 @@ final class CoachEngine {
         } else {
             thread = Thread(fingerprint: print)
             wire = []
+            store.records.deleteAll(.wire)
+            saveThread()
         }
+        // The app closed while a reply was on its way.
+        if unanswered != nil { failure = "I got cut off before I could answer." }
     }
 
     private static func fingerprint(_ t: Toolbox) -> String {
@@ -83,7 +87,13 @@ final class CoachEngine {
     func retry() {
         guard failure != nil, !isWorking else { return }
         failure = nil
+        if queue.isEmpty, wire.last?["role"]?.string != "user", let m = unanswered { queue.append(Turn(text: m.text, attachments: m.attachments)) }
         run()
+    }
+
+    private var unanswered: ChatMessage? {
+        guard let m = store.chat.last(where: { $0.role != .activity }), m.role == .user else { return nil }
+        return m
     }
 
     func stop() {
@@ -285,6 +295,9 @@ final class CoachEngine {
                 let results = await runTools(reply)
                 append(["role": "assistant", "content": .array(reply.content)])
                 append(["role": "user", "content": .array(results)])
+                // Once a question is up it's their turn. Another text would only bury it.
+                let asked = reply.content.contains { $0["type"]?.string == "tool_use" && $0["name"]?.string == "ask" }
+                if asked, store.openQuestion != nil, !results.contains(where: { $0["is_error"]?.bool == true }) { return }
                 if rounds >= 30 { throw ClaudeError.stream("I got stuck in a loop") }
             default:
                 // Having nothing to add after using tools is a normal ending: keep the turn.

@@ -1,0 +1,63 @@
+#if DEBUG
+import Foundation
+
+/// Lets test scripts talk to the running app through files in its own Documents/debug folder:
+/// put a command in in.json, read what happened from out.json. Never handles the API key.
+/// Only on when the app is launched against a test database (`-store name`).
+enum DebugPort {
+    static let folder = URL.documentsDirectory.appending(path: "debug")
+
+    /// Token counts only, one line per request, for adding up what live tests cost.
+    static func record(_ usage: JSON?) {
+        guard let usage else { return }
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appending(path: "usage.jsonl"), line = Data((usage.text + "\n").utf8)
+        if let h = try? FileHandle(forWritingTo: url) { defer { try? h.close() }; _ = try? h.seekToEnd(); try? h.write(contentsOf: line) }
+        else { try? line.write(to: url) }
+    }
+
+    @MainActor static func run(_ app: AppModel) async {
+        guard UserDefaults.standard.string(forKey: "store") != nil else { return }
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let inbox = folder.appending(path: "in.json"), outbox = folder.appending(path: "out.json")
+        while !Task.isCancelled {
+            if let d = try? Data(contentsOf: inbox), let c = try? JSON(parsing: d) {
+                try? FileManager.default.removeItem(at: inbox)
+                let out = await handle(c, app)
+                try? out.data.write(to: outbox, options: .atomic)
+            }
+            try? await Task.sleep(for: .milliseconds(150))
+        }
+    }
+
+    @MainActor private static func handle(_ c: JSON, _ app: AppModel) async -> JSON {
+        let before = app.store.chat.count
+        var result: JSON = .null
+        var isError = false
+        if let t = c["say"]?.string {
+            let files = (c["files"]?.array ?? []).compactMap(\.string).compactMap { try? Media.file(folder.appending(path: $0)) }
+            app.coach.send(t, attachments: files, hidden: c["hidden"]?.string)
+        }
+        if let e = c["event"]?.string { app.coach.notify(e) }
+        if let n = c["tool"]?.string {
+            let r = await app.coach.toolbox.call(n, c["input"] ?? [:])
+            result = r.outcome.result; isError = r.isError
+        }
+        if let s = c["screen"]?.string {
+            app.sheet = nil
+            if s.hasPrefix("movement:") { app.sheet = .movement(String(s.dropFirst(9))) }
+            else if s == "session_chat" { app.sheet = .sessionChat }
+            else if s == "hide_session" { app.showSession = false }
+            else if let v = Screen(rawValue: s) { app.open(v) }
+        }
+        if c["wake"]?.bool == true { app.store.updatePrefs { $0.lastHeartbeat = nil }; await app.wake() }
+        if c["wait"]?.bool != false { await app.coach.settle() }
+        let new = app.store.chat.dropFirst(before).map { m -> JSON in
+            .obj(["role": .string(m.role.rawValue), "text": .string(m.text), "options": m.question.map { .array($0.options.map(JSON.string)) }, "multiple": m.question.map { .bool($0.multiple) }])
+        }
+        return .obj(["chat": .array(Array(new)), "result": result, "is_error": .bool(isError), "failure": app.coach.failure.map(JSON.string),
+                     "onboarded": .bool(app.store.profile.onboarded), "open_question": .bool(app.store.openQuestion != nil),
+                     "snapshot": c["snapshot"]?.bool == true ? .string(Snapshot(store: app.store).brief) : nil])
+    }
+}
+#endif

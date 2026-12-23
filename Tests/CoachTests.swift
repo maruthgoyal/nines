@@ -230,6 +230,54 @@ final class EngineTests: XCTestCase {
         XCTAssertFalse(store.chat.contains { $0.role == .activity }, "a failed action is never shown as done")
     }
 
+    private let goals: JSON = ["question": "What are we after?", "options": ["Get stronger", "Lose fat"], "multiple": true]
+
+    /// The bug that hid the first question's choices: the coach texted again after asking.
+    func testQuestionKeepsItsChoicesWhenTheCoachKeepsTalking() async throws {
+        let (store, coach, script) = try make([.success(.init(content: [text("Hey."), tool("ask", goals)], stopReason: "tool_use")), .success(.init(content: [text("Pick as many as you like.")], stopReason: "end_turn"))])
+        coach.notify("Someone new")
+        await coach.settle()
+        XCTAssertEqual(script.requests.count, 1, "once it has asked, it's their turn")
+        XCTAssertEqual(store.openQuestion?.question?.options, ["Get stronger", "Lose fat"])
+        store.appendChat(ChatMessage(role: .coach, text: "Pick as many as you like."))
+        XCTAssertEqual(store.openQuestion?.question?.options.count, 2, "a later text must not take the choices away")
+        coach.send("Get stronger, Lose fat")
+        XCTAssertNil(store.openQuestion)
+        await coach.settle()
+        XCTAssertEqual(script.requests[1]["messages"]!.array!.last?["content"]?.array?.last?["text"]?.string, "Get stronger, Lose fat")
+        XCTAssertNil(coach.failure)
+    }
+
+    func testQuestionWithoutUsableChoicesGoesBackToTheCoach() async throws {
+        let bad: [JSON] = [["question": "Pick some", "multiple": true], ["question": "Pick", "options": []], ["question": "Pick", "options": ["", "  ", "Yes"]], ["question": "Pick", "options": ["Same", "Same"]], ["question": "Pick", "options": "Yes, No"], ["question": "Pick", "options": [["label": "Yes"]]]]
+        for input in bad {
+            let (store, coach, script) = try make([.success(.init(content: [tool("ask", input)], stopReason: "tool_use")), .success(.init(content: [tool("ask", goals, id: "t2")], stopReason: "tool_use"))])
+            coach.notify("Someone new")
+            await coach.settle()
+            XCTAssertEqual(script.requests[1]["messages"]!.array!.last?["content"]?.array?.first?["is_error"]?.bool, true, input.text)
+            XCTAssertEqual(store.chat.filter { $0.question != nil }.count, 1, "only the good question is shown")
+            XCTAssertEqual(store.openQuestion?.question?.options.count, 2)
+        }
+        let (store, coach, _) = try make([.success(.init(content: [tool("ask", ["question": "What's your name?"])], stopReason: "tool_use"))])
+        coach.notify("Someone new")
+        await coach.settle()
+        XCTAssertEqual(store.openQuestion?.question?.options, [], "an open question is fine")
+        XCTAssertEqual(store.openQuestion?.question?.multiple, false)
+    }
+
+    func testClosingTheAppMidReplyOffersToTryAgain() async throws {
+        let store = Store(records: try RecordStore(name: nil))
+        let first = CoachEngine(store: store, client: ScriptedClient(script: Script([.failure(CancellationError())])))
+        first.send("you there?")
+        await first.settle()
+        let script = Script([])
+        let second = CoachEngine(store: store, client: ScriptedClient(script: script))
+        XCTAssertNotNil(second.failure)
+        second.retry()
+        await second.settle()
+        XCTAssertEqual(store.chat.map(\.text), ["you there?", "ok"])
+    }
+
     func testFailureCanBeRetriedWithoutLosingTheMessage() async throws {
         let (store, coach, script) = try make([.failure(URLError(.notConnectedToInternet)), .success(.init(content: [text("Back.")], stopReason: "end_turn"))])
         coach.send("hey")
