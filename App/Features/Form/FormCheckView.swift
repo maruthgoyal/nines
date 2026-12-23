@@ -18,18 +18,18 @@ struct FormCheckView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.xl) {
-                    TextField("Which exercise?", text: $exercise).display(24).textInputAutocapitalization(.sentences).padding(.horizontal, Space.xs)
+                    ScreenTitle(title: "Form check") { CloseButton() }
+                    TextField("Which exercise?", text: $exercise).display(24).textInputAutocapitalization(.sentences).padding(.horizontal, Space.l).frame(minHeight: 60).background(Color.surface, in: .corner(.card))
                     if stills.isEmpty { start } else { result }
                     if let problem { Text(problem).foregroundStyle(.inkSoft) }
                 }
-                .padding(Space.xl)
+                .padding(Space.page)
             }
             .scrollDismissesKeyboard(.interactively)
             .background(Color.canvas.ignoresSafeArea())
-            .navigationTitle("Form check").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarLeading) { Button("Close", systemImage: "xmark") { dismiss() } } }
+            .toolbarVisibility(.hidden, for: .navigationBar)
             .safeAreaInset(edge: .bottom) {
-                if !stills.isEmpty { Button("Ask my coach") { send() }.buttonStyle(.primary).padding(Space.xl).disabled(exercise.isEmpty || app.coach.isWorking) }
+                if !stills.isEmpty { Button("Ask my coach") { send() }.buttonStyle(.primary).padding(.horizontal, Space.page).padding(.vertical, Space.s).background(Color.canvas).disabled(exercise.isEmpty || app.coach.isWorking) }
             }
             .onChange(of: picked) { _, p in
                 guard let p else { return }
@@ -94,8 +94,8 @@ struct FormCheckView: View {
     }
 
     private func send() {
-        let shots = stills.compactMap { try? Media.photo($0.image, name: "Frame", maxSide: 900) }
-        app.coach.send("Can you check my \(exercise.lowercased()) form?", attachments: shots, hidden: FormCheck.summary(stills, exercise: exercise))
+        let shots = stills.compactMap { s in (try? Media.photo(s.image, name: "Frame", maxSide: 900)).map { ($0, s.joints) } }
+        app.coach.send("Can you check my \(exercise.lowercased()) form?", attachments: shots.map(\.0), hidden: FormCheck.summary(stills, exercise: exercise), joints: shots.map(\.1))
         if app.showSession { app.sheet = .sessionChat } else { dismiss(); app.tab = .coach }
     }
 }
@@ -114,15 +114,24 @@ private struct Clip: Transferable {
 
 struct JointOverlay: View {
     let joints: [String: CGPoint]
+    /// The part that's off, in pink, and where it should be, dashed.
+    var fix: ChatMessage.FormFix?
+
     var body: some View {
         Canvas { g, size in
             func p(_ n: String) -> CGPoint? { joints[n].map { CGPoint(x: $0.x * size.width, y: (1 - $0.y) * size.height) } }
-            for (a, b) in FormCheck.limbs {
-                guard let a = p(a), let b = p(b) else { continue }
-                var path = Path(); path.move(to: a); path.addLine(to: b)
-                g.stroke(path, with: .color(Color.onPhoto), style: .init(lineWidth: 4, lineCap: .round))
+            func line(_ a: CGPoint, _ b: CGPoint) -> Path { Path { $0.move(to: a); $0.addLine(to: b) } }
+            // A dark edge keeps white lines readable on any video.
+            for (color, extra) in [(Color.photoScrim, 2.5), (.white, 0.0)] {
+                for (a, b) in FormCheck.limbs { if let a = p(a), let b = p(b) { g.stroke(line(a, b), with: .color(color), style: .init(lineWidth: 3 + extra, lineCap: .round)) } }
             }
-            for n in joints.keys where n != "neck" { if let c = p(n) { g.fill(Path(ellipseIn: CGRect(x: c.x - 5, y: c.y - 5, width: 10, height: 10)), with: .color(.ink)) } }
+            if let fix, let a = p(fix.pivot), let b = p(fix.end) {
+                g.stroke(line(a, b), with: .color(Cloth.pink.color), style: .init(lineWidth: 7, lineCap: .round))
+                let t = fix.turn * .pi / 180, d = CGPoint(x: b.x - a.x, y: b.y - a.y)
+                let to = CGPoint(x: a.x + d.x * cos(t) - d.y * sin(t), y: a.y + d.x * sin(t) + d.y * cos(t))
+                g.stroke(line(a, to), with: .color(Cloth.mustard.color), style: .init(lineWidth: 5, lineCap: .round, dash: [9, 9]))
+            }
+            for n in joints.keys where n != "neck" { if let c = p(n) { g.fill(Path(ellipseIn: CGRect(x: c.x - 4.5, y: c.y - 4.5, width: 9, height: 9)), with: .color(.white)) } }
         }
         .accessibilityHidden(true)
     }

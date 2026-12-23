@@ -70,8 +70,15 @@ targets:
     dependencies: [{ target: Coach }]
     settings:
       base: { GENERATE_INFOPLIST_FILE: YES }
+  CoachUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies: [{ target: Coach }]
+    settings:
+      base: { GENERATE_INFOPLIST_FILE: YES, TEST_TARGET_NAME: Coach }
 schemes:
   Coach:
-    build: { targets: { Coach: all, CoachTests: [test] } }
+    build: { targets: { Coach: all, CoachTests: [test], CoachUITests: [test] } }
     run: { config: Debug }
-    test: { targets: [CoachTests] }
+    test: { targets: [CoachTests, CoachUITests] }

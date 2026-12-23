@@ -563,6 +563,7 @@ struct Toolbox {
         struct ID: Decodable { var id: String }
         struct Card: Decodable { var card: String; var movement: String?; var workout_id: String? }
         struct Open: Decodable { var screen: String }
+        struct Mark: Decodable { var frame: Int; var side: String; var part: String; var turn: Double }
         struct Settings: Decodable { var proactive: Bool?; var save_workouts_to_health: Bool?; var sounds: Bool? }
 
         return [
@@ -634,6 +635,20 @@ struct Toolbox {
                 default: m.link = .connect(String(i.card.dropFirst("connect_".count)))
                 }
                 return .init("Shown.", message: m)
+            },
+            CoachTool("mark_form", "After a form check, draw your one main fix on one of their frames: the part that's off turns pink, with a dashed line where it should be. Only when you can see that part clearly in the frame.", S.object([
+                "frame": S.integer("Frame number, from 1.", min: 1, max: 12), "side": S.string("Their left or right, whichever is nearer the camera.", oneOf: ["left", "right"]),
+                "part": S.string("torso turns about the hip, thigh about the knee, shin about the ankle, upper_arm about the shoulder, forearm about the elbow.", oneOf: ["torso", "thigh", "shin", "upper_arm", "forearm"]),
+                "turn": S.number("Degrees to turn it, positive is clockwise as seen in the picture.", min: -90, max: 90),
+            ], required: ["frame", "side", "part", "turn"])) { (i: Mark) in
+                guard let m = store.chat.last(where: { $0.joints != nil }), let joints = m.joints else { throw StoreError("There's no form check to draw on.") }
+                guard joints.indices.contains(i.frame - 1), m.attachments.indices.contains(i.frame - 1) else { throw StoreError("That form check has \(joints.count) frames.") }
+                let (pivot, end) = ["torso": ("Hip", "Shoulder"), "thigh": ("Knee", "Hip"), "shin": ("Ankle", "Knee"), "upper_arm": ("Shoulder", "Elbow"), "forearm": ("Elbow", "Wrist")][i.part]!
+                let found = joints[i.frame - 1]
+                guard found[i.side + pivot] != nil, found[i.side + end] != nil else { throw StoreError("The \(i.side) \(i.part) wasn't found in frame \(i.frame). Try another frame or side.") }
+                var c = ChatMessage(role: .coach, text: "")
+                c.link = .form(.init(attachmentID: m.attachments[i.frame - 1].id, joints: found, pivot: i.side + pivot, end: i.side + end, turn: i.turn))
+                return .init("Shown.", message: c)
             },
             CoachTool("open_screen", "Take them to a screen.", S.object(["screen": S.string(oneOf: Screen.allCases.map(\.rawValue))], required: ["screen"])) { (i: Open) in
                 services.open(Screen(rawValue: i.screen)!)

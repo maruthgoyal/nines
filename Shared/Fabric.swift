@@ -115,6 +115,8 @@ struct ClothPiece: View {
         case .excused:
             shape.fill(Color.restCloth)
             Knot().stroke(Color.inkSoft, style: .init(lineWidth: 2, lineCap: .round)).frame(width: 9, height: 9)
+                // Bigger pieces carry words at the bottom.
+                .offset(y: side > 60 ? -outline.bounds.height * 0.25 : 0)
         }
     }
 

@@ -8,13 +8,12 @@ enum DebugLaunch {
     private static func arg(_ name: String) -> String? { UserDefaults.standard.string(forKey: name) }
 
     static func prepare() {
-        if arg("store") != nil { ClaudeClient.onUsage = DebugPort.record }
-        guard let d = arg("demo") else { return }
-        if arg("store") == nil { UserDefaults.standard.set(d == "welcome" ? nil : "demo", forKey: "mode") }
+        if Sandbox.name != nil { ClaudeClient.onUsage = DebugPort.record }
     }
 
     @MainActor static func run(_ app: AppModel) async {
-        guard let d = arg("demo"), app.store.isDemo || d == "welcome" else { return }
+        // Never without a test database: this wipes what it opens.
+        guard Sandbox.name != nil, let d = arg("demo"), app.store.isDemo || d == "welcome" else { return }
         if d == "welcome" { return }
         app.coach.stop()
         app.store.wipe()

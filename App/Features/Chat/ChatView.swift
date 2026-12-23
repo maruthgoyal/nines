@@ -80,6 +80,8 @@ struct ChatView: View {
         .defaultScrollAnchor(.bottom)
         .defaultScrollAnchor(.top, for: .alignment)
         .scrollDismissesKeyboard(.interactively)
+        // Dragging only works down through the keyboard, so a tap anywhere puts it away too.
+        .simultaneousGesture(TapGesture().onEnded { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) })
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: Space.s) {
                 if compact, !app.coach.isWorking { QuickPhrases() }
@@ -325,6 +327,7 @@ private struct LinkCard: View {
                 }
             case .connect(let what): connect(what)
             case .swap(let s): SwapCard(messageID: message.id, swap: s)
+            case .form(let f): FormCard(fix: f)
             }
         }
         .frame(maxWidth: 300)
@@ -383,6 +386,34 @@ extension LogCabin {
     var unsewn: LogCabin {
         func open(_ p: Patch) -> Patch { var p = p; p.state = .pending; return p }
         return LogCabin(centre: centre.map(open), strips: strips.map { $0.map(open) })
+    }
+}
+
+/// Their own frame, with the one thing to fix drawn on it.
+private struct FormCard: View {
+    let fix: ChatMessage.FormFix
+    @State private var image: UIImage?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let image {
+                Image(uiImage: image).resizable().scaledToFit().overlay { JointOverlay(joints: fix.joints, fix: fix) }
+            } else { Color.raised.frame(height: 212) }
+            HStack(spacing: Space.l) {
+                key("Yours", Cloth.pink.color, []); key("Aim for", Cloth.mustard.color, [6, 6])
+            }
+            .padding(Space.m)
+        }
+        .background(Color.surface).clipShape(.corner(.card))
+        .task { image = UIImage(contentsOfFile: AttachmentFiles.url(fix.attachmentID).path) }
+        .accessibilityElement(children: .ignore).accessibilityLabel("Your frame with the fix drawn on it")
+    }
+
+    private func key(_ t: String, _ c: Color, _ dash: [CGFloat]) -> some View {
+        HStack(spacing: Space.s) {
+            Path { $0.move(to: CGPoint(x: 2, y: 4)); $0.addLine(to: CGPoint(x: 26, y: 4)) }.stroke(c, style: .init(lineWidth: 4, lineCap: .round, dash: dash)).frame(width: 28, height: 8)
+            Text(t).font(.ui(.footnote, .medium)).foregroundStyle(.inkSoft)
+        }
     }
 }
 
@@ -505,6 +536,7 @@ struct Composer: View {
         .onAppear { take() }
         .onChange(of: app.composerText) { take() }
         .onDisappear { voice.stop() }
+        .onChange(of: app.tab) { if !compact { voice.stop() } }
     }
 
     private func take() {

@@ -85,7 +85,7 @@ struct CoachChip: View {
     var action: () -> Void
     var body: some View {
         Button(action: action) {
-            HStack(spacing: Space.s) { CoachMark(size: 30); Text("Coach").display(17, .bold).foregroundStyle(.ink) }
+            HStack(spacing: Space.s) { CoachMark(size: 30); Text("Coach").display(17, .bold).lineLimit(1).fixedSize().foregroundStyle(.ink) }
                 .padding(.leading, Space.s).padding(.trailing, Space.l).frame(minHeight: 48).background(Color.surface, in: .capsule)
         }
         .buttonStyle(.plain)

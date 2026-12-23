@@ -46,7 +46,8 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
         super.init()
         scene.background.contents = SceneColor.clear
         addBody(skin, look)
-        for p in movement.props { add(p, look) }
+        // A mat would only be a line under a silhouette.
+        for p in movement.props where detail == .full || p != .mat { add(p, look) }
         measure()
         addLights(look)
         if detail == .full {

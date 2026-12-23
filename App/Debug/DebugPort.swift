@@ -17,7 +17,7 @@ enum DebugPort {
     }
 
     @MainActor static func run(_ app: AppModel) async {
-        guard UserDefaults.standard.string(forKey: "store") != nil else { return }
+        guard Sandbox.name != nil else { return }
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let inbox = folder.appending(path: "in.json"), outbox = folder.appending(path: "out.json")
         while !Task.isCancelled {

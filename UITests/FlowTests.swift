@@ -1,0 +1,248 @@
+import XCTest
+
+/// Walks the main flows against the scripted coach and a database of its own.
+/// Real data, the real key and the saved mode are out of reach (see `Sandbox`).
+@MainActor
+final class FlowTests: XCTestCase {
+    private var app: XCUIApplication!
+
+    private static var settled = false
+
+    override func setUp() async throws {
+        continueAfterFailure = false
+        // Right after an install iOS may start the app itself; get that out of the way first.
+        if !Self.settled { launch(demo: nil, ["-mode", "none"]); sleep(6); app.terminate(); Self.settled = true }
+    }
+
+    private func launch(_ screen: String = "today", demo: String? = "main", _ extra: [String] = [], store: String = "uitest") {
+        app = XCUIApplication()
+        app.launchArguments = ["-store", store, "-fakekey", "1"] + extra
+        if let demo { app.launchArguments += ["-mode", "demo", "-demo", demo, "-screen", screen] }
+        app.launch()
+    }
+
+    private func button(_ name: String) -> XCUIElement { app.buttons[name].firstMatch }
+    private func text(_ part: String) -> XCUIElement { app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", part)).firstMatch }
+
+    @discardableResult
+    private func see(_ e: XCUIElement, _ seconds: Double = 12, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        XCTAssertTrue(e.waitForExistence(timeout: seconds), "\(e) never showed up", file: file, line: line)
+        return e
+    }
+    private func wait(_ e: XCUIElement, value part: String, file: StaticString = #filePath, line: UInt = #line) {
+        let done = expectation(for: NSPredicate(format: "value CONTAINS %@", part), evaluatedWith: e)
+        XCTAssertEqual(XCTWaiter().wait(for: [done], timeout: 6), .completed, "\(e) is \(String(describing: e.value)), not \(part)", file: file, line: line)
+    }
+    private func scroll(to e: XCUIElement) { for _ in 0..<8 where !e.exists || !e.isHittable { app.swipeUp(velocity: .slow) } }
+
+    /// Saves a picture where a person can look at it afterwards.
+    private func snap(_ name: String) {
+        guard let dir = ProcessInfo.processInfo.environment["SHOTS"] else { return }
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: dir).appending(path: "ui-\(name).png"))
+    }
+
+    // MARK: Today
+
+    func testKeepUndoAndMiss() {
+        launch()
+        let walk = see(button("piece-walk"))
+        wait(walk, value: "Open")
+        walk.tap(); wait(walk, value: "Kept")
+        snap("kept")
+        walk.tap(); wait(walk, value: "Open")
+        walk.press(forDuration: 1)
+        see(button("Missed")); snap("menu")
+        button("Missed").tap(); wait(walk, value: "Missed")
+        walk.press(forDuration: 1); see(button("Doesn't count today")).tap(); wait(walk, value: "Doesn't count")
+        snap("excused")
+        walk.press(forDuration: 1); see(button("Partly")).tap(); wait(walk, value: "Partly")
+        snap("partly")
+        walk.press(forDuration: 1); see(button("Clear")).tap(); wait(walk, value: "Open")
+    }
+
+    func testBadDayIsOneTapAndUndoes() {
+        launch()
+        let food = see(button("piece-protein")), walk = button("piece-walk")
+        walk.tap(); wait(walk, value: "Kept")
+        scroll(to: button("I fucked up today"))
+        button("I fucked up today").tap()
+        wait(food, value: "Missed"); wait(walk, value: "Kept")
+        see(text("Respect for owning it")); snap("bad-day")
+        button("Undo").tap()
+        wait(food, value: "Open")
+        see(button("I fucked up today"))
+    }
+
+    func testStatePersistsThroughAKill() {
+        launch()
+        let walk = see(button("piece-walk"))
+        walk.tap(); wait(walk, value: "Kept")
+        app.terminate()
+        launch(demo: nil, ["-mode", "demo"])
+        wait(see(button("piece-walk")), value: "Kept")
+    }
+
+    // MARK: Workout
+
+    func testWholeWorkout() {
+        launch()
+        see(button("start-workout")).tap()
+        see(button("Missed")); snap("set-1")
+        var marked = 0, holds = 0
+        for _ in 0..<80 {
+            if button("finish-workout").exists { break }
+            if button("Skip rest").exists { button("Skip rest").tap(); continue }
+            if button("Stop here").exists { sleep(4); if holds == 1 { snap("hold") }; holds += 1; button("Stop here").tap(); continue }
+            if button("hold-start").exists { button("hold-start").tap(); continue }
+            if button("set-done").exists {
+                if marked == 4 { button("Missed").tap() } else { button("set-done").tap() }
+                marked += 1
+            }
+        }
+        see(button("finish-workout")); snap("last-piece")
+        button("Undo").tap()
+        XCTAssertTrue(button("finish-workout").waitForNonExistence(timeout: 4))
+        for _ in 0..<6 where !button("finish-workout").exists {
+            if button("Stop here").exists { sleep(4); button("Stop here").tap() } else if button("Skip rest").exists { button("Skip rest").tap() } else if button("hold-start").exists { button("hold-start").tap() } else if button("set-done").exists { button("set-done").tap() }
+        }
+        see(button("finish-workout")).tap()
+        see(button("sew-in")); snap("summary")
+        button("sew-in").tap()
+        let train = see(button("piece-train"))
+        wait(train, value: "Kept"); snap("sewn")
+    }
+
+    func testRapidDoubleTapMarksOneSet() {
+        launch("session")
+        let all = see(button("all-exercises"))
+        see(button("hold-start")); app.terminate(); launch("session", ["-sets", "4"])
+        see(button("set-done")).doubleTap()
+        sleep(1)
+        let v = all.exists ? all.value as? String : app.descendants(matching: .any)["Your block"].firstMatch.value as? String
+        XCTAssertTrue(v?.contains("4 of") == true, "\(v ?? "nothing") after a double tap")
+    }
+
+    func testRestSurvivesAKill() {
+        launch("session-rest")
+        see(button("Skip rest"))
+        app.terminate()
+        launch(demo: nil, ["-mode", "demo"])
+        see(button("Back to workout")).tap()
+        see(button("Skip rest")); snap("rest-after-kill")
+        button("Add 30 seconds").tap()
+        button("Skip rest").tap()
+        XCTAssertTrue(button("hold-start").waitForExistence(timeout: 5) || button("set-done").exists)
+    }
+
+    func testChangeByChatMidWorkout() {
+        launch("session", ["-sets", "4"])
+        see(button("Coach")).tap()
+        let field = see(app.textFields["composer"].exists ? app.textFields["composer"] : app.textViews["composer"].firstMatch)
+        field.tap(); field.typeText("my shoulder hurts")
+        button("Send").tap()
+        see(text("Sorted. Same muscles")); snap("mid-chat")
+        app.swipeDown(velocity: .fast)
+        if !text("Glute bridge").waitForExistence(timeout: 3) { app.swipeDown(velocity: .fast) }
+        see(text("Glute bridge")); snap("swapped")
+    }
+
+    func testEndEarly() {
+        launch("session", ["-sets", "5"])
+        see(button("all-exercises")).tap()
+        snap("list")
+        scroll(to: button("End workout"))
+        button("End workout").tap()
+        see(button("Finish and log it")).tap()
+        see(button("sew-in")); snap("ended-early")
+        button("sew-in").tap()
+        see(button("piece-train"))
+    }
+
+    // MARK: Around the app
+
+    func testTabsChatAndQuilt() {
+        launch()
+        see(button("tab-progress")).tap(); see(text("of what was")); snap("quilt")
+        button("Yesterday").tap(); snap("quilt-day")
+        button("tab-plan").tap(); see(text("Next seven days")); snap("plan")
+        button("tab-coach").tap()
+        let field = app.descendants(matching: .any)["composer"].firstMatch
+        see(field).tap(); snap("keyboard")
+        field.typeText("show me a deadlift")
+        button("Send").tap()
+        see(text("Drag to spin it round")); snap("movement-card")
+        text("Drag to spin it round").tap()
+        see(button("tab-today"))
+        button("tab-today").tap(); see(button("piece-walk"))
+        XCTAssertFalse(app.keyboards.firstMatch.exists)
+    }
+
+    func testSettings() {
+        launch("settings")
+        see(button("95%")).tap()
+        XCTAssertTrue(button("95%").isSelected)
+        snap("settings")
+        see(button("cloth-walk")).tap()
+        see(button("Teal")).tap(); snap("cloth-sheet")
+        button("sew-cloth").tap()
+        wait(see(button("cloth-walk")), value: "teal")
+        wait(button("cloth-train"), value: "plum")
+        scroll(to: text("Trains in a full gym")); snap("settings-2")
+    }
+
+    func testOnboardingWithTheDemoCoach() {
+        launch(demo: nil, ["-mode", "none"], store: "uitest-new")
+        see(button("Meet your coach")).tap()
+        snap("welcome-2")
+        see(button("Makes sense")).tap()
+        snap("welcome-3")
+        see(button("Look around with a demo coach")).tap()
+        see(button("Get stronger"), 20).tap(); button("Send").tap()
+        see(button("3 days"), 20).tap()
+        see(button("Full gym"), 20).tap()
+        see(button("Bad knee"), 20).tap(); button("Lower back").tap(); snap("multi")
+        button("Send").tap()
+        see(button("Work got busy"), 20).tap()
+        button("Send").tap()
+        see(button("I'm in"), 30); snap("reveal")
+        button("I'm in").tap()
+        see(button("sew-cloth")); snap("picker")
+        button("Lilac").tap(); button("sew-cloth").tap()
+        see(button("Keep your picks")).tap()
+        see(button("piece-train")); snap("first-day")
+    }
+
+    func testBadKeyIsExplained() {
+        launch(demo: nil, ["-mode", "none"])
+        see(button("Meet your coach")).tap()
+        see(button("Makes sense")).tap()
+        let field = see(app.secureTextFields.firstMatch)
+        field.tap(); field.typeText("sk-ant-not-a-real-key")
+        button("Meet my coach").tap()
+        let said = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'key'"))
+        sleep(6); snap("bad-key")
+        XCTAssertTrue(button("Meet my coach").exists, "A bad key must not get in")
+        XCTAssertGreaterThan(said.count, 0)
+    }
+
+    // MARK: Accessibility
+
+    func testAudits() throws {
+        continueAfterFailure = true
+        for screen in ["today", "progress", "plan", "coach", "settings", "food", "session", "session-rest", "session-hold", "movement:plank"] {
+            launch(screen)
+            sleep(5)
+            try app.performAccessibilityAudit(for: [.contrast, .elementDetection, .hitRegion, .sufficientElementDescription, .trait]) { issue in
+                print("AUDIT \(screen): \(issue.compactDescription) | \(issue.element?.debugDescription.split(separator: "\n").first { $0.contains("label") || $0.contains("→") } ?? "no element")")
+                return true
+            }
+        }
+    }
+
+    func testLargestText() {
+        for screen in ["today", "progress", "plan", "coach", "settings", "session", "session-rest", "session-hold"] {
+            launch(screen, ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+            sleep(5); snap("xxxl-\(screen)")
+        }
+    }
+}

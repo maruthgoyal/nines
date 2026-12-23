@@ -101,7 +101,7 @@ struct SettingsView: View {
                         }
                         .frame(minHeight: 92).contentShape(.rect)
                     }
-                    .buttonStyle(.plain).accessibilityLabel(c.title).accessibilityValue(cloth.rawValue).accessibilityHint("Changes its cloth")
+                    .buttonStyle(.plain).accessibilityLabel(c.title).accessibilityValue(cloth.rawValue).accessibilityHint("Changes its cloth").accessibilityIdentifier("cloth-\(c.id)")
                 }
             }
         }

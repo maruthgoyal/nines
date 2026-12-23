@@ -12,7 +12,7 @@ struct InterviewView: View {
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) { Button("Back", systemImage: "chevron.left") { confirmLeave = true } }
                 }
-                .safeAreaInset(edge: .top) { if app.store.isDemo { DemoTag().padding(.top, Space.xs) } }
+                .safeAreaInset(edge: .top) { if app.store.isDemo { DemoTag().padding(.vertical, Space.xs).frame(maxWidth: .infinity).background(Color.canvas) } }
                 .confirmationDialog("Go back to the start?", isPresented: $confirmLeave, titleVisibility: .visible) {
                     Button("Go back") { app.leave() }
                 } message: { Text(app.store.isDemo ? "The demo starts over next time." : "Your answers so far are kept for when you come back.") }

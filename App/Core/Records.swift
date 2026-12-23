@@ -99,9 +99,36 @@ final class RecordStore {
 }
 
 /// Photos, PDFs and text files, kept outside the database.
+/// A name for a separate set of everything saved (database, files, key, mode), so a test can't
+/// touch the real ones. `-store name` in debug builds; always nil in a release.
+enum Sandbox {
+    #if DEBUG
+    static let name = UserDefaults.standard.string(forKey: "store")
+        ?? (ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil ? nil : "unit")
+        // iOS sometimes starts the app by itself, without arguments, and a test then lands in that
+        // process. While this file exists, such a start opens an empty database instead of the real one.
+        ?? (FileManager.default.fileExists(atPath: URL.documentsDirectory.appending(path: "debug/parked").path) ? "parked" : nil)
+    /// `-fakekey 1` also hides the real key from reads.
+    static let hidesKey = name == "unit" || name == "parked" || UserDefaults.standard.bool(forKey: "fakekey")
+    #else
+    static let name: String? = nil
+    static let hidesKey = false
+    #endif
+    static let suffix = name.map { "-test-\($0)" } ?? ""
+
+    static var mode: String? {
+        get {
+            // A launch argument wins, but the real app's saved mode must never leak into a test.
+            guard name != nil else { return UserDefaults.standard.string(forKey: "mode") }
+            return UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)["mode"] as? String ?? UserDefaults.standard.string(forKey: "mode" + suffix)
+        }
+        set { UserDefaults.standard.set(newValue, forKey: "mode" + suffix) }
+    }
+}
+
 enum AttachmentFiles {
     static let directory: URL = {
-        let d = URL.applicationSupportDirectory.appending(path: "attachments")
+        let d = URL.applicationSupportDirectory.appending(path: "attachments" + Sandbox.suffix)
         try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
         return d
     }()

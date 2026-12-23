@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct PlanView: View {
+    @Environment(\.dynamicTypeSize) private var type
     @Environment(AppModel.self) private var app
     @State private var restoring: PlanVersion?
 
@@ -56,15 +57,17 @@ struct PlanView: View {
         let p = app.store.pieces(on: d), w = p.lazy.compactMap { $0.commitment.workoutID }.compactMap(app.store.workout).first
         let name = w?.title ?? (p.isEmpty ? "Nothing due" : p.first { $0.commitment.isWorkout }?.commitment.title ?? "Rest from training")
         let detail = (p.isEmpty ? "A day off" : "\(p.count) promise\(p.count == 1 ? "" : "s")") + (app.store.isChanged(d) ? ", changed by coach" : "")
-        let row = HStack(spacing: Space.l) {
+        let big = type >= .accessibility1
+        let row = HStack(alignment: big ? .top : .center, spacing: Space.l) {
             SmallDay(pieces: p, day: d, seam: 1.8, ahead: true).frame(width: 74, height: 72).background(p.isEmpty ? Color.restCloth.opacity(0.5) : .clear)
             VStack(alignment: .leading, spacing: Space.hair) {
+                if big { Text(d.date.formatted(.dateTime.weekday(.wide))).font(.ui(.subheadline, .semibold)).foregroundStyle(.inkSoft) }
                 Text(name).display(20)
                 Text(detail).font(.ui(.subheadline)).foregroundStyle(.inkSoft)
             }
             .multilineTextAlignment(.leading)
-            Spacer(minLength: Space.s)
-            Text(d.date.formatted(.dateTime.weekday(.abbreviated))).font(.ui(.subheadline, .semibold)).foregroundStyle(.inkSoft)
+            Spacer(minLength: 0)
+            if !big { Text(d.date.formatted(.dateTime.weekday(.abbreviated))).font(.ui(.subheadline, .semibold)).foregroundStyle(.inkSoft) }
         }
         .padding(.trailing, Space.page).contentShape(.rect).accessibilityElement(children: .combine)
         if let w { NavigationLink(value: w) { row }.buttonStyle(.plain) } else { row }

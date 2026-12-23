@@ -33,7 +33,7 @@ private struct Hero: View {
             }
             .padding(.horizontal, Space.xl).padding(.top, Space.xxl).padding(.bottom, Space.l)
         }
-        .ignoresSafeArea(edges: .top).background(Color.canvas.ignoresSafeArea()).environment(\.colorScheme, .dark)
+        .ignoresSafeArea(edges: .top).background(Color.canvas.ignoresSafeArea()).environment(\.colorScheme, .dark).statusBarHidden()
         .toolbarVisibility(.hidden, for: .navigationBar)
     }
 }
@@ -209,6 +209,7 @@ struct KeyField: View {
         do {
             let (data, response) = try await URLSession(configuration: .ephemeral).data(for: r)
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            guard status != 401 else { return "That key didn't work. Check you copied all of it." }
             guard status == 200 else {
                 return ClaudeError.http(status: status, type: "", message: (try? JSON(parsing: data))?["error"]?["message"]?.string ?? "Something went wrong.").errorDescription
             }

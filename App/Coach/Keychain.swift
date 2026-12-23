@@ -3,14 +3,14 @@ import Security
 
 /// The Claude API key lives here and nowhere else. This device only, never synced or backed up.
 enum Keychain {
-    private static let base: [String: Any] = [
-        kSecClass as String: kSecClassGenericPassword,
-        kSecAttrService as String: "claude-api-key",
-        kSecAttrAccount as String: "default",
-    ]
+    private static func item(_ suffix: String) -> [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "claude-api-key" + suffix, kSecAttrAccount as String: "default"]
+    }
+    /// Tests may use the real key to talk to Claude, but can never replace or remove it.
+    private static let reading = item(Sandbox.hidesKey ? "-test" : ""), base = item(Sandbox.name == nil ? "" : "-test")
 
     static var claudeKey: String? {
-        var q = base
+        var q = reading
         q[kSecReturnData as String] = true
         var out: AnyObject?
         guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data else { return nil }

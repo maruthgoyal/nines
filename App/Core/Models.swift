@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 // The domain is deliberately loose. The app is opinionated about how things look,
@@ -472,6 +473,8 @@ struct ChatMessage: Codable, Equatable, Identifiable {
     var sources: [Source]?
     /// The promise an activity line is about, if it's about one.
     var commitmentID: String?
+    /// Joints found in each attached still, when it's a form check. Unit square, origin bottom left.
+    var joints: [[String: CGPoint]]?
 
     struct Question: Codable, Equatable {
         var options: [String]
@@ -486,6 +489,15 @@ struct ChatMessage: Codable, Equatable, Identifiable {
         case plan
         case workout(String)
         case swap(Swap)
+        case form(FormFix)
+    }
+    /// One frame of a form check with the part that's off, and where it should be.
+    struct FormFix: Codable, Equatable {
+        var attachmentID: String, joints: [String: CGPoint]
+        /// The part turns about `pivot`.
+        var pivot: String, end: String
+        /// Degrees clockwise in the picture.
+        var turn: Double
     }
     /// One exercise for another, waiting for a yes.
     struct Swap: Codable, Equatable {

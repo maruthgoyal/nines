@@ -51,15 +51,32 @@ struct RootView: View {
 struct MainView: View {
     @Environment(AppModel.self) private var app
     @State private var typing = false
+    @State private var visited: Set<Screen> = []
     private let clock = Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()
 
     var body: some View {
         @Bindable var app = app
-        TabView(selection: $app.tab) {
-            Tab(value: Screen.today) { place(TodayView()) }
-            Tab(value: Screen.progress) { place(ProgressScreen()) }
-            Tab(value: Screen.plan) { place(PlanView()) }
-            Tab(value: Screen.coach) { place(CoachScreen()) }
+        // A plain stack instead of TabView: hiding the system bar still flashes it on the way in.
+        // Places stay alive once visited, so they keep their scroll position.
+        ZStack {
+            ForEach([Screen.today, .progress, .plan, .coach], id: \.self) { t in
+                if visited.contains(t) || app.tab == t {
+                    place(t).opacity(app.tab == t ? 1 : 0).allowsHitTesting(app.tab == t).accessibilityHidden(app.tab != t)
+                }
+            }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if !typing {
+                VStack(spacing: Space.s) {
+                    SessionBar()
+                    TabBar(tab: $app.tab)
+                }
+                .padding(.top, Space.xs)
+            }
+        }
+        .onChange(of: app.tab, initial: true) { old, t in
+            visited.insert(t)
+            if old == .coach, t != .coach { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in withAnimation(.quick) { typing = true } }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in withAnimation(.quick) { typing = false } }
@@ -73,19 +90,13 @@ struct MainView: View {
 }
 
 private extension MainView {
-    /// Insets don't reach through a TabView, so each place carries the bar itself.
-    func place(_ screen: some View) -> some View {
-        @Bindable var app = app
-        return screen.toolbarVisibility(.hidden, for: .tabBar)
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                if !typing {
-                    VStack(spacing: Space.s) {
-                        SessionBar()
-                        TabBar(tab: $app.tab)
-                    }
-                    .padding(.top, Space.xs)
-                }
-            }
+    @ViewBuilder func place(_ t: Screen) -> some View {
+        switch t {
+        case .progress: ProgressScreen()
+        case .plan: PlanView()
+        case .coach: CoachScreen()
+        default: TodayView()
+        }
     }
 }
 

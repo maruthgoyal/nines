@@ -195,7 +195,7 @@ private struct StepView: View {
         HStack(spacing: Space.m) {
             Button("Missed") { app.mark(step.id, .missed, reps: reps, weight: weight) }.buttonStyle(.admit).containerRelativeFrame(.horizontal) { w, _ in w * 0.29 }
             if set.isHold {
-                Button { Haptics.tap(); try? app.store.updateSession { $0.startHold() } } label: { Label("Start", systemImage: "play.fill") }.buttonStyle(.cloth(cloth))
+                Button { Haptics.tap(); try? app.store.updateSession { $0.startHold() } } label: { Label("Start", systemImage: "play.fill") }.buttonStyle(.cloth(cloth)).accessibilityIdentifier("hold-start")
             } else {
                 Button { app.mark(step.id, .done, reps: reps, weight: weight) } label: { Label("Done", systemImage: "checkmark") }.buttonStyle(.cloth(cloth)).accessibilityIdentifier("set-done")
             }

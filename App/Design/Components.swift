@@ -23,7 +23,7 @@ struct SolidButton: ButtonStyle {
 struct QuietButton: ButtonStyle {
     var height: CGFloat = 60
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.display(18, .bold).foregroundStyle(.ink).multilineTextAlignment(.center)
+        configuration.label.display(18, .bold).foregroundStyle(.ink).lineLimit(1).minimumScaleFactor(0.35)
             .padding(.horizontal, Space.m).frame(maxWidth: .infinity, minHeight: height)
             .background(Color.raised, in: .corner(.button)).pressed(configuration)
     }
@@ -34,7 +34,7 @@ struct AdmitButton: ButtonStyle {
     var height: CGFloat = 60
     var ink = Color.ink
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.display(18, .bold).foregroundStyle(ink).multilineTextAlignment(.center)
+        configuration.label.display(18, .bold).foregroundStyle(ink).lineLimit(1).minimumScaleFactor(0.35)
             .padding(.horizontal, Space.s).frame(maxWidth: .infinity, minHeight: height)
             .overlay { RoundedRectangle(cornerRadius: Corner.button.rawValue).inset(by: 1).stroke(ink.opacity(0.75), style: Stroke.admit) }
             .contentShape(.rect).pressed(configuration)
@@ -71,7 +71,7 @@ struct ScreenTitle<Trailing: View>: View {
     @ViewBuilder var trailing: Trailing
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Space.m) {
-            Text(title).display(36).lineLimit(1).minimumScaleFactor(0.6).accessibilityAddTraits(.isHeader)
+            Text(title).display(36).lineLimit(1).minimumScaleFactor(0.45).accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
             trailing
         }

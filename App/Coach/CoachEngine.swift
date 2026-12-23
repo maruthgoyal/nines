@@ -68,13 +68,13 @@ final class CoachEngine {
 
     // MARK: Talking to the coach
 
-    func send(_ text: String, attachments: [Attachment] = [], hidden: String? = nil) {
+    func send(_ text: String, attachments: [Attachment] = [], hidden: String? = nil, joints: [[String: CGPoint]]? = nil) {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty || !attachments.isEmpty else { return }
         if let q = store.chat.last(where: { $0.question != nil }), q.question?.answered == false {
             store.updateChat(q.id) { $0.question?.answered = true }
         }
-        store.appendChat(ChatMessage(role: .user, text: text, attachments: attachments))
+        store.appendChat(ChatMessage(role: .user, text: text, attachments: attachments, joints: joints))
         enqueue(Turn(text: text, attachments: attachments, hidden: hidden))
     }
 

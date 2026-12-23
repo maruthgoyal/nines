@@ -32,7 +32,7 @@ final class AppModel {
     @ObservationIgnored let activity = LiveActivityController()
 
     init() {
-        let saved = UserDefaults.standard.string(forKey: "mode").flatMap(Mode.init)
+        let saved = Sandbox.mode.flatMap(Mode.init)
         let (records, problem) = Self.open(saved)
         let store = Store(records: records, isDemo: saved == .demo)
         self.store = store
@@ -51,17 +51,14 @@ final class AppModel {
     }
 
     private static func database(_ mode: Mode) -> String {
-        #if DEBUG
-        // `-store name` runs a test against its own database, so real data is never touched.
-        if let s = UserDefaults.standard.string(forKey: "store") { return "test-\(s)" }
-        #endif
+        if let s = Sandbox.name { return "test-\(s)" }
         return mode == .demo ? "demo" : "coach"
     }
 
     func start(_ m: Mode) {
         coach.stop()
         if store.activeSession != nil { activity.sync(nil) }
-        UserDefaults.standard.set(m.rawValue, forKey: "mode")
+        Sandbox.mode = m.rawValue
         let (records, problem) = Self.open(m)
         store = Store(records: records, isDemo: m == .demo)
         storageProblem = problem
@@ -75,7 +72,7 @@ final class AppModel {
         coach.stop()
         if store.isDemo { store.wipe() }
         activity.sync(nil)
-        UserDefaults.standard.removeObject(forKey: "mode")
+        Sandbox.mode = nil
         store = Store(records: try! RecordStore(name: nil))
         mode = nil
         sheet = nil
@@ -211,7 +208,7 @@ final class AppModel {
         for c in store.deliverCheckIns() {
             if let f = c.followUp { coach.notify("Your check-in \"\(c.message)\" went out. You wanted to follow up on: \(f)") }
         }
-        guard !store.isDemo, store.prefs.proactive, store.activeSession == nil, !coach.isWorking, Keychain.claudeKey != nil else { return }
+        guard !store.isDemo, store.profile.onboarded, store.prefs.proactive, store.activeSession == nil, !coach.isWorking, Keychain.claudeKey != nil else { return }
         let last = store.prefs.lastHeartbeat ?? .distantPast
         guard Day(containing: last) != .today, !background || Calendar.current.component(.hour, from: .now) >= 7 else { return }
         store.updatePrefs { $0.lastHeartbeat = .now }
