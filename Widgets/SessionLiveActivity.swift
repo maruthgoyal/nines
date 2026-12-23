@@ -11,18 +11,18 @@ struct CoachWidgets: WidgetBundle {
 struct SessionLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: SessionActivityAttributes.self) { c in
-            LockScreen(state: c.state, isStale: c.isStale).padding(16).activityBackgroundTint(Color.black.opacity(0.85)).activitySystemActionForegroundColor(.white).environment(\.colorScheme, .dark)
+            LockScreen(state: c.state, isStale: c.isStale).padding(Space.l).activityBackgroundTint(Color.live).activitySystemActionForegroundColor(.liveInk).environment(\.colorScheme, .dark)
         } dynamicIsland: { c in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(c.state.exercise).font(.headline).lineLimit(1)
-                        Text(c.state.subtitle).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                    VStack(alignment: .leading, spacing: Space.hair) {
+                        Text(c.state.exercise).font(.ui(.headline)).lineLimit(1)
+                        Text(c.state.subtitle).font(.ui(.subheadline)).foregroundStyle(.liveInkSoft).lineLimit(1)
                     }
-                    .padding(.leading, 4)
+                    .padding(.leading, Space.xs)
                 }
-                DynamicIslandExpandedRegion(.trailing) { Clock(state: c.state, size: 28).padding(.trailing, 4) }
-                DynamicIslandExpandedRegion(.bottom) { Controls(state: c.state).padding(.top, 6) }
+                DynamicIslandExpandedRegion(.trailing) { Clock(state: c.state, size: 28).padding(.trailing, Space.xs) }
+                DynamicIslandExpandedRegion(.bottom) { Controls(state: c.state).padding(.top, Space.xs) }
             } compactLeading: {
                 Ring(state: c.state).frame(width: 20, height: 20)
             } compactTrailing: {
@@ -30,7 +30,7 @@ struct SessionLiveActivity: Widget {
             } minimal: {
                 Ring(state: c.state).frame(width: 20, height: 20)
             }
-            .keylineTint(.ember)
+            .keylineTint(.accent)
         }
     }
 }
@@ -43,23 +43,23 @@ private struct LockScreen: View {
     let state: SessionActivityAttributes.ContentState, isStale: Bool
 
     var body: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: Space.m) {
             HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(state.exercise).font(.title3.weight(.bold)).lineLimit(1).minimumScaleFactor(0.8)
-                    Text(isStale ? "Open the app to carry on" : state.subtitle).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                VStack(alignment: .leading, spacing: Space.hair) {
+                    Text(state.exercise).font(.ui(.title3, .bold)).lineLimit(1).minimumScaleFactor(0.8)
+                    Text(isStale ? "Open the app to carry on" : state.subtitle).font(.ui(.subheadline)).foregroundStyle(.liveInkSoft).lineLimit(1)
                 }
                 Spacer(minLength: 12)
                 Clock(state: state, size: 32)
             }
             GeometryReader { g in
-                Capsule().fill(.white.opacity(0.18))
-                Capsule().fill(Color.ember).frame(width: max(5, g.size.width * CGFloat(state.done + state.missed) / CGFloat(max(state.total, 1))))
+                Capsule().fill(Color.liveRaised)
+                Capsule().fill(Color.accent).frame(width: max(5, g.size.width * CGFloat(state.done + state.missed) / CGFloat(max(state.total, 1))))
             }
             .frame(height: 4).accessibilityHidden(true)
             Controls(state: state)
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(.liveInk)
     }
 }
 
@@ -69,12 +69,12 @@ private struct Clock: View {
 
     var body: some View {
         Group {
-            if state.mode == .paused, let p = state.pausedText { Text(p).foregroundStyle(.secondary) }
+            if state.mode == .paused, let p = state.pausedText { Text(p).foregroundStyle(.liveInkSoft) }
             else if state.mode == .rest || state.mode == .hold, let a = state.timerStart, let b = state.timerEnd, b > a {
-                Text(timerInterval: a...b, countsDown: true).foregroundStyle(state.mode == .hold ? Color.ember : .white)
+                Text(timerInterval: a...b, countsDown: true).foregroundStyle(state.mode == .hold ? Color.accent : Color.liveInk)
             } else { Text("\(state.done)/\(state.total)") }
         }
-        .font(.system(size: size, weight: .bold).width(.expanded)).monospacedDigit().multilineTextAlignment(.trailing).lineLimit(1).minimumScaleFactor(0.6)
+        .font(.display(size: size, .bold)).monospacedDigit().multilineTextAlignment(.trailing).lineLimit(1).minimumScaleFactor(0.6)
         .frame(maxWidth: size * 3.6, alignment: .trailing)
     }
 }
@@ -83,13 +83,13 @@ private struct Ring: View {
     let state: SessionActivityAttributes.ContentState
     var body: some View {
         if state.mode == .rest || state.mode == .hold, let a = state.timerStart, let b = state.timerEnd, b > a {
-            ProgressView(timerInterval: a...b, countsDown: true) { EmptyView() } currentValueLabel: { EmptyView() }.progressViewStyle(.circular).tint(.ember)
+            ProgressView(timerInterval: a...b, countsDown: true) { EmptyView() } currentValueLabel: { EmptyView() }.progressViewStyle(.circular).tint(.accent)
         } else {
             ZStack {
-                Circle().stroke(.white.opacity(0.25), lineWidth: 3)
-                Circle().trim(from: 0, to: CGFloat(state.done + state.missed) / CGFloat(max(state.total, 1))).stroke(Color.ember, style: .init(lineWidth: 3, lineCap: .round)).rotationEffect(.degrees(-90))
+                Circle().stroke(Color.liveRaised, lineWidth: Stroke.line)
+                Circle().trim(from: 0, to: CGFloat(state.done + state.missed) / CGFloat(max(state.total, 1))).stroke(Color.accent, style: .init(lineWidth: Stroke.line, lineCap: .round)).rotationEffect(.degrees(-90))
             }
-            .padding(1.5)
+            .padding(Space.hair)
         }
     }
 }
@@ -98,7 +98,7 @@ private struct Controls: View {
     let state: SessionActivityAttributes.ContentState
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: Space.s) {
             switch state.mode {
             case .set:
                 button("Missed", nil, primary: false, MarkSetIntent(setID: state.setID, done: false))
@@ -116,8 +116,8 @@ private struct Controls: View {
 
     private func button(_ title: String, _ symbol: String?, primary: Bool, _ intent: some LiveActivityIntent) -> some View {
         Button(intent: intent) {
-            HStack(spacing: 6) { if let symbol { Image(systemName: symbol) }; Text(title) }.font(.headline).foregroundStyle(.white).frame(maxWidth: .infinity, minHeight: 44)
-                .background(primary ? Color.ember : .white.opacity(0.16), in: .capsule)
+            HStack(spacing: Space.xs) { if let symbol { Image(systemName: symbol) }; Text(title) }.font(.ui(.headline)).foregroundStyle(.liveInk).frame(maxWidth: .infinity, minHeight: 44)
+                .background(primary ? Color.accent : Color.liveRaised, in: .capsule)
         }
         .buttonStyle(.plain)
     }

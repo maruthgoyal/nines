@@ -14,11 +14,11 @@ struct TodayView: View {
         let rest = due.filter { d in !training.contains { $0.commitment.id == d.commitment.id } }
         return NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 28) {
+                VStack(alignment: .leading, spacing: Space.xxl) {
                     header(today)
                     ForEach(training, id: \.commitment.id) { t in WorkoutCard(workout: app.store.workout(t.commitment.workoutID!)!, commitment: t.commitment, outcome: t.outcome, day: today) }
                     if !rest.isEmpty {
-                        VStack(alignment: .leading, spacing: 12) {
+                        VStack(alignment: .leading, spacing: Space.m) {
                             SectionTitle(training.isEmpty ? "Today" : "Also today", detail: "\(rest.filter { if case .kept = $0.outcome { true } else { false } }.count) of \(rest.count)")
                             VStack(spacing: 0) {
                                 ForEach(Array(rest.enumerated()), id: \.element.commitment.id) { i, d in
@@ -26,15 +26,15 @@ struct TodayView: View {
                                     PromiseRow(commitment: d.commitment, outcome: d.outcome, day: today)
                                 }
                             }
-                            .background(Color.surface, in: .rect(cornerRadius: 24, style: .continuous))
+                            .background(Color.surface, in: .corner(.card))
                         }
                     }
-                    if due.isEmpty { Text("Nothing due today. Rest is part of it.").foregroundStyle(.secondary).card() }
+                    if due.isEmpty { Text("Nothing due today. Rest is part of it.").foregroundStyle(.inkSoft).card() }
                     BlankDay(day: today.adding(-1))
                     if app.store.plan?.nutrition != nil || !app.store.foods(on: today).isEmpty { FoodCard(day: today) }
                     HonestButton(day: today)
                 }
-                .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 32)
+                .padding(.horizontal, Space.l).padding(.top, Space.xs).padding(.bottom, Space.xxl)
             }
             .background(Color.canvas.ignoresSafeArea())
             .toolbar {
@@ -45,12 +45,12 @@ struct TodayView: View {
     }
 
     @ViewBuilder private func header(_ today: Day) -> some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: Space.l) {
             if app.store.isDemo { DemoTag() }
             HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: Space.hair) {
                     Text(today.date.formatted(.dateTime.weekday(.wide))).font(.display(.largeTitle))
-                    Text(today.date.formatted(.dateTime.day().month(.wide))).font(.title3).foregroundStyle(.secondary)
+                    Text(today.date.formatted(.dateTime.day().month(.wide))).font(.ui(.title3)).foregroundStyle(.inkSoft)
                 }
                 .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
                 Spacer()
@@ -58,7 +58,7 @@ struct TodayView: View {
                     Button { app.tab = .progress } label: {
                         VStack(alignment: .trailing, spacing: 0) {
                             NinesText(rate: r, size: 30)
-                            Text("reliable").font(.subheadline).foregroundStyle(.secondary)
+                            Text("reliable").font(.ui(.subheadline)).foregroundStyle(.inkSoft)
                         }
                     }
                     .buttonStyle(.plain).accessibilityHint("Opens progress")
@@ -66,12 +66,12 @@ struct TodayView: View {
             }
             if let m = app.store.chat.last(where: { $0.role == .coach && !$0.text.isEmpty }), Day(containing: m.at) == today {
                 Button { app.tab = .coach } label: {
-                    HStack(alignment: .top, spacing: 10) {
-                        Image(systemName: "bubble.left.fill").font(.footnote).foregroundStyle(.secondary).padding(.top, 3)
+                    HStack(alignment: .top, spacing: Space.s) {
+                        Image(systemName: "bubble.left.fill").font(.ui(.footnote)).foregroundStyle(.inkSoft).padding(.top, Space.hair)
                         Text(m.text).multilineTextAlignment(.leading).lineLimit(3)
                         Spacer(minLength: 0)
                     }
-                    .padding(14).background(Color.surface, in: .rect(cornerRadius: 20, style: .continuous))
+                    .padding(Space.m).background(Color.surface, in: .corner(.bubble))
                 }
                 .buttonStyle(.plain).accessibilityHint("Opens the chat")
             }
@@ -91,30 +91,30 @@ private struct WorkoutCard: View {
             switch outcome {
             case .pending: open
             default:
-                HStack(spacing: 14) {
+                HStack(spacing: Space.m) {
                     OutcomeMark(outcome: outcome, size: 30)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(commitment.title).font(.headline)
-                        Text(outcome.spoken).font(.subheadline).foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: Space.hair) {
+                        Text(commitment.title).font(.ui(.headline))
+                        Text(outcome.spoken).font(.ui(.subheadline)).foregroundStyle(.inkSoft)
                     }
                     Spacer()
-                    Menu("Change", systemImage: "ellipsis") { LogMenu(commitment: commitment, day: day) }.labelStyle(.iconOnly).frame(width: 44, height: 44).foregroundStyle(.secondary)
+                    Menu("Change", systemImage: "ellipsis") { LogMenu(commitment: commitment, day: day) }.labelStyle(.iconOnly).frame(width: 44, height: 44).foregroundStyle(.inkSoft)
                 }
-                .padding(16)
+                .padding(Space.l)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.surface, in: .rect(cornerRadius: 28, style: .continuous)).clipShape(.rect(cornerRadius: 28, style: .continuous))
+        .background(Color.surface, in: .corner(.hero)).clipShape(.corner(.hero))
     }
 
     private var open: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let hero, !app.showSession { FigureView(movement: hero, interactive: false).frame(height: 210).allowsHitTesting(false) }
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: Space.l) {
                 HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(workout.title).font(.title2.weight(.bold))
-                        Text([workout.minutes.map { "\($0) min" }, workout.focus].compactMap { $0 }.joined(separator: " · ")).foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: Space.xs) {
+                        Text(workout.title).font(.ui(.title2, .bold))
+                        Text([workout.minutes.map { "\($0) min" }, workout.focus].compactMap { $0 }.joined(separator: " · ")).foregroundStyle(.inkSoft)
                     }
                     Spacer()
                     Menu("More", systemImage: "ellipsis") {
@@ -122,11 +122,11 @@ private struct WorkoutCard: View {
                         Divider()
                         LogMenu(commitment: commitment, day: day)
                     }
-                    .labelStyle(.iconOnly).frame(width: 44, height: 44).foregroundStyle(.secondary)
+                    .labelStyle(.iconOnly).frame(width: 44, height: 44).foregroundStyle(.inkSoft)
                 }
                 Button(running ? "Back to it" : "Start workout") { app.start(workout) }.buttonStyle(.primary)
             }
-            .padding(20)
+            .padding(Space.xl)
         }
     }
 }
@@ -159,13 +159,13 @@ struct PromiseRow: View {
     }
 
     var body: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: Space.m) {
             Button {
                 if isKept { app.store.clearLog(commitment.id, on: day); Haptics.soft() } else { app.store.log(commitment.id, on: day, .kept); Haptics.success() }
             } label: {
                 ZStack {
-                    if isKept { Circle().fill(Color.ember); Image(systemName: "checkmark").font(.subheadline.weight(.heavy)).foregroundStyle(.white) }
-                    else if outcome == .pending { Circle().strokeBorder(Color.secondary.opacity(0.45), lineWidth: 2) }
+                    if isKept { Circle().fill(Color.accent); Image(systemName: "checkmark").font(.ui(.subheadline, .heavy)).foregroundStyle(.onAccent) }
+                    else if outcome == .pending { Circle().strokeBorder(Color.inkGhost, lineWidth: Stroke.line) }
                     else { OutcomeMark(outcome: outcome, size: 28) }
                 }
                 .frame(width: 32, height: 32).frame(width: 44, height: 52).contentShape(.rect)
@@ -173,19 +173,19 @@ struct PromiseRow: View {
             .buttonStyle(.plain).accessibilityLabel(commitment.title).accessibilityValue(outcome.spoken).accessibilityHint(isKept ? "Undo" : "Mark as kept")
             Menu { LogMenu(commitment: commitment, day: day) } label: {
                 HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(commitment.title).font(.headline).foregroundStyle(.primary)
-                        if let detail { Text(detail).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.leading) }
+                    VStack(alignment: .leading, spacing: Space.hair) {
+                        Text(commitment.title).font(.ui(.headline)).foregroundStyle(.ink)
+                        if let detail { Text(detail).font(.ui(.subheadline)).foregroundStyle(.inkSoft).multilineTextAlignment(.leading) }
                     }
                     Spacer(minLength: 8)
-                    Image(systemName: "ellipsis").font(.subheadline).foregroundStyle(.tertiary)
+                    Image(systemName: "ellipsis").font(.ui(.subheadline)).foregroundStyle(.inkFaint)
                 }
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
         }
-        .padding(.leading, 10).padding(.trailing, 18).padding(.vertical, 8)
-        .animation(.snappy(duration: 0.25), value: isKept)
+        .padding(.leading, Space.s).padding(.trailing, Space.l).padding(.vertical, Space.s)
+        .animation(.quick, value: isKept)
     }
 }
 
@@ -210,25 +210,25 @@ private struct BlankDay: View {
     var body: some View {
         let blanks = app.store.due(on: day).filter { $0.outcome == .unlogged }
         if !blanks.isEmpty {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: Space.m) {
                 SectionTitle("Yesterday's blanks")
-                VStack(spacing: 14) {
+                VStack(spacing: Space.m) {
                     ForEach(blanks, id: \.commitment.id) { b in
-                        HStack(spacing: 8) {
-                            Text(b.commitment.title).font(.headline)
+                        HStack(spacing: Space.s) {
+                            Text(b.commitment.title).font(.ui(.headline))
                             Spacer()
                             small("Missed") { app.store.log(b.commitment.id, on: day, .missed); Haptics.soft() }
                             small("Kept") { app.store.log(b.commitment.id, on: day, .kept); Haptics.success() }
                         }
                     }
                 }
-                .card(16)
+                .card(Space.l)
             }
-            .animation(.snappy, value: blanks.count)
+            .animation(.quick, value: blanks.count)
         }
     }
     private func small(_ t: String, _ run: @escaping () -> Void) -> some View {
-        Button(action: run) { Text(t).font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(minHeight: 44).background(Color.raised, in: .capsule) }.buttonStyle(.plain)
+        Button(action: run) { Text(t).font(.ui(.subheadline, .semibold)).padding(.horizontal, Space.m).frame(minHeight: 44).background(Color.raised, in: .capsule) }.buttonStyle(.plain)
     }
 }
 
@@ -238,9 +238,9 @@ private struct FoodCard: View {
 
     var body: some View {
         let foods = app.store.foods(on: day), totals = app.store.nutrients(on: day)
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Space.m) {
             SectionTitle("Food")
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: Space.l) {
                 if let targets = app.store.plan?.nutrition?.targets, !targets.isEmpty, !foods.isEmpty {
                     ForEach(targets.prefix(4)) { t in TargetBar(target: t, value: totals[t.key] ?? 0) }
                 }
@@ -256,19 +256,19 @@ private struct FoodRow: View {
     @Environment(AppModel.self) private var app
     let food: FoodEntry
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: Space.m) {
             if let a = food.attachmentID { AttachmentThumb(attachment: Attachment(id: a, kind: .image, name: food.title, mime: "image/jpeg"), size: 44) }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(food.title).font(.subheadline.weight(.medium))
+            VStack(alignment: .leading, spacing: Space.hair) {
+                Text(food.title).font(.ui(.subheadline, .medium))
                 Text([food.nutrients["kcal"].map { "\(food.estimated ? "about " : "")\(Fmt.number($0.rounded())) kcal" }, food.nutrients["protein_g"].map { "\(Fmt.number($0.rounded())) g protein" }].compactMap { $0 }.joined(separator: ", "))
-                    .font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+                    .font(.ui(.footnote)).foregroundStyle(.inkSoft).monospacedDigit()
             }
             Spacer()
             Menu("More", systemImage: "ellipsis") {
                 Button("Ask coach to fix it") { app.ask("About the \(food.title) I logged: ") }
                 Button("Remove", role: .destructive) { app.store.deleteFood(food.id) }
             }
-            .labelStyle(.iconOnly).frame(width: 44, height: 36).foregroundStyle(.tertiary)
+            .labelStyle(.iconOnly).frame(width: 44, height: 36).foregroundStyle(.inkFaint)
         }
     }
 }
@@ -286,15 +286,15 @@ struct TargetBar: View {
         }
     }
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
+        VStack(alignment: .leading, spacing: Space.s) {
             HStack {
-                Text(target.label).font(.subheadline.weight(.medium))
+                Text(target.label).font(.ui(.subheadline, .medium))
                 Spacer()
-                Text("\(Fmt.number(value.rounded())) of \(range) \(target.unit)").font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
+                Text("\(Fmt.number(value.rounded())) of \(range) \(target.unit)").font(.ui(.subheadline)).foregroundStyle(.inkSoft).monospacedDigit()
             }
             GeometryReader { g in
                 Capsule().fill(Color.raised)
-                Capsule().fill(Color.primary.opacity(0.85)).frame(width: max(6, g.size.width * min(1, value / max(goal, 1))))
+                Capsule().fill(Color.ink).frame(width: max(6, g.size.width * min(1, value / max(goal, 1))))
             }
             .frame(height: 6)
         }
@@ -311,22 +311,22 @@ private struct HonestButton: View {
         Group {
             if app.store.honestDays[day] != nil {
                 HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Logged. Good on you.").font(.headline)
-                        Text("The rest of today still counts.").font(.subheadline).foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: Space.hair) {
+                        Text("Logged. Good on you.").font(.ui(.headline))
+                        Text("The rest of today still counts.").font(.ui(.subheadline)).foregroundStyle(.inkSoft)
                     }
                     Spacer()
-                    Button("Undo") { app.store.undoFuckedUp(on: day) }.font(.subheadline.weight(.semibold)).frame(minWidth: 44, minHeight: 44)
+                    Button("Undo") { app.store.undoFuckedUp(on: day) }.font(.ui(.subheadline, .semibold)).frame(minWidth: 44, minHeight: 44)
                 }
                 .card()
             } else {
                 Button { app.fuckedUp() } label: {
-                    Text("I fucked up today").font(.headline).foregroundStyle(.primary).frame(maxWidth: .infinity, minHeight: 56)
-                        .overlay { Capsule().strokeBorder(Color.secondary.opacity(0.35), lineWidth: 1.5) }.contentShape(.capsule)
+                    Text("I fucked up today").font(.ui(.headline)).foregroundStyle(.ink).frame(maxWidth: .infinity, minHeight: 56)
+                        .overlay { Capsule().strokeBorder(Color.inkGhost, lineWidth: Stroke.fine) }.contentShape(.capsule)
                 }
                 .buttonStyle(.plain).accessibilityHint("Logs today's food promises as an honest miss")
             }
         }
-        .animation(.snappy, value: app.store.honestDays[day] == nil)
+        .animation(.quick, value: app.store.honestDays[day] == nil)
     }
 }

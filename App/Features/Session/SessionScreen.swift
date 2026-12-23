@@ -16,7 +16,7 @@ struct SessionScreen: View {
             else if let s = app.store.activeSession { live(s) }
             else { Color.clear.onAppear { end() } }
         }
-        .animation(.smooth(duration: 0.35), value: finished?.id)
+        .animation(.standard, value: finished?.id)
         .sheet(item: $app.sheet) { SheetContent(sheet: $0) }
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
@@ -31,10 +31,10 @@ struct SessionScreen: View {
     @ViewBuilder private func live(_ s: Session) -> some View {
         VStack(spacing: 0) {
             header(s)
-            SetBar(session: s).padding(.horizontal, 20).padding(.top, 6)
+            SetBar(session: s).padding(.horizontal, Space.xl).padding(.top, Space.xs)
             if let step = s.current { StepView(session: s, step: step).id(step.exercise.id).transition(.opacity) } else { AllDone(session: s, finish: finish) }
         }
-        .animation(.smooth(duration: 0.3), value: s.current?.exercise.id)
+        .animation(.standard, value: s.current?.exercise.id)
         .sheet(isPresented: $showList) { SessionList(finish: { showList = false; finish() }) }
         .confirmationDialog("End this workout?", isPresented: $confirmEnd, titleVisibility: .visible) {
             Button("Finish and log it") { finish() }
@@ -46,9 +46,9 @@ struct SessionScreen: View {
         HStack {
             Button { app.showSession = false } label: { Image(systemName: "chevron.down").frame(width: 44, height: 44).contentShape(.circle) }.accessibilityLabel("Minimise")
             Spacer()
-            VStack(spacing: 1) {
-                Text(s.title).font(.headline).lineLimit(1)
-                Text(timerInterval: s.startedAt...Date.distantFuture, countsDown: false).font(.caption).foregroundStyle(.secondary).monospacedDigit().multilineTextAlignment(.center)
+            VStack(spacing: Space.hair) {
+                Text(s.title).font(.ui(.headline)).lineLimit(1)
+                Text(timerInterval: s.startedAt...Date.distantFuture, countsDown: false).font(.ui(.caption)).foregroundStyle(.inkSoft).monospacedDigit().multilineTextAlignment(.center)
             }
             Spacer()
             Menu {
@@ -58,7 +58,7 @@ struct SessionScreen: View {
                 Button("End workout", systemImage: "flag.checkered") { confirmEnd = true }
             } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44).contentShape(.circle) }.accessibilityLabel("More")
         }
-        .font(.headline).foregroundStyle(.primary).padding(.horizontal, 12)
+        .font(.ui(.headline)).foregroundStyle(.ink).padding(.horizontal, Space.m)
     }
 
     private func finish() {
@@ -74,12 +74,12 @@ struct SetBar: View {
 
     var body: some View {
         let steps = session.steps, now = session.current?.id
-        HStack(spacing: 7) {
+        HStack(spacing: Space.s) {
             ForEach(session.blocks) { b in
                 let mine = steps.filter { $0.block.id == b.id }
                 HStack(spacing: 2.5) {
                     ForEach(mine) { s in
-                        Capsule().fill(s.set.status == .done ? Color.ember : s.id == now ? .primary : s.set.status == .missed ? .secondary.opacity(0.55) : Color.hairline).frame(height: 5)
+                        Capsule().fill(s.set.status == .done ? Color.accent : s.id == now ? .ink : s.set.status == .missed ? .inkGhost : Color.hairline).frame(height: 5)
                     }
                 }
                 .layoutPriority(Double(mine.count))
@@ -104,20 +104,20 @@ private struct StepView: View {
         VStack(spacing: 0) {
             GeometryReader { g in ExerciseDemo(exercise: step.exercise, height: g.size.height) }.frame(minHeight: 150)
 
-            VStack(spacing: 6) {
-                Text(step.block.title).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
-                Text(step.exercise.name).font(.title2.weight(.bold)).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8)
-                if let c = step.exercise.cue ?? step.block.note { Text(c).foregroundStyle(.secondary).multilineTextAlignment(.center) }
+            VStack(spacing: Space.xs) {
+                Text(step.block.title).font(.ui(.subheadline, .medium)).foregroundStyle(.inkSoft)
+                Text(step.exercise.name).font(.ui(.title2, .bold)).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8)
+                if let c = step.exercise.cue ?? step.block.note { Text(c).foregroundStyle(.inkSoft).multilineTextAlignment(.center) }
             }
-            .padding(.horizontal, 24)
+            .padding(.horizontal, Space.xl)
 
             Group {
                 if let rest { RestDial(timer: rest) } else if let hold { HoldDial(timer: hold) } else { target }
             }
             .frame(height: 176).frame(maxWidth: .infinity)
 
-            actions.padding(.horizontal, 20)
-            footer.padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 8)
+            actions.padding(.horizontal, Space.xl)
+            footer.padding(.horizontal, Space.xl).padding(.top, Space.s).padding(.bottom, Space.s)
         }
         .onChange(of: step.id) { reps = nil; weight = nil }
     }
@@ -125,10 +125,10 @@ private struct StepView: View {
     // MARK: The target
 
     private var target: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: Space.s) {
             Text(["Set \(step.number) of \(step.exercise.sets.count)", set.side, set.reps == nil ? nil : set.label, set.rpe.map { "RPE \(Fmt.number($0))" }].compactMap { $0 }.joined(separator: " · "))
-                .font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
-            HStack(spacing: 28) {
+                .font(.ui(.subheadline)).foregroundStyle(.inkSoft).monospacedDigit()
+            HStack(spacing: Space.xxl) {
                 if set.reps != nil {
                     Adjuster(value: reps.map(String.init) ?? set.headline, unit: "reps", down: { reps = max(0, (reps ?? set.reps!) - 1) }, up: { reps = (reps ?? set.reps!) + 1 })
                 } else {
@@ -139,7 +139,7 @@ private struct StepView: View {
                     Adjuster(value: Fmt.number(weight ?? w), unit: unit, down: { weight = max(0, (weight ?? w) - jump) }, up: { weight = (weight ?? w) + jump })
                 }
             }
-            if let last = lastTime { Text(last).font(.footnote).foregroundStyle(.secondary).monospacedDigit() }
+            if let last = lastTime { Text(last).font(.ui(.footnote)).foregroundStyle(.inkSoft).monospacedDigit() }
         }
     }
 
@@ -153,17 +153,17 @@ private struct StepView: View {
 
     @ViewBuilder private var actions: some View {
         if rest != nil {
-            HStack(spacing: 12) {
+            HStack(spacing: Space.m) {
                 Button("+30s") { try? app.store.updateSession { $0.extendTimer(by: 30) } }.buttonStyle(.quiet).frame(width: 110)
                 Button("Skip rest") { try? app.store.updateSession { $0.timer = nil } }.buttonStyle(.primary)
             }
         } else if let hold {
-            HStack(spacing: 12) {
+            HStack(spacing: Space.m) {
                 Button(hold.pausedRemaining == nil ? "Pause" : "Resume") { try? app.store.updateSession { hold.pausedRemaining == nil ? $0.pauseTimer() : $0.resumeTimer() } }.buttonStyle(.quiet)
                 Button("Stop here") { try? app.store.updateSession { $0.stopHold() }; Haptics.tap() }.buttonStyle(.primary)
             }
         } else {
-            HStack(spacing: 12) {
+            HStack(spacing: Space.m) {
                 Button("Missed") { app.mark(step.id, .missed, reps: reps, weight: weight) }.buttonStyle(.quiet).frame(width: 120)
                 if set.isHold {
                     Button { Haptics.tap(); try? app.store.updateSession { $0.startHold() } } label: { Label("Start \(set.headline)", systemImage: "play.fill") }.buttonStyle(.primary)
@@ -177,16 +177,16 @@ private struct StepView: View {
     private var footer: some View {
         HStack {
             if let n = rest != nil ? session.current : session.next {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Next").font(.caption).foregroundStyle(.secondary)
-                    Text(n.exercise.id == step.exercise.id ? "Set \(n.number), \(n.set.summary)" : n.exercise.name).font(.subheadline.weight(.medium)).lineLimit(1)
+                VStack(alignment: .leading, spacing: Space.hair) {
+                    Text("Next").font(.ui(.caption)).foregroundStyle(.inkSoft)
+                    Text(n.exercise.id == step.exercise.id ? "Set \(n.number), \(n.set.summary)" : n.exercise.name).font(.ui(.subheadline, .medium)).lineLimit(1)
                 }
-            } else { Text("Last set").font(.subheadline.weight(.medium)).foregroundStyle(.secondary) }
+            } else { Text("Last set").font(.ui(.subheadline, .medium)).foregroundStyle(.inkSoft) }
             Spacer()
             Button { app.sheet = .sessionChat } label: {
-                Label("Coach", systemImage: "bubble.left.fill").font(.subheadline.weight(.semibold)).padding(.horizontal, 16).frame(minHeight: 44)
+                Label("Coach", systemImage: "bubble.left.fill").font(.ui(.subheadline, .semibold)).padding(.horizontal, Space.l).frame(minHeight: 44)
             }
-            .foregroundStyle(.primary).glassEffect(.regular.interactive(), in: .capsule)
+            .foregroundStyle(.ink).floating(.capsule)
         }
         .frame(minHeight: 48)
     }
@@ -197,10 +197,10 @@ private struct Adjuster: View {
     let down: () -> Void, up: () -> Void
 
     var body: some View {
-        VStack(spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
+        VStack(spacing: Space.xs) {
+            HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
                 Text(value).font(.display(.largeTitle)).monospacedDigit().contentTransition(.numericText()).lineLimit(1).minimumScaleFactor(0.6)
-                Text(unit).font(.subheadline).foregroundStyle(.secondary)
+                Text(unit).font(.ui(.subheadline)).foregroundStyle(.inkSoft)
             }
             HStack(spacing: 0) {
                 step("minus", down)
@@ -209,12 +209,12 @@ private struct Adjuster: View {
             }
             .background(Color.raised, in: .capsule)
         }
-        .animation(.snappy(duration: 0.2), value: value)
+        .animation(.quick, value: value)
         .accessibilityElement(children: .ignore).accessibilityLabel(unit).accessibilityValue(value)
         .accessibilityAdjustableAction { $0 == .increment ? up() : down() }
     }
     private func step(_ symbol: String, _ run: @escaping () -> Void) -> some View {
-        Button { Haptics.soft(); run() } label: { Image(systemName: symbol).font(.subheadline.weight(.semibold)).frame(width: 52, height: 40).contentShape(.rect) }.buttonStyle(.plain)
+        Button { Haptics.soft(); run() } label: { Image(systemName: symbol).font(.ui(.subheadline, .semibold)).frame(width: 52, height: 40).contentShape(.rect) }.buttonStyle(.plain)
     }
 }
 
@@ -222,7 +222,7 @@ private struct RestDial: View {
     let timer: Session.SetTimer
     var body: some View {
         TimelineView(.animation(minimumInterval: 0.05, paused: timer.pausedRemaining != nil)) { t in
-            Dial(fraction: timer.remaining(at: t.date) / max(timer.length, 1), text: Fmt.clock(Int(timer.remaining(at: t.date).rounded(.up))), caption: "Rest", color: .primary)
+            Dial(fraction: timer.remaining(at: t.date) / max(timer.length, 1), text: Fmt.clock(Int(timer.remaining(at: t.date).rounded(.up))), caption: "Rest", color: .ink)
         }
     }
 }
@@ -233,9 +233,9 @@ private struct HoldDial: View {
         TimelineView(.animation(minimumInterval: 0.05, paused: timer.pausedRemaining != nil)) { t in
             let lead = timer.startedAt.timeIntervalSince(t.date)
             if lead > 0, timer.pausedRemaining == nil {
-                Dial(fraction: 1, text: "\(Int(lead.rounded(.up)))", caption: "Get set", color: .secondary)
+                Dial(fraction: 1, text: "\(Int(lead.rounded(.up)))", caption: "Get set", color: .inkSoft)
             } else {
-                Dial(fraction: timer.remaining(at: t.date) / max(timer.length, 1), text: Fmt.clock(Int(min(timer.remaining(at: t.date), timer.length).rounded(.up))), caption: timer.pausedRemaining == nil ? "Hold" : "Paused", color: .ember)
+                Dial(fraction: timer.remaining(at: t.date) / max(timer.length, 1), text: Fmt.clock(Int(min(timer.remaining(at: t.date), timer.length).rounded(.up))), caption: timer.pausedRemaining == nil ? "Hold" : "Paused", color: .accent)
             }
         }
     }
@@ -245,11 +245,11 @@ private struct Dial: View {
     let fraction: Double, text: String, caption: String, color: Color
     var body: some View {
         ZStack {
-            Circle().stroke(Color.hairline, lineWidth: 9)
-            Circle().trim(from: 0, to: min(max(fraction, 0), 1)).stroke(color, style: .init(lineWidth: 9, lineCap: .round)).rotationEffect(.degrees(-90))
+            Circle().stroke(Color.hairline, lineWidth: Stroke.dial)
+            Circle().trim(from: 0, to: min(max(fraction, 0), 1)).stroke(color, style: .init(lineWidth: Stroke.dial, lineCap: .round)).rotationEffect(.degrees(-90))
             VStack(spacing: 0) {
                 Text(text).font(.display(.largeTitle)).monospacedDigit()
-                Text(caption).font(.subheadline).foregroundStyle(.secondary)
+                Text(caption).font(.ui(.subheadline)).foregroundStyle(.inkSoft)
             }
         }
         .frame(width: 154, height: 154).accessibilityElement(children: .combine)
@@ -260,15 +260,15 @@ private struct AllDone: View {
     let session: Session
     let finish: () -> Void
     var body: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: Space.m) {
             Spacer()
-            Image(systemName: "checkmark.circle.fill").font(.system(size: 72)).foregroundStyle(Color.ember)
+            Image(systemName: "checkmark.circle.fill").font(.icon(72)).foregroundStyle(Color.accent)
             Text("That's everything").font(.display(.title))
-            Text("\(session.doneCount) of \(session.totalCount) sets done").foregroundStyle(.secondary).monospacedDigit()
+            Text("\(session.doneCount) of \(session.totalCount) sets done").foregroundStyle(.inkSoft).monospacedDigit()
             Spacer()
             Button("Finish workout", action: finish).buttonStyle(.primary)
         }
-        .padding(20)
+        .padding(Space.xl)
     }
 }
 
@@ -284,23 +284,23 @@ private struct SessionList: View {
                     ForEach(s.blocks) { b in
                         Section(b.title) {
                             ForEach(b.exercises) { e in
-                                VStack(alignment: .leading, spacing: 10) {
-                                    Text(e.name).font(.headline)
+                                VStack(alignment: .leading, spacing: Space.s) {
+                                    Text(e.name).font(.ui(.headline))
                                     FlowLayout {
                                         ForEach(e.sets) { set in
                                             Button {
                                                 if set.status == .pending { try? app.store.updateSession { $0.focus = set.id; $0.timer = nil }; dismiss() }
                                                 else { try? app.store.updateSession { $0.mark(set.id, .pending); $0.focus = set.id }; dismiss() }
                                             } label: {
-                                                Text(set.summary).font(.subheadline.weight(.medium)).monospacedDigit().strikethrough(set.status == .missed)
-                                                    .foregroundStyle(set.status == .done ? Color.white : set.status == .missed ? .secondary : .primary)
-                                                    .padding(.horizontal, 12).frame(minHeight: 36).background(set.status == .done ? Color.ember : Color.raised, in: .capsule)
+                                                Text(set.summary).font(.ui(.subheadline, .medium)).monospacedDigit().strikethrough(set.status == .missed)
+                                                    .foregroundStyle(set.status == .done ? Color.onAccent : set.status == .missed ? .inkSoft : .ink)
+                                                    .padding(.horizontal, Space.m).frame(minHeight: 36).background(set.status == .done ? Color.accent : Color.raised, in: .capsule)
                                             }
                                             .buttonStyle(.plain).accessibilityHint(set.status == .pending ? "Go to this set" : "Mark as not done")
                                         }
                                     }
                                 }
-                                .padding(.vertical, 4)
+                                .padding(.vertical, Space.xs)
                             }
                         }
                     }
@@ -321,9 +321,9 @@ private struct SessionSummary: View {
     @State private var appeared = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 24) {
+        VStack(alignment: .leading, spacing: Space.xl) {
             Spacer()
-            Image(systemName: "checkmark").font(.system(size: 44, weight: .heavy)).foregroundStyle(.white).frame(width: 96, height: 96).background(Color.ember, in: .circle)
+            Image(systemName: "checkmark").font(.icon(44, .heavy)).foregroundStyle(.onAccent).frame(width: 96, height: 96).background(Color.accent, in: .circle)
                 .scaleEffect(appeared ? 1 : 0.4).opacity(appeared ? 1 : 0)
             Text(session.credit == .kept ? "Promise kept." : "You showed up.").font(.display(.largeTitle))
             VStack(spacing: 0) {
@@ -338,11 +338,11 @@ private struct SessionSummary: View {
             Spacer()
             Button("Close", action: close).buttonStyle(.primary)
         }
-        .padding(24)
-        .onAppear { withAnimation(.bouncy(duration: 0.6)) { appeared = true } }
+        .padding(Space.xl)
+        .onAppear { withAnimation(.celebrate) { appeared = true } }
     }
 
     private func stat(_ t: String, _ v: String) -> some View {
-        HStack { Text(t).foregroundStyle(.secondary); Spacer(); Text(v).font(.headline).monospacedDigit() }.padding(.vertical, 12)
+        HStack { Text(t).foregroundStyle(.inkSoft); Spacer(); Text(v).font(.ui(.headline)).monospacedDigit() }.padding(.vertical, Space.m)
     }
 }

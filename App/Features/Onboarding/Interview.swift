@@ -12,7 +12,7 @@ struct InterviewView: View {
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) { Button("Back", systemImage: "chevron.left") { confirmLeave = true } }
                 }
-                .safeAreaInset(edge: .top) { if app.store.isDemo { DemoTag().padding(.top, 4) } }
+                .safeAreaInset(edge: .top) { if app.store.isDemo { DemoTag().padding(.top, Space.xs) } }
                 .confirmationDialog("Go back to the start?", isPresented: $confirmLeave, titleVisibility: .visible) {
                     Button("Go back") { app.leave() }
                 } message: { Text(app.store.isDemo ? "The demo starts over next time." : "Your answers so far are kept for when you come back.") }
@@ -30,33 +30,33 @@ struct PlanReveal: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
+            VStack(alignment: .leading, spacing: Space.xl) {
                 if app.store.isDemo { DemoTag() }
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Your plan").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: Space.s) {
+                    Text("Your plan").font(.ui(.subheadline, .semibold)).foregroundStyle(.inkSoft)
                     Text(app.store.plan?.title ?? "").font(.display(.largeTitle)).fixedSize(horizontal: false, vertical: true)
-                    Text(app.store.plan?.summary ?? "").font(.title3).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text(app.store.plan?.summary ?? "").font(.ui(.title3)).foregroundStyle(.inkSoft).fixedSize(horizontal: false, vertical: true)
                 }
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: Space.m) {
                     SectionTitle("What you're promising")
                     ForEach(Array(promises.enumerated()), id: \.element.id) { i, c in
-                        HStack(spacing: 16) {
-                            Image(systemName: c.symbolName).font(.title3).foregroundStyle(Color.ember).frame(width: 30)
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(c.title).font(.headline)
-                                Text([c.phases.last { $0.schedule != nil }?.schedule?.label, c.detail].compactMap { $0 }.joined(separator: ". ")).font(.subheadline).foregroundStyle(.secondary)
+                        HStack(spacing: Space.l) {
+                            Image(systemName: c.symbolName).font(.ui(.title3)).foregroundStyle(Color.accent).frame(width: 30)
+                            VStack(alignment: .leading, spacing: Space.hair) {
+                                Text(c.title).font(.ui(.headline))
+                                Text([c.phases.last { $0.schedule != nil }?.schedule?.label, c.detail].compactMap { $0 }.joined(separator: ". ")).font(.ui(.subheadline)).foregroundStyle(.inkSoft)
                             }
                         }
                         .card()
                         .opacity(i < shown ? 1 : 0).offset(y: i < shown ? 0 : 16)
                     }
                 }
-                Text("Miss one and we carry on. Miss often and I'll change the plan.").foregroundStyle(.secondary).padding(.horizontal, 4)
+                Text("Miss one and we carry on. Miss often and I'll change the plan.").foregroundStyle(.inkSoft).padding(.horizontal, Space.xs)
             }
-            .padding(24)
+            .padding(Space.xl)
         }
         .safeAreaInset(edge: .bottom) {
-            VStack(spacing: 10) {
+            VStack(spacing: Space.s) {
                 Button("I'm in") {
                     Haptics.success()
                     if app.store.isDemo { DemoData.seedHistory(app.store) }
@@ -68,14 +68,14 @@ struct PlanReveal: View {
                     app.store.updateProfile { $0.committed = true }
                     app.tab = .coach
                 }
-                .font(.headline).foregroundStyle(.secondary).frame(minHeight: 44)
+                .font(.ui(.headline)).foregroundStyle(.inkSoft).frame(minHeight: 44)
             }
-            .padding(.horizontal, 24).padding(.vertical, 12).background(.bar)
+            .padding(.horizontal, Space.xl).padding(.vertical, Space.m).background(.overlay)
         }
         .background(Color.canvas.ignoresSafeArea())
         .task {
             for i in 0...promises.count {
-                withAnimation(.smooth(duration: 0.5)) { shown = i }
+                withAnimation(.reveal) { shown = i }
                 try? await Task.sleep(for: .milliseconds(160))
             }
         }

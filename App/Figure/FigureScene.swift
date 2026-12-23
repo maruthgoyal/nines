@@ -11,18 +11,6 @@ typealias SceneColor = UIColor
 
 /// Builds and animates one exercise. Everything is generated: no downloaded models.
 final class FigureScene: NSObject, SCNSceneRendererDelegate {
-    struct Look: Equatable {
-        var body: SIMD3<Float>
-        var accent: SIMD3<Float>
-        var metal: SIMD3<Float>
-        var pad: SIMD3<Float>
-        var floor: SIMD3<Float>
-        var dark: Bool
-
-        static let light = Look(body: [0.80, 0.80, 0.81], accent: [1.0, 0.27, 0.05], metal: [0.20, 0.20, 0.22], pad: [0.55, 0.55, 0.58], floor: [0.97, 0.97, 0.98], dark: false)
-        static let dark = Look(body: [0.46, 0.46, 0.48], accent: [1.0, 0.30, 0.07], metal: [0.62, 0.62, 0.65], pad: [0.20, 0.20, 0.22], floor: [0.12, 0.12, 0.13], dark: true)
-    }
-
     let scene = SCNScene()
     let camera = SCNNode()
     let movement: Movement
@@ -43,7 +31,7 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
         return Skin(data: d)
     }()
 
-    init(movement: Movement, look: Look, skin: Skin) {
+    init(movement: Movement, look: FigureLook, skin: Skin) {
         self.movement = movement
         super.init()
         scene.background.contents = SceneColor.clear
@@ -102,7 +90,7 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
         }
     }
 
-    private func addBody(_ skin: Skin, _ look: Look) {
+    private func addBody(_ skin: Skin, _ look: FigureLook) {
         let bind = Pose.bind.solve()
         func spots(_ ms: [Muscle]) -> [(V3, simd_quatf, V3)] {
             ms.flatMap(Self.regions).map { b, o, s in (bind[b].point(o), bind[b].rotation, s) }
@@ -129,7 +117,7 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
         let m = SCNMaterial()
         m.lightingModel = .physicallyBased
         m.diffuse.contents = SceneColor.white
-        m.roughness.contents = 0.62
+        m.roughness.contents = look.bodyRoughness
         m.metalness.contents = 0.0
         g.materials = [m]
 
@@ -180,9 +168,9 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
         return s
     }
 
-    private func barbell(_ look: Look, plates: Bool) -> SCNNode {
+    private func barbell(_ look: FigureLook, plates: Bool) -> SCNNode {
         let n = SCNNode(), x = V3(1, 0, 0)
-        let steel = material(look.metal, rough: 0.3, metal: 0.75), rubber = material(look.dark ? [0.26, 0.26, 0.28] : [0.16, 0.16, 0.18], rough: 0.7)
+        let steel = material(look.metal, rough: 0.3, metal: 0.75), rubber = material(look.rubber, rough: 0.7)
         n.addChildNode(node(rod(0.0135, plates ? 1.5 : 0.95), steel, along: x))
         guard plates else { return n }
         for s: Float in [1, -1] {
@@ -196,9 +184,9 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
         return n
     }
 
-    private func dumbbell(_ look: Look, along axis: V3) -> SCNNode {
+    private func dumbbell(_ look: FigureLook, along axis: V3) -> SCNNode {
         let n = SCNNode(), inner = SCNNode()
-        let steel = material(look.metal, rough: 0.3, metal: 0.75), rubber = material(look.dark ? [0.26, 0.26, 0.28] : [0.16, 0.16, 0.18], rough: 0.7)
+        let steel = material(look.metal, rough: 0.3, metal: 0.75), rubber = material(look.rubber, rough: 0.7)
         inner.addChildNode(node(rod(0.014, 0.2), steel))
         for s: Float in [1, -1] {
             let g = SCNCylinder(radius: 0.05, height: 0.075)
@@ -210,8 +198,8 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
         return n
     }
 
-    private func kettlebell(_ look: Look) -> SCNNode {
-        let n = SCNNode(), iron = material(look.dark ? [0.28, 0.28, 0.30] : [0.16, 0.16, 0.18], rough: 0.5, metal: 0.2)
+    private func kettlebell(_ look: FigureLook) -> SCNNode {
+        let n = SCNNode(), iron = material(look.rubber, rough: 0.5, metal: 0.2)
         let ball = SCNSphere(radius: 0.095)
         ball.segmentCount = 48
         n.addChildNode(node(ball, iron, at: V3(0, -0.15, 0)))
@@ -223,14 +211,14 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
         return n
     }
 
-    private func pad(_ size: V3, _ look: Look) -> SCNNode {
+    private func pad(_ size: V3, _ look: FigureLook) -> SCNNode {
         node(SCNBox(width: CGFloat(size.x), height: CGFloat(size.y), length: CGFloat(size.z), chamferRadius: CGFloat(min(size.y, size.z) * 0.35)), material(look.pad, rough: 0.75))
     }
-    private func leg(_ look: Look, _ at: V3, _ height: Float) -> SCNNode {
+    private func leg(_ look: FigureLook, _ at: V3, _ height: Float) -> SCNNode {
         node(SCNBox(width: 0.045, height: CGFloat(height), length: 0.045, chamferRadius: 0.01), material(look.metal, rough: 0.35, metal: 0.6), at: V3(at.x, height / 2, at.z))
     }
 
-    private func add(_ p: Prop, _ look: Look) {
+    private func add(_ p: Prop, _ look: FigureLook) {
         func track(_ n: SCNNode, _ f: @escaping (Pose) -> Frame) { scene.rootNode.addChildNode(n); moving.append((n, f)) }
         func middle(_ p: Pose) -> V3 { (p.handL.at + p.handR.at) / 2 }
         let level = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)
@@ -310,7 +298,7 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
         return c.makeImage()!
     }()
 
-    private func addStage(_ look: Look) {
+    private func addStage(_ look: FigureLook) {
         // The floor fades into whatever is behind the view, so there's no disc edge.
         let ground = node(SCNPlane(width: 4.4, height: 4.4), material(look.floor, rough: 1), at: V3(0, -0.007, 0))
         ground.simdOrientation = simd_quatf(angle: -.pi / 2, axis: V3(1, 0, 0))
@@ -330,18 +318,18 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
             n.simdLook(at: V3(0, 0.6, 0))
             return n
         }
-        let key = light(.directional, look.dark ? 800 : 560, from: V3(2, 4, 2.6))
+        let key = light(.directional, CGFloat(look.key), from: V3(2, 4, 2.6))
         key.light!.castsShadow = true
         key.light!.shadowMode = .forward
         key.light!.shadowSampleCount = 24
         key.light!.shadowRadius = 9
         key.light!.shadowMapSize = CGSize(width: 2048, height: 2048)
-        key.light!.shadowColor = SceneColor(white: 0, alpha: look.dark ? 0.55 : 0.28)
+        key.light!.shadowColor = SceneColor(white: 0, alpha: CGFloat(look.shadow))
         key.light!.orthographicScale = 2.2
         scene.rootNode.addChildNode(key)
-        scene.rootNode.addChildNode(light(.directional, look.dark ? 420 : 150, from: V3(-3, 2, -2.5)))
-        scene.rootNode.addChildNode(light(.directional, look.dark ? 130 : 90, from: V3(-3, 1.5, 3)))
-        scene.rootNode.addChildNode(light(.ambient, look.dark ? 230 : 330, from: V3(0, 3, 0)))
+        scene.rootNode.addChildNode(light(.directional, CGFloat(look.rim), from: V3(-3, 2, -2.5)))
+        scene.rootNode.addChildNode(light(.directional, CGFloat(look.fill), from: V3(-3, 1.5, 3)))
+        scene.rootNode.addChildNode(light(.ambient, CGFloat(look.ambient), from: V3(0, 3, 0)))
     }
 
     private func frameCamera() {

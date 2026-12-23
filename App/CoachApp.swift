@@ -15,7 +15,7 @@ struct CoachApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView().environment(app).tint(.ember)
+            RootView().environment(app).font(.ui(.body)).tint(.accent)
                 #if DEBUG
                 .task { await DebugLaunch.run(app) }
                 #endif
@@ -41,9 +41,9 @@ struct RootView: View {
             else if app.store.isRevealing { PlanReveal().transition(.opacity) }
             else { MainView().transition(.opacity) }
         }
-        .animation(.smooth(duration: 0.45), value: app.mode)
-        .animation(.smooth(duration: 0.45), value: app.store.profile.onboarded)
-        .animation(.smooth(duration: 0.45), value: app.store.isRevealing)
+        .animation(.reveal, value: app.mode)
+        .animation(.reveal, value: app.store.profile.onboarded)
+        .animation(.reveal, value: app.store.isRevealing)
         .alert("Storage problem", isPresented: .constant(app.storageProblem != nil && app.mode != nil)) { } message: { Text(app.storageProblem ?? "") }
     }
 }
@@ -66,7 +66,7 @@ struct MainView: View {
         .sheet(item: Binding(get: { app.showSession ? nil : app.sheet }, set: { app.sheet = $0 })) { SheetContent(sheet: $0) }
         .onReceive(clock) { _ in app.tick() }
         .safeAreaInset(edge: .top, spacing: 0) {
-            if let e = app.store.saveError { Text(e).font(.footnote).padding(8).frame(maxWidth: .infinity).background(Color.raised) }
+            if let e = app.store.saveError { Text(e).font(.ui(.footnote)).padding(Space.s).frame(maxWidth: .infinity).background(Color.raised) }
         }
     }
 }
@@ -92,17 +92,17 @@ private struct SessionAccessory: ViewModifier {
         if let s = app.store.activeSession {
             content.tabViewBottomAccessory {
                 Button { app.showSession = true } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: "figure.strengthtraining.traditional").foregroundStyle(Color.ember)
+                    HStack(spacing: Space.s) {
+                        Image(systemName: "figure.strengthtraining.traditional").foregroundStyle(Color.accent)
                         Text(s.current?.exercise.name ?? "All sets done").fontWeight(.semibold).lineLimit(1)
                         Spacer()
                         if let t = s.timer, t.pausedRemaining == nil, t.endsAt > .now {
                             Text(timerInterval: Date.now...t.endsAt, countsDown: true).monospacedDigit().frame(width: 52, alignment: .trailing)
                         } else {
-                            Text("\(s.doneCount)/\(s.totalCount)").monospacedDigit().foregroundStyle(.secondary)
+                            Text("\(s.doneCount)/\(s.totalCount)").monospacedDigit().foregroundStyle(.inkSoft)
                         }
                     }
-                    .font(.subheadline).padding(.horizontal, 16).contentShape(.rect)
+                    .font(.ui(.subheadline)).padding(.horizontal, Space.l).contentShape(.rect)
                 }
                 .buttonStyle(.plain).accessibilityLabel("Back to workout")
             }

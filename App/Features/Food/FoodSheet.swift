@@ -20,24 +20,24 @@ struct FoodSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
+                VStack(alignment: .leading, spacing: Space.xl) {
                     if let photo {
                         AttachmentThumb(attachment: photo, size: 200).frame(maxWidth: .infinity)
-                            .overlay(alignment: .bottom) { Button("Remove photo") { self.photo = nil }.font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(minHeight: 36).background(.regularMaterial, in: .capsule).padding(10) }
+                            .overlay(alignment: .bottom) { Button("Remove photo") { self.photo = nil }.font(.ui(.subheadline, .semibold)).padding(.horizontal, Space.m).frame(minHeight: 36).background(.overlay, in: .capsule).padding(Space.s) }
                     } else {
-                        HStack(spacing: 12) {
+                        HStack(spacing: Space.m) {
                             if UIImagePickerController.isSourceTypeAvailable(.camera) { Button { camera = true } label: { tile("Snap it", "camera.fill") }.buttonStyle(.plain) }
                             PhotosPicker(selection: $picked, matching: .images) { tile("Pick a photo", "photo.fill") }.buttonStyle(.plain)
                         }
                     }
-                    TextField(photo == nil ? "Or just say what you ate" : "Anything I can't see? Oil, sauce, seconds", text: $text, axis: .vertical).lineLimit(2...5).focused($focused).padding(18).background(Color.surface, in: .rect(cornerRadius: 22, style: .continuous))
-                    if let problem { Text(problem).font(.subheadline).foregroundStyle(.secondary) }
+                    TextField(photo == nil ? "Or just say what you ate" : "Anything I can't see? Oil, sauce, seconds", text: $text, axis: .vertical).lineLimit(2...5).focused($focused).padding(Space.l).background(Color.surface, in: .corner(.field))
+                    if let problem { Text(problem).font(.ui(.subheadline)).foregroundStyle(.inkSoft) }
                     if !usual.isEmpty, photo == nil, text.isEmpty {
-                        VStack(alignment: .leading, spacing: 12) {
+                        VStack(alignment: .leading, spacing: Space.m) {
                             SectionTitle("Same again")
                             VStack(spacing: 0) {
                                 ForEach(Array(usual.enumerated()), id: \.element.id) { i, f in
-                                    if i > 0 { Divider().padding(.leading, 18) }
+                                    if i > 0 { Divider().padding(.leading, Space.l) }
                                     Button {
                                         app.store.saveFood(FoodEntry(at: .now, title: f.title, detail: f.detail, nutrients: f.nutrients, estimated: f.estimated))
                                         Haptics.success()
@@ -46,25 +46,25 @@ struct FoodSheet: View {
                                         HStack {
                                             Text(f.title).multilineTextAlignment(.leading)
                                             Spacer()
-                                            if let k = f.nutrients["kcal"] { Text("\(Fmt.number(k.rounded())) kcal").font(.subheadline).foregroundStyle(.secondary).monospacedDigit() }
-                                            Image(systemName: "plus").font(.subheadline.weight(.semibold)).foregroundStyle(Color.ember)
+                                            if let k = f.nutrients["kcal"] { Text("\(Fmt.number(k.rounded())) kcal").font(.ui(.subheadline)).foregroundStyle(.inkSoft).monospacedDigit() }
+                                            Image(systemName: "plus").font(.ui(.subheadline, .semibold)).foregroundStyle(Color.accent)
                                         }
-                                        .padding(.horizontal, 18).frame(minHeight: 52).contentShape(.rect)
+                                        .padding(.horizontal, Space.l).frame(minHeight: 52).contentShape(.rect)
                                     }
                                     .buttonStyle(.plain)
                                 }
                             }
-                            .background(Color.surface, in: .rect(cornerRadius: 24, style: .continuous))
+                            .background(Color.surface, in: .corner(.card))
                         }
                     }
                 }
-                .padding(20)
+                .padding(Space.xl)
             }
             .background(Color.canvas.ignoresSafeArea())
             .navigationTitle("Add food").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarLeading) { Button("Close", systemImage: "xmark") { dismiss() } } }
             .safeAreaInset(edge: .bottom) {
-                if photo != nil || !text.isEmpty { Button("Log it") { send() }.buttonStyle(.primary).padding(20).disabled(app.coach.isWorking) }
+                if photo != nil || !text.isEmpty { Button("Log it") { send() }.buttonStyle(.primary).padding(Space.xl).disabled(app.coach.isWorking) }
             }
             .onChange(of: picked) { _, p in
                 guard let p else { return }
@@ -78,8 +78,8 @@ struct FoodSheet: View {
     }
 
     private func tile(_ t: String, _ s: String) -> some View {
-        VStack(spacing: 10) { Image(systemName: s).font(.title2).foregroundStyle(Color.ember); Text(t).font(.headline) }
-            .frame(maxWidth: .infinity, minHeight: 120).background(Color.surface, in: .rect(cornerRadius: 24, style: .continuous)).contentShape(.rect)
+        VStack(spacing: Space.s) { Image(systemName: s).font(.ui(.title2)).foregroundStyle(Color.accent); Text(t).font(.ui(.headline)) }
+            .frame(maxWidth: .infinity, minHeight: 120).background(Color.surface, in: .corner(.card)).contentShape(.rect)
     }
 
     private func send() {

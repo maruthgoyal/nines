@@ -68,33 +68,33 @@ struct MovementView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
+                VStack(alignment: .leading, spacing: Space.xl) {
                     FigureView(movement: movement, playing: playing, speed: slow ? 0.4 : 1).id(reset)
-                        .frame(height: 400).background(Color.surface, in: .rect(cornerRadius: 28, style: .continuous)).clipShape(.rect(cornerRadius: 28, style: .continuous))
+                        .frame(height: 400).background(Color.surface, in: .corner(.hero)).clipShape(.corner(.hero))
                         .overlay(alignment: .bottom) {
-                            HStack(spacing: 10) {
+                            HStack(spacing: Space.s) {
                                 control(playing ? "Pause" : "Play", playing ? "pause.fill" : "play.fill") { playing.toggle() }
                                 control(slow ? "Normal speed" : "Slow motion", slow ? "hare.fill" : "tortoise.fill") { slow.toggle() }
                                 control("Reset view", "arrow.counterclockwise") { reset += 1 }
                             }
-                            .padding(14)
+                            .padding(Space.m)
                         }
-                    VStack(alignment: .leading, spacing: 16) {
+                    VStack(alignment: .leading, spacing: Space.l) {
                         ForEach(Array(movement.steps.enumerated()), id: \.offset) { i, s in
-                            HStack(alignment: .firstTextBaseline, spacing: 14) {
-                                Text("\(i + 1)").font(.display(.headline)).foregroundStyle(Color.ember).frame(width: 20)
+                            HStack(alignment: .firstTextBaseline, spacing: Space.m) {
+                                Text("\(i + 1)").font(.display(.headline)).foregroundStyle(Color.accent).frame(width: 20)
                                 Text(s)
                             }
                         }
                     }
-                    .card(20)
-                    VStack(alignment: .leading, spacing: 10) {
+                    .card(Space.xl)
+                    VStack(alignment: .leading, spacing: Space.s) {
                         muscles("Main muscles", movement.primary)
                         if !movement.secondary.isEmpty { muscles("Also working", movement.secondary) }
                     }
-                    .padding(.horizontal, 4)
+                    .padding(.horizontal, Space.xs)
                 }
-                .padding(16)
+                .padding(Space.l)
             }
             .background(Color.canvas.ignoresSafeArea())
             .navigationTitle(movement.name).navigationBarTitleDisplayMode(.inline)
@@ -104,14 +104,14 @@ struct MovementView: View {
 
     private func control(_ name: String, _ symbol: String, _ run: @escaping () -> Void) -> some View {
         Button(action: run) { Image(systemName: symbol).frame(width: 44, height: 44).contentShape(.circle) }
-            .foregroundStyle(.primary).glassEffect(.regular.interactive(), in: .circle).accessibilityLabel(name)
+            .foregroundStyle(.ink).floating(.circle).accessibilityLabel(name)
     }
     private func muscles(_ title: String, _ m: [Muscle]) -> some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(title).foregroundStyle(.secondary).frame(width: 120, alignment: .leading)
+            Text(title).foregroundStyle(.inkSoft).frame(width: 120, alignment: .leading)
             Text(m.map(\.rawValue).joined(separator: ", ").capitalizedFirst)
         }
-        .font(.subheadline)
+        .font(.ui(.subheadline))
     }
 }
 
@@ -127,14 +127,14 @@ struct ExerciseDemo: View {
         if let m = movement {
             FigureView(movement: m).frame(height: height)
                 .overlay(alignment: .topTrailing) {
-                    Button { app.sheet = .movement(m.id) } label: { Image(systemName: "arrow.up.left.and.arrow.down.right").font(.subheadline).frame(width: 44, height: 44).contentShape(.circle) }
-                        .foregroundStyle(.secondary).accessibilityLabel("Open demo")
+                    Button { app.sheet = .movement(m.id) } label: { Image(systemName: "arrow.up.left.and.arrow.down.right").font(.ui(.subheadline)).frame(width: 44, height: 44).contentShape(.circle) }
+                        .foregroundStyle(.inkSoft).accessibilityLabel("Open demo")
                 }
         } else {
-            VStack(spacing: 10) {
-                Image(systemName: "figure.stand").font(.largeTitle).foregroundStyle(.tertiary)
-                Text("No 3D demo for this one yet").font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
-                Button("Ask how to do it") { app.coach.send("How do I do \(exercise.name)? Talk me through it."); if app.showSession { app.sheet = .sessionChat } else { app.tab = .coach } }.font(.subheadline.weight(.semibold))
+            VStack(spacing: Space.s) {
+                Image(systemName: "figure.stand").font(.ui(.largeTitle)).foregroundStyle(.inkFaint)
+                Text("No 3D demo for this one yet").font(.ui(.subheadline, .medium)).foregroundStyle(.inkSoft)
+                Button("Ask how to do it") { app.coach.send("How do I do \(exercise.name)? Talk me through it."); if app.showSession { app.sheet = .sessionChat } else { app.tab = .coach } }.font(.ui(.subheadline, .semibold))
             }
             .frame(maxWidth: .infinity).frame(height: height)
         }

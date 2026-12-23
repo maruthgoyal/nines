@@ -1,26 +1,26 @@
 import SwiftUI
 
 extension View {
-    func card(_ padding: CGFloat = 18) -> some View {
+    func card(_ padding: CGFloat = Space.l) -> some View {
         self.padding(padding).frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.surface, in: .rect(cornerRadius: 24, style: .continuous))
+            .background(Color.surface, in: .corner(.card))
     }
 }
 
 struct PrimaryButton: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.font(.headline).foregroundStyle(.white).frame(maxWidth: .infinity, minHeight: 54)
-            .background(Color.ember.opacity(enabled ? 1 : 0.35), in: .capsule)
-            .scaleEffect(configuration.isPressed ? 0.97 : 1).animation(.snappy(duration: 0.18), value: configuration.isPressed)
+        configuration.label.font(.ui(.headline)).foregroundStyle(.onAccent).frame(maxWidth: .infinity, minHeight: 54)
+            .background(Color.accent.opacity(enabled ? 1 : 0.35), in: .capsule)
+            .scaleEffect(configuration.isPressed ? 0.97 : 1).animation(.quick, value: configuration.isPressed)
     }
 }
 
 struct QuietButton: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.font(.headline).foregroundStyle(.primary).frame(maxWidth: .infinity, minHeight: 54)
+        configuration.label.font(.ui(.headline)).foregroundStyle(.ink).frame(maxWidth: .infinity, minHeight: 54)
             .background(Color.raised, in: .capsule)
-            .scaleEffect(configuration.isPressed ? 0.97 : 1).animation(.snappy(duration: 0.18), value: configuration.isPressed)
+            .scaleEffect(configuration.isPressed ? 0.97 : 1).animation(.quick, value: configuration.isPressed)
     }
 }
 
@@ -33,11 +33,11 @@ struct SectionTitle: View {
     init(_ title: String, detail: String? = nil) { self.title = title; self.detail = detail }
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(title).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
+            Text(title).font(.ui(.title3, .semibold)).accessibilityAddTraits(.isHeader)
             Spacer()
-            if let detail { Text(detail).font(.subheadline).foregroundStyle(.secondary).monospacedDigit() }
+            if let detail { Text(detail).font(.ui(.subheadline)).foregroundStyle(.inkSoft).monospacedDigit() }
         }
-        .padding(.horizontal, 4)
+        .padding(.horizontal, Space.xs)
     }
 }
 
@@ -53,8 +53,8 @@ struct NinesText: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 0) {
-            Text(attributed).font(.system(size: size * min(scale, 1.4), weight: .bold).width(.expanded)).monospacedDigit().contentTransition(.numericText())
-            Text("%").font(.system(size: size * 0.42 * min(scale, 1.4), weight: .semibold).width(.expanded)).foregroundStyle(.secondary)
+            Text(attributed).font(.display(size: size * min(scale, 1.4), .bold)).monospacedDigit().contentTransition(.numericText())
+            Text("%").font(.display(size: size * 0.42 * min(scale, 1.4), .semibold)).foregroundStyle(.inkSoft)
         }
         .lineLimit(1).minimumScaleFactor(0.5)
         .accessibilityElement().accessibilityLabel("\(digits) percent")
@@ -64,7 +64,7 @@ struct NinesText: View {
         var out = AttributedString(), n = 0
         for c in digits {
             var a = AttributedString(String(c))
-            if c != ".", n < lit || rate >= 1 { a.foregroundColor = .ember; n += 1 }
+            if c != ".", n < lit || rate >= 1 { a.foregroundColor = .accent; n += 1 }
             out += a
         }
         return out
@@ -79,13 +79,13 @@ struct OutcomeMark: View {
     var body: some View {
         ZStack {
             switch outcome {
-            case .kept(let f) where f >= 1: Circle().fill(Color.ember)
+            case .kept(let f) where f >= 1: Circle().fill(Color.accent)
             case .kept(let f):
-                Circle().fill(Color.ember.opacity(0.22))
-                Circle().trim(from: 0, to: f).stroke(Color.ember, lineWidth: size * 0.5).rotationEffect(.degrees(-90)).padding(size * 0.25)
-            case .honestMiss: Circle().strokeBorder(Color.secondary, lineWidth: max(1.5, size * 0.16))
-            case .unlogged: Circle().fill(Color.secondary.opacity(0.45)).frame(width: size * 0.36, height: size * 0.36)
-            case .excused: Capsule().fill(Color.secondary.opacity(0.5)).frame(width: size * 0.7, height: max(1.5, size * 0.16))
+                Circle().fill(Color.accentSoft)
+                Circle().trim(from: 0, to: f).stroke(Color.accent, lineWidth: size * 0.5).rotationEffect(.degrees(-90)).padding(size * 0.25)
+            case .honestMiss: Circle().strokeBorder(Color.inkSoft, lineWidth: max(1.5, size * 0.16))
+            case .unlogged: Circle().fill(Color.inkGhost).frame(width: size * 0.36, height: size * 0.36)
+            case .excused: Capsule().fill(Color.inkGhost).frame(width: size * 0.7, height: max(1.5, size * 0.16))
             case .pending: Circle().strokeBorder(Color.hairline, lineWidth: max(1.5, size * 0.12))
             case nil: Color.clear
             }
@@ -135,13 +135,7 @@ struct FlowLayout: Layout {
 struct DemoTag: View {
     var body: some View {
         Label("Demo. Sample data and a scripted coach.", systemImage: "theatermasks")
-            .font(.footnote.weight(.medium)).foregroundStyle(.secondary)
-            .padding(.horizontal, 12).padding(.vertical, 7).background(Color.raised, in: .capsule)
+            .font(.ui(.footnote, .medium)).foregroundStyle(.inkSoft)
+            .padding(.horizontal, Space.m).padding(.vertical, Space.s).background(Color.raised, in: .capsule)
     }
-}
-
-enum Haptics {
-    static func success() { UINotificationFeedbackGenerator().notificationOccurred(.success) }
-    static func tap() { UIImpactFeedbackGenerator(style: .medium).impactOccurred() }
-    static func soft() { UIImpactFeedbackGenerator(style: .soft).impactOccurred() }
 }
