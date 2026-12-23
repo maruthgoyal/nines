@@ -65,6 +65,44 @@ final class ToolTests: XCTestCase {
         XCTAssertEqual(store.workout("full-a")!.exercises.filter { $0.name == "Leg press" }.count, 0, "a live edit must not touch the plan")
     }
 
+    func testOfferingASwapChangesNothingUntilTheyChoose() async throws {
+        await ok("set_plan", DemoData.plan)
+        _ = await fails("offer_swap", ["exercise_id": "x", "exercise": ["name": "Leg press", "sets": [["reps": 12]]]])
+        await ok("start_workout", ["workout_id": "full-a"])
+        let before = store.activeSession!, squat = before.blocks[1].exercises[0]
+        let offer: JSON = ["exercise_id": .string(squat.id), "exercise": ["name": "Leg press", "sets": [["count": 2, "reps": 12]]]]
+        let r = await box.call("offer_swap", offer)
+        XCTAssertFalse(r.isError)
+        XCTAssertEqual(store.activeSession, before)
+        guard case .swap(let s)? = r.outcome.message?.link else { return XCTFail("no card") }
+        XCTAssertEqual(s.old, squat.name); XCTAssertEqual(s.new.name, "Leg press"); XCTAssertNil(s.taken)
+        for x in squat.sets { await ok("mark_set", ["set_id": .string(x.id), "status": "done"]) }
+        let m = await fails("offer_swap", offer)
+        XCTAssertTrue(m.contains("already finished"), m)
+    }
+
+    func testAFormFixIsOnlyDrawnOnJointsThatWereFound() async throws {
+        let fix: JSON = ["frame": 1, "side": "left", "part": "torso", "turn": -15]
+        _ = await fails("mark_form", fix)
+        var m = ChatMessage(role: .user, text: "Check my squat")
+        m.attachments = [Attachment(kind: .image, name: "Frame", mime: "image/jpeg")]
+        m.joints = [["leftHip": CGPoint(x: 0.4, y: 0.5), "leftShoulder": CGPoint(x: 0.5, y: 0.8)]]
+        store.appendChat(m)
+        let r = await box.call("mark_form", fix)
+        guard case .form(let f)? = r.outcome.message?.link else { return XCTFail(r.outcome.result.text) }
+        XCTAssertEqual([f.attachmentID, f.pivot, f.end], [m.attachments[0].id, "leftHip", "leftShoulder"])
+        _ = await fails("mark_form", ["frame": 2, "side": "left", "part": "torso", "turn": 5])
+        _ = await fails("mark_form", ["frame": 1, "side": "right", "part": "torso", "turn": 5])
+        _ = await fails("mark_form", ["frame": 1, "side": "left", "part": "shin", "turn": 5])
+    }
+
+    func testChatsSavedByAnOlderVersionStillLoad() throws {
+        let old = #"{"id":"a","role":"coach","text":"Hi","at":0,"attachments":[],"question":{"options":["Yes","No"],"multiple":true,"answered":false}}"#
+        let m = try JSONDecoder().decode(ChatMessage.self, from: Data(old.utf8))
+        XCTAssertEqual(m.question?.options, ["Yes", "No"])
+        XCTAssertNil(m.joints); XCTAssertNil(m.link)
+    }
+
     func testEditsAreAllOrNothing() async {
         await ok("set_plan", DemoData.plan)
         await ok("start_workout", ["workout_id": "full-a"])

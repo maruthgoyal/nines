@@ -134,4 +134,39 @@ final class ReliabilityTests: XCTestCase {
         XCTAssertEqual(mon.weekday, 1)
         XCTAssertEqual(mon.adding(6).weekStart, mon)
     }
+
+    func testTheDayFollowsThePhoneToANewTimeZone() {
+        XCTAssertEqual(Day.calendar.timeZone, .autoupdatingCurrent)
+        let was = Day.calendar
+        defer { Day.calendar = was }
+        let moment = ISO8601DateFormatter().date(from: "2026-03-02T09:00:00Z")!
+        Day.calendar.timeZone = TimeZone(identifier: "Asia/Tokyo")!      // 6pm
+        XCTAssertEqual(Day(containing: moment).key, "2026-03-02")
+        Day.calendar.timeZone = TimeZone(identifier: "America/Los_Angeles")!      // 1am, so still last night
+        XCTAssertEqual(Day(containing: moment).key, "2026-03-01")
+    }
+
+    func testDaysAreStillADayApartWhenTheClocksChange() {
+        let was = Day.calendar
+        defer { Day.calendar = was }
+        Day.calendar.timeZone = TimeZone(identifier: "America/Los_Angeles")!
+        for d in ["2026-03-07", "2026-10-31"] {
+            let a = Day(d)!
+            XCTAssertEqual((0..<4).map { a.days(until: a.adding($0)) }, [0, 1, 2, 3])
+            XCTAssertEqual(Set((0..<4).map { a.adding($0).key }).count, 4)
+        }
+    }
+
+    func testAPatternNeedsMostSlipsOnOneWeekday() {
+        let today = mon.adding(28)
+        func find(_ missed: Set<Int>) -> SlipPattern? {
+            SlipPattern.find(ReliabilityEngine(commitments: [promise(daily)], entries: (0..<28).map { log(mon.adding($0), missed.contains($0) ? .missed : .kept) }, today: today))
+        }
+        XCTAssertNil(find([]))
+        XCTAssertNil(find([5]), "one slip isn't a pattern")
+        XCTAssertEqual(find([5, 12, 19])?.weekday, 6)
+        XCTAssertEqual(find([5, 12, 19, 1])?.misses, 3)
+        XCTAssertEqual(find([5, 12, 19, 1])?.total, 4)
+        XCTAssertNil(find([0, 1, 2, 7, 9, 11]), "spread out isn't a pattern")
+    }
 }

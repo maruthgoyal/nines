@@ -9,6 +9,8 @@ struct Day: Hashable, Comparable, Codable, Sendable, CustomStringConvertible {
     static var calendar: Calendar = {
         var c = Calendar(identifier: .gregorian)
         c.firstWeekday = 2
+        // Follows the phone when they travel, even if the app stays open.
+        c.timeZone = .autoupdatingCurrent
         return c
     }()
 

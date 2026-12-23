@@ -191,7 +191,7 @@ final class FlowTests: XCTestCase {
     }
 
     func testOnboardingWithTheDemoCoach() {
-        launch(demo: nil, ["-mode", "none"], store: "uitest-new")
+        launch(demo: nil, ["-mode", "none"], store: "uitest-\(Int(Date.now.timeIntervalSince1970))")   // a finished run leaves an onboarded person behind
         see(button("Meet your coach")).tap()
         snap("welcome-2")
         see(button("Makes sense")).tap()

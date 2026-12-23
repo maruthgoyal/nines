@@ -43,6 +43,12 @@ enum DebugPort {
             let r = await app.coach.toolbox.call(n, c["input"] ?? [:])
             result = r.outcome.result; isError = r.isError
         }
+        switch c["health"]?.string {
+        case "seed": do { try await app.health.seedSamples(); result = "seeded" } catch { result = .string(error.localizedDescription) }
+        case "clear": try? await app.health.removeSamples(); result = "cleared"
+        default: break
+        }
+        if c["pending"]?.bool == true { result = .array(await app.reminders.pending().map(JSON.string)) }
         if let s = c["screen"]?.string {
             app.sheet = nil
             if s.hasPrefix("movement:") { app.sheet = .movement(String(s.dropFirst(9))) }

@@ -20,8 +20,12 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
         return s == .authorized || s == .provisional
     }
 
+    private var syncing: Task<Void, Never>?
+
+    /// One at a time, or an older run could put back a check-in that was just removed.
     func sync(_ checkIns: [CheckIn]) {
-        Task {
+        syncing = Task { [syncing] in
+            await syncing?.value
             let old = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix("checkin-") }
             center.removePendingNotificationRequests(withIdentifiers: old)
             // iOS keeps 64 pending notifications per app. Repeats are laid out ahead of time.
@@ -42,6 +46,16 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
             }
         }
     }
+
+    #if DEBUG
+    func pending() async -> [String] {
+        await syncing?.value
+        return await center.pendingNotificationRequests().map { r in
+            let at = (r.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate() ?? (r.trigger as? UNTimeIntervalNotificationTrigger)?.nextTriggerDate()
+            return "\(at?.formatted(date: .abbreviated, time: .shortened) ?? "now") \(r.content.title): \(r.content.body)"
+        }.sorted()
+    }
+    #endif
 
     func post(_ text: String) {
         let c = UNMutableNotificationContent()

@@ -132,6 +132,33 @@ final class HealthService: Sendable {
     }
 }
 
+#if DEBUG
+extension HealthService {
+    /// Two weeks of made-up numbers for trying Health in the simulator. Day n back: 8000 + 100n steps (from two overlapping entries),
+    /// 7.5 h asleep (watch and ring both reporting it), resting heart rate 58, and 80 + 0.1n kg.
+    func seedSamples() async throws {
+        let steps = HKQuantityType(.stepCount), rest = HKQuantityType(.restingHeartRate), mass = HKQuantityType(.bodyMass), sleep = HKCategoryType(.sleepAnalysis)
+        try await hk.requestAuthorization(toShare: [steps, rest, mass, sleep], read: [steps, rest, mass, sleep])
+        var s: [HKSample] = []
+        for n in 0..<14 {
+            let noon = Day.today.adding(-n).date, start = Day.today.adding(-n).start
+            let morning = min(noon.addingTimeInterval(-3 * 3600), .now.addingTimeInterval(-7200))
+            s.append(HKQuantitySample(type: steps, quantity: .init(unit: .count(), doubleValue: 5000), start: morning, end: morning.addingTimeInterval(1800)))
+            s.append(HKQuantitySample(type: steps, quantity: .init(unit: .count(), doubleValue: Double(3000 + 100 * n)), start: morning.addingTimeInterval(1800), end: morning.addingTimeInterval(3600)))
+            s.append(HKQuantitySample(type: rest, quantity: .init(unit: .count().unitDivided(by: .minute()), doubleValue: 58), start: morning, end: morning))
+            s.append(HKQuantitySample(type: mass, quantity: .init(unit: .gramUnit(with: .kilo), doubleValue: 80 + 0.1 * Double(n)), start: morning, end: morning))
+            for (a, b) in [(-4.0, 3.5), (-3.8, 3.4)] { s.append(HKCategorySample(type: sleep, value: HKCategoryValueSleepAnalysis.asleepCore.rawValue, start: start.addingTimeInterval(a * 3600), end: start.addingTimeInterval(b * 3600))) }
+        }
+        try await hk.save(s)
+    }
+    func removeSamples() async throws {
+        for t: HKSampleType in [HKQuantityType(.stepCount), HKQuantityType(.restingHeartRate), HKQuantityType(.bodyMass), HKCategoryType(.sleepAnalysis), HKObjectType.workoutType()] + Self.writes.filter({ $0 is HKQuantityType }) {
+            _ = try? await hk.deleteObjects(of: t, predicate: HKQuery.predicateForObjects(from: .default()))
+        }
+    }
+}
+#endif
+
 private extension HKWorkoutActivityType {
     var label: String {
         switch self {
