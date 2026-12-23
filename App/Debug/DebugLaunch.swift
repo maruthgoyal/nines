@@ -12,6 +12,17 @@ enum DebugLaunch {
     }
 
     @MainActor static func run(_ app: AppModel) async {
+        // `-fakekey 1 -filled 1`: a set-up person in live mode with a key that isn't one, for trying Change, Remove and Erase.
+        if Sandbox.name != nil, Sandbox.hidesKey, UserDefaults.standard.bool(forKey: "filled"), !app.store.isDemo {
+            app.store.wipe()
+            Keychain.setClaudeKey("sk-ant-made-up-for-testing-0000")
+            app.store.updatePrefs { $0.proactive = false }
+            app.store.updateProfile { $0.name = "Sam"; $0.facts = ["Trains at home", "Bad left knee", "Hates mornings"].map { .init(text: $0) }; $0.onboarded = true; $0.committed = true }
+            _ = await Toolbox(store: app.store, services: ToolServices(open: { _ in })).call("set_plan", DemoData.plan)
+            app.store.saveCheckIn(CheckIn(at: .now.addingTimeInterval(86400), message: "Made up"))
+            if let s = arg("screen"), let v = Screen(rawValue: s) { app.open(v) }
+            return
+        }
         // Never without a test database: this wipes what it opens.
         guard Sandbox.name != nil, let d = arg("demo"), app.store.isDemo || d == "welcome" else { return }
         if d == "welcome" { return }

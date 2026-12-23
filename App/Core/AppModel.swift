@@ -104,6 +104,8 @@ final class AppModel {
             guard let self, !store.isDemo, store.prefs.healthConnected else { return }
             Task { try? await health.save(f) }
         }
+        // A new promise that checks itself may already be met today.
+        store.onPlan = { [weak self] in Task { await self?.syncHealth() } }
         store.onCheckIns = { [weak self] c in self?.reminders.sync(c) }
         reminders.onOpen = { [weak self] in self?.tab = .coach }
 
@@ -162,6 +164,10 @@ final class AppModel {
     func connectHealth() async -> String? {
         do {
             try await health.connect()
+            if await health.sharesNothing() {
+                store.updatePrefs { $0.healthConnected = false }
+                return "Health isn't sharing anything yet. In the Health app, tap your picture, then Apps, and turn on what your coach can see."
+            }
             store.updatePrefs { $0.healthConnected = true }
             await syncHealth()
             return nil

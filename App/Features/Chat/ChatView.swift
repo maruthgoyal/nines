@@ -344,10 +344,10 @@ private struct LinkCard: View {
         .frame(maxWidth: 300)
     }
 
-    private func card(@ViewBuilder _ thumb: () -> some View, title: () -> String, detail: () -> String?, @ViewBuilder action: () -> some View) -> some View {
+    private func card(wide: CGFloat = 56, @ViewBuilder _ thumb: () -> some View, title: () -> String, detail: () -> String?, @ViewBuilder action: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: Space.m) {
             HStack(spacing: Space.m) {
-                thumb().frame(width: 56, height: 56)
+                thumb().frame(width: wide, height: 56)
                 VStack(alignment: .leading, spacing: Space.hair) {
                     Text(title()).display(19).lineLimit(3).minimumScaleFactor(0.8)
                     if let d = detail() { Text(d).font(.ui(.footnote)).foregroundStyle(.inkSoft) }
@@ -361,7 +361,7 @@ private struct LinkCard: View {
     }
 
     private func connection(_ symbol: String, _ title: String, _ action: String, done: Bool, _ run: @escaping () -> Void) -> some View {
-        card { Image(systemName: symbol).font(.icon(26, .semibold)) } title: { title } detail: { nil } action: {
+        card(wide: 32) { Image(systemName: symbol).font(.icon(26, .semibold)) } title: { title } detail: { nil } action: {
             if done { Text("On").foregroundStyle(.inkSoft).padding(.trailing, Space.s) } else { Button(action, action: run).buttonStyle(SolidButton(height: 46)).disabled(busy) }
         }
     }

@@ -29,6 +29,7 @@ final class Store {
     @ObservationIgnored var onSession: ((Session?) -> Void)?
     @ObservationIgnored var onSessionFinished: ((Session) -> Void)?
     @ObservationIgnored var onFood: ((FoodEntry) -> Void)?
+    @ObservationIgnored var onPlan: (() -> Void)?
     @ObservationIgnored var onCheckIns: (([CheckIn]) -> Void)?
 
     init(records: RecordStore, isDemo: Bool = false) {
@@ -85,6 +86,7 @@ final class Store {
         }
         plan = next
         records.put(.plan, key: "current", next)
+        onPlan?()
     }
 
     /// How a promise looks, not what it is, so this doesn't make a new version of the plan.

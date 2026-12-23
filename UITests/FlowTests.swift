@@ -190,6 +190,34 @@ final class FlowTests: XCTestCase {
         scroll(to: text("Trains in a full gym")); snap("settings-2")
     }
 
+    func testForgettingAMemoryCanBeUndone() {
+        launch("settings", demo: nil, ["-mode", "live", "-filled", "1", "-screen", "settings"], store: "uitest-filled")
+        let a = "Forget Trains at home", b = "Forget Bad left knee"
+        see(button("Forget Hates mornings")); scroll(to: button("Forget Hates mornings"))
+        button(b).tap(); button(a).tap()
+        XCTAssertEqual(app.buttons.matching(identifier: "Undo").count, 2); snap("forgot")
+        app.buttons.matching(identifier: "Undo").element(boundBy: 1).tap()
+        see(button(b)); see(button(a).exists ? button(b) : button("Undo")).tap(); see(button(a))
+        XCTAssertLessThan(button(a).frame.minY, button(b).frame.minY); XCTAssertLessThan(button(b).frame.minY, button("Forget Hates mornings").frame.minY)
+        button(b).tap(); sleep(7)
+        XCTAssertFalse(button("Undo").exists); XCTAssertFalse(button(b).exists)
+    }
+
+    func testKeyChangeRemoveAndErase() {
+        launch("settings", demo: nil, ["-mode", "live", "-filled", "1", "-screen", "settings"], store: "uitest-filled")
+        see(text("Settings")); scroll(to: button("Erase everything"))
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'sk-ant'")).firstMatch.exists, "No part of the key may show")
+        button("Change").tap(); see(button("Cancel")); snap("key-change"); button("Cancel").tap(); see(button("Change")).tap()
+        see(button("Remove")).tap(); XCTAssertTrue(button("Remove").waitForNonExistence(timeout: 4)); snap("key-removed")
+        scroll(to: button("Erase everything")); button("Erase everything").tap()
+        see(text("This can't be undone")); snap("erase")
+        app.buttons.matching(identifier: "Erase everything").allElementsBoundByIndex.last!.tap()
+        see(button("Meet your coach")); snap("erased")
+        // Gone after a restart too.
+        launch("settings", demo: nil, ["-mode", "live"], store: "uitest-filled")
+        sleep(4); XCTAssertFalse(button("piece-walk").exists); snap("erased-2")
+    }
+
     func testOnboardingWithTheDemoCoach() {
         launch(demo: nil, ["-mode", "none"], store: "uitest-\(Int(Date.now.timeIntervalSince1970))")   // a finished run leaves an onboarded person behind
         see(button("Meet your coach")).tap()

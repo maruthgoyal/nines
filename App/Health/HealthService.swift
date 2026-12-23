@@ -48,6 +48,15 @@ final class HealthService: Sendable {
         try await hk.requestAuthorization(toShare: Self.writes, read: Self.reads)
     }
 
+    /// iOS never says that reading was refused. But when saving was refused too and there's nothing to read, it's a no.
+    func sharesNothing() async -> Bool {
+        guard Self.writes.allSatisfy({ hk.authorizationStatus(for: $0) != .sharingAuthorized }) else { return false }
+        for m in [HealthMetric.steps, .sleep_hours, .active_kcal, .body_weight_kg, .resting_heart_rate] { if let v = try? await daily(m, days: 30), !v.isEmpty { return false } }
+        let from = Day.today.adding(-90).start
+        return ((try? await samples(.workoutType(), from: from)) ?? []).isEmpty
+    }
+    var canSaveWorkouts: Bool { hk.authorizationStatus(for: .workoutType()) == .sharingAuthorized }
+
     /// Daily values keyed by app day.
     func daily(_ metric: HealthMetric, days: Int, today: Day = .today) async throws -> [Day: Double] {
         let from = today.adding(1 - days).start
@@ -100,6 +109,7 @@ final class HealthService: Sendable {
             guard let m = HealthMetric(rawValue: name) else { continue }
             if m == .workouts {
                 let w = try await samples(.workoutType(), from: Day.today.adding(1 - days).start).compactMap { $0 as? HKWorkout }
+                guard !w.isEmpty else { out.append(.init(key: name, value: "No data. It may not be tracked, or access to it is off.")); continue }
                 out.append(.init(key: name, value: .array(w.suffix(60).map { w in
                     ["day": .string(Day(containing: w.startDate).key), "type": .num(Int(w.workoutActivityType.rawValue)), "name": .string(w.workoutActivityType.label), "minutes": .num((w.duration / 60).rounded()), "source": .string(w.sourceRevision.source.name)]
                 })))

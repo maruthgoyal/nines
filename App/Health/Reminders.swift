@@ -93,12 +93,30 @@ final class CalendarService: @unchecked Sendable {
 
     func connect() async -> Bool { (try? await events.requestFullAccessToEvents()) ?? false }
 
+    #if DEBUG
+    /// A made-up event tomorrow at 9, for trying the calendar in the simulator. `clear` takes it away again.
+    func seed(clear: Bool) throws {
+        let day = Day.today.adding(1).start
+        for e in events.events(matching: events.predicateForEvents(withStart: day, end: day.addingTimeInterval(86400), calendars: nil)) where e.title == "Made-up dentist" { try events.remove(e, span: .thisEvent) }
+        guard !clear else { return }
+        let e = EKEvent(eventStore: events)
+        e.title = "Made-up dentist"; e.startDate = day.addingTimeInterval(6 * 3600); e.endDate = day.addingTimeInterval(7 * 3600); e.calendar = events.defaultCalendarForNewEvents
+        try events.save(e, span: .thisEvent)
+    }
+    #endif
+
+    static func local(_ d: Date, _ dayOnly: Bool, zone: TimeZone = .current) -> String {
+        let c = Calendar(identifier: .gregorian).dateComponents(in: zone, from: d)
+        let day = String(format: "%04d-%02d-%02d", c.year!, c.month!, c.day!)
+        return dayOnly ? day : day + String(format: "T%02d:%02d", c.hour!, c.minute!)
+    }
+
     func busy(days: Int) throws -> JSON {
         guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else { throw StoreError("The calendar isn't connected. Offer the connect_calendar card.") }
         let p = events.predicateForEvents(withStart: .now, end: .now.addingTimeInterval(Double(days) * 86400), calendars: nil)
         return .array(events.events(matching: p).filter { $0.availability != .free }.prefix(150).map { e in
-            ["title": .string(e.title ?? "Busy"), "start": .string(e.startDate.formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false).timeZone(separator: .omitted))),
-             "end": .string(e.endDate.formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false).timeZone(separator: .omitted))), "all_day": .bool(e.isAllDay)]
+            // In the phone's own time, like every other time the coach sees.
+            ["title": .string(e.title ?? "Busy"), "start": .string(Self.local(e.startDate, e.isAllDay)), "end": .string(Self.local(e.endDate, e.isAllDay)), "all_day": .bool(e.isAllDay)]
         })
     }
 }

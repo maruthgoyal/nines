@@ -45,9 +45,11 @@ enum DebugPort {
         }
         switch c["health"]?.string {
         case "seed": do { try await app.health.seedSamples(); result = "seeded" } catch { result = .string(error.localizedDescription) }
+        case "connect": result = .string(await app.connectHealth() ?? "connected")
         case "clear": try? await app.health.removeSamples(); result = "cleared"
         default: break
         }
+        if let v = c["calendar"]?.string { do { try app.calendar.seed(clear: v == "clear"); result = "ok" } catch { result = .string(error.localizedDescription) } }
         if c["pending"]?.bool == true { result = .array(await app.reminders.pending().map(JSON.string)) }
         if let s = c["screen"]?.string {
             app.sheet = nil
