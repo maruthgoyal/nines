@@ -9,7 +9,7 @@ Screens at 2x are in `design/screens/`. The font and its licence are beside this
 
 1. A day is a patchwork block. Each promise due that day is one piece of it.
 2. A workout is a log cabin block. The warmup is the centre, and each set adds one strip outward. The cooldown is the last strip.
-3. Cloth colour means *which promise*, *which exercise* or, on meal screens only, *which recipe*. It never means good or bad, and there is no red-for-bad or green-for-good.
+3. Cloth colour means *which promise*, *which exercise* or, on meal screens only, *which recipe*. It never means good or bad, and there is no red-for-bad or green-for-good. Weight plates are the one exception: they have their own colors, set by weight.
 4. A logged miss is sewn in as plain cloth with visible stitches. Silence is a hole. The two must never look alike.
 5. Nothing assumes a structure. Any number of promises and any number of sets makes a valid block.
 
@@ -236,7 +236,7 @@ Promise detail, past session and food history. Use the roles above.
 
 ## Workout additions (2026-12-24): plates, hands-free, animations made on the spot
 
-Screens are in `design/screens/`, each with a dark version ending in `Night`: SetPlates, PlateStates, Voice, VoiceUnsure, VoiceStates, SetMaking, MoveMaking, MoveFailed, SettingsTraining. LockPlates is dark only. The figures are stand-ins for the app's own 3D body.
+Screens are in `design/screens/`, each with a dark version ending in `Night`: SetPlates, PlateStates, PlateColors, Voice, VoiceUnsure, VoiceStates, SetMaking, MoveMaking, MoveFailed, SettingsTraining. LockPlates is dark only. The figures are stand-ins for the app's own 3D body.
 
 ### Plates on the bar
 
@@ -245,16 +245,40 @@ Shown on the set screen for any exercise loaded on a bar. Other exercises keep t
 - **Where.** The stage stays 452 pt. The figure gets the top 292, and the band below it is 160 pt in the cloth darkened 22% (the floor colour). All text on the band uses the cloth's text colour.
 - **Line.** Gabarito 28, 800, 20 pt from the left, 14 pt from the band's top. The bar's own weight sits at the right in SF 15. If the line doesn't fit, drop the bar's weight first, then shrink the line to no less than 20.
 - **Drawing.** One end of the bar, centred 104 pt down the band. Shaft 7 pt thick from the left edge, collar 9 by 30, sleeve 14 pt thick from x 65 to 368. Metal is the text colour at 50%. The first plate starts at x 70, plates are 3 pt apart, heaviest nearest the collar.
-- **Plates** are #F7F1F4 with ink numbers in both modes, corner radius 4, a stitch line 4.5 pt in on plates taller than 50 pt. They never use cloth colours, because colour means an exercise here, and they never use the gym colour code.
+- **Plates are color coded by weight** (Maruth asked for this; it replaces the all off-white plates). Same colors in light and dark, on every cloth. Corner radius 4. Every plate has a 2 pt #F7F1F4 edge inside its size, so a blue plate still stands out on navy and a red one on crimson. The fill starts inside that edge with radius 2.5. Plates taller than 50 pt get a stitch line 5.5 pt in: white at 60% on red and blue, ink at 42% on the rest.
+- The number is always on the plate. Color is never the only way to tell plates apart. Three-digit labels such as "1.25" drop to 15 pt.
+- Plate colors are their own small set. Don't use cloth colors for plates or plate colors for anything else. The band, line and Done button keep the exercise's cloth.
 
-| lb | kg | Height | Width |
+| Plate color | Fill | Number |
+|---|---|---|
+| red | #D12A2F | #FFFFFF |
+| blue | #2F62D0 | #FFFFFF |
+| yellow | #F6C71E | #1D1519 |
+| green | #43AE66 | #1D1519 |
+| white | #F7F1F4 | #1D1519 |
+| gray | #A79AA2 | #1D1519 |
+
+| lb | Color | Height | Width |
 |---|---|---|---|
-| 45 | 25, 20 | 88 | 50 |
-| 35 | 15 | 78 | 48 |
-| 25 | | 66 | 46 |
-| 10 | 10 | 52 | 44 |
-| 5 | 5 | 42 | 40 |
-| 2.5 | 2.5, 1.25 | 36 | 40 |
+| 55 | red | 88 | 50 |
+| 45 | blue | 88 | 50 |
+| 35 | yellow | 78 | 48 |
+| 25 | green | 66 | 46 |
+| 10 | white | 52 | 44 |
+| 5 | red | 42 | 40 |
+| 2.5 | gray | 36 | 40 |
+
+| kg | Color | Height | Width |
+|---|---|---|---|
+| 25 | red | 88 | 50 |
+| 20 | blue | 88 | 50 |
+| 15 | yellow | 78 | 48 |
+| 10 | green | 52 | 44 |
+| 5 | white | 42 | 40 |
+| 2.5 | red | 36 | 40 |
+| 1.25 | gray | 36 | 40 |
+
+Any other plate is gray, at the size of the nearest lighter plate in the table. See PlateColors.
 
 Up to eight plates are drawn one by one, narrowing together to no less than 32 pt so they fit. With nine or more, equal plates join into one 120 pt block marked "10 ×9". If the blocks still don't fit, narrow them together.
 
@@ -308,7 +332,7 @@ One rule carries everything: **a solid ink bar means the microphone is on, and a
 
 ### Settings (SettingsTraining)
 
-- **Bar and plates.** Weights moves here from Coach. Then Bar, "Plates you have" (52 pt tiles, ink when owned, dashed when not), and "Limited pairs", which adds a stepper for each plate. Changing the units swaps the plate list.
+- **Bar and plates.** Weights moves here from Coach. Then Bar, "Plates you have" (52 pt tiles, four to a row, 8 pt apart; the plate's own color when owned, dashed with no fill when not; 55 starts as not owned; the white tile gets a 2 pt line-colored border in light), and "Limited pairs", which adds a stepper for each plate. Changing the units swaps the plate list.
 - **Hands-free.** Voice in workouts (off hides the headphones button), Listen to me (off means it only talks), Start with every workout (off at first).
 - **Sounds.** Message sound, then Timer sounds, which moves here from Coach.
 
