@@ -206,9 +206,10 @@ final class AppModel {
 
     /// Called whenever the app comes forward, and by iOS in the background when it allows.
     func wake(background: Bool = false) async {
-        guard mode != nil, store.profile.onboarded else { return }
+        guard mode != nil else { return }
         let allowed = await reminders.isAllowed()
         if store.prefs.notifications != allowed { store.updatePrefs { $0.notifications = allowed } }
+        guard store.profile.onboarded else { return }
         tick()
         store.settleChecks()
         await syncHealth()

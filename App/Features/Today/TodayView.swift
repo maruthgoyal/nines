@@ -51,7 +51,7 @@ private struct LatestTexts: View {
     let day: Day
 
     var body: some View {
-        let said = app.store.chat.filter { $0.role != .activity }.suffix(8).reversed().prefix { $0.role == .coach && Day(containing: $0.at) == day }.filter { !$0.text.isEmpty }.prefix(2).reversed()
+        let said = app.store.latestTexts(on: day)
         if !said.isEmpty {
             Button { app.tab = .coach } label: { CoachTexts(texts: said.map(\.text)) }
                 .buttonStyle(.plain).padding(.horizontal, Space.l).accessibilityHint("Opens the chat")

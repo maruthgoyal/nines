@@ -1,11 +1,12 @@
 # What was tested, and how
 
-All of this ran on iOS 27.2 simulators in December 2026. Nothing has run on a real iPhone yet.
+All of this ran on iOS 27.2 simulators in December 2026. On a real iPhone 18 Pro, the app has only been installed and opened, and it stayed open for 40 seconds.
 All food, body scans, photos, videos, Health readings and calendar events used in testing were made up.
 
 - **Tap-through**: a UI test in `UITests/FlowTests.swift` taps the real app, using the demo coach.
 - **Logic**: a unit test in `Tests/`.
 - **Live**: a conversation with the real coach, in a separate test database.
+- **Scripted**: the live coach's own code, with a made-up key and scripted replies in place of the internet.
 - **Seen**: checked on screen, in a screenshot or a recording.
 
 ## Results
@@ -13,8 +14,9 @@ All food, body scans, photos, videos, Health readings and calendar events used i
 | Area | What was checked | How |
 |---|---|---|
 | Onboarding | Start to finish, choices and typed answers, Send appears on the first pick, wrong key explained | Tap-through, live |
+| Setup with a bad connection | Lost during a reply, while answering, and while the plan is built, then reconnecting or reopening the app: no answer lost, no dead end, one plan | Tap-through (scripted), logic |
 | Coach tools | Every tool at least once, with real replies | Live, logic |
-| Changing the plan | Add, drop, pause, move or lift a pause, go back to an earlier version, promises that haven't started keep their dates | Live, logic |
+| Changing the plan | Add, drop, pause, move or lift a pause, go back to an earlier version, promises that haven't started keep their dates | Live, scripted, logic |
 | Workouts | Whole workout, early finish, misses, undo, double tap, timers, rest, holds, swaps, shortening, surviving a force quit | Tap-through, live, logic |
 | Lock Screen | Done, Missed, Skip rest, Start timer; the number shown is the number logged | Seen |
 | Dynamic Island | Small and open | Seen |
@@ -27,6 +29,8 @@ All food, body scans, photos, videos, Health readings and calendar events used i
 | 3D figure | Turn, zoom, scrub, slow motion; no figure for an exercise without its own | Seen, logic |
 | Apple Health | Refused, partly allowed, allowed; reads; saves a meal and a workout | Seen, live |
 | Calendar, check-ins | Reads times correctly; check-in notification on time; cancel; alerts come back after trying the demo | Live, seen |
+| Notifications off | Refused at the prompt, turned on in iPhone Settings, turned off again: the chat, Settings and what the coach is told all follow; saved check-ins are booked again when it's on | Scripted, seen, logic |
+| Day off | Told to the coach, or marked by hand: Today drops the coach's older texts, the chat keeps them, undo brings them back | Seen, logic |
 | Reliability | Rates, honest misses, partial credit, pauses, flexible weeks, time zones, clock changes, day starts at 3 AM | Logic |
 | Crowded days | 5 to 12 promises on Today; 12 on Quilt, Plan and the cloth picker | Seen, logic |
 | Long chats | 3,000 messages | Seen |
@@ -38,7 +42,8 @@ All food, body scans, photos, videos, Health readings and calendar events used i
 | VoiceOver | Labels, values and actions read from the screen's accessibility tree, plus Apple's automatic audit | Seen, tap-through |
 | Reduce Motion | Pieces fade in place instead of moving | Seen |
 
-Apple's audit gives contrast warnings for text that is part-way under the fade behind the tab bar, and for the small tab labels.
+Tab labels measured from the screen: at least 6.0:1 in light and 7.1:1 in dark, selected or not. 4.5:1 is needed.
+Apple's audit still gives contrast warnings for them, and for text that is part-way under the fade behind the tab bar.
 
 ## Needs a real iPhone
 
@@ -54,6 +59,7 @@ Apple's audit gives contrast warnings for text that is part-way under the fade b
 
 - During a workout, text stops growing at the third-largest accessibility size, so the numbers and buttons stay on screen together
 - When rest ends while the phone is locked, the card can take up to a minute to move on by itself
+- On an iPhone 17e in demo mode, the bottom edge of "Rough day" rests in the fade above the tab bar. It scrolls clear
 - "Rough day" logs the day's open food promises only. The rest of the day still counts
 - The live coach needs an internet connection and an Anthropic key
 

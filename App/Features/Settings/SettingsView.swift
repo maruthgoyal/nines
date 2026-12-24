@@ -130,6 +130,7 @@ struct SettingsView: View {
                 Toggle("Timer sounds", isOn: pref(\.sounds))
                 pick("Weights", Binding(get: { app.store.profile.weightUnit }, set: { v in app.store.updateProfile { $0.weightUnit = v } }), [("kg", "kg"), ("lb", "lb")])
             }
+            if app.store.prefs.proactive, !app.store.prefs.notifications { Text("Notifications are off, so its texts wait in the chat until you open the app.").font(.ui(.footnote)).foregroundStyle(.inkSoft) }
         }
     }
 
@@ -153,9 +154,12 @@ struct SettingsView: View {
                 source("Apple Health", "Sleep, steps, workouts", on: app.store.prefs.healthConnected, demo: "Demo mode keeps away from your real Health data.") { problem = await app.connectHealth() }
                 if app.store.prefs.healthConnected, app.health.canSaveWorkouts { Toggle("Save workouts to Health", isOn: pref(\.saveWorkoutsToHealth)) }
                 source("Calendar", "So sessions fit your day", on: app.store.prefs.calendarConnected, demo: "Demo mode keeps away from your real calendar.") { if await !app.connectCalendar() { problem = "Calendar access is off. Turn it on in the Settings app." } }
-                source("Notifications", nil, on: app.store.prefs.notifications, demo: nil) { if await !app.connectNotifications() { problem = "Notifications are off. Turn them on in the Settings app." } }
+                source("Notifications", nil, on: app.store.prefs.notifications, demo: nil) { if await !app.connectNotifications() { problem = Reminders.refused } }
             }
-            if let problem { Text(problem).font(.ui(.subheadline, .medium)) }
+            if let problem, problem != Reminders.refused || !app.store.prefs.notifications {
+                Text(problem).font(.ui(.subheadline, .medium))
+                if problem == Reminders.refused { Link("Open iPhone Settings", destination: Reminders.settings).font(.ui(.subheadline, .semibold)).frame(minHeight: 44) }
+            }
             Text("Whoop, Oura, Garmin, scales and most apps can sync into Apple Health, and your coach reads them there.").font(.ui(.footnote)).foregroundStyle(.inkSoft)
         }
     }

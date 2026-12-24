@@ -248,6 +248,41 @@ final class ToolTests: XCTestCase {
         XCTAssertNotNil(store.plan!.nutrition)
     }
 
+    func testADayOffClearsWhatTheCoachSaidBeforeIt() async throws {
+        await ok("set_plan", DemoData.plan)
+        let t = Day.today
+        store.appendChat(ChatMessage(role: .coach, text: "full body today")); store.appendChat(ChatMessage(role: .coach, text: "make lunch count"))
+        let due = store.due(on: t).map(\.commitment.id), chat = store.chat
+        for id in due.dropLast() { store.log(id, .excused) }
+        XCTAssertEqual(store.latestTexts(on: t).count, 2, "one piece still counts")
+        store.log(due.last!, .excused)
+        XCTAssertEqual(store.latestTexts(on: t), [], "nothing fits until the coach says something new")
+        XCTAssertEqual(store.chat, chat, "the chat itself is left alone")
+        store.appendChat(ChatMessage(role: .coach, text: "Rest up."))
+        XCTAssertEqual(store.latestTexts(on: t).map(\.text), ["Rest up."])
+        store.removeChat(store.chat.last!.id)
+        store.clearLog(due[0], on: t)
+        XCTAssertEqual(store.latestTexts(on: t).map(\.text), ["full body today", "make lunch count"], "undone, so it fits again")
+        // Told to the coach instead: their message ends the older texts, and the reply shows even though it came before the log.
+        store.appendChat(ChatMessage(role: .user, text: "I'm sick"))
+        XCTAssertEqual(store.latestTexts(on: t), [])
+        store.appendChat(ChatMessage(role: .coach, text: "Day off it is."))
+        for id in due { store.log(id, .excused, source: "coach") }
+        XCTAssertEqual(store.latestTexts(on: t).map(\.text), ["Day off it is."])
+    }
+
+    func testCheckInsAreHonestAboutNotifications() async throws {
+        let soon: JSON = ["at": .string(Dates.iso(.now.addingTimeInterval(86400))), "message": "How'd it go?"]
+        let off = await box.call("schedule_check_in", soon)
+        XCTAssertTrue(off.outcome.result.text.contains("next open"), off.outcome.result.text)
+        XCTAssertTrue(off.outcome.activity?.text.contains("notifications are off") ?? false)
+        XCTAssertTrue(Snapshot(store: store).brief.contains("notifications no"))
+        store.updatePrefs { $0.notifications = true }
+        let on = await box.call("schedule_check_in", soon)
+        XCTAssertFalse(on.outcome.result.text.contains("next open"))
+        XCTAssertTrue(on.outcome.activity?.text.hasPrefix("Check-in set for") ?? false)
+    }
+
     func testDataSurvivesARestart() async throws {
         let records = try RecordStore(name: nil)
         let a = Store(records: records)
@@ -402,6 +437,70 @@ final class EngineTests: XCTestCase {
         XCTAssertNil(coach.failure)
         XCTAssertEqual(store.chat.map(\.text), ["hey", "Back."])
         XCTAssertEqual(script.requests[0]["messages"], script.requests[1]["messages"])
+    }
+
+    /// The app closing is a new engine on the same store.
+    private func reopen(_ store: Store, _ r: [Result<ModelReply, Error>] = []) -> (CoachEngine, Script) {
+        let s = Script(r)
+        return (CoachEngine(store: store, client: ScriptedClient(script: s)), s)
+    }
+
+    func testClosingAfterTheCoachSaidSomethingStillOffersToCarryOn() async throws {
+        let (store, coach, _) = try make([
+            .success(.init(content: [text("Got it. Building it now."), tool("set_plan", DemoData.plan)], stopReason: "tool_use")), .failure(CancellationError()),
+        ])
+        coach.send("Nope, all good")
+        await coach.settle()
+        XCTAssertNotNil(store.plan)
+        let (again, script) = reopen(store, [.success(.init(content: [tool("finish_onboarding", [:], id: "t2")], stopReason: "tool_use"))])
+        XCTAssertNotNil(again.failure, "the plan is half done, so there has to be a way on")
+        again.retry()
+        await again.settle()
+        XCTAssertTrue(store.isRevealing)
+        XCTAssertEqual(store.commitments.count, 4)
+        XCTAssertTrue(store.planVersions.isEmpty, "the plan was saved once")
+        XCTAssertEqual(script.requests.first?["messages"]?.array?.count, 3)
+        XCTAssertNil(again.failure)
+    }
+
+    func testFirstHelloCanBeTriedAgainAfterARelaunch() async throws {
+        let (store, coach, _) = try make([.failure(URLError(.notConnectedToInternet))])
+        coach.notify("Someone new")
+        await coach.settle()
+        let (again, _) = reopen(store, [.success(.init(content: [text("Hey."), tool("ask", goals)], stopReason: "tool_use"))])
+        XCTAssertNotNil(again.failure)
+        again.retry()
+        await again.settle()
+        XCTAssertEqual(store.openQuestion?.question?.options.count, 2)
+        XCTAssertNil(reopen(store).0.failure, "waiting for their answer isn't a failure")
+    }
+
+    func testAMessageSentWhileTheCoachWasBusyIsNotLost() async throws {
+        let store = Store(records: try RecordStore(name: nil))
+        let coach = CoachEngine(store: store, client: DemoModel(pace: 1))
+        coach.send("Bad knee")
+        try await Task.sleep(for: .milliseconds(150))
+        XCTAssertTrue(coach.isWorking)
+        coach.send("And my back")
+        coach.stop()
+        await coach.settle()
+        let (again, script) = reopen(store)
+        XCTAssertNotNil(again.failure)
+        again.retry()
+        await again.settle()
+        let sent = script.requests.last?["messages"]?.text ?? ""
+        XCTAssertTrue(sent.contains("Bad knee"))
+        XCTAssertEqual(sent.components(separatedBy: "And my back").count, 2, sent)
+        XCTAssertEqual(store.chat.filter { $0.role == .user }.count, 2)
+        XCTAssertNil(reopen(store).0.failure)
+    }
+
+    func testAnUnansweredEventIsNotShownAsAFailure() async throws {
+        let (store, coach, _) = try make([.failure(CancellationError())])
+        store.updateProfile { $0.onboarded = true }
+        coach.notify("A new day.")
+        await coach.settle()
+        XCTAssertNil(reopen(store).0.failure)
     }
 
     func testRefusalLeavesACleanTranscript() async throws {

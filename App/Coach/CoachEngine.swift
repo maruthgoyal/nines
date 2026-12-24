@@ -18,7 +18,7 @@ final class CoachEngine {
     @ObservationIgnored var toolbox: Toolbox
     @ObservationIgnored private var thread: Thread
     @ObservationIgnored private var wire: [JSON]
-    @ObservationIgnored private var queue: [Turn] = []
+    @ObservationIgnored private var queue: [Turn]
     @ObservationIgnored private var task: Task<Void, Never>?
 
     /// Past this many tokens the next turn starts a fresh thread, carried over by memory and a recap.
@@ -33,7 +33,7 @@ final class CoachEngine {
     }
     struct WireRow: Codable { var thread: String; var index: Int; var message: JSON }
 
-    struct Turn {
+    struct Turn: Codable {
         var text: String
         var attachments: [Attachment] = []
         /// Set for things the app noticed rather than something the person said.
@@ -46,6 +46,8 @@ final class CoachEngine {
         self.store = store
         self.client = client
         toolbox = Toolbox(store: store, services: services ?? ToolServices())
+        // Said while the coach was busy, and never picked up before the app closed.
+        queue = store.records.one(.queue, as: [Turn].self) ?? []
         let print = Self.fingerprint(toolbox)
         if let t = store.records.one(.thread, as: Thread.self), t.fingerprint == print {
             thread = t
@@ -57,7 +59,7 @@ final class CoachEngine {
             saveThread()
         }
         // The app closed while a reply was on its way.
-        if unanswered != nil { failure = "I got cut off before I could answer." }
+        if !queue.isEmpty || unanswered != nil || isHalfDone { failure = "I got cut off before I could answer." }
     }
 
     private static func fingerprint(_ t: Toolbox) -> String {
@@ -96,6 +98,14 @@ final class CoachEngine {
         return m
     }
 
+    /// The coach had started on their message, or on saying hello, and still owes the rest.
+    private var isHalfDone: Bool {
+        guard wire.last?["role"]?.string == "user", store.openQuestion == nil else { return false }
+        let began = wire.last { m in m["role"]?.string == "user" && !(m["content"]?.array?.contains { $0["type"]?.string == "tool_result" } ?? false) }
+        let isEvent = began?["content"]?.array?.last?["text"]?.string?.hasPrefix("<app_event>") ?? false
+        return !isEvent || !store.profile.onboarded
+    }
+
     func stop() {
         task?.cancel()
         queue.removeAll()
@@ -106,6 +116,7 @@ final class CoachEngine {
 
     private func enqueue(_ t: Turn) {
         queue.append(t)
+        saveQueue()
         failure = nil
         if !isWorking { run() }
     }
@@ -168,11 +179,18 @@ final class CoachEngine {
     }
     private func saveThread() { store.records.put(.thread, key: "current", thread) }
 
+    /// Only their own words are worth keeping for later. An event would be stale by then.
+    private func saveQueue() {
+        let theirs = queue.filter { !$0.isEvent }
+        if theirs.isEmpty { store.records.delete(.queue, key: "current") } else { store.records.put(.queue, key: "current", theirs) }
+    }
+
     private func absorbQueue() throws {
         if thread.tokens > Self.rolloverTokens { newThread() }
         let turns = queue
         queue.removeAll()
         append(["role": "user", "content": .array(content(for: turns, recap: wire.isEmpty))])
+        saveQueue()
     }
 
     private func content(for turns: [Turn], recap: Bool) -> [JSON] {
@@ -297,6 +315,7 @@ final class CoachEngine {
                 rounds += 1
                 post(reply.content)
                 let results = await runTools(reply)
+                status = nil   // that's done, whatever comes next
                 append(["role": "assistant", "content": .array(reply.content)])
                 append(["role": "user", "content": .array(results)])
                 // Once a question is up it's their turn. Another text would only bury it.
@@ -387,6 +406,7 @@ final class CoachEngine {
     /// Forget the conversation but keep the plan, logs and memory.
     func startOver() {
         stop()
+        saveQueue()
         newThread()
         store.chat.forEach { store.removeChat($0.id) }
     }

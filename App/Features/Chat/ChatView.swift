@@ -32,7 +32,7 @@ struct SessionChat: View {
                 }
                 .padding(.horizontal, Space.l).padding(.top, Space.m).background(Color.canvas)
                 ChatView(compact: true).clipped()
-                    .overlay(alignment: .top) { LinearGradient(colors: [.canvas, .canvas.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: 24).allowsHitTesting(false) }
+                    .overlay(alignment: .top) { LinearGradient(stops: [.init(color: .canvas, location: 0.1), .init(color: .canvas.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom).frame(height: 26).offset(y: -2).allowsHitTesting(false) }   // a pixel up, or a line shows where it meets the header
             }
             .background(Color.canvas).toolbarVisibility(.hidden, for: .navigationBar)
         }
@@ -367,7 +367,10 @@ private struct LinkCard: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 action().fixedSize()
             }
-            if let problem { Text(problem).font(.ui(.subheadline)).foregroundStyle(.inkSoft) }
+            if let problem, problem != Reminders.refused || !app.store.prefs.notifications {
+                Text(problem).font(.ui(.subheadline)).foregroundStyle(.inkSoft)
+                if problem == Reminders.refused { Link("Open iPhone Settings", destination: Reminders.settings).font(.ui(.subheadline, .semibold)).frame(minHeight: 44) }
+            }
         }
         .card(Space.m)
     }
@@ -392,7 +395,7 @@ private struct LinkCard: View {
         case "notifications":
             connection("bell.fill", "Let me check in on you", "Turn on", done: app.store.prefs.notifications) {
                 busy = true
-                Task { if await !app.connectNotifications() { problem = "Notifications are off. You can turn them on in the Settings app." }; busy = false }
+                Task { if await !app.connectNotifications() { problem = Reminders.refused }; busy = false }
             }
         default:
             connection("calendar", "Your calendar", "Connect", done: app.store.prefs.calendarConnected) {
