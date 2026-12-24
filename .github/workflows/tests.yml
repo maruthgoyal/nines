@@ -1,9 +1,11 @@
 name: Tests
 
 # Logic tests on every pull request. The tap-through tests take much longer, so they
-# run before a TestFlight build, or when started by hand from the Actions tab.
+# run before a TestFlight build, when started by hand from the Actions tab, or on a
+# pull request with the label `all-tests`.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
   workflow_dispatch:
     inputs:
       taps:
@@ -19,15 +21,17 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: tests-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
 env:
   DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
 
 jobs:
   tests:
+    # Adding any other label doesn't start a run.
+    if: github.event.action != 'labeled' || github.event.label.name == 'all-tests'
+    # On the job, so that a skipped run doesn't cancel one that is going.
+    concurrency:
+      group: tests-${{ github.workflow }}-${{ github.ref }}
+      cancel-in-progress: true
     runs-on: xcode-27
     timeout-minutes: 60
     env:
@@ -54,7 +58,7 @@ jobs:
             -parallel-testing-enabled NO -only-testing:CoachTests -resultBundlePath build/logic.xcresult
 
       - name: Tap-through tests
-        if: inputs.taps
+        if: inputs.taps || contains(github.event.pull_request.labels.*.name, 'all-tests')
         run: |
           xcodebuild test-without-building -project Coach.xcodeproj -scheme Coach \
             -destination "$SIMULATOR" -derivedDataPath build/dd \

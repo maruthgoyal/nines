@@ -5,6 +5,7 @@ Everything runs on GitHub's Macs. No cable and no Mac of your own.
 | When | What runs |
 |---|---|
 | A pull request is opened or updated | Logic tests |
+| A pull request has the label `all-tests` | Logic tests and tap-through tests |
 | Something lands on `main` (other than docs) | All tests, then a signed build goes to TestFlight |
 | Started by hand, Actions > TestFlight > Run workflow | The same, on demand |
 
