@@ -236,7 +236,7 @@ final class FlowTests: XCTestCase {
         var keys = try XCTUnwrap(d["keys"] as? [[String: Any]])
         if !good { keys[0]["hips"] = [0, 3, 0] }
         let steps = call("write_steps", ["steps": d["steps"]!, "primary": d["primary"]!, "secondary": d["secondary"]!])
-        let draw = call("animate", ["keys": keys, "gear": d["gear"]!, "view": d["view"]!], after: pause)
+        let draw = call("animate", ["touching": ["left_foot", "right_foot"], "clear": [String](), "keys": keys, "gear": d["gear"]!, "view": d["view"]!], after: pause)
         let replies = good ? [steps, draw, call("keep", [:])] : [steps] + (0..<10).map { _ in draw }
         app = XCUIApplication()
         app.launchArguments = ["-store", "uitest-draw", "-fakekey", "1", "-quiet", "1", "-duetoday", "1", "-net", "script", "-stream", "1", "-filled", "1", "-mode", "live", "-exercise", name]
@@ -790,18 +790,21 @@ final class FlowTests: XCTestCase {
         let cant = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'cant-'")).firstMatch
         XCTAssertTrue(start.frame.minY < cant.frame.minY || start.frame.minX < cant.frame.minX, "Start comes first")
         start.tap()
-        see(button("set-done"))
+        // It opens with a hold.
+        see(button("hold-start"))
         button("Minimise").tap()
         XCTAssertEqual(see(button("start-workout")).label, "Back to it"); snap("largest-running")
     }
 
     /// Nothing they need in the middle of a set is a scroll away, whatever the text size.
     func testASetFitsTheScreenAtTheLargestText() {
-        for (name, extra) in [("plates", ["-workout", "full-b", "-sets", "2"]), ("plain", ["-workout", "full-a", "-sets", "0"])] {
+        for (name, extra) in [("plates", ["-workout", "full-b", "-sets", "2"]), ("plain", ["-workout", "full-a", "-sets", "1"]), ("hold", ["-workout", "full-a", "-sets", "0"])] {
             launch("session", Self.largest + extra)
-            see(button("set-done")); sleep(2); snap("largest-set-\(name)")
+            let done = button(name == "hold" ? "hold-start" : "set-done")
+            see(done); sleep(2); snap("largest-set-\(name)")
             let screen = app.windows.firstMatch.frame
-            var seen = [button("set-done"), button("Missed"), app.descendants(matching: .any)["reps"].firstMatch, button("exercise-name"), button("Minimise"), button("all-exercises")]
+            var seen = [done, button("Missed"), button("exercise-name"), button("Minimise"), button("all-exercises")]
+            if name != "hold" { seen.append(app.descendants(matching: .any)["reps"].firstMatch) }
             if name == "plates" { seen += [app.descendants(matching: .any)["kg"].firstMatch, app.descendants(matching: .any)["plates"].firstMatch] }
             for (i, e) in seen.enumerated() {
                 XCTAssertTrue(e.exists && screen.contains(e.frame.insetBy(dx: 0, dy: 1)), "\(name) \(i) is off the screen: \(e.exists ? "\(e.frame)" : "missing")")

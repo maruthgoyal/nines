@@ -49,6 +49,14 @@ struct HandsFreeBar: View {
         return ("Reading sets aloud", "Mic is off")
     }
 
+    /// The first sentences of a long line, so what's there can be read. VoiceOver gets all of it.
+    private func short(_ s: String) -> String {
+        guard s.count > 30 else { return s }
+        var out = ""
+        for part in s.components(separatedBy: ". ") { if !out.isEmpty, out.count + part.count >= 28 { break }; out += out.isEmpty ? part : ". " + part }
+        return out
+    }
+
     private var hint: String {
         guard let s = app.store.activeSession, let step = s.current else { return "" }
         if let t = s.timer { return t.kind == .rest ? "Say “skip rest” or “more time”" : "Say “done” to stop here" }
@@ -63,7 +71,7 @@ struct HandsFreeBar: View {
             mark
             Button { app.sheet = .sessionChat } label: {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(w.title).display(17, .bold).lineLimit(1).minimumScaleFactor(0.7)
+                    Text(short(w.title)).display(17, .bold).lineLimit(1).minimumScaleFactor(0.7)
                     Text(w.detail).font(.ui(.footnote)).foregroundStyle(ink.opacity(solid ? 0.8 : 0.75)).lineLimit(1).minimumScaleFactor(0.7)
                 }
                 .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(.rect)

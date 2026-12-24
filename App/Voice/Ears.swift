@@ -248,7 +248,7 @@ enum MicTrouble: Equatable {
     private var job: Task<Void, Never>?
     func say(_ text: String) async {
         hush()
-        let j = Task { _ = try? await Task.sleep(for: .seconds(0.5 + Double(text.count) * 0.04)) }
+        let j = Task { _ = try? await Task.sleep(for: .seconds(max(2, 0.5 + Double(text.count) * 0.05))) }
         job = j
         await j.value
     }
