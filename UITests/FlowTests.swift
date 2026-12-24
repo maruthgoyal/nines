@@ -36,6 +36,18 @@ final class FlowTests: XCTestCase {
     }
     private func scroll(to e: XCUIElement) { for _ in 0..<8 where !e.exists || !e.isHittable { app.swipeUp(velocity: .slow) } }
 
+    /// iOS hides the keyboard for a moment when a test types, which moves Send. A tap on its old place would hit the delete key.
+    private func send(file: StaticString = #filePath, line: UInt = #line) {
+        let b = see(button("Send"), file: file, line: line)
+        var last = CGRect.zero, still = 0
+        for _ in 0..<40 where still < 4 {
+            still = b.frame == last ? still + 1 : 0
+            last = b.frame
+            usleep(250_000)
+        }
+        b.tap()
+    }
+
     /// Saves a picture where a person can look at it afterwards.
     private func snap(_ name: String) {
         guard let dir = ProcessInfo.processInfo.environment["SHOTS"] else { return }
@@ -256,7 +268,7 @@ final class FlowTests: XCTestCase {
         see(button("Coach")).tap()
         let field = see(app.textFields["composer"].exists ? app.textFields["composer"] : app.textViews["composer"].firstMatch)
         field.tap(); field.typeText("my shoulder hurts")
-        button("Send").tap()
+        send()
         see(text("Sorted. Same muscles")); snap("mid-chat")
         app.swipeDown(velocity: .fast)
         if !text("Glute bridge").waitForExistence(timeout: 3) { app.swipeDown(velocity: .fast) }
@@ -286,7 +298,7 @@ final class FlowTests: XCTestCase {
         let field = app.descendants(matching: .any)["composer"].firstMatch
         see(field).tap(); snap("keyboard")
         field.typeText("show me a deadlift")
-        button("Send").tap()
+        send()
         see(text("Drag to spin it round")); snap("movement-card")
         text("Drag to spin it round").tap()
         see(button("tab-today"))
@@ -348,13 +360,13 @@ final class FlowTests: XCTestCase {
         XCTAssertTrue(button("Send").waitForExistence(timeout: 1), "Send appears on the first pick")
         button("Get stronger").tap()
         XCTAssertTrue(button("Send").waitForNonExistence(timeout: 2), "and goes when nothing is picked")
-        button("Get stronger").tap(); button("Send").tap()
+        button("Get stronger").tap(); send()
         see(button("3 days"), 20).tap()
         see(button("Full gym"), 20).tap()
         see(button("Bad knee"), 20).tap(); button("Lower back").tap(); snap("multi")
-        button("Send").tap()
+        send()
         see(button("Work got busy"), 20).tap()
-        button("Send").tap()
+        send()
         see(button("I'm in"), 30); snap("reveal")
         button("I'm in").tap()
         see(button("sew-cloth")); snap("picker")
@@ -368,7 +380,7 @@ final class FlowTests: XCTestCase {
         see(button("Get stronger"), 20)
         let field = see(app.textFields.firstMatch.exists ? app.textFields.firstMatch : app.textViews.firstMatch)
         field.tap(); field.typeText("get stronger please")
-        button("Send").tap()
+        send()
         see(button("3 days"), 20)
     }
 
@@ -406,7 +418,7 @@ final class FlowTests: XCTestCase {
         app.launch()
         see(text("Old answer \(fill - 1)"))
         let box = see(app.descendants(matching: .any)["composer"].firstMatch)
-        box.tap(); box.typeText("What about this week?"); button("Send").tap()
+        box.tap(); box.typeText("What about this week?"); send()
     }
 
     /// The day after, what the coach said is still in the chat, but no longer on Today.
@@ -443,8 +455,8 @@ final class FlowTests: XCTestCase {
         app.launchEnvironment["TZ"] = zone
         app.launch()
         func weekday(_ minutes: Int) -> String {
-            var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(secondsFromGMT: offset * 60)!
-            return c.weekdaySymbols[c.component(.weekday, from: Date(timeIntervalSince1970: Double(now + minutes * 60))) - 1]
+            let f = DateFormatter(); f.dateFormat = "EEEE"; f.timeZone = TimeZone(secondsFromGMT: offset * 60)!
+            return f.string(from: Date(timeIntervalSince1970: Double(now + minutes * 60)))
         }
         let said = app.descendants(matching: .any)["coach-texts"].firstMatch
         see(app.staticTexts[weekday(-24 * 60)].firstMatch); see(said)
@@ -467,7 +479,7 @@ final class FlowTests: XCTestCase {
         XCTAssertEqual(text(name).frame.minY, before, accuracy: 1, "The reply moved what they were reading")
         // Sending something is a way of saying: take me back down.
         let box = app.descendants(matching: .any)["composer"].firstMatch
-        box.tap(); box.typeText("ok"); button("Send").tap()
+        box.tap(); box.typeText("ok"); send()
         XCTAssertTrue(see(text("You: ok")).isHittable)
     }
 
