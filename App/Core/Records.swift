@@ -21,7 +21,7 @@ final class Record {
 @MainActor @Observable
 final class RecordStore {
     enum Kind: String, CaseIterable {
-        case profile, prefs, plan, planVersion, entry, honestDay, session, food, measurement, checkIn, chat, wire, thread, queue
+        case profile, prefs, plan, planVersion, entry, honestDay, session, food, measurement, checkIn, chat, wire, thread, queue, drill
         /// Untouched copies of records that couldn't be read, made just before something new took their place.
         case unreadable
     }
@@ -167,6 +167,7 @@ extension RecordStore.Kind {
         case .measurement: ("a measurement", "measurements")
         case .checkIn: ("a check-in", "check-ins")
         case .chat: ("a chat message", "chat messages")
+        case .drill: ("an exercise animation", "exercise animations")
         case .wire, .thread, .queue, .unreadable: ("the coach's working notes", "parts of the coach's working notes")
         }
     }

@@ -212,6 +212,21 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
             let oneSided = movement.id == "one-arm-dumbbell-row"
             if !oneSided { track(dumbbell(look, along: axis)) { Frame(origin: $0.handL.at, rotation: level) } }
             track(dumbbell(look, along: axis)) { Frame(origin: $0.handR.at, rotation: level) }
+        case .dumbbell(let axis, let left):
+            track(dumbbell(look, along: axis)) { Frame(origin: left ? $0.handL.at : $0.handR.at, rotation: level) }
+        case .ball:
+            let b = SCNSphere(radius: 0.12)
+            b.segmentCount = 48
+            track(node(b, material(look.rubber, rough: 0.8))) { Frame(origin: middle($0), rotation: level) }
+        case .box(let at, let size, let isPad):
+            if isPad {
+                let n = pad(V3(size.x, 0.075, size.z), look)
+                n.simdPosition = V3(at.x, size.y - 0.0375, at.z)
+                scene.rootNode.addChildNode(n)
+                for x: Float in [-1, 1] { for z: Float in [-1, 1] { scene.rootNode.addChildNode(leg(look, V3(at.x + x * max(0.03, size.x / 2 - 0.06), 0, at.z + z * max(0.03, size.z / 2 - 0.1)), max(0.02, size.y - 0.075))) } }
+            } else {
+                scene.rootNode.addChildNode(node(SCNBox(width: CGFloat(size.x), height: CGFloat(size.y), length: CGFloat(size.z), chamferRadius: 0.012), material(look.pad, rough: 0.8), at: V3(at.x, size.y / 2, at.z)))
+            }
         case .kettlebell:
             track(kettlebell(look)) { pose in
                 let m = middle(pose), s = (pose.shoulder(1) + pose.shoulder(-1)) / 2
@@ -245,6 +260,19 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
             let steel = material(look.metal, rough: 0.3, metal: 0.75)
             scene.rootNode.addChildNode(node(rod(0.0155, 1.3), steel, at: V3(0, y, z), along: V3(1, 0, 0)))
             for x: Float in [-0.65, 0.65] { scene.rootNode.addChildNode(node(rod(0.02, CGFloat(y)), steel, at: V3(x, y / 2, z))) }
+        case .landmine(let from, let hand):
+            let n = SCNNode(), steel = material(look.metal, rough: 0.3, metal: 0.75)
+            n.addChildNode(node(rod(0.0135, 1.8), steel, at: V3(0, 0.9, 0)))
+            n.addChildNode(node(rod(0.024, 0.42), steel, at: V3(0, 1.97, 0)))
+            for (y, r) in [(Float(1.79), CGFloat(0.21)), (1.835, 0.165)] {
+                let d = node(disc(r, 0.036), material(look.rubber, rough: 0.7), at: V3(0, y, 0))
+                d.simdOrientation = simd_quatf(angle: .pi / 2, axis: V3(1, 0, 0))
+                n.addChildNode(d)
+            }
+            track(n) { p in
+                let h = hand == "left" ? p.handL.at : hand == "right" ? p.handR.at : middle(p)
+                return Frame(origin: from, rotation: simd_quatf(from: V3(0, 1, 0), to: simd_normalize(h - from)))
+            }
         case .cable(let from):
             let steel = material(look.metal, rough: 0.3, metal: 0.75)
             let line = node(rod(0.0045, 1), steel)

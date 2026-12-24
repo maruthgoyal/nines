@@ -16,6 +16,7 @@ final class AppModel {
     private(set) var mode: Mode?
     private(set) var store: Store
     private(set) var coach: CoachEngine
+    private(set) var drills: DrillMaker
     private(set) var storageProblem: String?
 
     var tab = Screen.today
@@ -39,6 +40,7 @@ final class AppModel {
         let store = Store(records: records, isDemo: saved == .demo)
         self.store = store
         coach = CoachEngine(store: store, client: DemoModel())
+        drills = DrillMaker(store: store, client: nil)
         storageProblem = problem
         mode = saved
         connect()
@@ -92,12 +94,21 @@ final class AppModel {
                 guard self?.store.prefs.healthConnected == true else { throw StoreError("Apple Health isn't connected. Offer the connect_health card.") }
                 return try await health.read(m, days: d)
             },
-            readCalendar: { try calendar.busy(days: $0) })
-        coach = CoachEngine(store: store, client: store.isDemo ? DemoModel() : ClaudeClient(key: { Keychain.claudeKey }), services: services)
+            readCalendar: { try calendar.busy(days: $0) },
+            animate: { [weak self] name, complaint in
+                guard let self else { return }
+                if complaint != nil { drills.again(name, complaint: complaint) } else if let e = store.exercise(named: name) { drills.want(e, now: true) } else { drills.want(.init(name: name), now: true) }
+            })
+        let claude = ClaudeClient(key: { Keychain.claudeKey })
+        coach = CoachEngine(store: store, client: store.isDemo ? DemoModel() : claude, services: services)
+        drills.stop()
+        drills = DrillMaker(store: store, client: store.isDemo || mode == nil ? nil : claude)
 
         store.onSession = { [weak self] s in
             self?.activity.sync(s, profile: self?.store.profile ?? Profile())
             self?.reminders.syncTimer(s)
+            // Anything without an animation gets one while they train.
+            if let s { self?.drills.prepare(s) }
         }
         store.onSessionFinished = { [weak self] s in
             guard let self else { return }
@@ -129,6 +140,7 @@ final class AppModel {
         SessionActions.skipRest = { [weak self] in try? self?.store.updateSession { $0.timer = nil }; await self?.activity.settle() }
         SessionActions.startHold = { [weak self] id in try? self?.store.updateSession { if $0.current?.id == id { $0.startHold(leadIn: 3) } }; await self?.activity.settle() }
         activity.sync(store.activeSession, profile: store.profile)
+        if let s = store.activeSession { drills.prepare(s) }
     }
 
     /// Puts due check-ins in the chat. Quietly when their notification already made its sound.

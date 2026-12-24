@@ -118,7 +118,7 @@ struct PracticeRun: View {
     private var block: some View {
         Patchwork(items: pieces, key: day.key) { i, p, o in
             let lit = isLit(p), workout = p.commitment.workoutID.flatMap(app.store.workout), hero = i == 0 && workout != nil, aim = step == .keep && lit && !tapped, corner = step == .cant && lit && !tapped
-            PieceFace(outline: o, cloth: p.cloth, sewn: Sewn(p.outcome), title: title(p), detail: app.detail(p, on: day, practice: true), hero: hero, figure: workout?.lead, cornered: corner,
+            PieceFace(outline: o, cloth: p.cloth, sewn: Sewn(p.outcome), title: title(p), detail: app.detail(p, on: day, practice: true), hero: hero, figure: workout?.lead(app.store), cornered: corner,
                       start: hero && p.outcome == .pending ? ("Start", {}) : nil, touch: EmptyModifier())
                 .compositingGroup().opacity(lit ? 1 : 0.32).allowsHitTesting(false).accessibilityHidden(true)
                 .overlay {

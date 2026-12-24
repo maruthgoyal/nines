@@ -49,6 +49,14 @@ case "sheet":
     image.unlockFocus()
     let rep = NSBitmapImageRep(data: image.tiffRepresentation!)!
     try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: args[2]))
+case "stand":
+    // The neutral figure's shape, for tracing the sewing pattern in `PatternFigure`.
+    let m = Movement(id: "stand", name: "", aliases: [], primary: [], secondary: [], steps: [], props: [], keys: [(1, MovementLibrary.standing)], view: 62)
+    let f = FigureScene(movement: m, look: FigureLook(stage: .zero), skin: Skin(data: try! Data(contentsOf: meshURL))!, shot: .stage, detail: .shape)
+    let r = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
+    r.scene = f.scene; r.pointOfView = f.camera
+    let rep = NSBitmapImageRep(data: r.snapshot(atTime: 0, with: CGSize(width: 1200, height: 1200), antialiasingMode: .multisampling4X).tiffRepresentation!)!
+    try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: args[2]))
 case "film":
     let m = MovementLibrary.movement(args[3])!, size = CGSize(width: 720, height: 1280), url = URL(fileURLWithPath: args[2])
     let f = FigureScene(movement: m, look: FigureLook(stage: V3(0.86, 0.84, 0.8)), skin: Skin(data: try! Data(contentsOf: meshURL))!, shot: .stage)

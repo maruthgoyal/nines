@@ -131,6 +131,7 @@ private struct StepView: View {
     @Environment(\.dynamicTypeSize) private var type
     let session: Session, step: Session.Step
     let minimise: () -> Void, showAll: () -> Void
+    @State private var waited: String?
 
     private var set: WorkSet { session.shown(step) }
     private var cloth: Cloth { session.cloths[step.exercise.id] ?? .teal }
@@ -151,13 +152,16 @@ private struct StepView: View {
             VStack(spacing: Space.m) {
                 buttons
                 HStack {
-                    if let last = lastTime { Text(last).font(.ui(.subheadline)).foregroundStyle(.inkSoft).monospacedDigit() }
+                    if demo == nil {
+                        Button { app.sheet = .movement(step.exercise.name) } label: { Text("See the steps").underline().frame(minHeight: 44).contentShape(.rect) }.buttonStyle(.plain).font(.ui(.subheadline, .medium)).foregroundStyle(.inkSoft)
+                    } else if let last = lastTime { Text(last).font(.ui(.subheadline)).foregroundStyle(.inkSoft).monospacedDigit() }
                     Spacer()
                     CoachChip { app.sheet = .sessionChat }
                 }
             }
             .padding(.horizontal, Space.page).padding(.bottom, Space.s)
         }
+        .onChange(of: step.id, initial: true) { _, id in waited = app.store.demo(step.exercise) == nil ? id : nil }
     }
 
     @ViewBuilder private var band: some View {
@@ -171,20 +175,16 @@ private struct StepView: View {
         }
     }
 
+    /// One that's finished in the middle of a set waits for the next rest, so nothing jumps while they lift.
+    private var demo: Movement? { waited == step.id ? nil : app.store.demo(step.exercise) }
+
     private var picture: some View {
-        let demo = step.exercise.demo
-        return ZStack(alignment: .top) {
+        ZStack(alignment: .top) {
             if let demo {
                 Button { app.sheet = .movement(demo.id) } label: { FigureStage(movement: demo, cloth: cloth, top: 72).contentShape(.rect) }
                     .buttonStyle(.plain).accessibilityLabel("\(demo.name) in 3D")
             } else {
-                cloth.color
-                VStack(spacing: Space.m) {
-                    Text("No 3D demo for this one yet").font(.ui(.subheadline))
-                    Button("Ask how to do it") { app.sheet = .sessionChat; app.coach.send("How do I do \(step.exercise.name)? Talk me through it.") }
-                        .font(.ui(.subheadline, .semibold)).padding(.horizontal, Space.l).frame(minHeight: 44).background(cloth.floor, in: .corner(.button)).buttonStyle(.plain)
-                }
-                .foregroundStyle(cloth.ink).frame(maxHeight: .infinity).padding(.top, 72)
+                PatternStage(name: step.exercise.name, cloth: cloth, top: 72)
             }
             HStack(alignment: .top) { Minimise(ink: cloth.ink, run: minimise); Spacer(); CabinTile(session: session, open: showAll) }
                 .padding(.horizontal, Space.s).safeAreaPadding(.top, 58)
@@ -332,7 +332,7 @@ private struct HoldView: View {
                 ZStack {
                     StitchSquare(seconds: timer.length, passed: timer.length - left, color: ink)
                     VStack(spacing: 0) {
-                        if let m = step.exercise.demo { FigureSilhouette(movement: m, color: ink).frame(maxWidth: 170, maxHeight: 78).opacity(lead > 0 ? 0.4 : 1) }
+                        if let m = app.store.demo(step.exercise) { FigureSilhouette(movement: m, color: ink).frame(maxWidth: 170, maxHeight: 78).opacity(lead > 0 ? 0.4 : 1) }
                         Text(number >= 100 ? Fmt.clock(number) : "\(number)").display(number >= 100 ? 84 : 132, .black, tracking: 0).monospacedDigit().lineLimit(1).minimumScaleFactor(0.4).contentTransition(.numericText(countsDown: true))
                         Text(lead > 0 ? "Get set" : paused ? "Paused" : number >= 100 ? "left" : number == 1 ? "second left" : "seconds left").dynamicTypeSize(...DynamicTypeSize.accessibility1)
                     }

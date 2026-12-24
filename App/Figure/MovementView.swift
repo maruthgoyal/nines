@@ -13,8 +13,7 @@ struct MovementView: View {
 
     /// Its cloth in the workout that's running, or teal.
     private var cloth: Cloth {
-        guard let s = app.store.activeSession, let e = s.blocks.flatMap(\.exercises).first(where: { $0.demo?.id == movement.id }) else { return .teal }
-        return s.cloths[e.id] ?? .teal
+        app.store.cloth(of: movement.name, showing: movement.id)
     }
 
     var body: some View {
@@ -41,16 +40,13 @@ struct MovementView: View {
                     }
                     .padding(.horizontal, -Space.m)
                     Text(movement.name).display(30).accessibilityAddTraits(.isHeader)
-                    VStack(alignment: .leading, spacing: Space.m) {
-                        ForEach(Array(movement.steps.enumerated()), id: \.offset) { i, s in
-                            HStack(alignment: .firstTextBaseline, spacing: Space.m) { Text("\(i + 1)").display(18).frame(minWidth: 16); Text(s) }.accessibilityElement(children: .combine)
-                        }
-                    }
+                    NumberedSteps(steps: movement.steps)
                     VStack(alignment: .leading, spacing: Space.xs) {
                         Text("Works your \(movement.primary.map(\.rawValue).formatted(.list(type: .and))).")
                         if !movement.secondary.isEmpty { Text("Your \(movement.secondary.map(\.rawValue).formatted(.list(type: .and))) \(movement.secondary.count == 1 && !movement.secondary[0].rawValue.hasSuffix("s") ? "helps" : "help").") }
                     }
                     .font(.ui(.subheadline)).foregroundStyle(.inkSoft)
+                    if movement.id.hasPrefix("made-") { remake }
                 }
                 .padding(.horizontal, Space.page)
             }
@@ -62,6 +58,20 @@ struct MovementView: View {
             Button { app.sheet = .formCheck(exercise: movement.name) } label: { Label("Check my form", systemImage: "camera") }
                 .buttonStyle(.cloth(cloth)).padding(.horizontal, Space.page).padding(.vertical, Space.s).background(Color.canvas)
         }
+    }
+
+    /// Only on the ones the coach made.
+    private var remake: some View {
+        HStack(spacing: Space.xs) {
+            if app.drills.isMaking(movement.name) {
+                Text("Your coach is making it again.")
+            } else {
+                Text("Your coach made this one.")
+                Button { app.drills.again(movement.name) } label: { Text("Looks off?").underline().frame(minHeight: 44).contentShape(.rect) }.buttonStyle(.plain).foregroundStyle(.ink)
+                    .accessibilityHint("Your coach makes it again")
+            }
+        }
+        .font(.ui(.subheadline)).foregroundStyle(.inkSoft)
     }
 
     private func icon(_ name: String, _ symbol: String, _ run: @escaping () -> Void) -> some View {

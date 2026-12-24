@@ -79,6 +79,7 @@ final class UpdateTests: XCTestCase {
                 case .chat: new = try again(ChatMessage.self, d)
                 case .wire: new = try again(CoachEngine.WireRow.self, d)
                 case .queue: new = try again([CoachEngine.Turn].self, d)
+                case .drill: new = try again(Drill.self, d)
                 case .thread: continue   // starts over by itself when the prompt or the tools change
                 case .unreadable, nil: XCTFail("\(s.name) has a \(r.kind)"); continue
                 }

@@ -21,7 +21,7 @@ struct CoachApp: App {
                 #endif
         }
         .onChange(of: phase) { _, p in
-            if p == .active { Task { await app.wake() } }
+            if p == .active { Task { await app.wake() }; app.drills.resume() }
             if p == .background { AppModel.scheduleBackgroundWake() }
         }
         .backgroundTask(.appRefresh(AppModel.backgroundTask)) {
@@ -130,7 +130,7 @@ struct SheetContent: View {
         case .settings: SettingsView()
         case .food: FoodSheet()
         case .formCheck(let e): FormCheckView(exercise: e)
-        case .movement(let k): MovementView(movement: MovementLibrary.movement(k)!)
+        case .movement(let k): ExerciseScreen(which: k)
         case .sessionChat: SessionChat()
         }
     }

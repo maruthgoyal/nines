@@ -64,7 +64,40 @@ final class Store {
         measurements = records.all(.measurement, as: Measurement.self)
         checkIns = records.all(.checkIn, as: CheckIn.self)
         chat = records.all(.chat, as: ChatMessage.self)
+        drills = [:]; drawn = [:]
+        for d in records.all(.drill, as: Drill.self) { take(d) }
     }
+
+    // MARK: Exercises the coach drew
+
+    /// By the exercise's plain name.
+    private(set) var drills: [String: Drill] = [:]
+    private var drawn: [String: Movement] = [:]
+
+    private func take(_ d: Drill) {
+        let k = Drill.key(d.name)
+        drills[k] = d
+        drawn[k] = d.movement
+    }
+    func saveDrill(_ d: Drill) {
+        records.put(.drill, key: Drill.key(d.name), d)
+        take(d)
+    }
+    /// By an exercise's name, or the id of the movement made for it.
+    func drill(_ name: String) -> Drill? { drills[Drill.key(name)] ?? (name.hasPrefix("made-") ? drills.values.first { $0.id == name } ?? drills[String(name.dropFirst(5).prefix { $0 != "-" })] : nil) }
+    /// Where the name comes up: the workout that's running first, then the plan.
+    func exercise(named n: String) -> Exercise? {
+        let k = Drill.key(n)
+        return ((activeSession?.blocks.flatMap(\.exercises) ?? []) + (plan?.workouts.flatMap(\.exercises) ?? [])).first { Drill.key($0.name) == k }
+    }
+    /// Its cloth in the workout that's running, or teal.
+    func cloth(of name: String, showing id: String? = nil) -> Cloth {
+        guard let s = activeSession, let e = s.blocks.flatMap(\.exercises).first(where: { Drill.key($0.name) == Drill.key(name) || (id != nil && demo($0)?.id == id) }) else { return .teal }
+        return s.cloths[e.id] ?? .teal
+    }
+    /// The app's own demo, or the one the coach made.
+    func demo(_ e: Exercise) -> Movement? { e.demo ?? drawn[Drill.key(e.name)] }
+    func demo(_ name: String) -> Movement? { MovementLibrary.movement(name) ?? MovementLibrary.match(name: name) ?? drill(name).flatMap { drawn[Drill.key($0.name)] } }
 
     // MARK: Person
 

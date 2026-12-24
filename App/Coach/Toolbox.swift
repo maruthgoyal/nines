@@ -43,6 +43,8 @@ struct ToolServices {
     var open: (Screen) -> Void = { _ in }
     var readHealth: ([String], Int) async throws -> JSON = { _, _ in throw StoreError("Apple Health isn't connected. Offer the connect_health card.") }
     var readCalendar: (Int) async throws -> JSON = { _ in throw StoreError("The calendar isn't connected. Offer the connect_calendar card.") }
+    /// Has an animation made for an exercise. With a complaint, made again.
+    var animate: (String, String?) -> Void = { _, _ in }
 }
 
 @MainActor
@@ -132,7 +134,7 @@ struct Toolbox {
     private static let exercise = S.object([
         "id": S.string("Leave out for new exercises."),
         "name": S.string(),
-        "movement": S.string("3D demo to show. Only set it when the demo is the same movement and equipment. Leave it out otherwise and the app will say there's no demo.", oneOf: MovementLibrary.keys),
+        "movement": S.string("3D demo to show. Only set it when the demo is the same movement and equipment. Leave it out otherwise and the app has one made for it, so use the exercise's full, specific name.", oneOf: MovementLibrary.keys),
         "cue": S.string("One short thing to think about, under 60 characters."),
         "sets": S.array(setSpec, min: 1),
         "bar": bar,
@@ -602,7 +604,8 @@ struct Toolbox {
         struct Remember: Decodable { var add: [String]?; var forget_ids: [String]? }
         struct CheckInInput: Decodable { var id: String?; var at: Date; var message: String; var follow_up: String?; var repeat_days: Int? }
         struct ID: Decodable { var id: String }
-        struct Card: Decodable { var card: String; var movement: String?; var workout_id: String? }
+        struct Card: Decodable { var card: String; var movement: String?; var exercise: String?; var workout_id: String? }
+        struct Remake: Decodable { var exercise: String; var problem: String }
         struct Open: Decodable { var screen: String }
         struct Mark: Decodable { var frame: Int; var side: String; var part: String; var turn: Double }
         struct Settings: Decodable { var proactive: Bool?; var save_workouts_to_health: Bool?; var timer_sounds: Bool?; var message_sound: Bool? }
@@ -683,13 +686,14 @@ struct Toolbox {
             },
             CoachTool("show_card", "Put a native card in the chat: a 3D demo they can spin around, the plan, a workout with a start button, or a button to connect a data source.", S.object([
                 "card": S.string(oneOf: ["movement", "plan", "workout", "connect_health", "connect_notifications", "connect_calendar"]),
-                "movement": S.string(oneOf: MovementLibrary.keys), "workout_id": S.string(),
+                "movement": S.string("For a demo the app comes with.", oneOf: MovementLibrary.keys), "exercise": S.string("For any other exercise: its full name. If it has no animation yet, one is made and appears in the card."), "workout_id": S.string(),
             ], required: ["card"])) { (i: Card) in
                 var m = ChatMessage(role: .coach, text: "")
                 switch i.card {
                 case "movement":
-                    guard let k = i.movement else { throw StoreError("Which movement?") }
+                    guard let k = i.movement ?? i.exercise, !Drill.key(k).isEmpty else { throw StoreError("Which movement or exercise?") }
                     m.link = .movement(k)
+                    if store.demo(k) == nil { services.animate(k, nil) }
                 case "plan":
                     guard store.plan != nil else { throw StoreError("There's no plan yet.") }
                     m.link = .plan
@@ -699,6 +703,13 @@ struct Toolbox {
                 default: m.link = .connect(String(i.card.dropFirst("connect_".count)))
                 }
                 return .init("Shown.", message: m)
+            },
+            CoachTool("remake_animation", "Make a made-up exercise animation again, when they say it looks wrong. Not for the demos the app comes with.", S.object([
+                "exercise": S.string("Its name."), "problem": S.string("What's wrong with it, as they put it."),
+            ], required: ["exercise", "problem"])) { (i: Remake) in
+                guard store.drill(i.exercise) != nil else { throw StoreError("There's no animation that was made for \(i.exercise).") }
+                services.animate(i.exercise, i.problem)
+                return .init("It's being made again. That takes a minute or two and shows up by itself.", activity: ("figure.walk", "Making the \(i.exercise) animation again"))
             },
             CoachTool("mark_form", "After a form check, draw your one main fix on one of their frames: the part that's off turns pink, with a dashed line where it should be. Only when you can see that part clearly in the frame.", S.object([
                 "frame": S.integer("Frame number, from 1.", min: 1, max: 12), "side": S.string("Their left or right, whichever is nearer the camera.", oneOf: ["left", "right"]),

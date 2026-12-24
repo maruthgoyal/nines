@@ -208,19 +208,18 @@ struct WorkoutDetail: View {
     }
 
     private func row(_ e: Exercise) -> some View {
-        let m = e.demo
-        return Button { if let m { app.sheet = .movement(m.id) } } label: {
+        Button { app.sheet = .movement(app.store.demo(e)?.id ?? e.name) } label: {
             HStack {
                 VStack(alignment: .leading, spacing: Space.hair) {
                     Text(e.name).font(.ui(.headline))
                     Text(e.shape).font(.ui(.subheadline)).foregroundStyle(.inkSoft).monospacedDigit()
                 }
                 Spacer()
-                if m != nil { Image(systemName: "rotate.3d").foregroundStyle(.inkSoft) }
+                Image(systemName: "rotate.3d").foregroundStyle(.inkSoft)
             }
             .padding(Space.l).contentShape(.rect)
         }
-        .buttonStyle(.plain).disabled(m == nil).accessibilityHint(m == nil ? "No 3D demo" : "Opens the 3D demo")
+        .buttonStyle(.plain).accessibilityHint("Shows how to do it")
     }
 }
 
