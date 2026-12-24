@@ -21,10 +21,13 @@ enum DebugLaunch {
             app.store.wipe()
             Keychain.setClaudeKey("sk-ant-made-up-for-testing-0000")
             app.store.updatePrefs { $0.proactive = false }
-            app.store.updateProfile { $0.name = "Sam"; $0.facts = ["Trains at home", "Bad left knee", "Hates mornings"].map { .init(text: $0) }; $0.onboarded = true; $0.committed = true }
+            app.store.updateProfile { $0.name = "Sam"; $0.facts = ["Trains at home", "Bad left knee", "Hates mornings"].map { .init(text: $0) }; $0.onboarded = true; $0.committed = true; $0.toured = true }
             _ = await Toolbox(store: app.store, services: ToolServices(open: { _ in })).call("set_plan", DemoData.plan)
             app.store.saveCheckIn(CheckIn(at: .now.addingTimeInterval(86400), message: "Made up"))
             for i in 0..<UserDefaults.standard.integer(forKey: "chatfill") { app.store.appendChat(ChatMessage(role: i % 3 == 0 ? .user : .coach, text: i % 3 == 0 ? "Old question \(i)" : "Old answer \(i), long enough that it wraps onto a second line")) }
+            // `-exercise name`: a workout of just that one, for what happens while its animation is made.
+            if let name = arg("exercise") { app.start(Workout(id: "one", title: "One exercise", blocks: [Block(title: "Main", role: "main", exercises: [Exercise(name: name, sets: (0..<3).map { _ in WorkSet(reps: 8, rest: 90) })])])) }
+            if let s = arg("screen"), s.hasPrefix("movement:") { app.sheet = .movement(String(s.dropFirst(9))) }
             if let s = arg("screen"), let v = Screen(rawValue: s) { app.open(v) }
             return
         }
@@ -47,7 +50,8 @@ enum DebugLaunch {
         let r = await tools.call("set_plan", DemoData.plan)
         if d == "reveal" { print("plan:", r); return }
         DemoData.seedHistory(app.store)
-        app.store.updateProfile { $0.committed = true }
+        app.store.updateProfile { $0.committed = true; $0.toured = arg("tour") == "ask" ? nil : arg("tour") != "run" }
+        if arg("tour") == "run" { app.startTour(); return }
         guard let s = arg("screen") else { return }
         if s.hasPrefix("session") {
             app.start(app.store.workout(arg("workout") ?? "full-a")!)

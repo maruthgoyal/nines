@@ -43,6 +43,8 @@ struct ToolServices {
     var open: (Screen) -> Void = { _ in }
     var readHealth: ([String], Int) async throws -> JSON = { _, _ in throw StoreError("Apple Health isn't connected. Offer the connect_health card.") }
     var readCalendar: (Int) async throws -> JSON = { _ in throw StoreError("The calendar isn't connected. Offer the connect_calendar card.") }
+    /// Has an animation made for an exercise. With a complaint, made again.
+    var animate: (String, String?) -> Void = { _, _ in }
 }
 
 @MainActor
@@ -59,7 +61,13 @@ struct Toolbox {
         let problems = S.problems(input, against: tool.schema)
         guard problems.isEmpty else { return (.init(.string("Nothing was changed. Fix these and call again:\n" + problems.prefix(12).joined(separator: "\n"))), true) }
         do {
-            return (try await tool.run(normalize(input)), false)
+            var out = try await tool.run(normalize(input))
+            // Told straight away, while the plan is still in hand.
+            if ["set_plan", "save_workout", "edit_workout", "start_workout", "restore_plan", "set_plates", "set_bars"].contains(name) {
+                let cant = store.cantLoad((store.plan?.workouts.flatMap(\.exercises) ?? []) + (store.activeSession?.blocks.flatMap(\.exercises) ?? []))
+                if !cant.isEmpty, case .object = out.result { out.result["cant_load_with_their_plates"] = .array(cant.prefix(12).map(JSON.string)) }
+            }
+            return (out, false)
         } catch let e as DecodingError {
             return (.init(.string("Nothing was changed. " + Self.explain(e))), true)
         } catch {
@@ -113,7 +121,7 @@ struct Toolbox {
         "count": S.integer("Repeat this set this many times. Use instead of writing identical sets.", min: 1, max: 50),
         "reps": S.integer(min: 1, max: 1000),
         "reps_max": S.integer("Top of a rep range.", min: 1, max: 1000),
-        "weight": S.number(min: 0),
+        "weight": S.number("Total weight. For a barbell that includes the bar; for one loaded end, such as a landmine, only the plates. Plan weights their plates can make.", min: 0),
         "weight_unit": S.string("Defaults to their unit."),
         "seconds": S.integer("Timed work: holds, carries, intervals, stretches. The app runs the timer.", min: 1, max: 14400),
         "meters": S.number(min: 0),
@@ -126,10 +134,16 @@ struct Toolbox {
     private static let exercise = S.object([
         "id": S.string("Leave out for new exercises."),
         "name": S.string(),
-        "movement": S.string("3D demo to show. Only set it when the demo is the same movement and equipment. Leave it out otherwise and the app will say there's no demo.", oneOf: MovementLibrary.keys),
+        "movement": S.string("3D demo to show. Only set it when the demo is the same movement and equipment. Leave it out otherwise and the app has one made for it, so use the exercise's full, specific name.", oneOf: MovementLibrary.keys),
         "cue": S.string("One short thing to think about, under 60 characters."),
         "sets": S.array(setSpec, min: 1),
+        "bar": bar,
     ], required: ["name", "sets"])
+
+    private static let bar = S.object([
+        "weight": S.number("Empty weight of the bar, sled or carriage, in the sets' unit. Leave it out for their usual bar. 0 when only the plates count.", min: 0, max: 500),
+        "sides": S.integer("2 for plates on both ends or sides, 1 for one end such as a landmine or T-bar, where only the plates count, 0 for no plates: dumbbells, cables, machines with a pin.", min: 0, max: 2),
+    ], required: ["sides"], "How it's loaded, so the app can show which plates to put on. Set it on every weighted exercise. The weight on a set is the total, bar included.")
 
     private static let block = S.object([
         "id": S.string("Leave out for new blocks."),
@@ -490,7 +504,7 @@ struct Toolbox {
 
     private var logging: [CoachTool] {
         struct LogPromise: Decodable { var promise_id: String; var day: Day?; var status: String; var fraction: Double?; var note: String? }
-        struct Honest: Decodable { var day: Day?; var note: String?; var undo: Bool? }
+        struct Misses: Decodable { var all: Bool?; var promise_ids: [String]?; var day: Day?; var note: String?; var undo: Bool? }
         struct Food: Decodable { var id: String?; var title: String; var detail: String?; var nutrients: [String: Double]; var estimated: Bool; var at: Date? }
         struct ID: Decodable { var id: String }
         struct Measures: Decodable {
@@ -509,10 +523,26 @@ struct Toolbox {
                 let word = i.status == "clear" ? "Cleared" : i.status.capitalized
                 return .init(activity: (i.status == "kept" ? "checkmark.circle.fill" : "circle.dotted", "\(word): \(c.title)\(d == today() ? "" : ", \(d.friendly.lowercased())")"), about: c.id)
             },
-            CoachTool("log_honest_day", "The same as their '\(HonestDay.label)' button, for when they tell you the day went badly. Puts the day's open food promises on the record as honest misses. The rest stays open, because the day isn't over: use log_promise for anything else they say they missed. undo takes it back. No lecture: owning it is the win.", S.object(["day": Self.day, "note": S.string(), "undo": S.bool()])) { (i: Honest) in
+            CoachTool("log_misses", "Put open promises on the record as honest misses, the same as their Can't and '\(HonestDay.label)' buttons. Name the ones that aren't happening, or set all when the whole day is gone, which covers every kind of promise still open. Settled ones and a workout under way are never touched. undo takes the same ones back. No lecture: saying it is the win.", S.object([
+                "all": S.bool("Everything still open that day."), "promise_ids": S.array(S.string(), "Only these.", min: 1),
+                "day": Self.day, "note": S.string(), "undo": S.bool(),
+            ])) { (i: Misses) in
                 let d = try day(i.day)
-                if i.undo == true { store.undoBadDay(on: d) } else { store.ownBadDay(on: d, note: i.note) }
-                return .init(activity: ("hand.raised", i.undo == true ? "Took that back" : "On the record. Honest day logged"))
+                guard (i.all == true) != (i.promise_ids != nil) else { throw StoreError("Pass either all or promise_ids.") }
+                for id in i.promise_ids ?? [] where store.commitment(id) == nil { throw StoreError("No promise with id \(id).") }
+                @MainActor func names(_ ids: [String]) -> String { ids.compactMap { store.commitment($0)?.title }.joined(separator: ", ") }
+                if i.undo == true {
+                    if let ids = i.promise_ids { for id in ids where store.entry(id, on: d)?.status == .missed { store.clearLog(id, on: d) } } else { store.undoBadDay(on: d) }
+                    return .init(activity: ("arrow.uturn.backward", i.promise_ids.map { "Took back: \(names($0))" } ?? "Took that back"), about: i.promise_ids?.first)
+                }
+                if let ids = i.promise_ids {
+                    let open = Set(store.missable(on: d).map(\.id)), can = ids.filter(open.contains)
+                    guard !can.isEmpty else { throw StoreError("None of those is still open on \(d.key). Use log_promise to change one that's already logged.") }
+                    for id in can { store.log(id, on: d, .missed, note: i.note, source: "honest") }
+                    return .init(["missed": .array(can.map(JSON.string))], activity: ("square.dashed", "Missed: \(names(can))"), about: can.first)
+                }
+                let made = store.ownBadDay(on: d, note: i.note)
+                return .init(["missed": .array(made.map(JSON.string))], activity: ("square.dashed", made.isEmpty ? "Nothing was left open" : "\(made.count) logged as missed"))
             },
             CoachTool("log_food", "Log food or fix a logged one (pass its id). Work out nutrients from a photo, a description, a label or web search. One entry per meal.", S.object([
                 "id": S.string("Only to update an entry."), "title": S.string("Short, e.g. Chicken burrito bowl"),
@@ -566,13 +596,19 @@ struct Toolbox {
             var name: String?, weight_unit: String?, reliability_target: Double?, goals: [G]?
             struct G: Decodable { var title: String; var why: String?; var by: Day? }
         }
+        struct Gym: Decodable { var unit: String?; var bar: Double?; var plates: [Rack.Plate]? }
+        struct Bars: Decodable {
+            var exercises: [E]
+            struct E: Decodable { var name: String; var bar: BarLoad }
+        }
         struct Remember: Decodable { var add: [String]?; var forget_ids: [String]? }
         struct CheckInInput: Decodable { var id: String?; var at: Date; var message: String; var follow_up: String?; var repeat_days: Int? }
         struct ID: Decodable { var id: String }
-        struct Card: Decodable { var card: String; var movement: String?; var workout_id: String? }
+        struct Card: Decodable { var card: String; var movement: String?; var exercise: String?; var workout_id: String? }
+        struct Remake: Decodable { var exercise: String; var problem: String }
         struct Open: Decodable { var screen: String }
         struct Mark: Decodable { var frame: Int; var side: String; var part: String; var turn: Double }
-        struct Settings: Decodable { var proactive: Bool?; var save_workouts_to_health: Bool?; var sounds: Bool? }
+        struct Settings: Decodable { var proactive: Bool?; var save_workouts_to_health: Bool?; var timer_sounds: Bool?; var message_sound: Bool? }
 
         return [
             CoachTool("ask", "Ask one question with tappable answers. They can always type instead. The answer comes back as their next message, so end your turn after calling this. Don't repeat the question in text.", S.object([
@@ -600,6 +636,24 @@ struct Toolbox {
                     if let g = i.goals { p.goals = g.map { .init(title: $0.title, why: $0.why, by: $0.by) } }
                 }
                 return .init(activity: i.goals != nil ? ("scope", "Saved your goals") : nil)
+            },
+            CoachTool("set_plates", "Save the bar and plates they train with, so the app can work out what goes on each side. Leave out what you don't know. Without this it assumes an Olympic bar and a full set of plates.", S.object([
+                "unit": S.string("Defaults to their unit.", oneOf: ["kg", "lb"]),
+                "bar": S.number("Empty weight of their usual bar.", min: 0, max: 100),
+                "plates": S.array(S.object(["weight": S.number(min: 0.25, max: 100), "pairs": S.integer("How many pairs they have. Leave it out for plenty.", min: 1, max: 50)], required: ["weight"]), "Every size they have. Replaces the whole list.", min: 1),
+            ])) { (i: Gym) in
+                let unit = i.unit ?? store.profile.weightUnit
+                var r = store.profile.rack(unit)
+                if let b = i.bar { r.bar = b }
+                if let p = i.plates { r.plates = p.sorted { $0.weight > $1.weight } }
+                store.setRack(r, unit: unit)
+                return .init(["ok": true, "unit": .string(unit), "rack": .encoding(r)], activity: ("circle.circle", "Saved your bar and plates"))
+            },
+            CoachTool("set_bars", "Say how exercises already in the plan are loaded, without rewriting them. Use it when the snapshot lists exercises whose loading isn't known. It's remembered by exercise name.", S.object([
+                "exercises": S.array(S.object(["name": S.string("Exactly as in the plan."), "bar": Self.bar], required: ["name", "bar"]), min: 1),
+            ], required: ["exercises"])) { (i: Bars) in
+                for e in i.exercises { store.setBar(e.bar, for: e.name) }
+                return .init(["ok": true, "still_unknown": .array(store.unknownBars.map(JSON.string))])
             },
             CoachTool("remember", "Your long-term memory. Save anything a good coach would never forget: injuries, equipment, schedule, foods they hate, what motivates them. Older chat drops out of view; this doesn't.", S.object([
                 "add": S.array(S.string("One fact.")), "forget_ids": S.array(S.string()),
@@ -632,13 +686,14 @@ struct Toolbox {
             },
             CoachTool("show_card", "Put a native card in the chat: a 3D demo they can spin around, the plan, a workout with a start button, or a button to connect a data source.", S.object([
                 "card": S.string(oneOf: ["movement", "plan", "workout", "connect_health", "connect_notifications", "connect_calendar"]),
-                "movement": S.string(oneOf: MovementLibrary.keys), "workout_id": S.string(),
+                "movement": S.string("For a demo the app comes with.", oneOf: MovementLibrary.keys), "exercise": S.string("For any other exercise: its full name. If it has no animation yet, one is made and appears in the card."), "workout_id": S.string(),
             ], required: ["card"])) { (i: Card) in
                 var m = ChatMessage(role: .coach, text: "")
                 switch i.card {
                 case "movement":
-                    guard let k = i.movement else { throw StoreError("Which movement?") }
+                    guard let k = i.movement ?? i.exercise, !Drill.key(k).isEmpty else { throw StoreError("Which movement or exercise?") }
                     m.link = .movement(k)
+                    if store.demo(k) == nil { services.animate(k, nil) }
                 case "plan":
                     guard store.plan != nil else { throw StoreError("There's no plan yet.") }
                     m.link = .plan
@@ -648,6 +703,13 @@ struct Toolbox {
                 default: m.link = .connect(String(i.card.dropFirst("connect_".count)))
                 }
                 return .init("Shown.", message: m)
+            },
+            CoachTool("remake_animation", "Make a made-up exercise animation again, when they say it looks wrong. Not for the demos the app comes with.", S.object([
+                "exercise": S.string("Its name."), "problem": S.string("What's wrong with it, as they put it."),
+            ], required: ["exercise", "problem"])) { (i: Remake) in
+                guard store.drill(i.exercise) != nil else { throw StoreError("There's no animation that was made for \(i.exercise).") }
+                services.animate(i.exercise, i.problem)
+                return .init("It's being made again. That takes a minute or two and shows up by itself.", activity: ("figure.walk", "Making the \(i.exercise) animation again"))
             },
             CoachTool("mark_form", "After a form check, draw your one main fix on one of their frames: the part that's off turns pink, with a dashed line where it should be. Only when you can see that part clearly in the frame.", S.object([
                 "frame": S.integer("Frame number, from 1.", min: 1, max: 12), "side": S.string("Their left or right, whichever is nearer the camera.", oneOf: ["left", "right"]),
@@ -668,18 +730,19 @@ struct Toolbox {
                 return .init()
             },
             CoachTool("update_settings", "Change app settings when they ask.", S.object([
-                "proactive": S.bool("Whether you may message first."), "save_workouts_to_health": S.bool(), "sounds": S.bool(),
+                "proactive": S.bool("Whether you may message first."), "save_workouts_to_health": S.bool(), "timer_sounds": S.bool("When a rest or hold ends."), "message_sound": S.bool("When you text them."),
             ])) { (i: Settings) in
                 store.updatePrefs { p in
                     if let v = i.proactive { p.proactive = v }
                     if let v = i.save_workouts_to_health { p.saveWorkoutsToHealth = v }
-                    if let v = i.sounds { p.sounds = v }
+                    if let v = i.timer_sounds { p.sounds = v }
+                    if let v = i.message_sound { p.messageSound = v }
                 }
                 return .init(activity: ("gearshape", "Changed settings"))
             },
             CoachTool("finish_onboarding", "Call once the first plan is saved. Shows the plan reveal, where they commit to it.", S.object([:])) { (_: Empty) in
                 guard store.plan != nil else { throw StoreError("Save a plan with set_plan first.") }
-                store.updateProfile { $0.onboarded = true }
+                store.updateProfile { $0.onboarded = true; if $0.toured == nil { $0.toured = false } }
                 return .init("The plan reveal is on screen. Keep any closing message to one short line.")
             },
         ]

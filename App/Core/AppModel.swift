@@ -16,6 +16,7 @@ final class AppModel {
     private(set) var mode: Mode?
     private(set) var store: Store
     private(set) var coach: CoachEngine
+    private(set) var drills: DrillMaker
     private(set) var storageProblem: String?
 
     var tab = Screen.today
@@ -23,6 +24,8 @@ final class AppModel {
     /// The day opened in the quilt.
     var quiltDay: Day?
     var showSession = false
+    /// The day the practice run is showing.
+    var tour: Day?
     /// Text waiting in the composer, set by "ask about this" buttons.
     var composerText = ""
 
@@ -37,6 +40,7 @@ final class AppModel {
         let store = Store(records: records, isDemo: saved == .demo)
         self.store = store
         coach = CoachEngine(store: store, client: DemoModel())
+        drills = DrillMaker(store: store, client: nil)
         storageProblem = problem
         mode = saved
         connect()
@@ -77,6 +81,7 @@ final class AppModel {
         store = Store(records: try! RecordStore(name: nil))
         mode = nil
         sheet = nil
+        tour = nil
         tab = .today
         connect()
     }
@@ -89,12 +94,21 @@ final class AppModel {
                 guard self?.store.prefs.healthConnected == true else { throw StoreError("Apple Health isn't connected. Offer the connect_health card.") }
                 return try await health.read(m, days: d)
             },
-            readCalendar: { try calendar.busy(days: $0) })
-        coach = CoachEngine(store: store, client: store.isDemo ? DemoModel() : ClaudeClient(key: { Keychain.claudeKey }), services: services)
+            readCalendar: { try calendar.busy(days: $0) },
+            animate: { [weak self] name, complaint in
+                guard let self else { return }
+                if complaint != nil { drills.again(name, complaint: complaint) } else if let e = store.exercise(named: name) { drills.want(e, now: true) } else { drills.want(.init(name: name), now: true) }
+            })
+        let claude = ClaudeClient(key: { Keychain.claudeKey })
+        coach = CoachEngine(store: store, client: store.isDemo ? DemoModel() : claude, services: services)
+        drills.stop()
+        drills = DrillMaker(store: store, client: store.isDemo || mode == nil ? nil : claude)
 
         store.onSession = { [weak self] s in
-            self?.activity.sync(s)
+            self?.activity.sync(s, profile: self?.store.profile ?? Profile())
             self?.reminders.syncTimer(s)
+            // Anything without an animation gets one while they train.
+            if let s { self?.drills.prepare(s) }
         }
         store.onSessionFinished = { [weak self] s in
             guard let self else { return }
@@ -109,14 +123,45 @@ final class AppModel {
         store.onPlan = { [weak self] in Task { await self?.syncHealth() } }
         store.onCheckIns = { [weak self] c in self?.reminders.sync(c) }
         reminders.onOpen = { [weak self] in self?.tab = .coach }
+        reminders.prefs = { [weak self] in self?.store.prefs ?? Prefs() }
+        reminders.onArrival = { [weak self] in
+            guard let self, mode != nil else { return }
+            deliver()
+            reminders.sync(store.checkIns)
+        }
+        store.onSounds = { [weak self] in
+            guard let self else { return }
+            reminders.sync(store.checkIns)
+            reminders.syncTimer(store.activeSession)
+        }
+        coach.onText = { [weak self] in self?.chime() }
 
         SessionActions.mark = { [weak self] id, done in self?.mark(id, done ? .done : .missed); await self?.activity.settle() }
         SessionActions.skipRest = { [weak self] in try? self?.store.updateSession { $0.timer = nil }; await self?.activity.settle() }
         SessionActions.startHold = { [weak self] id in try? self?.store.updateSession { if $0.current?.id == id { $0.startHold(leadIn: 3) } }; await self?.activity.settle() }
-        activity.sync(store.activeSession)
+        activity.sync(store.activeSession, profile: store.profile)
+        if let s = store.activeSession { drills.prepare(s) }
     }
 
+    /// Puts due check-ins in the chat. Quietly when their notification already made its sound.
+    private func deliver(quietly: Bool = false) {
+        let due = store.deliverCheckIns()
+        if !due.isEmpty, !quietly { chime() }
+        for c in due {
+            if let f = c.followUp { coach.notify("Your check-in \"\(c.message)\" went out. You wanted to follow up on: \(f)") }
+        }
+    }
+
+    /// The coach's sound, when the app is open but the chat isn't. With the chat in front of them, the text is enough.
+    private func chime() {
+        guard store.prefs.playsMessageSound, !isChatInFront, UIApplication.shared.applicationState == .active else { return }
+        Sound.message.play()
+    }
+    var isChatInFront: Bool { sheet == .sessionChat || (tab == .coach && sheet == nil && !(showSession && store.activeSession != nil)) }
+
     func open(_ s: Screen) {
+        // Whatever they tapped comes first. The practice run is offered again next time.
+        tour = nil
         switch s {
         case .today, .plan, .coach, .progress: sheet = nil; tab = s
         case .workout: if store.activeSession != nil { sheet = nil; showSession = true }
@@ -150,14 +195,110 @@ final class AppModel {
         let late = Date.now.timeIntervalSince(t.endsAt) > 2
         if (try? store.updateSession({ $0.settle() })) ?? nil != nil, !late {
             Haptics.success()
-            if store.prefs.sounds { AudioServicesPlaySystemSound(1025) }
+            if store.prefs.sounds { Sound.timer.play() }
         }
     }
 
-    func ownBadDay() {
-        store.ownBadDay()
+    // MARK: The practice run
+
+    /// Today, or the next day that has promises. Waits when a workout is under way.
+    func startTour() {
+        guard store.activeSession == nil, store.profile.committed, let day = (0...13).map(Day.today.adding).first(where: { !store.pieces(on: $0).isEmpty }) else { return }
+        sheet = nil
+        tab = .today
+        withAnimation(.reveal) { tour = day }
+    }
+    /// Finished, skipped or turned down: it isn't offered again. Settings can still start it.
+    func endTour() {
+        if store.profile.toured != true { store.updateProfile { $0.toured = true } }
+        withAnimation(.reveal) { tour = nil }
+    }
+
+    // MARK: Saying what isn't happening
+
+    /// "Can't" on a piece, or "Miss it" in its menu.
+    func miss(_ id: String, on day: Day = .today) {
+        note(id, on: day) { store.log(id, on: day, .missed, source: store.entry(id, on: day) == nil ? "honest" : "you") }
         Haptics.soft()
-        coach.notify("They tapped '\(HonestDay.label)'. Today's open food promises are logged as honest misses. One short, kind text. No questions about what they ate.")
+    }
+    /// Taps on a missed piece, its Undo, and "Clear".
+    func takeBack(_ id: String, on day: Day = .today) {
+        note(id, on: day) { store.clearLog(id, on: day) }
+        Haptics.soft()
+    }
+
+    @ObservationIgnored private var cooking: Task<Void, Never>?
+
+    /// "Today's cooked": open pieces drop in one after another, with one soft tap for the lot.
+    @discardableResult
+    func cook(_ day: Day = .today, gently: Bool) -> [String] {
+        let ids = store.missable(on: day).map(\.id)
+        guard !ids.isEmpty else { return [] }
+        Haptics.soft()
+        cooking?.cancel()
+        func drop(_ id: String) { note(id, on: day, cooked: true) { store.ownBadDay(on: day, only: [id]) } }
+        guard !gently else { ids.forEach(drop); return ids }
+        drop(ids[0])
+        cooking = Task {
+            for id in ids.dropFirst() {
+                try? await Task.sleep(for: .milliseconds(60))
+                if Task.isCancelled { return }
+                drop(id)
+            }
+        }
+        return ids
+    }
+    func uncook(_ ids: [String], on day: Day = .today) {
+        cooking?.cancel()
+        for id in ids where store.entry(id, on: day)?.source == "honest" { note(id, on: day) { store.clearLog(id, on: day) } }
+        Haptics.soft()
+    }
+
+    /// Misses called and taken back since the coach last heard, with how each stood before.
+    @ObservationIgnored private var called: [String: Bool] = [:]
+    @ObservationIgnored private var calledCooked = false
+    @ObservationIgnored private var telling: Task<Void, Never>?
+    #if DEBUG
+    static var tellAfter = 5.0
+    #else
+    static let tellAfter = 5.0
+    #endif
+
+    /// The coach hears once, a little after the last tap, so three quick taps don't make three replies
+    /// and one taken straight back makes none. Another day's gaps are filled in without a word.
+    private func note(_ id: String, on day: Day, cooked: Bool = false, _ change: () -> Void) {
+        let missed = { self.store.entry(id, on: day)?.status == .missed }
+        let before = missed()
+        change()
+        guard day == .today, missed() != before else { return }
+        if called[id] == nil { called[id] = before }
+        if cooked { calledCooked = true }
+        telling?.cancel()
+        let asked = Date.now
+        telling = Task {
+            try? await Task.sleep(for: .seconds(Self.tellAfter))
+            // Left behind by a phone that went to sleep: the next snapshot has it anyway.
+            if Task.isCancelled { return }
+            tell(day, fresh: Date.now.timeIntervalSince(asked) < 120)
+        }
+    }
+
+    private func tell(_ day: Day, fresh: Bool) {
+        let all = called, cooked = calledCooked
+        called = [:]; calledCooked = false
+        guard fresh, day == .today else { return }
+        func names(_ before: Bool) -> String {
+            all.filter { $0.value == before && (store.entry($0.key, on: day)?.status == .missed) != before }.keys.compactMap { store.commitment($0)?.title }.sorted().joined(separator: ", ")
+        }
+        let out = names(false), back = names(true)
+        guard !out.isEmpty || !back.isEmpty else { return }
+        var said: [String] = []
+        if !out.isEmpty { said.append(cooked ? "They tapped '\(HonestDay.label)'. Now logged as missed: \(out)." : "They tapped Can't on: \(out). Logged as missed.") }
+        if !back.isEmpty { said.append("They took a miss back on: \(back).") }
+        let open = store.missable(on: day).map(\.commitment.title).joined(separator: ", ")
+        said.append(open.isEmpty ? "Nothing else is open today." : "Still open today: \(open).")
+        said.append("One or two short, kind texts at most. Don't ask why, and don't ask about food.\(cooked ? " You may point out one easy promise they could still take back tonight, such as bedtime." : "")")
+        coach.notify(said.joined(separator: " "))
     }
 
     // MARK: Connections
@@ -213,9 +354,7 @@ final class AppModel {
         tick()
         store.settleChecks()
         await syncHealth()
-        for c in store.deliverCheckIns() {
-            if let f = c.followUp { coach.notify("Your check-in \"\(c.message)\" went out. You wanted to follow up on: \(f)") }
-        }
+        deliver(quietly: true)
         // The demo coach shares this app's alerts, and iOS can drop them. Book them again.
         reminders.sync(store.checkIns)
         guard !store.isDemo, store.profile.onboarded, store.prefs.proactive, store.activeSession == nil, !coach.isWorking, Keychain.claudeKey != nil else { return }

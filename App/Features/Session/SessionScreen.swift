@@ -131,45 +131,65 @@ private struct StepView: View {
     @Environment(\.dynamicTypeSize) private var type
     let session: Session, step: Session.Step
     let minimise: () -> Void, showAll: () -> Void
+    @State private var waited: String?
 
     private var set: WorkSet { session.shown(step) }
     private var cloth: Cloth { session.cloths[step.exercise.id] ?? .teal }
+    private var loading: Loading? { app.store.profile.loading(set, of: step.exercise) }
 
     var body: some View {
         Staged { stage } details: {
+            // At the largest sizes the stage has no room under the figure.
+            if type >= .accessibility1 { band() }
             VStack(alignment: .leading, spacing: 0) {
                 Text(step.exercise.name).display(34).lineLimit(2).minimumScaleFactor(0.7).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                 Text(step.line).foregroundStyle(.inkSoft).lineLimit(type >= .accessibility1 ? nil : 3).padding(.top, Space.xs)
                 target.padding(.vertical, 22)
+                if (set.weight ?? 0) > 0, step.exercise.mayUsePlates, app.store.profile.bar(for: step.exercise) == nil { AskHowLoaded(exercise: step.exercise, unit: set.weightUnit ?? "kg").padding(.bottom, Space.l) }
             }
             .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Space.page).padding(.top, Space.xl)
         } actions: {
             VStack(spacing: Space.m) {
                 buttons
                 HStack {
-                    if let last = lastTime { Text(last).font(.ui(.subheadline)).foregroundStyle(.inkSoft).monospacedDigit() }
+                    if demo == nil {
+                        Button { app.sheet = .movement(step.exercise.name) } label: { Text("See the steps").underline().frame(minHeight: 44).contentShape(.rect) }.buttonStyle(.plain).font(.ui(.subheadline, .medium)).foregroundStyle(.inkSoft)
+                    } else if let last = lastTime { Text(last).font(.ui(.subheadline)).foregroundStyle(.inkSoft).monospacedDigit() }
                     Spacer()
                     CoachChip { app.sheet = .sessionChat }
                 }
             }
             .padding(.horizontal, Space.page).padding(.bottom, Space.s)
         }
+        .onChange(of: step.id, initial: true) { _, id in waited = app.store.demo(step.exercise) == nil ? id : nil }
+    }
+
+    @ViewBuilder private func band(snug: Bool = false) -> some View {
+        if let loading { PlateBand(loading: loading, snug: snug, wanted: set.actualWeight ?? set.weight ?? 0, unit: set.weightUnit ?? "kg", cloth: cloth) { adjust(weight: $0) } }
     }
 
     private var stage: some View {
-        let demo = step.exercise.demo
-        return ZStack(alignment: .top) {
+        GeometryReader { g in
+            // On the smallest phones the plates would leave the figure too little room to copy. It then goes up between
+            // the buttons in the corners instead of staying under them.
+            let snug = loading != nil && type < .accessibility1 && g.size.height < 400
+            VStack(spacing: 0) {
+                picture(top: snug || g.size.height < 300 ? 28 : 72)
+                if type < .accessibility1 { band(snug: snug) }
+            }
+        }
+    }
+
+    /// One that's finished in the middle of a set waits for the next rest, so nothing jumps while they lift.
+    private var demo: Movement? { waited == step.id ? nil : app.store.demo(step.exercise) }
+
+    private func picture(top: CGFloat) -> some View {
+        ZStack(alignment: .top) {
             if let demo {
-                Button { app.sheet = .movement(demo.id) } label: { FigureStage(movement: demo, cloth: cloth, top: 72).contentShape(.rect) }
+                Button { app.sheet = .movement(demo.id) } label: { FigureStage(movement: demo, cloth: cloth, top: top).contentShape(.rect) }
                     .buttonStyle(.plain).accessibilityLabel("\(demo.name) in 3D")
             } else {
-                cloth.color
-                VStack(spacing: Space.m) {
-                    Text("No 3D demo for this one yet").font(.ui(.subheadline))
-                    Button("Ask how to do it") { app.sheet = .sessionChat; app.coach.send("How do I do \(step.exercise.name)? Talk me through it.") }
-                        .font(.ui(.subheadline, .semibold)).padding(.horizontal, Space.l).frame(minHeight: 44).background(cloth.floor, in: .corner(.button)).buttonStyle(.plain)
-                }
-                .foregroundStyle(cloth.ink).frame(maxHeight: .infinity).padding(.top, 72)
+                PatternStage(name: step.exercise.name, cloth: cloth, top: top)
             }
             HStack(alignment: .top) { Minimise(ink: cloth.ink, run: minimise); Spacer(); CabinTile(session: session, open: showAll) }
                 .padding(.horizontal, Space.s).safeAreaPadding(.top, 58)
@@ -187,7 +207,10 @@ private struct StepView: View {
             }
             if hasWeight {
                 let w = set.actualWeight ?? set.weight!, unit = set.weightUnit ?? "kg", jump = unit == "lb" ? 5 : 2.5
-                Adjuster(value: Fmt.number(w), unit: unit, down: { adjust(weight: max(0, w - jump)) }, up: { adjust(weight: w + jump) })
+                let bar = app.store.profile.bar(for: step.exercise), rack = app.store.profile.rack(unit)
+                // On a bar, each tap goes to the next weight their plates can make.
+                let load = { (up: Bool) in bar.flatMap { $0.sides == 0 ? nil : (Loading.next(from: w, up: up, bar: $0, rack: rack) ?? w) } }
+                Adjuster(value: Fmt.number(w), unit: unit, down: { adjust(weight: load(false) ?? max(0, w - jump)) }, up: { adjust(weight: load(true) ?? w + jump) })
             }
         }
     }
@@ -271,6 +294,9 @@ private struct RestView<MenuButton: View>: View {
                 let same = session.step(timer.setID)?.exercise.id == n.exercise.id
                 Text(same ? "Next: set \(n.number), \(session.shown(n).summary)" : "Next: \(n.exercise.name), \(session.shown(n).summary)").foregroundStyle(.inkSoft).monospacedDigit()
                     .lineLimit(2).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Space.page).padding(.top, Space.m)
+                if let change = app.store.profile.plateChange(in: session, after: timer.setID) {
+                    Text(change).display(22, .bold).monospacedDigit().lineLimit(2).minimumScaleFactor(0.7).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Space.page).padding(.top, Space.xs).accessibilityIdentifier("plate-change")
+                }
             }
             Spacer(minLength: Space.l)
             VStack(spacing: Space.m) {
@@ -311,7 +337,7 @@ private struct HoldView: View {
                 ZStack {
                     StitchSquare(seconds: timer.length, passed: timer.length - left, color: ink)
                     VStack(spacing: 0) {
-                        if let m = step.exercise.demo { FigureSilhouette(movement: m, color: ink).frame(maxWidth: 170, maxHeight: 78).opacity(lead > 0 ? 0.4 : 1) }
+                        if let m = app.store.demo(step.exercise) { FigureSilhouette(movement: m, color: ink).frame(maxWidth: 170, maxHeight: 78).opacity(lead > 0 ? 0.4 : 1) }
                         Text(number >= 100 ? Fmt.clock(number) : "\(number)").display(number >= 100 ? 84 : 132, .black, tracking: 0).monospacedDigit().lineLimit(1).minimumScaleFactor(0.4).contentTransition(.numericText(countsDown: true))
                         Text(lead > 0 ? "Get set" : paused ? "Paused" : number >= 100 ? "left" : number == 1 ? "second left" : "seconds left").dynamicTypeSize(...DynamicTypeSize.accessibility1)
                     }

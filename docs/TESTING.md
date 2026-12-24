@@ -1,6 +1,6 @@
 # What was tested, and how
 
-All of this ran on iOS 27.2 simulators in December 2026. On a real iPhone 18 Pro, the app has only been installed and opened, and it stayed open for 40 seconds.
+This ran on iOS 27.2 and 27.3 simulators in December 2026. On a real iPhone 18 Pro, the app has only been installed and opened, and it stayed open for 40 seconds.
 All food, body scans, photos, videos, Health readings and calendar events used in testing were made up.
 
 - **Tap-through**: a UI test in `UITests/FlowTests.swift` taps the real app, using the demo coach.
@@ -17,11 +17,16 @@ All food, body scans, photos, videos, Health readings and calendar events used i
 | Setup with a bad connection | Lost during a reply, while answering, and while the plan is built, then reconnecting or reopening the app: no answer lost, no dead end, one plan | Tap-through (scripted), logic |
 | Coach tools | Every tool at least once, with real replies | Live, logic |
 | Changing the plan | Add, drop, pause, move or lift a pause, go back to an earlier version, promises that haven't started keep their dates | Live, scripted, logic |
+| Coach-made animations | The steps come first and a set can be finished while it's drawn, it appears by itself, one that can't be made keeps its steps and Try again, a landmine, cable, machine, floor and two holds pass the checks | Tap-through (scripted), logic, seen. Not yet drawn by the real coach on 27.3 |
 | Workouts | Whole workout, early finish, misses, undo, double tap, timers, rest, holds, swaps, shortening, surviving a force quit | Tap-through, live, logic |
 | Lock Screen | Done, Missed, Skip rest, Start timer, with the app in the background and in front; the number shown is the number logged. Done with the app closed | Tap-through on the real card; closed: seen |
 | Dynamic Island | Small and open | Seen |
 | Rest alert | Arrives on time when another app is open. Opening it doesn't crash the app, which it did in every version up to 0.1.0 (4.1) | Tap-through; with the app closed: seen |
-| Rough day | One tap, Undo, only open food promises, by chat too | Tap-through, live, logic |
+| Can't | One tap on the corner of an open piece misses it and nothing else; never keeps it or starts a workout; a scroll that begins on it logs nothing; Undo; the coach answers once for several taps, and not at all for one taken straight back. Not on a workout under way | Tap-through, logic, seen |
+| Today's cooked | Covers every open promise and says how many; Undo for all or one at a time; a workout under way is left out; the same for the gaps of a day that's over; by chat too | Tap-through, live, logic |
+| Practice run | After setup, from the one-time card for people who had the app before, and from Settings. Saves nothing and tells the coach nothing. Leaves out steps when there are only one or two promises | Tap-through, logic, seen |
+| Plates | Which plates go on for kg and lb, limited pairs, one-ended lifts, weights that can't be made. The app asks before it changes a weight | Logic, tap-through, seen |
+| Sounds | Message and timer sounds play only when their own switch is on, and follow silent mode | Logic, seen |
 | Language | No swearing in the app's text, and the coach stays clean even when asked to swear | Logic, live |
 | Food | From a photo, from words, same again, remove | Live, tap-through |
 | PDFs and web | A made-up body scan report, web search | Live |
@@ -64,13 +69,16 @@ Apple's audit still gives contrast warnings for them, and for text that is part-
 
 - During a workout, text stops growing at the third-largest accessibility size, so the numbers and buttons stay on screen together
 - When rest ends while the phone is locked, the card can take up to a minute to move on by itself
-- On an iPhone 17e in demo mode, the bottom edge of "Rough day" rests in the fade above the tab bar. It scrolls clear
-- "Rough day" logs the day's open food promises only. The rest of the day still counts
 - The live coach needs an internet connection and an Anthropic key
 
 ## Checking the chat for jumps
 
 In a debug build, `-net script -stream 1` plays the replies in `REPLIES` in uneven pieces with pauses, searches and dropped connections. The debug port's `{"trace":"start"}` and `{"trace":"stop"}` write the chat's position on every frame to `Documents/debug/trace.csv`. Numbers alone missed a blank chat once, so record a video too. Run one or two simulators at most: a busy Mac causes pauses that aren't the app's.
+
+## Checking an animation
+
+`Tools/figure.sh drills out.png Tests/Fixtures/drills.json` runs the app's own checks on animations in the coach's format and draws them from the side and front. The checks can't tell whether it's the right exercise, so look at the picture.
+In a debug build, `-net script -filled 1 -exercise "Landmine press"` starts a workout of that one exercise, and `DRAWN` in the environment holds the replies that draw it.
 
 ## Checking an update against older saved data
 

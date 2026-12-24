@@ -11,9 +11,15 @@ enum Prop: Equatable {
     case barbellOnBack
     case barbellOnHips
     case dumbbells(axis: V3)
+    /// One weight in one hand.
+    case dumbbell(axis: V3, left: Bool)
     /// One weight held in both hands.
     case kettlebell
     case goblet
+    /// A ball held in both hands.
+    case ball
+    /// Something to stand, sit or lie on, by the middle of its underside.
+    case box(at: V3, size: V3, pad: Bool)
     /// Bench with its top at `top`, running along Z between the two depths.
     case bench(from: Float, to: Float, top: Float)
     /// Adjustable bench: seat plus a pad reclined by `angle` degrees from flat.
@@ -21,6 +27,8 @@ enum Prop: Equatable {
     case benchAcross(z: Float, top: Float)
     case overheadBar(y: Float, z: Float)
     case cable(from: V3)
+    /// A bar with one end on the floor and a plate on the other, held in both hands or the one named.
+    case landmine(from: V3, hand: String?)
     case wall(z: Float)
     case step(z: Float, height: Float)
     case mat
@@ -39,6 +47,10 @@ struct Movement: Identifiable {
     let keys: [(seconds: Float, pose: Pose)]
     /// Camera angle around the figure in degrees: 0 is the front, 90 its left side.
     var view: Float = 40
+    /// Keys the body moves on from without stopping. Only exercises the coach drew have any.
+    var through: Set<Int> = []
+    /// Keys where nothing touches the ground, on purpose.
+    var airborne: Set<Int> = []
 
     /// From straight on the side a plate would hide the body.
     var hasPlates: Bool {
@@ -55,6 +67,7 @@ struct Movement: Identifiable {
 
     func pose(at time: Double) -> Pose {
         guard keys.count > 1 else { return keys[0].pose }
+        if !through.isEmpty { return curve(at: time) }
         var t = Float(time.truncatingRemainder(dividingBy: Double(duration)))
         for (i, k) in keys.enumerated() {
             if t < k.seconds {
@@ -65,6 +78,34 @@ struct Movement: Identifiable {
             t -= k.seconds
         }
         return keys.last!.pose
+    }
+
+    /// From one stop to the next in a single sweep, on a curve through the keys in between.
+    private func curve(at time: Double) -> Pose {
+        let n = keys.count, t = Float(time.truncatingRemainder(dividingBy: Double(duration)))
+        guard let first = keys.indices.first(where: { !through.contains($0) }) else { return keys[0].pose }
+        var ends: [Float] = [], sum: Float = 0
+        for k in keys { sum += k.seconds; ends.append(sum) }
+        // Time since the first stop, going round.
+        var u = t - ends[first]
+        if u < 0 { u += duration }
+        var from = first
+        while true {
+            var path = [from], times: [Float] = [0], i = from
+            repeat { i = (i + 1) % n; path.append(i); times.append(times.last! + keys[i].seconds) } while through.contains(i)
+            let total = times.last!
+            guard u >= total, i != first else {
+                let x = min(u / total, 1), at = x * x * x * (x * (x * 6 - 15) + 10) * total
+                let s = max(1, times.firstIndex { $0 >= at } ?? times.count - 1)
+                func p(_ j: Int) -> Pose { keys[path[j]].pose }
+                func between(_ a: Pose, _ b: Pose, _ ta: Float, _ tb: Float) -> Pose { .mix(a, b, (at - ta) / (tb - ta)) }
+                let mid = between(p(s - 1), p(s), times[s - 1], times[s])
+                let before = s > 1 ? between(between(p(s - 2), p(s - 1), times[s - 2], times[s - 1]), mid, times[s - 2], times[s]) : mid
+                let after = s + 1 < path.count ? between(mid, between(p(s), p(s + 1), times[s], times[s + 1]), times[s - 1], times[s + 1]) : mid
+                return between(before, after, times[s - 1], times[s])
+            }
+            u -= total; from = i
+        }
     }
 }
 
@@ -83,6 +124,8 @@ enum MovementLibrary {
     }
 
     // MARK: Posing helpers
+
+    static let standing = pose { _ in }
 
     private static func pose(_ edit: (inout Pose) -> Void) -> Pose {
         var p = Pose()
@@ -139,7 +182,7 @@ enum MovementLibrary {
                      }
                      let mid = pose { p in
                          p.pelvis = V3(0, 0.88, -0.12); p.pitch = 5
-                         p.footR = Limb(at: V3(-0.1, 0.2, -0.42), bend: V3(-0.05, 0, 1), pitch: 38)
+                         p.footR = Limb(at: V3(-0.1, 0.26, -0.42), bend: V3(-0.05, 0, 1), pitch: 38)
                          p.hands { p, s in Limb(at: p.shoulder(s) + V3(0.09 * s, -0.6, 0.04), bend: V3(0.3 * s, 0, -1)) }
                      }
                      func flip(_ p: Pose) -> Pose { p.mirrored }
@@ -152,7 +195,7 @@ enum MovementLibrary {
                          pose { p in
                              p.pelvis = V3(0, y, z); p.pitch = lean
                              p.footL = Limb(at: V3(0.1, 0.08, 0.12), bend: V3(0.05, 0, 1))
-                             p.footR = Limb(at: V3(-0.1, 0.49, -0.62), bend: V3(-0.02, -0.7, 0.8), pitch: 100)
+                             p.footR = Limb(at: V3(-0.1, 0.495, -0.64), bend: V3(-0.02, -0.7, 0.8), pitch: 150)
                              p.hands { p, s in Limb(at: p.shoulder(s) + V3(0.1 * s, -0.6, 0.0), bend: V3(0.3 * s, 0, -1)) }
                          }
                      }
@@ -498,7 +541,7 @@ enum MovementLibrary {
                          p.footR = Limb(at: V3(-0.09, 0.15, -0.12), bend: V3(-0.1, -0.1, 1), pitch: 50)
                      }
                      return [(0.32, a), (0.32, a.mirrored)]
-                 }(), view: 65),
+                 }(), view: 65, airborne: [0, 1]),
     ]
 
     private static let allFours = allFours(spine: 0, neck: -8)
@@ -581,7 +624,7 @@ enum MovementLibrary {
                          }
                      }
                      return [(0.22, at(0.93, 0.1, 12, 0)), (0.22, at(1.0, 0.22, 85, 0.09)), (0.22, at(0.88, 0.36, 158, 0)), (0.24, at(0.99, 0.22, 85, 0.08))]
-                 }(), view: 15),
+                 }(), view: 15, airborne: [0, 1, 2, 3]),
     ]
 }
 

@@ -193,20 +193,134 @@ final class ToolTests: XCTestCase {
         XCTAssertEqual(store.entry("train", on: .today)?.status, .kept)
     }
 
-    func testHonestDayOwnsFoodOnlyAndUndoes() async {
+    /// Every promise on, whatever day of the week the tests run.
+    private func everythingDue() async {
         await ok("set_plan", DemoData.plan)
-        await ok("log_honest_day", [:])
-        XCTAssertEqual(store.entry("protein", on: .today)?.status, .missed)
-        XCTAssertNil(store.entry("sleep", on: .today), "the rest of the day still counts")
-        XCTAssertNotNil(store.honestDays[.today])
-        store.ownBadDay()   // saying it twice changes nothing
+        store.changePlan(reason: "test") { p in for i in p.commitments.indices { p.commitments[i].phases = [.init(from: Day.today.adding(-3), schedule: .weekdays(Set(1...7)))] } }
+    }
+
+    func testCookedCoversEveryOpenPromiseAndUndoes() async {
+        await everythingDue()
+        store.log("walk", .kept)
+        XCTAssertEqual(Set(store.ownBadDay()), ["train", "protein", "sleep"], "every kind, not only food")
+        XCTAssertEqual(store.entry("walk", on: .today)?.status, .kept)
+        XCTAssertEqual(store.due(on: .today).count { $0.outcome == .honestMiss }, 3)
+        XCTAssertEqual(store.ownBadDay(), [], "saying it twice changes nothing")
+        store.undoBadDay()
         XCTAssertEqual(store.entries.count, 1)
-        await ok("log_honest_day", ["undo": true])
-        XCTAssertTrue(store.entries.isEmpty)
         XCTAssertTrue(store.honestDays.isEmpty)
     }
 
-    func testHonestDayNeverOverwritesAKeptPromise() async {
+    func testTakingPiecesBackOneAtATime() async {
+        await everythingDue()
+        store.log("protein", .missed, source: "honest")   // its own Can't, before
+        store.ownBadDay()
+        XCTAssertEqual(store.cooked().count, 3)
+        store.clearLog("sleep", on: .today)
+        XCTAssertEqual(Set(store.cooked()), ["train", "walk"])
+        store.log("walk", .kept)
+        XCTAssertEqual(store.cooked(), ["train"])
+        store.clearLog("train", on: .today)
+        XCTAssertTrue(store.honestDays.isEmpty, "nothing from that tap is left")
+        XCTAssertEqual(store.entry("protein", on: .today)?.status, .missed, "what was missed by itself stays")
+    }
+
+    func testAWorkoutUnderWayIsLeftOut() async {
+        await everythingDue()
+        await ok("start_workout", ["workout_id": "full-a"])
+        XCTAssertFalse(store.missable(on: .today).contains { $0.id == "train" })
+        store.ownBadDay()
+        XCTAssertNil(store.entry("train", on: .today))
+    }
+
+    func testMissesByName() async {
+        await everythingDue()
+        await ok("log_misses", ["promise_ids": ["protein", "sleep"]])
+        XCTAssertEqual(store.entry("protein", on: .today)?.status, .missed)
+        XCTAssertNil(store.entry("walk", on: .today))
+        XCTAssertTrue(store.honestDays.isEmpty, "two misses aren't a cooked day")
+        await ok("log_misses", ["promise_ids": ["protein"], "undo": true])
+        XCTAssertNil(store.entry("protein", on: .today))
+        let neither = await box.call("log_misses", [:]), unknown = await box.call("log_misses", ["promise_ids": ["nope"]]), settled = await box.call("log_misses", ["promise_ids": ["sleep"]])
+        XCTAssertTrue(neither.isError); XCTAssertTrue(unknown.isError); XCTAssertTrue(settled.isError)
+        await ok("log_misses", ["all": true])
+        XCTAssertEqual(Set(store.cooked()), ["train", "protein", "walk"])
+        await ok("log_misses", ["all": true, "undo": true])
+        XCTAssertEqual(store.entries.count, 1)
+    }
+
+    func testYesterdaysGapsFillInOneTap() async {
+        await everythingDue()
+        let y = Day.today.adding(-1)
+        store.log("walk", on: y, .kept)
+        XCTAssertEqual(store.missable(on: y).count, 3)
+        store.ownBadDay(on: y)
+        XCTAssertEqual(store.due(on: y).count { $0.outcome == .honestMiss }, 3)
+        XCTAssertTrue(store.entries.values.allSatisfy { $0.day == y }, "today is untouched")
+    }
+
+    func testAMissedMeasuredPromiseIsKeptOnceItGetsThere() async {
+        await everythingDue()
+        store.log("protein", .missed, source: "honest")
+        await ok("log_food", ["title": "Eggs", "nutrients": ["protein_g": 30], "estimated": true])
+        XCTAssertEqual(store.entry("protein", on: .today)?.status, .missed, "not there yet")
+        await ok("log_food", ["title": "Steak", "nutrients": ["protein_g": 110], "estimated": true])
+        XCTAssertEqual(store.entry("protein", on: .today)?.status, .kept)
+        store.log("protein", .missed)   // by hand, knowing the number
+        store.runFoodChecks(on: .today)
+        XCTAssertEqual(store.entry("protein", on: .today)?.status, .missed, "a correction by hand stands")
+    }
+
+    func testMissingATimesPerWeekPromiseIsNotTodayWhileTheWeekFits() async throws {
+        await ok("set_plan", DemoData.plan)
+        let monday = Day.today.weekStart.adding(7)
+        store.changePlan(reason: "test") { p in p.commitments = [Commitment(id: "swim", title: "Swim", detail: nil, kind: "habit", phases: [.init(from: monday, schedule: .timesPerWeek(2))])] }
+        store.log("swim", on: monday, .missed, source: "honest")
+        XCTAssertEqual(store.due(on: monday, today: monday).first?.outcome, .excused, "five days left for two swims")
+        let saturday = monday.adding(5), sunday = monday.adding(6)
+        store.log("swim", on: saturday, .missed, source: "honest")
+        XCTAssertEqual(store.due(on: saturday, today: saturday).first?.outcome, .honestMiss, "only one day left for two")
+        XCTAssertEqual(store.due(on: sunday, today: saturday).first?.outcome, .pending)
+    }
+
+    func testThePracticeRunFitsAnyNumberOfPromises() {
+        XCTAssertEqual(PracticeRun.steps(1), [.keep, .quilt, .start])
+        XCTAssertEqual(PracticeRun.steps(2), [.keep, .cant, .quilt, .start])
+        XCTAssertEqual(PracticeRun.steps(3), [.keep, .cant, .cooked, .quilt, .start])
+        for n in 1...12 {
+            let pieces = (0..<n).map { i in DayPiece(commitment: Commitment(id: "p\(i)", title: "P\(i)", detail: nil, kind: i == 0 ? "workout" : "habit", phases: [.init(from: .today, schedule: .weekdays(Set(1...7)))]), outcome: .pending) }
+            let (keep, cant) = PracticeRun.picks(pieces, day: .today)
+            XCTAssertNotEqual(keep, cant)
+            XCTAssertEqual(cant == nil, n == 1)
+            if n > 2 { XCTAssertNotEqual(keep, "p0", "not the workout"); XCTAssertNotEqual(cant, "p0") }
+        }
+        XCTAssertNil(PracticeRun.picks([], day: .today).cant)
+    }
+
+    func testTheCoachHearsOnceAboutSeveralTaps() async throws {
+        AppModel.tellAfter = 0.2
+        defer { AppModel.tellAfter = 5 }
+        let app = AppModel()
+        app.start(.demo)
+        app.coach.stop()
+        app.store.updateProfile { $0.onboarded = true; $0.committed = true }
+        _ = await Toolbox(store: app.store).call("set_plan", DemoData.plan)
+        app.store.changePlan(reason: "test") { p in for i in p.commitments.indices { p.commitments[i].phases = [.init(from: .today, schedule: .weekdays(Set(1...7)))] } }
+        await app.coach.settle()
+        func texts() -> [String] { app.store.chat.filter { $0.role == .coach }.map(\.text) }
+        let before = texts().count
+        app.miss("protein"); app.takeBack("protein")
+        try await Task.sleep(for: .seconds(0.4)); await app.coach.settle()
+        XCTAssertEqual(texts().count, before, "taken straight back, so nothing to say")
+        app.miss("protein"); app.miss("walk")
+        try await Task.sleep(for: .seconds(0.4)); await app.coach.settle()
+        let said = texts().dropFirst(before)
+        XCTAssertEqual(said.count, 2, "\(said)")
+        XCTAssertTrue(said.last?.contains("bed") ?? false, "\(said)")
+        app.leave()
+    }
+
+    func testCookedNeverOverwritesAKeptPromise() async {
         await ok("set_plan", DemoData.plan)
         store.log("protein", .kept)
         store.ownBadDay()

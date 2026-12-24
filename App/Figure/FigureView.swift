@@ -37,6 +37,7 @@ struct FigureView: UIViewRepresentable {
     }
 
     func makeUIView(context: Context) -> Canvas {
+        Pictures.setUp()
         let v = Canvas()
         v.backgroundColor = .clear
         v.antialiasingMode = .multisampling4X
@@ -121,12 +122,27 @@ struct FigureStage: View {
     }
 }
 
-/// Draws 3D pictures off screen, one at a time. SceneKit can crash when two renderers are being set up at the same moment.
+/// Draws 3D pictures off screen, one at a time.
+/// SceneKit sets itself up when it first draws, and crashed when two threads got there together. So one small picture
+/// is drawn first, and nothing else in 3D starts, on screen or off, until it's done.
 enum Pictures {
     private static let queue = DispatchQueue(label: "pictures", qos: .userInitiated)
+    /// Swift runs this once. Anyone else who asks meanwhile waits for it.
+    private static let isSetUp: Bool = autoreleasepool {
+        guard let skin = FigureScene.skin, let gpu = MTLCreateSystemDefaultDevice(), let m = MovementLibrary.all.first else { return false }
+        let s = FigureScene(movement: m, look: FigureLook(stage: .zero), skin: skin), r = SCNRenderer(device: gpu)
+        r.scene = s.scene
+        r.pointOfView = s.camera
+        _ = r.snapshot(atTime: 0, with: CGSize(width: 64, height: 64), antialiasingMode: .multisampling4X)
+        return true
+    }
+
+    @discardableResult static func setUp() -> Bool { isSetUp }
+    /// Ahead of time, so the first figure on screen doesn't have to wait. Only with the app in front: drawing isn't allowed behind.
+    static func setUpEarly() { queue.async { setUp() } }
 
     static func draw<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T {
-        await withCheckedContinuation { c in queue.async { c.resume(returning: autoreleasepool(invoking: work)) } }
+        await withCheckedContinuation { c in queue.async { setUp(); c.resume(returning: autoreleasepool(invoking: work)) } }
     }
 }
 

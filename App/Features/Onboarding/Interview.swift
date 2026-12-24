@@ -36,8 +36,8 @@ struct PlanReveal: View {
     private func commit() {
         Haptics.success()
         if app.store.isDemo { DemoData.seedHistory(app.store) }
-        app.store.updateProfile { $0.committed = true }
-        app.tab = .today
+        app.store.updateProfile { $0.committed = true; $0.toured = false }
+        app.startTour()
     }
 
     private var plan: some View {

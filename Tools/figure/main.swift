@@ -1,6 +1,7 @@
 // Bakes the body mesh and renders contact sheets of every movement for review.
 //   Tools/figure.sh bake           → App/Resources/figure.mesh
 //   Tools/figure.sh sheet out.png [orbit] [ids…]
+//   Tools/figure.sh drills out.png file.json [names…]    → exercises in the coach's format: what the checks say, then side and front views
 //   Tools/figure.sh film out.mp4 id    → a made-up "set" for trying form check without filming anyone
 import AppKit
 import SceneKit
@@ -48,6 +49,35 @@ case "sheet":
     }
     image.unlockFocus()
     let rep = NSBitmapImageRep(data: image.tiffRepresentation!)!
+    try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: args[2]))
+case "drills":
+    let skin = Skin(data: try! Data(contentsOf: meshURL))!, names = args.dropFirst(4).map { $0.lowercased() }
+    let list = try! JSONDecoder().decode([Drill].self, from: Data(contentsOf: URL(fileURLWithPath: args[3]))).filter { d in names.isEmpty || names.contains { d.name.lowercased().contains($0) } }
+    let cell = 260, frames = 4, image = NSImage(size: NSSize(width: cell * frames * 2, height: cell * list.count)), r = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
+    image.lockFocus()
+    NSColor(srgbRed: 0.09, green: 0.345, blue: 0.31, alpha: 1).setFill(); NSRect(origin: .zero, size: image.size).fill()
+    for (i, d) in list.enumerated() {
+        guard let m = d.movement else { do { _ = try Drill.poses(d.keys ?? []) } catch { print("\(d.name): \(error.localizedDescription)") }; continue }
+        print("\(d.name): \(DrillCheck(m).problems.map { "\n  - " + $0 }.joined())")
+        for (half, view) in [m.view, m.view > 45 ? 1 : 90].enumerated() {
+            var turned = m; turned.view = view
+            let f = FigureScene(movement: turned, look: FigureLook(stage: V3(0.09, 0.345, 0.31)), skin: skin, shot: .stage)
+            r.scene = f.scene; r.pointOfView = f.camera
+            for n in 0..<frames {
+                f.seek(Double(m.duration) * Double(n) / Double(frames))
+                r.snapshot(atTime: 0, with: CGSize(width: cell * 2, height: cell * 2), antialiasingMode: .multisampling4X).draw(in: NSRect(x: (half * frames + n) * cell, y: (list.count - 1 - i) * cell, width: cell, height: cell))
+            }
+        }
+    }
+    image.unlockFocus()
+    try! NSBitmapImageRep(data: image.tiffRepresentation!)!.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: args[2]))
+case "stand":
+    // The neutral figure's shape, for tracing the sewing pattern in `PatternFigure`.
+    let m = Movement(id: "stand", name: "", aliases: [], primary: [], secondary: [], steps: [], props: [], keys: [(1, MovementLibrary.standing)], view: 62)
+    let f = FigureScene(movement: m, look: FigureLook(stage: .zero), skin: Skin(data: try! Data(contentsOf: meshURL))!, shot: .stage, detail: .shape)
+    let r = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
+    r.scene = f.scene; r.pointOfView = f.camera
+    let rep = NSBitmapImageRep(data: r.snapshot(atTime: 0, with: CGSize(width: 1200, height: 1200), antialiasingMode: .multisampling4X).tiffRepresentation!)!
     try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: args[2]))
 case "film":
     let m = MovementLibrary.movement(args[3])!, size = CGSize(width: 720, height: 1280), url = URL(fileURLWithPath: args[2])

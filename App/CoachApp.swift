@@ -21,7 +21,7 @@ struct CoachApp: App {
                 #endif
         }
         .onChange(of: phase) { _, p in
-            if p == .active { Task { await app.wake() } }
+            if p == .active { Pictures.setUpEarly(); Task { await app.wake() }; app.drills.resume() }
             if p == .background { AppModel.scheduleBackgroundWake() }
         }
         .backgroundTask(.appRefresh(AppModel.backgroundTask)) {
@@ -39,6 +39,8 @@ struct RootView: View {
             if app.mode == nil { WelcomeView().transition(.opacity) }
             else if !app.store.profile.onboarded { InterviewView().transition(.opacity) }
             else if app.store.isRevealing { PlanReveal().transition(.opacity) }
+            // In place of the app rather than over it: hiding the app from VoiceOver as both appeared crashed it.
+            else if let day = app.tour { PracticeRun(day: day, pieces: app.store.pieces(on: day)).transition(.opacity) }
             else { MainView().transition(.opacity) }
         }
         // On every screen, setup too.
@@ -128,7 +130,7 @@ struct SheetContent: View {
         case .settings: SettingsView()
         case .food: FoodSheet()
         case .formCheck(let e): FormCheckView(exercise: e)
-        case .movement(let k): MovementView(movement: MovementLibrary.movement(k)!)
+        case .movement(let k): ExerciseScreen(which: k)
         case .sessionChat: SessionChat()
         }
     }

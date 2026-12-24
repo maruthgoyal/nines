@@ -19,6 +19,13 @@ enum DebugPort {
         else { try? line.write(to: url) }
     }
 
+    /// An animation's whole conversation, pictures included, for looking over what the coach drew.
+    static func keep(_ name: String, _ talk: [JSON]) {
+        guard Sandbox.name != nil, Sandbox.name != "unit" else { return }
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try? JSON.array(talk).data.write(to: folder.appending(path: "draw-\(name).json"))
+    }
+
     @MainActor static func run(_ app: AppModel) async {
         guard Sandbox.name != nil else { return }
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

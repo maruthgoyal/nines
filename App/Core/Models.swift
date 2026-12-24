@@ -20,6 +20,12 @@ struct Profile: Codable, Equatable {
     var onboarded = false
     /// They saw the first plan and said yes to it.
     var committed = false
+    /// The practice run on Today. Missing for people from before it, who are asked once. false means it's still to come.
+    var toured: Bool?
+    /// Bar and plates by unit, "kg" or "lb". Missing means the usual ones.
+    var racks: [String: Rack]?
+    /// How an exercise is loaded, by lowercased name, when the plan itself doesn't say.
+    var bars: [String: BarLoad]?
 
     struct Goal: Codable, Equatable, Identifiable {
         var id = newID()
@@ -40,7 +46,11 @@ struct Prefs: Codable, Equatable {
     var saveWorkoutsToHealth = true
     var healthConnected = false
     var calendarConnected = false
+    /// Timers only. The coach's texts have their own switch.
     var sounds = true
+    /// Missing in settings saved before it existed, which means on.
+    var messageSound: Bool?
+    var playsMessageSound: Bool { messageSound ?? true }
     var effort = "medium"
     var lastHeartbeat: Date?
 }
@@ -188,7 +198,7 @@ struct LogEntry: Codable, Equatable, Identifiable {
     /// How much was kept when partial, 0…1.
     var fraction: Double?
     var note: String?
-    /// "you", "coach", "workout", "auto" or "honest" for the one-tap button.
+    /// "you", "coach", "workout", "auto" or "honest" for one tap on "Can't" or "Today's cooked".
     var source: String
     var loggedAt = Date.now
 
@@ -201,10 +211,10 @@ struct LogEntry: Codable, Equatable, Identifiable {
     }
 }
 
-/// A bad day they owned up to, on the record.
+/// A day they closed with one tap, on the record.
 struct HonestDay: Codable, Equatable, Identifiable {
     /// What the button on Today says.
-    static let label = "Rough day"
+    static let label = "Today's cooked"
 
     var id: String { day.key }
     var day: Day
@@ -324,11 +334,13 @@ struct Exercise: Codable, Equatable, Identifiable {
     var movement: String?
     var cue: String?
     var sets: [WorkSet]
+    /// Set when it's loaded with plates. nil means nobody has said.
+    var bar: BarLoad?
     /// Given once a session starts, so its colour stays put when others are swapped or moved.
     var cloth: Cloth?
 
-    init(id: String = newID(), name: String, movement: String? = nil, cue: String? = nil, sets: [WorkSet]) {
-        self.id = id; self.name = name; self.movement = movement; self.cue = cue; self.sets = sets
+    init(id: String = newID(), name: String, movement: String? = nil, cue: String? = nil, sets: [WorkSet], bar: BarLoad? = nil) {
+        self.id = id; self.name = name; self.movement = movement; self.cue = cue; self.sets = sets; self.bar = bar
     }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
@@ -337,6 +349,7 @@ struct Exercise: Codable, Equatable, Identifiable {
         movement = try c.decodeIfPresent(String.self, forKey: .movement)
         cue = try c.decodeIfPresent(String.self, forKey: .cue)
         sets = try c.decode([WorkSet].self, forKey: .sets)
+        bar = try c.decodeIfPresent(BarLoad.self, forKey: .bar)
         cloth = try c.decodeIfPresent(Cloth.self, forKey: .cloth)
     }
 }

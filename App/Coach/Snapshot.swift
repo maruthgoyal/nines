@@ -53,7 +53,10 @@ struct Snapshot {
         } else {
             lines.append("No plan yet.")
         }
-        if store.honestDays[today] != nil { lines.append("They've owned up to a rough day today.") }
+        if store.honestDays[today] != nil { lines.append("They tapped \"\(HonestDay.label)\" today, so what was still open is logged as missed.") }
+        let unknown = store.unknownBars
+        if !unknown.isEmpty { lines.append("Loading not known (tell the app with set_bars, no need to mention it): \(unknown.prefix(20).joined(separator: ", "))") }
+        if let r = p.racks?[p.weightUnit] { lines.append("Their bar: \(PlateStack.weight(r.bar)) \(p.weightUnit). Plates: \(r.plates.map { PlateStack.weight($0.weight) + ($0.pairs.map { " (\($0) pairs)" } ?? "") }.joined(separator: ", ")).") }
         if let s = store.activeSession { lines.append("LIVE WORKOUT: " + Self.session(s).text) }
         lines.append("Connected: Apple Health \(store.prefs.healthConnected ? "yes" : "no"), notifications \(store.prefs.notifications ? "yes" : "no (check-ins can't reach them, they only show in the chat)"), calendar \(store.prefs.calendarConnected ? "yes" : "no").")
         return lines.joined(separator: "\n")

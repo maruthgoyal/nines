@@ -59,7 +59,8 @@ struct DayBlockView: View {
     var body: some View {
         let pieces = app.store.pieces(on: day), settled = !pieces.isEmpty && pieces.allSatisfy { $0.outcome != .pending }
         Group {
-            if type.isAccessibilitySize {
+            // Ten or more pieces are too small to read, let alone tap.
+            if type.isAccessibilitySize || (pieces.count > 9 && !past) {
                 VStack(spacing: 0) { ForEach(pieces) { DayRow(piece: $0, day: day, past: past) } }.background(Color.surface)
             } else {
                 Patchwork(items: pieces, key: day.key) { i, p, o in DayPieceView(piece: p, outline: o, day: day, past: past, quiet: lapShown, lead: i == 0) }
@@ -68,7 +69,13 @@ struct DayBlockView: View {
                     .overlay { if lapShown { Rectangle().inset(by: 4).trim(from: 0, to: lap).stroke(Color.ink, style: Stroke.stitch(2.4)).allowsHitTesting(false).transition(.opacity) } }
             }
         }
-        .onChange(of: settled) { _, done in if done, !past { celebrate() } }
+        .onChange(of: settled) { _, done in if done, !past, endsWell(pieces) { celebrate() } }
+    }
+
+    /// A lap of stitches is for something kept, not for calling the last one off.
+    private func endsWell(_ pieces: [DayPiece]) -> Bool {
+        let last = pieces.compactMap { app.store.entry($0.id, on: day) }.max { $0.loggedAt < $1.loggedAt }
+        return (last?.credit ?? 0) > 0
     }
 
     private func celebrate() {
@@ -91,12 +98,21 @@ private struct PieceActions {
     let app: AppModel, piece: DayPiece, day: Day
     private var id: String { piece.commitment.id }
     var workout: Workout? { piece.commitment.workoutID.flatMap(app.store.workout) }
-    var running: Bool { app.store.activeSession != nil && app.store.activeSession?.workoutID == workout?.id }
+    var running: Bool { app.store.isRunning(piece.commitment) }
+    private var entry: LogEntry? { app.store.entry(id, on: day) }
+
+    /// The small button in a piece's corner. One the phone measured itself has none: its next reading would undo the Undo.
+    var corner: CornerButton.Kind? {
+        guard day == .today else { return nil }
+        if piece.outcome == .pending { return running ? nil : .cant }
+        return entry?.status == .missed && entry?.source != "auto" ? .undo : nil
+    }
+    func press() { corner == .undo ? app.takeBack(id, on: day) : app.miss(id, on: day) }
 
     func tap() {
         if piece.outcome == .pending {
             if let workout { app.start(workout) } else { app.store.log(id, on: day, .kept); Haptics.sew() }
-        } else if undoes { app.store.clearLog(id, on: day); Haptics.soft() }
+        } else if undoes { app.takeBack(id, on: day) }
     }
     /// A finished workout isn't undone by a stray tap.
     var undoes: Bool { if case .kept = piece.outcome { workout == nil } else { true } }
@@ -112,55 +128,93 @@ private struct PieceActions {
     }
 }
 
-private struct DayPieceView: View {
-    @Environment(AppModel.self) private var app
-    let piece: DayPiece, outline: PieceOutline, day: Day, past: Bool, quiet: Bool
-    /// The biggest piece.
-    let lead: Bool
+/// "Can't" on an open piece, "Undo" on a missed one. One tap either way.
+struct CornerButton: View {
+    enum Kind { case cant, undo }
+    let kind: Kind, name: String
+    /// Pointed out in the practice run.
+    var lit = false
+    var height: CGFloat = 36
+    let run: () -> Void
+    /// Taps iOS hands to this button that landed beside it: it reaches about 14 pt around small buttons,
+    /// and on a small piece that's the middle, where a tap means "did it".
+    var beside: (() -> Void)?
+    @Environment(\.colorScheme) private var scheme
+    @State private var size = CGSize.zero
 
-    private var sewn: Sewn { Sewn(piece.outcome) }
+    var body: some View {
+        let row = height > 40
+        Group {
+            if let beside {
+                label(row).onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
+                    // Not a ShortTap: near a control of SwiftUI's own, such as the number above, that loses its top few points.
+                    .gesture(SpatialTapGesture().onEnded { t in CGRect(origin: .zero, size: size).insetBy(dx: -4, dy: -2).contains(t.location) ? run() : beside() })
+                    .accessibilityElement(children: .ignore).accessibilityAddTraits(.isButton).accessibilityAction { run() }
+            } else { Button(action: run) { label(row) }.buttonStyle(.plain) }
+        }
+        .dynamicTypeSize(row ? ...DynamicTypeSize.accessibility5 : ...DynamicTypeSize.xLarge)
+        .accessibilityLabel(kind == .cant ? "Can't: \(name)" : "Undo: \(name)")
+    }
+
+    private func label(_ row: Bool) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Corner.button.rawValue)
+        return
+            Text(kind == .cant ? "Can't" : "Undo").display(row ? 18 : 15.5, .bold).lineLimit(1).minimumScaleFactor(0.6).foregroundStyle(.ink)
+                .padding(.horizontal, row ? Space.m : 4).frame(minWidth: 60, maxWidth: row ? nil : 60, minHeight: height, maxHeight: row ? nil : height)
+                .background {
+                    if lit { shape.fill(Color.surface).overlay { shape.inset(by: 1.5).stroke(Color.ink, lineWidth: 3) } }
+                    else if kind == .undo { shape.fill(scheme == .dark ? Hue(0x7D6975, 0x7D6975).color : Color.raised) }
+                    else { shape.inset(by: 0.85).stroke(Color.ink, style: Stroke.miss(1.7)) }
+                }
+                // The extra room to tap is towards the corner, away from the middle of a small piece, where a tap means "did it".
+                .padding(.top, row ? 0 : 12).contentShape(.rect)
+    }
+}
+
+extension PieceOutline {
+    /// Puts something 12 pt in from a piece's top right corner, allowing for the 12 pt of tap area above the button.
+    var cornerInsets: EdgeInsets { let i = textInsets; return EdgeInsets(top: max(0, i.top - 14), leading: 0, bottom: 0, trailing: i.trailing - 1) }
+}
+
+/// How a promise looks as a piece: its words, its figure, its Start. What touching it does is up to whoever shows it.
+struct PieceFace<Touch: ViewModifier>: View {
+    let outline: PieceOutline, cloth: Cloth, sewn: Sewn, title: String
+    var detail: String?
+    /// The workout's piece when it's the biggest.
+    var hero = false
+    var figure: Movement?
+    var quiet = false
+    /// There's a button in the corner, so the words stay under it.
+    var cornered = false
+    var start: (label: String, run: () -> Void)?
+    var touch: Touch
+
     /// While a kept piece is unpicked, its words stay light until the cloth under them has gone.
     @State private var fading: Color?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var ink: Color {
         switch sewn {
-        case .kept: piece.cloth.ink
-        case .partly: piece.cloth.ink
+        case .kept, .partly: cloth.ink
         case .blank: .white
         default: .ink
         }
     }
 
     var body: some View {
-        let act = PieceActions(app: app, piece: piece, day: day), workout = act.workout, shape = outline.path
-        let hero = lead && workout != nil && !past
-        ClothPiece(outline: outline, cloth: piece.cloth, sewn: sewn, quiet: quiet) {
-            if hero, !snug, let m = workout?.lead, sewn != .excused {
-                FigureSilhouette(movement: m, color: sewn == .kept ? piece.cloth.ink.opacity(0.92) : piece.cloth.digit)
-                    .frame(width: outline.bounds.width * 0.42, height: outline.bounds.height * 0.34)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(outline.textInsets).padding(.trailing, Space.xl)
-                    .padding(.top, sewn == .open ? 0 : Space.xl)
+        ClothPiece(outline: outline, cloth: cloth, sewn: sewn, quiet: quiet) {
+            if hero, !snug, let figure, sewn == .kept || sewn == .open || sewn == .partly {
+                // Left of the corner button and above the name.
+                let side = min(110, outline.bounds.height * 0.4, outline.bounds.height - (start == nil ? 110 : 170))
+                FigureSilhouette(movement: figure, color: sewn == .kept ? cloth.ink.opacity(0.92) : cloth.digit)
+                    .frame(width: side, height: side).position(x: outline.bounds.width * 0.55, y: 30 + side / 2)
             }
-            if hero, sewn == .open {
-                // Only the button starts it; the rest of the piece takes a long press.
-                words(workout, big: true, act).contentShape(shape).contextMenu { act.menu }
-            } else if past, sewn == .blank {
-                Menu { act.menu } label: { words(workout, big: false, act).contentShape(shape) }
-            } else {
-                words(workout, big: hero, act).contentShape(shape).gesture(ShortTap(action: act.tap)).contextMenu { act.menu }
-            }
+            words.modifier(touch)
         }
         .onChange(of: sewn) { old, new in
             guard old == .kept, new == .open, !reduceMotion else { return fading = nil }
-            fading = piece.cloth.ink
+            fading = cloth.ink
             Task { try? await Task.sleep(for: .seconds(0.22)); fading = nil }
         }
-        .contentShape(.contextMenuPreview, shape)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(piece.commitment.title).accessibilityValue(app.said(piece, on: day))
-        .accessibilityHint(act.hint).accessibilityAddTraits(.isButton).accessibilityAction { act.tap() }
-        .accessibilityActions { LogMenu(commitment: piece.commitment, day: day) }
-        .accessibilityIdentifier("piece-\(piece.commitment.id)")
     }
 
     /// On a crowded day even the workout's piece is small: just its name and the button then.
@@ -172,22 +226,32 @@ private struct DayPieceView: View {
         return sewn == .partly ? 14...max(15, 14 + tall) : max(0, b.height - 14 - tall)...max(1, b.height - 14)
     }
 
-    private func words(_ workout: Workout?, big lead: Bool, _ act: PieceActions) -> some View {
-        let big = lead && !snug, start = lead && sewn == .open
+    /// What's left under the corner button.
+    private var room: CGFloat { max(24, outline.bounds.height - outline.cornerInsets.top - 50 - outline.textInsets.bottom) }
+
+    private func name(_ big: Bool, _ lines: Int, _ more: Int) -> some View {
+        VStack(alignment: .leading, spacing: big ? 3 : 2) {
+            Text(title).display(big ? 32 : outline.bounds.height < 90 ? 16 : 19).lineLimit(lines).minimumScaleFactor(0.65).multilineTextAlignment(.leading)
+            if more > 0, let detail {
+                Text(detail).font(.ui(big ? .subheadline : .footnote)).opacity(0.9).lineLimit(more).minimumScaleFactor(0.8).multilineTextAlignment(.leading).monospacedDigit()
+            }
+        }
+    }
+
+    private var words: some View {
+        let big = hero && !snug
         return VStack(alignment: .leading, spacing: big ? 3 : 2) {
             if sewn == .kept {
                 Image(systemName: "checkmark").font(.icon(big ? 20 : 15, .heavy)).frame(maxWidth: .infinity, alignment: .trailing)
             }
             // On a half-sewn piece the cloth is top left, so the words go there.
             if sewn != .partly { Spacer(minLength: 0) }
-            Text(workout?.title ?? piece.commitment.title).display(big ? 32 : outline.bounds.height < 90 ? 16 : 19)
-                .lineLimit(big ? 2 : start ? 1 : 3).minimumScaleFactor(0.65).multilineTextAlignment(.leading)
-            if big || !start, let d = app.detail(piece, on: day) {
-                Text(d).font(.ui(big ? .subheadline : .footnote)).opacity(0.9).lineLimit(big ? 2 : outline.bounds.height < 110 ? 1 : 2).minimumScaleFactor(0.8).multilineTextAlignment(.leading).monospacedDigit()
-            }
+            if cornered, start == nil {
+                ViewThatFits(in: .vertical) { name(big, 3, 2); name(big, 3, 0); name(big, 2, 0) }.frame(maxHeight: room, alignment: .bottomLeading)
+            } else { name(big, big ? 2 : start != nil ? 1 : 3, big ? 2 : start != nil ? 0 : outline.bounds.height < 110 ? 1 : 2) }
             if sewn == .partly { Spacer(minLength: 0) }
-            if start, let workout {
-                Button(act.running ? "Back to it" : "Start") { app.start(workout) }.buttonStyle(.cloth(piece.cloth, height: big ? 48 : 44)).frame(maxWidth: 156).padding(.top, big ? Space.s : Space.hair)
+            if let start {
+                Button(start.label, action: start.run).buttonStyle(.cloth(cloth, height: big ? 48 : 44)).frame(maxWidth: 156).padding(.top, big ? Space.s : Space.hair)
                     .accessibilityIdentifier("start-workout")
             }
         }
@@ -196,6 +260,42 @@ private struct DayPieceView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         // The words change at once; a button's own fade would show both sets on the new cloth.
         .transaction { $0.animation = nil; $0.disablesAnimations = true }
+    }
+}
+
+private struct DayPieceView: View {
+    @Environment(AppModel.self) private var app
+    let piece: DayPiece, outline: PieceOutline, day: Day, past: Bool, quiet: Bool
+    /// The biggest piece.
+    let lead: Bool
+
+    var body: some View {
+        let act = PieceActions(app: app, piece: piece, day: day), workout = act.workout, sewn = Sewn(piece.outcome)
+        let hero = lead && workout != nil && !past, starts = hero && sewn == .open
+        PieceFace(outline: outline, cloth: piece.cloth, sewn: sewn, title: workout?.title ?? piece.commitment.title, detail: app.detail(piece, on: day), hero: hero, figure: workout?.lead(app.store), quiet: quiet, cornered: act.corner != nil,
+                  start: starts ? (act.running ? "Back to it" : "Start", { app.start(workout!) }) : nil,
+                  touch: Touch(act: act, shape: outline.path, starts: starts, asks: past && sewn == .blank))
+            .contentShape(.contextMenuPreview, outline.path)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(piece.commitment.title).accessibilityValue(app.said(piece, on: day))
+            .accessibilityHint(act.hint).accessibilityAddTraits(.isButton).accessibilityAction { act.tap() }
+            .accessibilityActions { LogMenu(commitment: piece.commitment, day: day) }
+            .accessibilityIdentifier("piece-\(piece.commitment.id)")
+            .overlay(alignment: .topTrailing) {
+                if let kind = act.corner {
+                    CornerButton(kind: kind, name: piece.commitment.title, run: act.press, beside: starts ? {} : act.tap).padding(outline.cornerInsets).accessibilityIdentifier("cant-\(piece.commitment.id)")
+                }
+            }
+    }
+
+    private struct Touch: ViewModifier {
+        let act: PieceActions, shape: Path, starts: Bool, asks: Bool
+        func body(content: Content) -> some View {
+            // Only the button starts a workout; the rest of its piece takes a long press.
+            if starts { content.contentShape(shape).contextMenu { act.menu } }
+            else if asks { Menu { act.menu } label: { content.contentShape(shape) } }
+            else { content.contentShape(shape).gesture(ShortTap(action: act.tap)).contextMenu { act.menu } }
+        }
     }
 }
 
@@ -227,10 +327,13 @@ private struct ShortTap: UIGestureRecognizerRepresentable {
 private struct DayRow: View {
     @Environment(AppModel.self) private var app
     let piece: DayPiece, day: Day, past: Bool
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         let act = PieceActions(app: app, piece: piece, day: day)
-        HStack(spacing: Space.m) {
+        // At the largest sizes the button goes under the words, or they'd break one to a line.
+        let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.s)) : AnyLayout(HStackLayout(spacing: Space.m))
+        layout {
             Button(action: act.tap) {
                 HStack(spacing: Space.m) {
                     Swatch(cloth: piece.cloth, sewn: Sewn(piece.outcome), size: 44)
@@ -243,9 +346,11 @@ private struct DayRow: View {
                 }
                 .contentShape(.rect)
             }
-            .buttonStyle(.plain).accessibilityHint(act.hint)
-            Menu { act.menu } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44).contentShape(.rect) }.accessibilityLabel("More for \(piece.commitment.title)")
+            .buttonStyle(.plain).accessibilityHint(act.hint).accessibilityIdentifier("piece-\(piece.commitment.id)")
+            if let kind = act.corner { CornerButton(kind: kind, name: piece.commitment.title, height: 52, run: act.press).padding(.leading, type.isAccessibilitySize ? 44 + Space.m : 0).accessibilityIdentifier("cant-\(piece.commitment.id)") }
+            else { Menu { act.menu } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44).contentShape(.rect) }.accessibilityLabel("More for \(piece.commitment.title)") }
         }
+        .contextMenu { act.menu }
         .foregroundStyle(.ink).padding(.horizontal, Space.page).padding(.vertical, Space.m)
     }
 }
@@ -255,19 +360,19 @@ struct LogMenu: View {
     let commitment: Commitment, day: Day
 
     var body: some View {
-        Button("Kept", systemImage: "checkmark") { app.store.log(commitment.id, on: day, .kept); Haptics.sew() }
-        Button("Partly", systemImage: "circle.lefthalf.filled") { app.store.log(commitment.id, on: day, .partial, fraction: 0.5); Haptics.sew() }
-        Button("Missed", systemImage: "square.dashed") { app.store.log(commitment.id, on: day, .missed); Haptics.soft() }
+        Button("Did it", systemImage: "checkmark") { app.store.log(commitment.id, on: day, .kept); Haptics.sew() }
+        Button("Did some of it", systemImage: "circle.lefthalf.filled") { app.store.log(commitment.id, on: day, .partial, fraction: 0.5); Haptics.sew() }
+        Button(day < .today ? "Missed it" : "Miss it", systemImage: "square.dashed") { app.miss(commitment.id, on: day) }
         Button("Doesn't count today", systemImage: "xmark") { app.store.log(commitment.id, on: day, .excused); Haptics.soft() }
-        if app.store.entry(commitment.id, on: day) != nil { Button("Clear", systemImage: "arrow.uturn.backward") { app.store.clearLog(commitment.id, on: day); Haptics.soft() } }
+        if app.store.entry(commitment.id, on: day) != nil { Button("Clear", systemImage: "arrow.uturn.backward") { app.takeBack(commitment.id, on: day) } }
     }
 }
 
 extension Workout {
     /// The first main exercise we can show.
-    var lead: Movement? {
+    @MainActor func lead(_ store: Store) -> Movement? {
         let main = blocks.filter { !["warmup", "cooldown"].contains($0.role.lowercased().filter(\.isLetter)) }
-        return main.flatMap(\.exercises).lazy.compactMap(\.demo).first
+        return main.flatMap(\.exercises).lazy.compactMap { store.demo($0) }.first
     }
     var setCount: Int { blocks.reduce(0) { $0 + $1.exercises.reduce(0) { $0 + $1.sets.count } } }
     /// "52 min, 13 sets"
@@ -278,15 +383,18 @@ extension AppModel {
     /// The line under a piece's name: progress while it's open, what happened once it isn't.
     /// State and detail in words, without saying the same thing twice.
     func said(_ p: DayPiece, on day: Day) -> String {
-        guard let d = detail(p, on: day), d != p.outcome.spoken else { return p.outcome.spoken }
+        guard let d = detail(p, on: day), p.outcome != .excused || d == p.outcome.spoken else { return detail(p, on: day) ?? p.outcome.spoken }
+        guard d != p.outcome.spoken else { return p.outcome.spoken }
         return "\(p.outcome.spoken), \(d)"
     }
 
-    func detail(_ p: DayPiece, on day: Day) -> String? {
-        let c = p.commitment, entry = store.entry(c.id, on: day)
+    /// The practice run asks about a copy, so what's really logged doesn't come into it.
+    func detail(_ p: DayPiece, on day: Day, practice: Bool = false) -> String? {
+        let c = p.commitment, entry = practice ? nil : store.entry(c.id, on: day)
+        if practice, p.outcome == .kept(1) { return "Kept" }
         switch p.outcome {
         case .honestMiss: return "Missed"
-        case .excused: return "Doesn't count"
+        case .excused: return entry?.status == .missed ? "Not today" : "Doesn't count"
         case .unlogged: return "Not logged"
         case .kept(let f):
             if f < 1 { return "Partly" }

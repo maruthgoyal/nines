@@ -17,7 +17,7 @@ final class FlowTests: XCTestCase {
     private func launch(_ screen: String = "today", demo: String? = "main", _ extra: [String] = [], store: String = "uitest") {
         app = XCUIApplication()
         // The demo plan rests on some days. These tests need its workout and its walk whatever day they run on.
-        app.launchArguments = ["-store", store, "-fakekey", "1", "-duetoday", "1"] + extra
+        app.launchArguments = ["-store", store, "-fakekey", "1", "-duetoday", "1", "-quiet", "1"] + extra
         if let demo { app.launchArguments += ["-mode", "demo", "-demo", demo, "-screen", screen] }
         app.launch()
     }
@@ -64,11 +64,11 @@ final class FlowTests: XCTestCase {
         snap("kept")
         walk.tap(); wait(walk, value: "Open")
         walk.press(forDuration: 1)
-        see(button("Missed")); snap("menu")
-        button("Missed").tap(); wait(walk, value: "Missed")
+        see(button("Miss it")); snap("menu")
+        button("Miss it").tap(); wait(walk, value: "Missed")
         walk.press(forDuration: 1); see(button("Doesn't count today")).tap(); wait(walk, value: "Doesn't count")
         snap("excused")
-        walk.press(forDuration: 1); see(button("Partly")).tap(); wait(walk, value: "Partly")
+        walk.press(forDuration: 1); see(button("Did some of it")).tap(); wait(walk, value: "Partly")
         snap("partly")
         walk.press(forDuration: 1); see(button("Clear")).tap(); wait(walk, value: "Open")
     }
@@ -80,7 +80,7 @@ final class FlowTests: XCTestCase {
         for _ in 0..<4 {
             middle.press(forDuration: 0.9); sleep(2)
             XCTAssertFalse((walk.value as? String ?? "").contains("Kept"), "A long press marked the piece")
-            if button("Partly").exists { app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.02)).tap(); sleep(1) }
+            if button("Did some of it").exists { app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.02)).tap(); sleep(1) }
         }
     }
 
@@ -90,7 +90,7 @@ final class FlowTests: XCTestCase {
         func left() -> Double { 60 - Date().timeIntervalSince1970.truncatingRemainder(dividingBy: 60) }
         while left() > 8 || left() < 6 { usleep(100_000) }
         walk.press(forDuration: 1)
-        let item = see(button("Missed"), 3).frame
+        let item = see(button("Miss it"), 3).frame
         while left() > 0.7, left() < 10 { usleep(10_000) }
         app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: item.midX, dy: item.midY)).press(forDuration: 1.2)
         wait(walk, value: "Missed")
@@ -100,34 +100,192 @@ final class FlowTests: XCTestCase {
         launch()
         let food = see(button("piece-protein")), walk = button("piece-walk")
         walk.tap(); wait(walk, value: "Kept")
-        food.press(forDuration: 1); see(button("Missed")).tap()
+        food.press(forDuration: 1); see(button("Miss it")).tap()
         wait(food, value: "Missed"); wait(walk, value: "Kept"); snap("missed")
         food.tap(); wait(food, value: "Open")
         // A workout too: only a finished one stays put.
         let train = button("piece-train")
-        train.press(forDuration: 1); see(button("Missed")).tap()
+        train.press(forDuration: 1); see(button("Miss it")).tap()
         wait(train, value: "Missed"); train.tap(); wait(train, value: "Open")
     }
 
-    func testBadDayIsOneTapAndUndoes() {
+    /// One tap on the corner misses that piece and only that one. It never keeps a piece or starts a workout.
+    func testCantIsOneTap() {
         launch()
-        let food = see(button("piece-protein")), walk = button("piece-walk")
-        walk.tap(); wait(walk, value: "Kept")
-        scroll(to: button("bad-day"))
-        button("bad-day").tap()
-        wait(food, value: "Missed"); wait(walk, value: "Kept")
-        see(text("Respect for owning it")); snap("bad-day")
-        button("Undo").tap()
-        wait(food, value: "Open")
-        see(button("bad-day"))
+        let food = see(button("piece-protein")), walk = button("piece-walk"), train = button("piece-train")
+        see(button("cant-protein")).tap()
+        wait(food, value: "Missed"); wait(walk, value: "Open"); wait(train, value: "Open"); snap("cant")
+        XCTAssertEqual(button("cant-protein").label, "Undo: Hit your protein")
+        button("cant-train").tap(); wait(train, value: "Missed")
+        XCTAssertFalse(button("set-done").exists, "Can't started the workout")
+        // The coach answers once for both.
+        see(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'noted. happens'")).firstMatch, 15); snap("cant-said")
+        button("cant-protein").tap(); wait(food, value: "Open")
+        // The rest of a missed piece takes it back as well.
+        train.coordinate(withNormalizedOffset: .init(dx: 0.3, dy: 0.7)).tap(); wait(train, value: "Open")
+        XCTAssertFalse(button("set-done").exists)
+        walk.coordinate(withNormalizedOffset: .init(dx: 0.3, dy: 0.8)).tap(); wait(walk, value: "Kept")
+        XCTAssertFalse(button("cant-walk").exists, "a kept piece has no corner button")
+    }
+
+    /// All of the button works, right up to its top edge, on small pieces too.
+    func testEveryPartOfCantWorks() {
+        launch()
+        see(button("cant-protein"))
+        for id in ["protein", "walk", "sleep"] {
+            let piece = button("piece-\(id)"), cant = button("cant-\(id)")
+            for y in [1.0, 4, 8, 24, 46] {
+                let spot = cant.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: cant.frame.width / 2, dy: y))
+                spot.tap(); XCTContext.runActivity(named: "\(id), \(y) pt down") { _ in wait(piece, value: "Missed") }
+                spot.tap(); XCTContext.runActivity(named: "\(id), undo \(y) pt down") { _ in wait(piece, value: "Open") }
+            }
+        }
+    }
+
+    func testAScrollFromCantLogsNothing() {
+        launch()
+        let from = see(button("cant-sleep")).coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
+        from.press(forDuration: 0.05, thenDragTo: from.withOffset(.init(dx: 0, dy: -180)))
+        for id in ["protein", "walk", "train", "sleep"] { wait(button("piece-\(id)"), value: "Open") }
+    }
+
+    func testCookedIsOneTapAndUndoes() {
+        launch()
+        let food = see(button("piece-protein")), walk = button("piece-walk"), bed = button("piece-sleep")
+        XCTAssertTrue(see(button("cooked")).label.contains("Miss all 4 left"))
+        walk.coordinate(withNormalizedOffset: .init(dx: 0.3, dy: 0.8)).tap(); wait(walk, value: "Kept")
+        XCTAssertTrue(button("cooked").label.contains("Miss all 3 left"))
+        button("cooked").tap()
+        wait(food, value: "Missed"); wait(bed, value: "Missed"); wait(button("piece-train"), value: "Missed"); wait(walk, value: "Kept")
+        see(text("3 logged as missed")); snap("cooked")
+        see(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS \"day's closed\"")).firstMatch, 15); snap("cooked-said")
+        button("cant-sleep").tap(); wait(bed, value: "Open"); see(text("2 logged as missed"))
+        button("uncook").tap()
+        wait(food, value: "Open"); wait(walk, value: "Kept"); see(button("cooked"))
+        // One left: its own Can't is enough.
+        button("cant-train").tap(); button("cant-protein").tap()
+        XCTAssertTrue(button("cooked").waitForNonExistence(timeout: 3))
+    }
+
+    func testARunningWorkoutIsLeftOutOfCooked() {
+        launch("session-min")
+        see(button("piece-train"))
+        XCTAssertFalse(button("cant-train").exists)
+        XCTAssertTrue(button("cooked").label.contains("Rest is cooked"), button("cooked").label)
+        // On a small phone it starts out under the bar that leads back to the workout.
+        let bar = see(button("Back to workout"))
+        for _ in 0..<4 where button("cooked").frame.maxY > bar.frame.minY { app.swipeUp(velocity: .slow) }
+        button("cooked").tap(); see(text("3 logged as missed")); wait(button("piece-train"), value: "Open")
+        bar.tap(); see(button("all-exercises"))
     }
 
     func testABadDayToldToTheCoach() {
         launch("coach", demo: "main", ["-say", "today was a bad day"])
-        see(text("Respect for owning it")); snap("bad-day")
+        see(text("ok, noted")); snap("bad-day")
         button("Today").tap()
-        wait(see(button("piece-protein")), value: "Missed"); wait(button("piece-sleep"), value: "Open")
-        button("piece-protein").tap(); wait(button("piece-protein"), value: "Open")
+        wait(see(button("piece-protein")), value: "Missed"); wait(button("piece-sleep"), value: "Missed")
+        button("piece-protein").coordinate(withNormalizedOffset: .init(dx: 0.3, dy: 0.7)).tap(); wait(button("piece-protein"), value: "Open")
+    }
+
+    // MARK: The practice run
+
+    private func practise() {
+        see(button("tour-piece")); snap("tour-1")
+        button("tour-piece").tap()
+        see(button("tour-cant")); sleep(1); snap("tour-2")
+        button("tour-cant").tap()
+        see(button("tour-cooked")); snap("tour-3")
+        button("tour-cooked").tap()
+        see(text("2 logged as missed")); sleep(1); snap("tour-3b")
+        button("tour-next").tap(); sleep(1); snap("tour-4")
+        button("tour-next").tap(); see(button("tour-done")); sleep(1); snap("tour-5")
+        button("tour-done").tap()
+        XCTAssertTrue(button("tour-done").waitForNonExistence(timeout: 5))
+    }
+
+    func testThePracticeRunChangesNothing() {
+        launch("today", ["-tour", "run"])
+        practise()
+        for id in ["protein", "walk", "train", "sleep"] { wait(button("piece-\(id)"), value: "Open") }
+        see(button("cooked"))
+        app.terminate(); launch(demo: nil, ["-mode", "demo"])
+        see(button("piece-walk")); XCTAssertFalse(button("tour-piece").exists); XCTAssertFalse(button("tour-yes").exists, "it only comes once")
+    }
+
+    func testTheCardForPeopleWhoHadTheAppBefore() {
+        launch("today", ["-tour", "ask"])
+        see(button("tour-yes")); button("tour-no").tap()
+        XCTAssertTrue(button("tour-yes").waitForNonExistence(timeout: 3))
+        app.terminate(); launch(demo: nil, ["-mode", "demo"])
+        see(button("piece-walk")); XCTAssertFalse(button("tour-yes").exists)
+        // Still there for whoever wants it later.
+        app.terminate(); launch("settings")
+        scroll(to: button("show-around")); button("show-around").tap()
+        see(button("tour-piece")); button("tour-skip").tap()
+        wait(see(button("piece-walk")), value: "Open")
+    }
+
+    // MARK: Animations the coach makes
+
+    /// Starts a workout with one exercise the app has no animation for. `good` or not, its steps come first.
+    private func launchDrawing(_ name: String, good: Bool, pause: Double) throws {
+        let url = try XCTUnwrap(Bundle(for: FlowTests.self).url(forResource: "drills", withExtension: "json"))
+        let all = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [[String: Any]])
+        let d = try XCTUnwrap(all.first { $0["name"] as? String == name })
+        func call(_ tool: String, _ input: [String: Any], after s: Double = 0.5) -> [[String: Any]] { [["type": "pause", "seconds": s], ["type": "tool_use", "id": UUID().uuidString, "name": tool, "input": input]] }
+        var keys = try XCTUnwrap(d["keys"] as? [[String: Any]])
+        if !good { keys[0]["hips"] = [0, 3, 0] }
+        let steps = call("write_steps", ["steps": d["steps"]!, "primary": d["primary"]!, "secondary": d["secondary"]!])
+        let draw = call("animate", ["keys": keys, "gear": d["gear"]!, "view": d["view"]!], after: pause)
+        let replies = good ? [steps, draw, call("keep", [:])] : [steps] + (0..<10).map { _ in draw }
+        app = XCUIApplication()
+        app.launchArguments = ["-store", "uitest-draw", "-fakekey", "1", "-quiet", "1", "-duetoday", "1", "-net", "script", "-stream", "1", "-filled", "1", "-mode", "live", "-exercise", name]
+        app.launchEnvironment["DRAWN"] = String(data: try JSONSerialization.data(withJSONObject: replies), encoding: .utf8)
+        app.launch()
+    }
+
+    func testAnAnimationIsMadeWithoutHoldingUpASet() throws {
+        try launchDrawing("Landmine press", good: true, pause: 14)
+        see(text("Making the animation"), 20); snap("making-set")
+        see(button("See the steps")).tap()
+        see(text("Brace, and press it up"), 15); see(text("You don't have to wait")); snap("making-steps")
+        button("Got it").tap()
+        see(button("set-done")).tap(); snap("making-rest")
+        see(button("Skip rest"))
+        // It's ready for the set after this rest, or the one after that if it's still being drawn.
+        for _ in 0..<2 where !button("Landmine press in 3D").exists {
+            sleep(12)
+            if button("Skip rest").exists { button("Skip rest").tap() } else { button("set-done").tap(); see(button("Skip rest")).tap() }
+            _ = button("Landmine press in 3D").waitForExistence(timeout: 4)
+        }
+        see(button("Landmine press in 3D")); snap("made-set")
+        button("Landmine press in 3D").tap()
+        scroll(to: button("Looks off?")); snap("made-viewer")
+        XCTAssertTrue(button("Looks off?").exists)
+    }
+
+    func testAnAnimationThatCannotBeMadeLeavesTheSteps() throws {
+        try launchDrawing("Landmine press", good: false, pause: 0.3)
+        see(button("No animation yet. Try again"), 60); snap("failed-set")
+        see(button("See the steps")).tap()
+        see(text("No animation yet")); see(text("Brace, and press it up")); see(button("Try again")); snap("failed-steps")
+        button("Got it").tap()
+        see(button("set-done")).tap(); see(button("Skip rest"))
+    }
+
+    // MARK: Plates and sounds
+
+    func testPlatesFollowTheWeightAndWhatTheyOwn() {
+        launch("session", ["-workout", "full-b", "-sets", "2"])
+        let band = see(app.descendants(matching: .any)["plates"].firstMatch); snap("plates")
+        XCTAssertEqual(band.label, "Load 15 on each side. 20 kilo bar.")
+        app.terminate(); launch("settings")
+        scroll(to: button("plate-1.25"))
+        button("plate-1.25").tap(); XCTAssertFalse(button("plate-1.25").isSelected); snap("plates-settings")
+        let pairs = app.switches.matching(NSPredicate(format: "label CONTAINS 'Limited pairs'")).firstMatch
+        scroll(to: pairs); (pairs.switches.firstMatch.exists ? pairs.switches.firstMatch : pairs).tap()
+        see(app.descendants(matching: .any)["pairs-25"].firstMatch)
+        scroll(to: app.switches.matching(NSPredicate(format: "label CONTAINS 'Timer sounds'")).firstMatch); XCTAssertTrue(app.switches.matching(NSPredicate(format: "label CONTAINS 'Message sound'")).firstMatch.exists); snap("sounds-settings")
     }
 
     func testStatePersistsThroughAKill() {
@@ -388,6 +546,7 @@ final class FlowTests: XCTestCase {
         see(button("sew-cloth")); snap("picker")
         button("Lilac").tap(); button("sew-cloth").tap()
         see(button("Keep your picks")).tap()
+        practise()
         see(button("piece-train")); snap("first-day")
     }
 

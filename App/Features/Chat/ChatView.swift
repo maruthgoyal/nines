@@ -371,21 +371,19 @@ private struct LinkCard: View {
         Group {
             switch link {
             case .movement(let k):
-                if let m = MovementLibrary.movement(k) {
-                    let s = app.store.activeSession, e = s?.blocks.flatMap(\.exercises).first { $0.demo?.id == k }, cloth = e.flatMap { s?.cloths[$0.id] } ?? .teal
-                    Button { app.sheet = .movement(k) } label: {
-                        VStack(alignment: .leading, spacing: 0) {
-                            FigureStage(movement: m, cloth: cloth).frame(height: 212)
-                            VStack(alignment: .leading, spacing: Space.hair) {
-                                Text(m.name).display(20)
-                                Text("Turn it around").font(.ui(.subheadline)).foregroundStyle(.inkSoft)
-                            }
-                            .padding(.horizontal, Space.l).padding(.vertical, Space.m)
+                let m = app.store.demo(k), name = m?.name ?? app.store.drill(k)?.name ?? k, cloth = app.store.cloth(of: name, showing: m?.id)
+                Button { app.sheet = .movement(k) } label: {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Group { if let m { FigureStage(movement: m, cloth: cloth) } else { PatternStage(name: name, cloth: cloth, quiet: true) } }.frame(height: m == nil ? 260 : 212)
+                        VStack(alignment: .leading, spacing: Space.hair) {
+                            Text(name).display(20)
+                            Text(m == nil ? "See the steps" : "Turn it around").font(.ui(.subheadline)).foregroundStyle(.inkSoft)
                         }
-                        .background(Color.surface).clipShape(.corner(.card)).contentShape(.rect)
+                        .padding(.horizontal, Space.l).padding(.vertical, Space.m)
                     }
-                    .buttonStyle(.plain)
+                    .background(Color.surface).clipShape(.corner(.card)).contentShape(.rect)
                 }
+                .buttonStyle(.plain)
             case .plan:
                 let next = Day.today.adding(1)
                 card { SmallDay(pieces: app.store.pieces(on: next), day: next, ahead: true) } title: { app.store.plan?.title ?? "Your plan" } detail: { nil } action: {
@@ -503,9 +501,9 @@ private struct SwapCard: View {
         let cloth = old.flatMap { s?.cloths[$0.id] } ?? .mustard, left = swap.new.sets.count
         VStack(alignment: .leading, spacing: Space.m) {
             HStack(spacing: Space.l) {
-                piece(MovementLibrary.movement(swap.oldMovement) ?? MovementLibrary.match(name: swap.old), cloth, .missed).accessibilityLabel(swap.old)
+                piece(MovementLibrary.movement(swap.oldMovement) ?? app.store.demo(swap.old), cloth, .missed).accessibilityLabel(swap.old)
                 Image(systemName: "arrow.right").font(.icon(20, .bold)).accessibilityLabel("for")
-                piece(swap.new.demo, cloth, .kept).accessibilityLabel(swap.new.name)
+                piece(app.store.demo(swap.new), cloth, .kept).accessibilityLabel(swap.new.name)
             }
             VStack(alignment: .leading, spacing: Space.xs) {
                 Text(swap.new.name).display(22)

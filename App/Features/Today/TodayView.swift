@@ -11,6 +11,7 @@ struct TodayView: View {
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in turn() }
             .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in turn() }
             .onChange(of: phase) { turn() }
+            .onChange(of: app.tab, initial: true) { if app.tab == .today, app.store.profile.toured == false { app.startTour() } }
             // Neither of those comes at 3 AM, when the day here turns over.
             .task(id: today) {
                 while !Task.isCancelled, today == .today { try? await Task.sleep(for: .seconds(max(1, today.end.timeIntervalSinceNow))) }
@@ -30,8 +31,9 @@ struct TodayView: View {
                     header(today).padding(.horizontal, Space.page)
                     if due.isEmpty { Rest().padding(.horizontal, Space.page) } else { DayBlockView(day: today) }
                 }
+                CookedButton(day: today).padding(.horizontal, Space.page)
+                if app.store.profile.toured == nil, !due.isEmpty, app.store.activeSession == nil { TourCard().padding(.horizontal, Space.page) }
                 LatestTexts(day: today)
-                HonestButton(day: today).padding(.horizontal, Space.page)
               }
                 if app.store.plan?.nutrition != nil || !app.store.foods(on: today).isEmpty { FoodCard(day: today).padding(.horizontal, Space.page) }
                 Yesterday(day: today.adding(-1))
@@ -107,6 +109,7 @@ private struct Yesterday: View {
                 }
                 .padding(.horizontal, Space.page)
                 DayBlockView(day: day, height: 300, past: true)
+                CookedButton(day: day).padding(.horizontal, Space.page)
             }
             // Stays put while you're filling it in, even after the last gap closes.
             .onAppear { filling = true }
@@ -194,20 +197,73 @@ struct TargetBar: View {
     }
 }
 
-/// One tap. No form, no lecture.
-private struct HonestButton: View {
+/// One tap closes the rest of the day. It shows the block as it will look afterwards and says how many it covers.
+/// Under a day that's over it fills the gaps instead.
+private struct CookedButton: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let day: Day
+    /// What this button filled in on a day that's over. Today remembers it in the store.
+    @State private var filled: [String] = []
+
+    private var past: Bool { day < .today }
 
     var body: some View {
-        if let h = app.store.honestDays[day] {
-            HStack {
-                Text(h.createdEntries.isEmpty ? "Logged. The rest of today still counts." : "Food logged as missed.").font(.ui(.subheadline)).foregroundStyle(.inkSoft)
-                Spacer()
-                Button("Undo") { app.store.undoBadDay(on: day); Haptics.soft() }.buttonStyle(.plain).display(17, .bold).frame(minWidth: 60, minHeight: 60, alignment: .trailing).contentShape(.rect)
-            }
-        } else {
-            Button(HonestDay.label) { app.ownBadDay() }.buttonStyle(.admit).accessibilityLabel("\(HonestDay.label). Logs the rest of today's food as missed").accessibilityIdentifier("bad-day")
+        let open = app.store.missable(on: day), done = past ? filled.filter { app.store.entry($0, on: day)?.source == "honest" } : app.store.cooked(on: day)
+        if !done.isEmpty {
+            let missed = app.store.pieces(on: day).count { done.contains($0.id) && $0.outcome == .honestMiss }
+            CookedRow(missed: missed) { app.uncook(done, on: day) }
+        } else if open.count > 1 {
+            Button { filled = app.cook(day, gently: reduceMotion) } label: { CookedLabel(pieces: app.store.pieces(on: day), day: day, open: Set(open.map(\.id)), running: app.store.pieces(on: day).contains { app.store.isRunning($0.commitment) && $0.outcome == .pending }) }
+                .buttonStyle(AdmitRow()).accessibilityIdentifier("cooked")
         }
+    }
+}
+
+/// Takes the button's place once it's been tapped.
+struct CookedRow: View {
+    let missed: Int, undo: () -> Void
+    var body: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: Space.hair) {
+                Text(missed == 0 ? "Not today, then" : "\(missed) logged as missed").display(18, .bold)
+                Text("Tap a piece to take it back").font(.ui(.subheadline)).foregroundStyle(.inkSoft)
+            }
+            Spacer()
+            Button("Undo", action: undo).buttonStyle(.plain).display(17, .bold).frame(minWidth: 60, minHeight: 60, alignment: .trailing).contentShape(.rect).accessibilityIdentifier("uncook")
+        }
+    }
+}
+
+/// What's inside the button: today's block with every open piece in plain cloth, and how many that is.
+struct CookedLabel: View {
+    let pieces: [DayPiece], day: Day, open: Set<String>
+    var running = false
+
+    static func count(_ n: Int, running: Bool = false, past: Bool = false) -> String {
+        past ? "Fill all \(n) gaps" : running ? "Miss the other \(n)" : n == 1 ? "Miss the last one" : n == 2 ? "Miss the last 2" : "Miss all \(n) left"
+    }
+
+    var body: some View {
+        let past = day < .today
+        HStack(spacing: Space.m) {
+            SmallDay(pieces: pieces.map { open.contains($0.id) ? DayPiece(commitment: $0.commitment, outcome: .honestMiss) : $0 }, day: day)
+                .frame(width: 38, height: 38).overlay { Rectangle().stroke(Color.inkSoft, lineWidth: 1) }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(past ? "Missed them all" : running ? "Rest is cooked" : HonestDay.label).display(18, .bold)
+                Text(Self.count(open.count, running: running, past: past)).font(.ui(.footnote)).foregroundStyle(.inkSoft)
+            }
+            Spacer(minLength: 0)
+        }
+        .foregroundStyle(.ink).padding(.horizontal, Space.m).frame(minHeight: 62).contentShape(.rect)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The same dashes as every other way of owning up.
+private struct AdmitRow: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.overlay { RoundedRectangle(cornerRadius: Corner.button.rawValue).inset(by: 1).stroke(Color.inkSoft, style: Stroke.admit) }
+            .scaleEffect(configuration.isPressed ? 0.98 : 1).animation(.quick, value: configuration.isPressed)
     }
 }
