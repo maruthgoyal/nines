@@ -60,6 +60,29 @@ final class FlowTests: XCTestCase {
         walk.press(forDuration: 1); see(button("Clear")).tap(); wait(walk, value: "Open")
     }
 
+    /// The app freezes over and over here, so presses arrive late. The menu may not open, but the piece must not be marked.
+    func testALongPressIsNeverATap() {
+        launch("today", ["-stall", "1.5"])
+        let walk = see(button("piece-walk"), 30), middle = walk.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
+        for _ in 0..<4 {
+            middle.press(forDuration: 0.9); sleep(2)
+            XCTAssertFalse((walk.value as? String ?? "").contains("Kept"), "A long press marked the piece")
+            if button("Partly").exists { app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.02)).tap(); sleep(1) }
+        }
+    }
+
+    func testAnOpenMenuSurvivesTheMinute() {
+        launch()
+        let walk = see(button("piece-walk")); wait(walk, value: "Open")
+        func left() -> Double { 60 - Date().timeIntervalSince1970.truncatingRemainder(dividingBy: 60) }
+        while left() > 8 || left() < 6 { usleep(100_000) }
+        walk.press(forDuration: 1)
+        let item = see(button("Missed"), 3).frame
+        while left() > 0.7, left() < 10 { usleep(10_000) }
+        app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: item.midX, dy: item.midY)).press(forDuration: 1.2)
+        wait(walk, value: "Missed")
+    }
+
     func testHoldingAPieceMarksAMissAndATapUndoesIt() {
         launch()
         let food = see(button("piece-protein")), walk = button("piece-walk")

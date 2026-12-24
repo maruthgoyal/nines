@@ -31,6 +31,7 @@ All food, body scans, photos, videos, Health readings and calendar events used i
 | Calendar, check-ins | Reads times correctly; check-in notification on time; cancel; alerts come back after trying the demo | Live, seen |
 | Notifications off | Refused at the prompt, turned on in iPhone Settings, turned off again: the chat, Settings and what the coach is told all follow; saved check-ins are booked again when it's on | Scripted, seen, logic |
 | Day off | Told to the coach, or marked by hand: Today drops the coach's older texts, the chat keeps them, undo brings them back | Seen, logic |
+| Pieces on Today | Tap, long press and menu. A menu left open as the minute changes still works, and a long press while the app is frozen never marks the piece. Both went wrong up to c04087f, and showed up as an occasional failure of `testKeepUndoAndMiss` | Tap-through |
 | Reliability | Rates, honest misses, partial credit, pauses, flexible weeks, time zones, clock changes, day starts at 3 AM | Logic |
 | Crowded days | 5 to 12 promises on Today; 12 on Quilt, Plan and the cloth picker | Seen, logic |
 | Long chats | 3,000 messages | Seen |
@@ -67,10 +68,6 @@ Apple's audit still gives contrast warnings for them, and for text that is part-
 ## Checking the chat for jumps
 
 In a debug build, `-net script -stream 1` plays the replies in `REPLIES` in uneven pieces with pauses, searches and dropped connections. The debug port's `{"trace":"start"}` and `{"trace":"stop"}` write the chat's position on every frame to `Documents/debug/trace.csv`. Numbers alone missed a blank chat once, so record a video too. Run one or two simulators at most: a busy Mac causes pauses that aren't the app's.
-
-## Known occasional failure
-
-`testKeepUndoAndMiss` failed twice in 21 runs of the chat fix (once in the full run), at different steps: a long press opened no menu, and a menu choice didn't register. Both times other tests were running alongside on a busy Mac. On a quieter Mac it passed 12 of 12, as did 4e3411b, which never failed in 18 runs. The cause isn't known, so check long presses on the Today pieces on a real iPhone.
 
 ## Running the tests
 

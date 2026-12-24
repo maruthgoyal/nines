@@ -8,7 +8,11 @@ enum DebugLaunch {
     private static func arg(_ name: String) -> String? { UserDefaults.standard.string(forKey: name) }
 
     static func prepare() {
-        if Sandbox.name != nil { ClaudeClient.onUsage = DebugPort.record }
+        guard Sandbox.name != nil else { return }
+        ClaudeClient.onUsage = DebugPort.record
+        // `-stall 1.5`: the app freezes for that long, over and over, like on a phone that's busy.
+        let stall = UserDefaults.standard.double(forKey: "stall")
+        if stall > 0 { Timer.scheduledTimer(withTimeInterval: stall + 0.2, repeats: true) { _ in Thread.sleep(forTimeInterval: stall) } }
     }
 
     @MainActor static func run(_ app: AppModel) async {
