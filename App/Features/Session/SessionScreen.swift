@@ -140,7 +140,7 @@ private struct StepView: View {
     var body: some View {
         Staged { stage } details: {
             // At the largest sizes the stage has no room under the figure.
-            if type >= .accessibility1 { band }
+            if type >= .accessibility1 { band() }
             VStack(alignment: .leading, spacing: 0) {
                 Text(step.exercise.name).display(34).lineLimit(2).minimumScaleFactor(0.7).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                 Text(step.line).foregroundStyle(.inkSoft).lineLimit(type >= .accessibility1 ? nil : 3).padding(.top, Space.xs)
@@ -164,27 +164,32 @@ private struct StepView: View {
         .onChange(of: step.id, initial: true) { _, id in waited = app.store.demo(step.exercise) == nil ? id : nil }
     }
 
-    @ViewBuilder private var band: some View {
-        if let loading { PlateBand(loading: loading, wanted: set.actualWeight ?? set.weight ?? 0, unit: set.weightUnit ?? "kg", cloth: cloth) { adjust(weight: $0) } }
+    @ViewBuilder private func band(snug: Bool = false) -> some View {
+        if let loading { PlateBand(loading: loading, snug: snug, wanted: set.actualWeight ?? set.weight ?? 0, unit: set.weightUnit ?? "kg", cloth: cloth) { adjust(weight: $0) } }
     }
 
     private var stage: some View {
-        VStack(spacing: 0) {
-            picture
-            if type < .accessibility1 { band }
+        GeometryReader { g in
+            // On the smallest phones the plates would leave the figure too little room to copy. It then goes up between
+            // the buttons in the corners instead of staying under them.
+            let snug = loading != nil && type < .accessibility1 && g.size.height < 400
+            VStack(spacing: 0) {
+                picture(top: snug ? 28 : 72)
+                if type < .accessibility1 { band(snug: snug) }
+            }
         }
     }
 
     /// One that's finished in the middle of a set waits for the next rest, so nothing jumps while they lift.
     private var demo: Movement? { waited == step.id ? nil : app.store.demo(step.exercise) }
 
-    private var picture: some View {
+    private func picture(top: CGFloat) -> some View {
         ZStack(alignment: .top) {
             if let demo {
-                Button { app.sheet = .movement(demo.id) } label: { FigureStage(movement: demo, cloth: cloth, top: 72).contentShape(.rect) }
+                Button { app.sheet = .movement(demo.id) } label: { FigureStage(movement: demo, cloth: cloth, top: top).contentShape(.rect) }
                     .buttonStyle(.plain).accessibilityLabel("\(demo.name) in 3D")
             } else {
-                PatternStage(name: step.exercise.name, cloth: cloth, top: 72)
+                PatternStage(name: step.exercise.name, cloth: cloth, top: top)
             }
             HStack(alignment: .top) { Minimise(ink: cloth.ink, run: minimise); Spacer(); CabinTile(session: session, open: showAll) }
                 .padding(.horizontal, Space.s).safeAreaPadding(.top, 58)
