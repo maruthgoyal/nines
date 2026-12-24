@@ -359,6 +359,29 @@ final class FlowTests: XCTestCase {
         button("Coach").tap(); see(text("Full body today, start light"))
     }
 
+    /// The day here turns over at 3 AM. An app that's still open then has to turn with it.
+    func testTodayTurnsOverAt3AMWhileOpen() {
+        // A time zone where it's just before 3 AM right now, at least 25 seconds before.
+        let now = Int(Date.now.timeIntervalSince1970), lead = 60 - now % 60 > 25 ? 1 : 2
+        var offset = (3 * 60 - lead - now / 60 % 1440 + 2880) % 1440
+        if offset > 14 * 60 { offset -= 1440 }
+        let zone = String(format: "GMT%@%02d%02d", offset < 0 ? "-" : "+", abs(offset) / 60, abs(offset) % 60)
+        app = XCUIApplication()
+        app.launchArguments = ["-store", "uitest-3am", "-fakekey", "1", "-still", "1", "-mode", "demo", "-demo", "main", "-screen", "today"]
+        app.launchEnvironment["TZ"] = zone
+        app.launch()
+        func weekday(_ minutes: Int) -> String {
+            var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(secondsFromGMT: offset * 60)!
+            return c.weekdaySymbols[c.component(.weekday, from: Date(timeIntervalSince1970: Double(now + minutes * 60))) - 1]
+        }
+        let said = app.descendants(matching: .any)["coach-texts"].firstMatch
+        see(app.staticTexts[weekday(-24 * 60)].firstMatch); see(said)
+        // Nobody touches the phone.
+        see(app.staticTexts[weekday(0)].firstMatch, 130)
+        see(app.staticTexts["day-line"].firstMatch)
+        XCTAssertFalse(said.exists, "Yesterday's texts are still on Today")
+    }
+
     /// Once they've scrolled up to read something, a reply must not move it.
     func testAReplyDoesNotMoveWhatTheyScrolledUpTo() {
         let long = (1...6).map { "Part \($0) of a long answer that wraps over a couple of lines in its bubble." }.joined(separator: "\\n\\n")

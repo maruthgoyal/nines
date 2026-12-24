@@ -31,7 +31,9 @@ All food, body scans, photos, videos, Health readings and calendar events used i
 | Calendar, check-ins | Reads times correctly; check-in notification on time; cancel; alerts come back after trying the demo | Live, seen |
 | Notifications off | Refused at the prompt, turned on in iPhone Settings, turned off again: the chat, Settings and what the coach is told all follow; saved check-ins are booked again when it's on | Scripted, seen, logic |
 | Day off | Told to the coach, or marked by hand: Today drops the coach's older texts, the chat keeps them, undo brings them back | Seen, logic |
-| What the coach said, on Today | Only texts from today (days start at 3 AM, also with the app left open), and none about a day that has since been planned differently. Otherwise a plain line about the day. The chat keeps everything | Tap-through with scripted replies and `-ahead 1`, seen at 3 AM, logic |
+| What the coach said, on Today | Only texts from today (days start at 3 AM, also with the app left open), and none about a day that has since been planned differently. Otherwise a plain line about the day. The chat keeps everything | Tap-through with scripted replies, `-ahead 1` and a moved clock, logic |
+| Updating the app | From 4e3411b and c117bc8, installed over them: setup, plans with one restored and changes still to come, a week of answers, a workout with its rest running, a long chat with a photo and cards, notification settings and booked check-ins. Every record compared before and after. Then the chat, the workout and an old plan carried on with | Scripted, seen, logic |
+| Saved data that can't be read | Left where it is, or copied byte for byte before something new takes its place, and a notice says what it was. Losing the profile doesn't send anyone back through setup | Seen, logic |
 | Pieces on Today | Tap, long press and menu. A menu left open as the minute changes still works, and a long press while the app is frozen never marks the piece. Both went wrong up to c04087f, and showed up as an occasional failure of `testKeepUndoAndMiss` | Tap-through |
 | Reliability | Rates, honest misses, partial credit, pauses, flexible weeks, time zones, clock changes, day starts at 3 AM | Logic |
 | Crowded days | 5 to 12 promises on Today; 12 on Quilt, Plan and the cloth picker | Seen, logic |
@@ -69,6 +71,12 @@ Apple's audit still gives contrast warnings for them, and for text that is part-
 ## Checking the chat for jumps
 
 In a debug build, `-net script -stream 1` plays the replies in `REPLIES` in uneven pieces with pauses, searches and dropped connections. The debug port's `{"trace":"start"}` and `{"trace":"stop"}` write the chat's position on every frame to `Documents/debug/trace.csv`. Numbers alone missed a blank chat once, so record a video too. Run one or two simulators at most: a busy Mac causes pauses that aren't the app's.
+
+## Checking an update against older saved data
+
+`Tests/Fixtures` holds stores that older versions really wrote, with made-up data only. `UpdateTests` opens each one, and fails if a field an older version saved is no longer understood.
+When a version ships and what it saves has changed, add one: fill that version in a simulator with `-store name -fakekey 1`, close it, copy `test-name.store` from its Application Support folder, and add it to the list in `UpdateTests` with its day and record counts.
+New fields in saved models have to be optional. One that isn't makes every older record unreadable.
 
 ## Running the tests
 

@@ -39,11 +39,21 @@ final class Store {
     }
 
     var saveError: String? { records.lastError }
+    /// Something saved couldn't be read. Stays until they've seen it, and comes back only if there's more.
+    var readProblem: String? { records.unread.isSubset(of: seenUnread) ? nil : records.readProblem }
+    private var seenUnread = Set(UserDefaults.standard.stringArray(forKey: Store.seenKey) ?? [])
+    private static let seenKey = "seen-unreadable" + Sandbox.suffix
+    func dismissReadProblem() {
+        seenUnread.formUnion(records.unread)
+        UserDefaults.standard.set(seenUnread.sorted(), forKey: Self.seenKey)
+    }
 
     private func load() {
         profile = records.one(.profile, as: Profile.self) ?? Profile()
         prefs = records.one(.prefs, as: Prefs.self) ?? Prefs()
         plan = records.one(.plan, as: Plan.self)
+        // Without their profile they'd be sent through setup again. Everything else is still there, so they go on.
+        if records.isUnreadable(.profile, key: "me"), plan != nil || records.isUnreadable(.plan, key: "current") { profile.onboarded = true; profile.committed = true }
         plan?.commitments.fillCloths()
         planVersions = records.all(.planVersion, as: PlanVersion.self)
         entries = Dictionary(records.all(.entry, as: LogEntry.self).map { ($0.id, $0) }, uniquingKeysWith: { $1 })

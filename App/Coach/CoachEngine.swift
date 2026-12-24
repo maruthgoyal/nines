@@ -54,13 +54,16 @@ final class CoachEngine {
         // Said while the coach was busy, and never picked up before the app closed.
         queue = store.records.one(.queue, as: [Turn].self) ?? []
         let print = Self.fingerprint(toolbox)
-        if let t = store.records.one(.thread, as: Thread.self), t.fingerprint == print {
+        let saved = store.records.one(.thread, as: Thread.self), rows = store.records.all(.wire, as: WireRow.self).filter { $0.thread == saved?.id }.sorted { $0.index < $1.index }
+        // A transcript with a hole in it can't be continued. The chat they see is separate, and a new thread gets a recap of it.
+        let whole = !store.records.unreadable.contains { $0.hasPrefix("wire/\(saved?.id ?? "")-") } && rows.indices.allSatisfy { rows[$0].index == $0 }
+        if let t = saved, t.fingerprint == print, whole {
             thread = t
-            wire = store.records.all(.wire, as: WireRow.self).filter { $0.thread == t.id }.sorted { $0.index < $1.index }.map(\.message)
+            wire = rows.map(\.message)
         } else {
             thread = Thread(fingerprint: print)
             wire = []
-            store.records.deleteAll(.wire)
+            if !store.records.isUnreadable(.thread, key: "current") { store.records.deleteAll(.wire) }
             saveThread()
         }
         // The app closed while a reply was on its way.
