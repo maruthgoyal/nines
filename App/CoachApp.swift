@@ -73,12 +73,15 @@ struct MainView: View {
                 }
                 .padding(.top, Space.xs)
                 // Content fades out under the bar instead of showing cut in half around it.
+                // Not on Coach: the message box sits there, and brings its own.
                 .background(alignment: .top) {
-                    VStack(spacing: 0) {
-                        LinearGradient(colors: [.canvas.opacity(0), .canvas], startPoint: .top, endPoint: .bottom).frame(height: 24)
-                        Color.canvas
+                    if app.tab != .coach {
+                        VStack(spacing: 0) {
+                            LinearGradient(colors: [.canvas.opacity(0), .canvas], startPoint: .top, endPoint: .bottom).frame(height: 16)
+                            Color.canvas
+                        }
+                        .padding(.top, Space.xs - 16).ignoresSafeArea(edges: .bottom).allowsHitTesting(false)
                     }
-                    .padding(.top, Space.xs - 24).ignoresSafeArea(edges: .bottom).allowsHitTesting(false)
                 }
             }
         }

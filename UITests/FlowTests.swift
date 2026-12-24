@@ -276,6 +276,54 @@ final class FlowTests: XCTestCase {
         see(button("3 days"), 20)
     }
 
+    // MARK: Losing the connection during setup, in live mode with a scripted server
+
+    private let answers = [["Get stronger", "Send"], ["3 days"], ["Full gym"], ["Bad knee", "Send"], ["Work got busy", "Send"]]
+    private func live(_ store: String, _ extra: [String]) { launch(demo: nil, ["-mode", "live", "-net", "script", "-split", "1"] + extra, store: store) }
+    private func answer(_ i: Int) { for b in answers[i] { see(button(b), 20).tap() } }
+    private func tryAgain(line: UInt = #line) { see(button("Try again"), 30, line: line).tap() }
+
+    /// One plan, and every answer in the chat exactly once.
+    private func checkSetup(line: UInt = #line) {
+        see(button("Change something first"), 30, line: line); sleep(1)
+        XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label == 'Train'")).count, 1, "the plan is there once", line: line)
+        button("Change something first").tap()
+        see(app.scrollViews.firstMatch); for _ in 0..<2 { app.swipeDown() }
+        var seen: [String: Int] = [:]
+        for _ in 0..<5 {
+            for a in ["Get stronger", "3 days", "Full gym", "Bad knee", "Work got busy"] {
+                seen[a] = max(seen[a] ?? 0, app.staticTexts.matching(NSPredicate(format: "label == %@", "You: \(a)")).count)
+            }
+            app.swipeUp()
+        }
+        XCTAssertEqual(seen, ["Get stronger": 1, "3 days": 1, "Full gym": 1, "Bad knee": 1, "Work got busy": 1], line: line)
+        XCTAssertFalse(button("Try again").exists, line: line)
+    }
+
+    func testSetupSurvivesDroppedConnections() {
+        // Hello, two of the answers, the plan as it's being written, and the step after it.
+        live("uitest-net", ["-fresh", "1", "-fail", "offline@1,break@2,offline@4,break@6,offline@7"])
+        tryAgain(); answer(0)
+        tryAgain(); answer(1)
+        answer(2); tryAgain(); snap("net-back")
+        answer(3); answer(4)
+        tryAgain(); tryAgain()
+        checkSetup()
+    }
+
+    func testSetupSurvivesClosingTheAppMidReply() {
+        let store = "uitest-net-kill"
+        live(store, ["-fresh", "1", "-fail", "hang@1"]); sleep(3); app.terminate()
+        // Each launch picks the reply back up, then hangs on the next one.
+        live(store, ["-fail", "hang@2"]); tryAgain(); answer(0); sleep(3); app.terminate()
+        live(store, ["-fail", "hang@3"]); tryAgain(); answer(1); answer(2); sleep(3); app.terminate()
+        live(store, ["-fail", "hang@3"]); tryAgain(); answer(3); answer(4); sleep(3); app.terminate()
+        // Now the plan itself, closed after it's saved but before setup is finished.
+        live(store, ["-fail", "hang@2"]); tryAgain(); sleep(5); snap("net-half"); app.terminate()
+        live(store, []); tryAgain()
+        checkSetup()
+    }
+
     func testVoiceOverHearsTheNumbers() {
         launch("session", ["-sets", "5"])
         let reps = see(app.descendants(matching: .any)["reps"].firstMatch)

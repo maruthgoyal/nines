@@ -55,7 +55,7 @@ struct Snapshot {
         }
         if store.honestDays[today] != nil { lines.append("They've owned up to a rough day today.") }
         if let s = store.activeSession { lines.append("LIVE WORKOUT: " + Self.session(s).text) }
-        lines.append("Connected: Apple Health \(store.prefs.healthConnected ? "yes" : "no"), notifications \(store.prefs.notifications ? "yes" : "no"), calendar \(store.prefs.calendarConnected ? "yes" : "no").")
+        lines.append("Connected: Apple Health \(store.prefs.healthConnected ? "yes" : "no"), notifications \(store.prefs.notifications ? "yes" : "no (check-ins can't reach them, they only show in the chat)"), calendar \(store.prefs.calendarConnected ? "yes" : "no").")
         return lines.joined(separator: "\n")
     }
 

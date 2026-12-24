@@ -21,7 +21,7 @@ final class Record {
 @MainActor @Observable
 final class RecordStore {
     enum Kind: String, CaseIterable {
-        case profile, prefs, plan, planVersion, entry, honestDay, session, food, measurement, checkIn, chat, wire, thread
+        case profile, prefs, plan, planVersion, entry, honestDay, session, food, measurement, checkIn, chat, wire, thread, queue
     }
 
     let container: ModelContainer

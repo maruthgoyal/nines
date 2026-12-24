@@ -18,9 +18,13 @@ struct DemoModel: ModelClient {
             onUpdate(.text(index: 0, shown))
             try await Task.sleep(for: .seconds(0.022 * pace))
         }
-        var content: [JSON] = r.text.isEmpty ? [] : [["type": "text", "text": .string(r.text)]]
-        content += r.tools.map { ["type": "tool_use", "id": .string("demo_\(newID())"), "name": .string($0.0), "input": $0.1] }
-        return ModelReply(content: content, stopReason: r.tools.isEmpty ? "end_turn" : "tool_use")
+        return ModelReply(content: blocks(r), stopReason: r.tools.isEmpty ? "end_turn" : "tool_use")
+    }
+
+    func content(for messages: [JSON]) -> [JSON] { blocks(reply(to: messages)) }
+    private func blocks(_ r: Reply) -> [JSON] {
+        (r.text.isEmpty ? [] : [["type": "text", "text": .string(r.text)]])
+            + r.tools.map { ["type": "tool_use", "id": .string("demo_\(newID())"), "name": .string($0.0), "input": $0.1] }
     }
 
     private struct Reply { var text = ""; var tools: [(String, JSON)] = [] }
@@ -44,7 +48,7 @@ struct DemoModel: ModelClient {
             return interview(answers, said: said)
         }
         if said.hasPrefix("<app_event>") { return event(said) }
-        return chat(said.lowercased(), last: turns.last!, live: live(snapshot))
+        return chat(said.lowercased(), last: turns.last!, live: live(snapshot), snapshot: snapshot)
     }
 
     private func live(_ snapshot: String) -> JSON? {
@@ -68,7 +72,7 @@ struct DemoModel: ModelClient {
 
     private func followUp(_ tools: [String]) -> String {
         if tools.contains("finish_onboarding") { return "Here's your plan. Small on purpose." }
-        if tools.contains("ask") { return "" }
+        if tools.contains("ask") || tools.contains("log_promise") { return "" }
         if tools.contains("edit_workout") { return "Sorted. Same muscles, no drama.\n\nIf it still bugs you, stop and tell me." }
         if tools.contains("log_food") { return "Demo mode can't work out real food, so that's a made-up sample entry. With a Claude key I'd estimate it properly from your photo or description." }
         if tools.contains("show_card") { return "Drag to spin it round, pinch to zoom." }
@@ -82,10 +86,14 @@ struct DemoModel: ModelClient {
         return Reply(text: "[quiet]")
     }
 
-    private func chat(_ t: String, last: JSON, live: JSON?) -> Reply {
+    private func chat(_ t: String, last: JSON, live: JSON?, snapshot: String) -> Reply {
         func has(_ words: String...) -> Bool { words.contains { t.contains($0) } }
         let hasPhoto = last["content"]?.array?.contains { $0["type"]?.string == "image" } ?? false
         if t.contains("<form_check") || has("form check") { return Reply(text: "I'm the demo coach, so I can't watch video. The angles on the form check screen were measured on your phone and are real.\n\nAdd a Claude key and I'll look at the frames and give you a cue.") }
+        if has("day off", "i'm sick", "feeling sick"), let due = snapshot.split(separator: "\n").first(where: { $0.hasPrefix("Due today: ") }) {
+            let ids = due.split(separator: "[").dropFirst().compactMap { $0.split(separator: "]").first.map(String.init) }
+            return Reply(text: "Day off it is. Nothing today counts against you.\n\nWe pick it up tomorrow.", tools: ids.map { ("log_promise", ["promise_id": .string($0), "status": "excused"]) })
+        }
         if hasPhoto || has("i ate", "i had", "for lunch", "for breakfast", "for dinner", "log food") {
             return Reply(tools: [("log_food", ["title": "Sample meal (demo)", "detail": "Made-up numbers. Demo mode can't see or estimate food.", "nutrients": ["kcal": 620, "protein_g": 42, "carbs_g": 58, "fat_g": 22], "estimated": true])])
         }

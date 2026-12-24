@@ -23,6 +23,14 @@ enum DebugLaunch {
             if let s = arg("screen"), let v = Screen(rawValue: s) { app.open(v) }
             return
         }
+        // `-net script -fresh 1`: someone new in live mode, answered by the scripted coach. Leave out `-fresh` to relaunch as them.
+        if Sandbox.name != nil, Sandbox.hidesKey, BadNetwork.mode == "script", UserDefaults.standard.bool(forKey: "fresh"), !app.store.isDemo {
+            app.coach.stop()
+            app.store.wipe()
+            Keychain.setClaudeKey("sk-ant-made-up-for-testing-0000")
+            app.start(.live)
+            return
+        }
         // Never without a test database: this wipes what it opens.
         guard Sandbox.name != nil, let d = arg("demo"), app.store.isDemo || d == "welcome" else { return }
         if d == "welcome" { return }

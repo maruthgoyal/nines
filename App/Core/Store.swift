@@ -364,6 +364,21 @@ final class Store {
 
     // MARK: Chat
 
+    /// What the coach last said on a day, for Today: up to two texts, and none from before their own last message.
+    func latestTexts(on day: Day) -> [ChatMessage] {
+        let run = chat.filter { $0.role != .activity }.suffix(8).reversed().prefix { $0.role == .coach && Day(containing: $0.at) == day }
+        let off = tookOff(day)
+        return run.filter { !$0.text.isEmpty && (off == nil || $0.at > off!) }.prefix(2).reversed()
+    }
+
+    /// When they marked the whole day as not counting, by hand. What was said before that no longer fits.
+    /// Telling the coach instead needs nothing here: their message already ends the older texts.
+    private func tookOff(_ day: Day) -> Date? {
+        let due = due(on: day)
+        guard !due.isEmpty, due.allSatisfy({ $0.outcome == .excused }) else { return nil }
+        return due.compactMap { entry($0.commitment.id, on: day) }.filter { $0.source == "you" }.map(\.loggedAt).max()
+    }
+
     /// The question waiting for an answer. Later texts from the coach don't take its choices away.
     var openQuestion: ChatMessage? {
         guard let i = chat.lastIndex(where: { $0.question != nil }), chat[i].question?.answered == false,

@@ -618,7 +618,12 @@ struct Toolbox {
                 if let id = i.id, !store.checkIns.contains(where: { $0.id == id }) { throw StoreError("No check-in with id \(id).") }
                 let c = CheckIn(id: i.id ?? newID(), at: i.at, message: i.message, followUp: i.follow_up, repeatDays: i.repeat_days)
                 store.saveCheckIn(c)
-                return .init(["ok": true, "id": .string(c.id), "notifications_on": .bool(store.prefs.notifications)], activity: ("bell", "Check-in set for \(i.at.formatted(.dateTime.weekday(.abbreviated).hour().minute()))"))
+                let when = i.at.formatted(.dateTime.weekday(.abbreviated).hour().minute())
+                guard store.prefs.notifications else {
+                    return .init(["ok": true, "id": .string(c.id), "notifications_on": false, "warning": "Notifications are off, so nothing will reach their phone. This only shows up in the chat when they next open the app after that time. Say so plainly, or offer the connect_notifications card. Never tell them you'll text or ping them."],
+                                 activity: ("bell.slash", "Saved for \(when), but notifications are off"))
+                }
+                return .init(["ok": true, "id": .string(c.id), "notifications_on": true], activity: ("bell", "Check-in set for \(when)"))
             },
             CoachTool("cancel_check_in", "Cancel a check-in that no longer makes sense.", S.object(["id": S.string()], required: ["id"])) { (i: ID) in
                 guard store.checkIns.contains(where: { $0.id == i.id }) else { throw StoreError("No check-in with id \(i.id).") }

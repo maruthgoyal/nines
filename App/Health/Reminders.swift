@@ -1,5 +1,6 @@
 import EventKit
 import Foundation
+import UIKit
 import UserNotifications
 
 /// The coach's check-ins and workout timers as local notifications. No server involved.
@@ -12,6 +13,10 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
         super.init()
         center.delegate = self
     }
+
+    /// iOS only asks once, so after a no the way back is in its Settings.
+    static let refused = "Notifications are off, so check-ins only show up here in the app. You can turn them on in iPhone Settings."
+    static var settings: URL { URL(string: UIApplication.openNotificationSettingsURLString)! }
 
     func connect() async -> Bool { (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) ?? false }
 
