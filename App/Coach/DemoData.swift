@@ -2,7 +2,29 @@ import Foundation
 
 /// Sample plan and history for demo mode. Lives in its own database, never mixed with real data.
 enum DemoData {
-    static let plan: JSON = [
+    static var plan: JSON {
+        #if DEBUG
+        // `-duetoday 1`: the training day and the walk also fall on today, so a test finds them on any day of the week.
+        if Sandbox.name != nil, UserDefaults.standard.bool(forKey: "duetoday") { return due(on: Day.today.weekday) }
+        #endif
+        return usual
+    }
+
+    #if DEBUG
+    static func due(on weekday: Int) -> JSON {
+        var plan = usual
+        plan["promises"] = .array((usual["promises"]?.array ?? []).map { promise in
+            guard var schedule = promise["schedule"], let days = schedule["weekdays"]?.array?.compactMap(\.int) else { return promise }
+            schedule["weekdays"] = .array(Set(days + [weekday]).sorted().map { .number(String($0)) })
+            var promise = promise
+            promise["schedule"] = schedule
+            return promise
+        })
+        return plan
+    }
+    #endif
+
+    private static let usual: JSON = [
         "title": "Strong, on your worst week",
         "summary": "Three short full-body sessions and a few daily basics. Small enough to survive a busy week, solid enough to build on.",
         "promises": [

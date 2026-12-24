@@ -311,6 +311,16 @@ final class ToolTests: XCTestCase {
         XCTAssertTrue(demo.chat.isEmpty)
     }
 
+    /// The tap-through tests lean on this, so they pass on rest days and weekends too.
+    func testTheDemoPlanCanBeMadeDueOnAnyWeekday() async throws {
+        for weekday in 1...7 {
+            let demo = Store(records: try RecordStore(name: nil), isDemo: true)
+            _ = await Toolbox(store: demo, services: ToolServices()).call("set_plan", DemoData.due(on: weekday))
+            let day = (0..<7).map { Day.today.adding($0) }.first { $0.weekday == weekday }!
+            XCTAssertEqual(Set(demo.pieces(on: day).map(\.commitment.id)), ["train", "protein", "walk", "sleep"], day.key)
+        }
+    }
+
     func testDemoHistoryIsImperfectAndOnlyInDemo() async throws {
         await ok("set_plan", DemoData.plan)
         DemoData.seedHistory(store)
