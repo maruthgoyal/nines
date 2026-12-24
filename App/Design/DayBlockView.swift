@@ -136,11 +136,28 @@ struct CornerButton: View {
     var lit = false
     var height: CGFloat = 36
     let run: () -> Void
+    /// Taps iOS hands to this button that landed beside it: it reaches about 14 pt around small buttons,
+    /// and on a small piece that's the middle, where a tap means "did it".
+    var beside: (() -> Void)?
     @Environment(\.colorScheme) private var scheme
+    @State private var size = CGSize.zero
 
     var body: some View {
-        let row = height > 40, shape = RoundedRectangle(cornerRadius: Corner.button.rawValue)
-        Button(action: run) {
+        let row = height > 40
+        Group {
+            if let beside {
+                label(row).onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
+                    .gesture(ShortTap { p in CGRect(origin: .zero, size: size).insetBy(dx: -4, dy: -2).contains(p) ? run() : beside() })
+                    .accessibilityElement(children: .ignore).accessibilityAddTraits(.isButton).accessibilityAction { run() }
+            } else { Button(action: run) { label(row) }.buttonStyle(.plain) }
+        }
+        .dynamicTypeSize(row ? ...DynamicTypeSize.accessibility5 : ...DynamicTypeSize.xLarge)
+        .accessibilityLabel(kind == .cant ? "Can't: \(name)" : "Undo: \(name)")
+    }
+
+    private func label(_ row: Bool) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Corner.button.rawValue)
+        return
             Text(kind == .cant ? "Can't" : "Undo").display(row ? 18 : 15.5, .bold).lineLimit(1).minimumScaleFactor(0.6).foregroundStyle(.ink)
                 .padding(.horizontal, row ? Space.m : 4).frame(minWidth: 60, maxWidth: row ? nil : 60, minHeight: height, maxHeight: row ? nil : height)
                 .background {
@@ -150,9 +167,6 @@ struct CornerButton: View {
                 }
                 // The extra room to tap is towards the corner, away from the middle of a small piece, where a tap means "did it".
                 .padding(.top, row ? 0 : 12).contentShape(.rect)
-        }
-        .buttonStyle(.plain).dynamicTypeSize(row ? ...DynamicTypeSize.accessibility5 : ...DynamicTypeSize.xLarge)
-        .accessibilityLabel(kind == .cant ? "Can't: \(name)" : "Undo: \(name)")
     }
 }
 
@@ -257,7 +271,7 @@ private struct DayPieceView: View {
     var body: some View {
         let act = PieceActions(app: app, piece: piece, day: day), workout = act.workout, sewn = Sewn(piece.outcome)
         let hero = lead && workout != nil && !past, starts = hero && sewn == .open
-        PieceFace(outline: outline, cloth: piece.cloth, sewn: sewn, title: workout?.title ?? piece.commitment.title, detail: app.detail(piece, on: day), hero: hero, figure: workout?.lead, quiet: quiet, cornered: act.corner != nil,
+        PieceFace(outline: outline, cloth: piece.cloth, sewn: sewn, title: workout?.title ?? piece.commitment.title, detail: app.detail(piece, on: day), hero: hero, figure: workout?.lead(app.store), quiet: quiet, cornered: act.corner != nil,
                   start: starts ? (act.running ? "Back to it" : "Start", { app.start(workout!) }) : nil,
                   touch: Touch(act: act, shape: outline.path, starts: starts, asks: past && sewn == .blank))
             .contentShape(.contextMenuPreview, outline.path)
@@ -268,7 +282,7 @@ private struct DayPieceView: View {
             .accessibilityIdentifier("piece-\(piece.commitment.id)")
             .overlay(alignment: .topTrailing) {
                 if let kind = act.corner {
-                    CornerButton(kind: kind, name: piece.commitment.title, run: act.press).padding(outline.cornerInsets).accessibilityIdentifier("cant-\(piece.commitment.id)")
+                    CornerButton(kind: kind, name: piece.commitment.title, run: act.press, beside: starts ? {} : act.tap).padding(outline.cornerInsets).accessibilityIdentifier("cant-\(piece.commitment.id)")
                 }
             }
     }
@@ -279,7 +293,7 @@ private struct DayPieceView: View {
             // Only the button starts a workout; the rest of its piece takes a long press.
             if starts { content.contentShape(shape).contextMenu { act.menu } }
             else if asks { Menu { act.menu } label: { content.contentShape(shape) } }
-            else { content.contentShape(shape).gesture(ShortTap(action: act.tap)).contextMenu { act.menu } }
+            else { content.contentShape(shape).gesture(ShortTap { _ in act.tap() }).contextMenu { act.menu } }
         }
     }
 }
@@ -287,10 +301,11 @@ private struct DayPieceView: View {
 /// A tap that a long press can't turn into. When the app is busy, a press can come and go before the menu opens,
 /// and a button would then mark the piece. This goes by when the finger touched and left, not by when the app noticed.
 private struct ShortTap: UIGestureRecognizerRepresentable {
-    let action: () -> Void
+    /// Told where, in the view it's on.
+    let action: (CGPoint) -> Void
 
     func makeUIGestureRecognizer(context: Context) -> Recognizer { Recognizer() }
-    func handleUIGestureRecognizerAction(_ recognizer: Recognizer, context: Context) { if recognizer.state == .ended { action() } }
+    func handleUIGestureRecognizerAction(_ recognizer: Recognizer, context: Context) { if recognizer.state == .ended { action(context.converter.localLocation) } }
 
     final class Recognizer: UITapGestureRecognizer {
         static let longest: TimeInterval = 0.5
@@ -355,9 +370,9 @@ struct LogMenu: View {
 
 extension Workout {
     /// The first main exercise we can show.
-    var lead: Movement? {
+    @MainActor func lead(_ store: Store) -> Movement? {
         let main = blocks.filter { !["warmup", "cooldown"].contains($0.role.lowercased().filter(\.isLetter)) }
-        return main.flatMap(\.exercises).lazy.compactMap(\.demo).first
+        return main.flatMap(\.exercises).lazy.compactMap { store.demo($0) }.first
     }
     var setCount: Int { blocks.reduce(0) { $0 + $1.exercises.reduce(0) { $0 + $1.sets.count } } }
     /// "52 min, 13 sets"
