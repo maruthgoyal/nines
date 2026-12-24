@@ -35,6 +35,7 @@ targets:
       path: Config/Coach-Info.plist
       properties:
         CFBundleDisplayName: $(APP_DISPLAY_NAME)
+        CoachServer: $(COACH_SERVER)
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UIAppFonts: [Gabarito.ttf]

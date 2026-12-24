@@ -44,6 +44,7 @@ All food, body scans, photos, videos, Health readings and calendar events used i
 | Long chats | 3,000 messages | Seen |
 | Chat while a reply arrives | Scripted replies in uneven pieces: long, with a search, with cards, dropped partway, declined. In the Coach tab, setup and the workout sheet; keyboard opening and closing; typing several lines; largest-but-two text; dark; Reduce Motion. No text goes away, nothing jumps, no blank moments. Scrolled up, it stays put; sending goes back to the bottom | Position logged every frame, video, tap-through, logic |
 | Bad network | Offline, busy, reply cut off, bad key, no credit, refusal | Seen, logic |
+| Coach on your Mac | The server: adds the key, passes replies on as they arrive, stops when the phone leaves, lets in only the right sign-in and only the coach's requests. The app: uses it first, falls back to the phone's key when it's off, has no key, or refuses, and says why when there's no key to fall back to | `swift test` in `Server`, logic |
 | Key and data | Change key, remove key, erase everything, using a fake key | Tap-through |
 | Sizes | iPhone 17e, 18 Pro, 18 Pro Max | Seen |
 | Dark mode | Every main screen on all three sizes | Seen |

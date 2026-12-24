@@ -9,6 +9,11 @@ struct SettingsView: View {
     @State private var checking = false
     @State private var problem: String?
     @State private var keyProblem: String?
+    @State private var host = CoachServer.host
+    @State private var typedHost = ""
+    @State private var editingHost = false
+    @State private var checkingHost = false
+    @State private var hostProblem: String?
     @State private var confirmWipe = false
     @State private var confirmLeave = false
     @State private var picking: Picking?
@@ -29,6 +34,7 @@ struct SettingsView: View {
                 connected
                 Memories()
                 if !app.store.isDemo {
+                    server
                     brain
                     Button("Erase everything") { confirmWipe = true }.buttonStyle(.admit)
                 }
@@ -56,7 +62,7 @@ struct SettingsView: View {
             Button("Leave") { dismiss(); app.leave() }
         } message: { Text("The sample data goes away. You can connect your own coach next.") }
         .confirmationDialog("Erase everything?", isPresented: $confirmWipe, titleVisibility: .visible) {
-            Button("Erase everything", role: .destructive) { dismiss(); app.store.wipe(); Keychain.setClaudeKey(nil); app.leave() }
+            Button("Erase everything", role: .destructive) { dismiss(); app.store.wipe(); Keychain.setClaudeKey(nil); CoachServer.forget(); app.leave() }
         } message: { Text("Your plan, logs, workouts, photos, chat and Claude key are deleted from this phone. Anything already saved to Apple Health stays there. This can't be undone.") }
     }
 
@@ -181,6 +187,44 @@ struct SettingsView: View {
         Button(action: run) { Text(title).font(.ui(.subheadline, .semibold)).foregroundStyle(.ink).padding(.horizontal, Space.m).frame(minHeight: 40).background(Color.raised, in: .corner(.button)).frame(minHeight: 44).contentShape(.rect) }.buttonStyle(.plain)
     }
 
+    private var server: some View {
+        VStack(alignment: .leading, spacing: Space.m) {
+            SectionTitle("Coach on your Mac")
+            Rows {
+                if let host, !editingHost {
+                    HStack {
+                        VStack(alignment: .leading, spacing: Space.hair) {
+                            Text(host).font(.code)
+                            if let t = CoachServer.shared.record.text { Text(t).font(.ui(.footnote)).foregroundStyle(.inkSoft) }
+                        }
+                        Spacer()
+                        small("Change") { typedHost = host; editingHost = true }.accessibilityLabel("Change Mac")
+                    }
+                } else {
+                    TextField(text: $typedHost, prompt: Text("your-mac.your-tailnet.ts.net").foregroundStyle(.inkSoft)) { EmptyView() }.keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().font(.code).accessibilityLabel("Your Mac's Tailscale name")
+                    HStack(spacing: Space.s) {
+                        if host != nil {
+                            small("Cancel") { hostProblem = nil; editingHost = false }.accessibilityLabel("Cancel changing Mac")
+                            small("Stop using") { CoachServer.host = nil; host = nil; typedHost = ""; hostProblem = nil; editingHost = false }
+                        }
+                        Spacer()
+                        Button(checkingHost ? "Checking" : "Use this Mac") {
+                            checkingHost = true
+                            Task {
+                                hostProblem = await CoachServer.save(typedHost)
+                                checkingHost = false
+                                if hostProblem == nil { host = CoachServer.host; editingHost = false }
+                            }
+                        }
+                        .buttonStyle(SolidButton(height: 44)).fixedSize().disabled(typedHost.isEmpty || checkingHost)
+                    }
+                }
+            }
+            if let hostProblem { Text(hostProblem).font(.ui(.subheadline, .medium)) }
+            Text("Your Mac can keep the Claude key, and this phone reaches it over Tailscale. When it can't, your coach uses the key on this phone, if there is one.").font(.ui(.footnote)).foregroundStyle(.inkSoft)
+        }
+    }
+
     private var brain: some View {
         VStack(alignment: .leading, spacing: Space.m) {
             SectionTitle("Claude key")
@@ -208,7 +252,7 @@ struct SettingsView: View {
                 }
             }
             if let keyProblem { Text(keyProblem).font(.ui(.subheadline, .medium)) }
-            Text("Your messages, photos, files, logs and any Health summaries your coach reads go to Anthropic with your key.").font(.ui(.footnote)).foregroundStyle(.inkSoft)
+            Text("Your messages, photos, files, logs and any Health summaries your coach reads go to Anthropic with your key, straight from this phone or through your Mac.").font(.ui(.footnote)).foregroundStyle(.inkSoft)
         }
     }
 

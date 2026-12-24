@@ -99,7 +99,7 @@ final class AppModel {
                 guard let self else { return }
                 if complaint != nil { drills.again(name, complaint: complaint) } else if let e = store.exercise(named: name) { drills.want(e, now: true) } else { drills.want(.init(name: name), now: true) }
             })
-        let claude = ClaudeClient(key: { Keychain.claudeKey })
+        let claude = ClaudeClient(key: { Keychain.claudeKey }, server: .shared)
         coach = CoachEngine(store: store, client: store.isDemo ? DemoModel() : claude, services: services)
         drills.stop()
         drills = DrillMaker(store: store, client: store.isDemo || mode == nil ? nil : claude)
@@ -357,7 +357,7 @@ final class AppModel {
         deliver(quietly: true)
         // The demo coach shares this app's alerts, and iOS can drop them. Book them again.
         reminders.sync(store.checkIns)
-        guard !store.isDemo, store.profile.onboarded, store.prefs.proactive, store.activeSession == nil, !coach.isWorking, Keychain.claudeKey != nil else { return }
+        guard !store.isDemo, store.profile.onboarded, store.prefs.proactive, store.activeSession == nil, !coach.isWorking, Keychain.claudeKey != nil || CoachServer.host != nil else { return }
         let last = store.prefs.lastHeartbeat ?? .distantPast
         guard Day(containing: last) != .today, !background || Calendar.current.component(.hour, from: .now) >= 7 else { return }
         store.updatePrefs { $0.lastHeartbeat = .now }

@@ -28,6 +28,8 @@ protocol ModelClient: Sendable {
 
 enum ClaudeError: LocalizedError, Equatable {
     case noKey
+    /// The server on your Mac couldn't be used, and there's no key here to use instead.
+    case server(CoachServer.Problem)
     case http(status: Int, type: String, message: String)
     case stream(String)
     case incomplete
@@ -35,6 +37,7 @@ enum ClaudeError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .noKey: "Add your Claude API key in Settings and I'm all yours."
+        case .server(let p): p.text + " Or add a Claude key in Settings."
         case .http(401, _, _): "That API key didn't work. Check it in Settings."
         case .http(403, _, let m): "Anthropic refused that key: \(m)"
         case .http(429, _, _): "Hit the rate limit. Give it a minute and try again."
@@ -50,7 +53,7 @@ enum ClaudeError: LocalizedError, Equatable {
         switch self {
         case .http(let s, _, _): s == 408 || s == 409 || s == 429 || s >= 500
         case .stream, .incomplete: true
-        case .noKey: false
+        case .noKey, .server: false
         }
     }
 }
@@ -65,6 +68,8 @@ struct ClaudeClient: ModelClient {
     nonisolated(unsafe) static var onUsage: ((JSON?) -> Void)?
 
     var key: @Sendable () -> String?
+    /// Tried first when there is one. The key on this phone is for when it can't be reached.
+    var server: CoachServer?
     var session: URLSession = {
         let c = URLSessionConfiguration.ephemeral
         c.timeoutIntervalForRequest = 120   // between bytes; keepalives arrive about once a second
@@ -77,17 +82,50 @@ struct ClaudeClient: ModelClient {
     }()
 
     func send(_ request: JSON, onUpdate: @escaping @Sendable (StreamUpdate) -> Void) async throws -> ModelReply {
-        guard let key = key(), !key.isEmpty else { throw ClaudeError.noKey }
+        let key = key().flatMap { $0.isEmpty ? nil : $0 }
+        let address = server?.address()
+        guard key != nil || address != nil else { throw ClaudeError.noKey }
         var http = URLRequest(url: URL(string: "https://api.anthropic.com/v1/messages")!)
         http.httpMethod = "POST"
         http.setValue("application/json", forHTTPHeaderField: "content-type")
-        http.setValue(key, forHTTPHeaderField: "x-api-key")
         http.setValue(Self.version, forHTTPHeaderField: "anthropic-version")
         http.setValue(Self.betas, forHTTPHeaderField: "anthropic-beta")
         http.httpBody = request.data
 
         var attempt = 0
         while true {
+            var problem: CoachServer.Problem?
+            if let server, let address, key == nil || !server.isResting {
+                problem = try await server.check(address, session)
+                if problem == nil {
+                    var viaServer = http
+                    viaServer.url = address.appending(path: "v1/messages")
+                    do {
+                        let reply = try await stream(viaServer, onUpdate: onUpdate)
+                        server.note(nil)
+                        return reply
+                    } catch let e as ServerTrouble { problem = e.problem }
+                    catch let e as ClaudeError {
+                        // Claude's own answer, or a reply that broke off. The server did its part.
+                        server.note(nil)
+                        guard e.isRetryable, attempt < 2 else { throw e }
+                        attempt += 1
+                        try await pause(attempt)
+                        continue
+                    }
+                    catch let e as URLError where e.code != .cancelled { problem = .unreachable }
+                }
+                try Task.checkCancellation()
+                // With no key here to turn to, it's worth waiting: Tailscale may still be connecting.
+                if key == nil, problem == .unreachable, attempt < 2 {
+                    attempt += 1
+                    try await pause(attempt)
+                    continue
+                }
+                server.note(problem)
+            }
+            guard let key else { throw problem == .offline ? URLError(.notConnectedToInternet) : ClaudeError.server(problem ?? .unreachable) }
+            http.setValue(key, forHTTPHeaderField: "x-api-key")
             do {
                 return try await stream(http, onUpdate: onUpdate)
             } catch let e as ClaudeError where e.isRetryable && attempt < 2 {
@@ -95,14 +133,20 @@ struct ClaudeClient: ModelClient {
             } catch let e as URLError where [.networkConnectionLost, .timedOut, .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed, .secureConnectionFailed].contains(e.code) && attempt < 2 {
                 attempt += 1
             }
-            try await Task.sleep(for: .seconds(pow(2, Double(attempt)) + .random(in: 0...0.5)))
+            try await pause(attempt)
         }
     }
+
+    private func pause(_ attempt: Int) async throws { try await Task.sleep(for: .seconds(pow(2, Double(attempt)) + .random(in: 0...0.5))) }
+
+    /// The server's own fault rather than Claude's.
+    private struct ServerTrouble: Error { var problem: CoachServer.Problem }
 
     private func stream(_ http: URLRequest, onUpdate: @escaping @Sendable (StreamUpdate) -> Void) async throws -> ModelReply {
         let (bytes, response) = try await session.bytes(for: http)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 else {
+            if http.value(forHTTPHeaderField: "x-api-key") == nil, let p = CoachServer.problem(in: response) { throw ServerTrouble(problem: p) }
             var body = Data()
             for try await b in bytes { body.append(b); if body.count > 20_000 { break } }
             let error = (try? JSON(parsing: body))?["error"]
