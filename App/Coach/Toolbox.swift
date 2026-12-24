@@ -589,7 +589,7 @@ struct Toolbox {
         struct Card: Decodable { var card: String; var movement: String?; var workout_id: String? }
         struct Open: Decodable { var screen: String }
         struct Mark: Decodable { var frame: Int; var side: String; var part: String; var turn: Double }
-        struct Settings: Decodable { var proactive: Bool?; var save_workouts_to_health: Bool?; var sounds: Bool? }
+        struct Settings: Decodable { var proactive: Bool?; var save_workouts_to_health: Bool?; var timer_sounds: Bool?; var message_sound: Bool? }
 
         return [
             CoachTool("ask", "Ask one question with tappable answers. They can always type instead. The answer comes back as their next message, so end your turn after calling this. Don't repeat the question in text.", S.object([
@@ -703,12 +703,13 @@ struct Toolbox {
                 return .init()
             },
             CoachTool("update_settings", "Change app settings when they ask.", S.object([
-                "proactive": S.bool("Whether you may message first."), "save_workouts_to_health": S.bool(), "sounds": S.bool(),
+                "proactive": S.bool("Whether you may message first."), "save_workouts_to_health": S.bool(), "timer_sounds": S.bool("When a rest or hold ends."), "message_sound": S.bool("When you text them."),
             ])) { (i: Settings) in
                 store.updatePrefs { p in
                     if let v = i.proactive { p.proactive = v }
                     if let v = i.save_workouts_to_health { p.saveWorkoutsToHealth = v }
-                    if let v = i.sounds { p.sounds = v }
+                    if let v = i.timer_sounds { p.sounds = v }
+                    if let v = i.message_sound { p.messageSound = v }
                 }
                 return .init(activity: ("gearshape", "Changed settings"))
             },

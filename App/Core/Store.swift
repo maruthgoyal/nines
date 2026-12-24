@@ -30,6 +30,7 @@ final class Store {
     @ObservationIgnored var onSessionFinished: ((Session) -> Void)?
     @ObservationIgnored var onFood: ((FoodEntry) -> Void)?
     @ObservationIgnored var onPlan: (() -> Void)?
+    @ObservationIgnored var onSounds: (() -> Void)?
     @ObservationIgnored var onCheckIns: (([CheckIn]) -> Void)?
 
     init(records: RecordStore, isDemo: Bool = false) {
@@ -75,6 +76,7 @@ final class Store {
         let before = prefs
         change(&prefs)
         records.put(.prefs, key: "me", prefs)
+        if before.sounds != prefs.sounds || before.playsMessageSound != prefs.playsMessageSound { onSounds?() }
     }
 
     // MARK: Plan

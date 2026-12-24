@@ -109,12 +109,40 @@ final class AppModel {
         store.onPlan = { [weak self] in Task { await self?.syncHealth() } }
         store.onCheckIns = { [weak self] c in self?.reminders.sync(c) }
         reminders.onOpen = { [weak self] in self?.tab = .coach }
+        reminders.prefs = { [weak self] in self?.store.prefs ?? Prefs() }
+        reminders.onArrival = { [weak self] in
+            guard let self, mode != nil else { return }
+            deliver()
+            reminders.sync(store.checkIns)
+        }
+        store.onSounds = { [weak self] in
+            guard let self else { return }
+            reminders.sync(store.checkIns)
+            reminders.syncTimer(store.activeSession)
+        }
+        coach.onText = { [weak self] in self?.chime() }
 
         SessionActions.mark = { [weak self] id, done in self?.mark(id, done ? .done : .missed); await self?.activity.settle() }
         SessionActions.skipRest = { [weak self] in try? self?.store.updateSession { $0.timer = nil }; await self?.activity.settle() }
         SessionActions.startHold = { [weak self] id in try? self?.store.updateSession { if $0.current?.id == id { $0.startHold(leadIn: 3) } }; await self?.activity.settle() }
         activity.sync(store.activeSession, profile: store.profile)
     }
+
+    /// Puts due check-ins in the chat. Quietly when their notification already made its sound.
+    private func deliver(quietly: Bool = false) {
+        let due = store.deliverCheckIns()
+        if !due.isEmpty, !quietly { chime() }
+        for c in due {
+            if let f = c.followUp { coach.notify("Your check-in \"\(c.message)\" went out. You wanted to follow up on: \(f)") }
+        }
+    }
+
+    /// The coach's sound, when the app is open but the chat isn't. With the chat in front of them, the text is enough.
+    private func chime() {
+        guard store.prefs.playsMessageSound, !isChatInFront, UIApplication.shared.applicationState == .active else { return }
+        Sound.message.play()
+    }
+    var isChatInFront: Bool { sheet == .sessionChat || (tab == .coach && sheet == nil && !(showSession && store.activeSession != nil)) }
 
     func open(_ s: Screen) {
         switch s {
@@ -150,7 +178,7 @@ final class AppModel {
         let late = Date.now.timeIntervalSince(t.endsAt) > 2
         if (try? store.updateSession({ $0.settle() })) ?? nil != nil, !late {
             Haptics.success()
-            if store.prefs.sounds { AudioServicesPlaySystemSound(1025) }
+            if store.prefs.sounds { Sound.timer.play() }
         }
     }
 
@@ -213,9 +241,7 @@ final class AppModel {
         tick()
         store.settleChecks()
         await syncHealth()
-        for c in store.deliverCheckIns() {
-            if let f = c.followUp { coach.notify("Your check-in \"\(c.message)\" went out. You wanted to follow up on: \(f)") }
-        }
+        deliver(quietly: true)
         // The demo coach shares this app's alerts, and iOS can drop them. Book them again.
         reminders.sync(store.checkIns)
         guard !store.isDemo, store.profile.onboarded, store.prefs.proactive, store.activeSession == nil, !coach.isWorking, Keychain.claudeKey != nil else { return }

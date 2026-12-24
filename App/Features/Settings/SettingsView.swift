@@ -24,6 +24,8 @@ struct SettingsView: View {
                 target
                 if !app.store.pickable.isEmpty { cloths }
                 coach
+                PlatesSettings()
+                sounds
                 connected
                 Memories()
                 if !app.store.isDemo {
@@ -126,22 +128,20 @@ struct SettingsView: View {
             SectionTitle("Coach")
             Rows {
                 Toggle("Texts you first", isOn: pref(\.proactive))
-                pick("Thinks", pref(\.effort), [("low", "Quick"), ("medium", "Balanced"), ("high", "Deep, costs more")])
-                Toggle("Timer sounds", isOn: pref(\.sounds))
-                pick("Weights", Binding(get: { app.store.profile.weightUnit }, set: { v in app.store.updateProfile { $0.weightUnit = v } }), [("kg", "kg"), ("lb", "lb")])
+                MenuRow("Thinks", pref(\.effort), [("low", "Quick"), ("medium", "Balanced"), ("high", "Deep, costs more")])
             }
             if app.store.prefs.proactive, !app.store.prefs.notifications { Text("Notifications are off, so its texts wait in the chat until you open the app.").font(.ui(.footnote)).foregroundStyle(.inkSoft) }
         }
     }
 
-    private func pick(_ name: String, _ value: Binding<String>, _ options: [(String, String)]) -> some View {
-        HStack {
-            Text(name)
-            Spacer()
-            Menu {
-                Picker(name, selection: value) { ForEach(options, id: \.0) { Text($0.1).tag($0.0) } }
-            } label: {
-                HStack(spacing: Space.xs) { Text(options.first { $0.0 == value.wrappedValue }?.1 ?? value.wrappedValue); Image(systemName: "chevron.down").font(.icon(12, .bold)) }.foregroundStyle(.inkSoft).frame(minHeight: 44).contentShape(.rect)
+    private var sounds: some View {
+        VStack(alignment: .leading, spacing: Space.m) {
+            SectionTitle("Sounds")
+            Rows {
+                Toggle(isOn: Binding(get: { app.store.prefs.playsMessageSound }, set: { v in app.store.updatePrefs { $0.messageSound = v }; if v { Sound.message.play() } })) {
+                    VStack(alignment: .leading, spacing: Space.hair) { Text("Message sound"); Text("When your coach texts you").font(.ui(.footnote)).foregroundStyle(.inkSoft) }
+                }
+                Toggle("Timer sounds", isOn: Binding(get: { app.store.prefs.sounds }, set: { v in app.store.updatePrefs { $0.sounds = v }; if v { Sound.timer.play() } }))
             }
         }
     }

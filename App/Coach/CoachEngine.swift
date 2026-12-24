@@ -7,6 +7,8 @@ import Observation
 @MainActor @Observable
 final class CoachEngine {
     private(set) var isWorking = false
+    /// Told each time a new text of the coach's is in the chat.
+    @ObservationIgnored var onText: (() -> Void)?
     /// What the coach is up to, for the typing indicator.
     private(set) var status: String?
     /// Text still being written. Becomes real messages when the block is complete.
@@ -431,6 +433,7 @@ final class CoachEngine {
             store.appendChat(ChatMessage(id: id(i), role: .coach, text: b, at: .now.addingTimeInterval(Double(i) / 1000), sources: i == bubbles.count - 1 && !sources.isEmpty ? sources : nil))
         }
         stopWriting()
+        if !bubbles.isEmpty { onText?() }
     }
 
     nonisolated static func bubbles(_ text: String) -> [String] {

@@ -46,6 +46,9 @@ struct Prefs: Codable, Equatable {
     var calendarConnected = false
     /// Timers only. The coach's texts have their own switch.
     var sounds = true
+    /// Missing in settings saved before it existed, which means on.
+    var messageSound: Bool?
+    var playsMessageSound: Bool { messageSound ?? true }
     var effort = "medium"
     var lastHeartbeat: Date?
 }

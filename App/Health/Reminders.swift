@@ -8,6 +8,12 @@ import UserNotifications
 final class Reminders: NSObject, UNUserNotificationCenterDelegate {
     private let center = UNUserNotificationCenter.current()
     var onOpen: (() -> Void)?
+    /// A check-in came due with the app open.
+    var onArrival: (() -> Void)?
+    /// What to play, asked each time something is booked. Nothing plays without the notification permission.
+    var prefs: () -> Prefs = { Prefs() }
+    var messageSound: UNNotificationSound? { prefs().playsMessageSound ? Sound.message.notification : nil }
+    var timerSound: UNNotificationSound? { prefs().sounds ? Sound.timer.notification : nil }
 
     override init() {
         super.init()
@@ -45,7 +51,7 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
                 let content = UNMutableNotificationContent()
                 content.title = "Coach"
                 content.body = c.message
-                content.sound = .default
+                content.sound = messageSound
                 let when = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: at)
                 try? await center.add(UNNotificationRequest(identifier: "checkin-\(n)-\(c.id)", content: content, trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: false)))
             }
@@ -66,7 +72,7 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
         let c = UNMutableNotificationContent()
         c.title = "Coach"
         c.body = text
-        c.sound = .default
+        c.sound = messageSound
         center.add(UNNotificationRequest(identifier: "coach-\(newID())", content: c, trigger: nil))
     }
 
@@ -79,7 +85,7 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
         let c = UNMutableNotificationContent()
         c.title = t.kind == .rest ? "Rest's up" : "Time! Nice hold"
         c.body = (t.kind == .rest ? s.current : s.next).map { "\($0.exercise.name), \($0.set.summary)" } ?? "That's the last one."
-        c.sound = .default
+        c.sound = timerSound
         c.interruptionLevel = .timeSensitive
         center.add(UNNotificationRequest(identifier: "timer", content: c, trigger: UNTimeIntervalNotificationTrigger(timeInterval: left, repeats: false)))
     }
@@ -88,6 +94,8 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
     // and UIKit ends the app for that: every tap on a notification crashed it.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent n: UNNotification, withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
         // In the app, the chat and the timer already show it.
+        let isTimer = n.request.identifier == "timer"
+        DispatchQueue.main.async { if !isTimer { self.onArrival?() } }
         done([])
     }
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive r: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
