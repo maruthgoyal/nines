@@ -14,6 +14,7 @@ struct SettingsView: View {
     @State private var editingHost = false
     @State private var checkingHost = false
     @State private var hostProblem: String?
+    @FocusState private var typingHost: Bool
     @State private var confirmWipe = false
     @State private var confirmLeave = false
     @State private var picking: Picking?
@@ -201,7 +202,7 @@ struct SettingsView: View {
                         small("Change") { typedHost = host; editingHost = true }.accessibilityLabel("Change Mac")
                     }
                 } else {
-                    TextField(text: $typedHost, prompt: Text("your-mac.your-tailnet.ts.net").foregroundStyle(.inkSoft)) { EmptyView() }.keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().font(.code).accessibilityLabel("Your Mac's Tailscale name")
+                    TextField(text: $typedHost, prompt: Text("your-mac.your-tailnet.ts.net").foregroundStyle(.inkSoft)) { EmptyView() }.keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().font(.code).accessibilityLabel("Your Mac's Tailscale name").focused($typingHost)
                     HStack(spacing: Space.s) {
                         if host != nil {
                             small("Cancel") { hostProblem = nil; editingHost = false }.accessibilityLabel("Cancel changing Mac")
@@ -209,6 +210,7 @@ struct SettingsView: View {
                         }
                         Spacer()
                         Button(checkingHost ? "Checking" : "Use this Mac") {
+                            typingHost = false   // the answer shows up where the keyboard is
                             checkingHost = true
                             Task {
                                 hostProblem = await CoachServer.save(typedHost)
