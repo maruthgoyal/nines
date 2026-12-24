@@ -7,6 +7,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 export DEVELOPER_DIR=${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}
 only=${1:-}
+# What this run tests, if it's all committed.
+tested=$([ -n "$(git status --porcelain)" ] || git rev-parse HEAD)
 
 xcodegen generate --quiet
 mkdir -p build
@@ -31,4 +33,5 @@ check() {
 }
 check logic -only-testing:CoachTests
 [ "$only" = logic ] || check taps "-only-testing:CoachUITests${only:+/FlowTests/$only}"
+[ -n "$only" ] || [ -z "$tested" ] || [ "$(git rev-parse HEAD)" != "$tested" ] || [ -n "$(git status --porcelain)" ] || echo "$tested" > build/tested
 echo "All of them passed."

@@ -8,7 +8,7 @@ Everything runs on the Mac mini, with Apple's own tools and XcodeGen. GitHub onl
 | `Tools/test.sh testEndEarly` | The logic tests and the one tap-through test you name |
 | `Tools/test.sh` | Every test |
 | `Tools/release.sh check` | A signed build that isn't sent, to check the Apple setup |
-| `Tools/release.sh` | Every test, then a signed build goes to TestFlight |
+| `Tools/release.sh` | Every test, unless they already passed here on this code, then a signed build goes to TestFlight |
 
 Each run makes its own simulator, with this Mac's newest iOS, and deletes it afterwards.
 A release is only made from the newest commit on GitHub's `main`, with nothing uncommitted, and a failed
