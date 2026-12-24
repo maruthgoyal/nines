@@ -72,6 +72,7 @@ final class Store {
         records.put(.profile, key: "me", profile)
     }
     func updatePrefs(_ change: (inout Prefs) -> Void) {
+        let before = prefs
         change(&prefs)
         records.put(.prefs, key: "me", prefs)
     }

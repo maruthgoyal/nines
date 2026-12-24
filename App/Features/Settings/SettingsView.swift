@@ -143,7 +143,6 @@ struct SettingsView: View {
             } label: {
                 HStack(spacing: Space.xs) { Text(options.first { $0.0 == value.wrappedValue }?.1 ?? value.wrappedValue); Image(systemName: "chevron.down").font(.icon(12, .bold)) }.foregroundStyle(.inkSoft).frame(minHeight: 44).contentShape(.rect)
             }
-            .accessibilityLabel(name).accessibilityValue(options.first { $0.0 == value.wrappedValue }?.1 ?? "")
         }
     }
 
@@ -216,7 +215,7 @@ struct SettingsView: View {
 }
 
 /// Rows on a white card, with a hairline between each.
-private struct Rows<Content: View>: View {
+struct Rows<Content: View>: View {
     @ViewBuilder var content: Content
     var body: some View {
         VStack(spacing: 0) {

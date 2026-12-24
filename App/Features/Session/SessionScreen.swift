@@ -134,13 +134,17 @@ private struct StepView: View {
 
     private var set: WorkSet { session.shown(step) }
     private var cloth: Cloth { session.cloths[step.exercise.id] ?? .teal }
+    private var loading: Loading? { app.store.profile.loading(set, of: step.exercise) }
 
     var body: some View {
         Staged { stage } details: {
+            // At the largest sizes the stage has no room under the figure.
+            if type >= .accessibility1 { band }
             VStack(alignment: .leading, spacing: 0) {
                 Text(step.exercise.name).display(34).lineLimit(2).minimumScaleFactor(0.7).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                 Text(step.line).foregroundStyle(.inkSoft).lineLimit(type >= .accessibility1 ? nil : 3).padding(.top, Space.xs)
                 target.padding(.vertical, 22)
+                if (set.weight ?? 0) > 0, step.exercise.mayUsePlates, app.store.profile.bar(for: step.exercise) == nil { AskHowLoaded(exercise: step.exercise, unit: set.weightUnit ?? "kg").padding(.bottom, Space.l) }
             }
             .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Space.page).padding(.top, Space.xl)
         } actions: {
@@ -156,7 +160,18 @@ private struct StepView: View {
         }
     }
 
+    @ViewBuilder private var band: some View {
+        if let loading { PlateBand(loading: loading, wanted: set.actualWeight ?? set.weight ?? 0, unit: set.weightUnit ?? "kg", cloth: cloth) { adjust(weight: $0) } }
+    }
+
     private var stage: some View {
+        VStack(spacing: 0) {
+            picture
+            if type < .accessibility1 { band }
+        }
+    }
+
+    private var picture: some View {
         let demo = step.exercise.demo
         return ZStack(alignment: .top) {
             if let demo {
@@ -187,7 +202,10 @@ private struct StepView: View {
             }
             if hasWeight {
                 let w = set.actualWeight ?? set.weight!, unit = set.weightUnit ?? "kg", jump = unit == "lb" ? 5 : 2.5
-                Adjuster(value: Fmt.number(w), unit: unit, down: { adjust(weight: max(0, w - jump)) }, up: { adjust(weight: w + jump) })
+                let bar = app.store.profile.bar(for: step.exercise), rack = app.store.profile.rack(unit)
+                // On a bar, each tap goes to the next weight their plates can make.
+                let load = { (up: Bool) in bar.flatMap { $0.sides == 0 ? nil : (Loading.next(from: w, up: up, bar: $0, rack: rack) ?? w) } }
+                Adjuster(value: Fmt.number(w), unit: unit, down: { adjust(weight: load(false) ?? max(0, w - jump)) }, up: { adjust(weight: load(true) ?? w + jump) })
             }
         }
     }
@@ -271,6 +289,9 @@ private struct RestView<MenuButton: View>: View {
                 let same = session.step(timer.setID)?.exercise.id == n.exercise.id
                 Text(same ? "Next: set \(n.number), \(session.shown(n).summary)" : "Next: \(n.exercise.name), \(session.shown(n).summary)").foregroundStyle(.inkSoft).monospacedDigit()
                     .lineLimit(2).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Space.page).padding(.top, Space.m)
+                if let change = app.store.profile.plateChange(in: session, after: timer.setID) {
+                    Text(change).display(22, .bold).monospacedDigit().lineLimit(2).minimumScaleFactor(0.7).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Space.page).padding(.top, Space.xs).accessibilityIdentifier("plate-change")
+                }
             }
             Spacer(minLength: Space.l)
             VStack(spacing: Space.m) {

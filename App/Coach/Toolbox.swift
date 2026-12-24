@@ -59,7 +59,13 @@ struct Toolbox {
         let problems = S.problems(input, against: tool.schema)
         guard problems.isEmpty else { return (.init(.string("Nothing was changed. Fix these and call again:\n" + problems.prefix(12).joined(separator: "\n"))), true) }
         do {
-            return (try await tool.run(normalize(input)), false)
+            var out = try await tool.run(normalize(input))
+            // Told straight away, while the plan is still in hand.
+            if ["set_plan", "save_workout", "edit_workout", "start_workout", "restore_plan", "set_plates", "set_bars"].contains(name) {
+                let cant = store.cantLoad((store.plan?.workouts.flatMap(\.exercises) ?? []) + (store.activeSession?.blocks.flatMap(\.exercises) ?? []))
+                if !cant.isEmpty, case .object = out.result { out.result["cant_load_with_their_plates"] = .array(cant.prefix(12).map(JSON.string)) }
+            }
+            return (out, false)
         } catch let e as DecodingError {
             return (.init(.string("Nothing was changed. " + Self.explain(e))), true)
         } catch {
@@ -113,7 +119,7 @@ struct Toolbox {
         "count": S.integer("Repeat this set this many times. Use instead of writing identical sets.", min: 1, max: 50),
         "reps": S.integer(min: 1, max: 1000),
         "reps_max": S.integer("Top of a rep range.", min: 1, max: 1000),
-        "weight": S.number(min: 0),
+        "weight": S.number("Total weight. For a barbell that includes the bar; for one loaded end, such as a landmine, only the plates. Plan weights their plates can make.", min: 0),
         "weight_unit": S.string("Defaults to their unit."),
         "seconds": S.integer("Timed work: holds, carries, intervals, stretches. The app runs the timer.", min: 1, max: 14400),
         "meters": S.number(min: 0),
@@ -129,7 +135,13 @@ struct Toolbox {
         "movement": S.string("3D demo to show. Only set it when the demo is the same movement and equipment. Leave it out otherwise and the app will say there's no demo.", oneOf: MovementLibrary.keys),
         "cue": S.string("One short thing to think about, under 60 characters."),
         "sets": S.array(setSpec, min: 1),
+        "bar": bar,
     ], required: ["name", "sets"])
+
+    private static let bar = S.object([
+        "weight": S.number("Empty weight of the bar, sled or carriage, in the sets' unit. Leave it out for their usual bar. 0 when only the plates count.", min: 0, max: 500),
+        "sides": S.integer("2 for plates on both ends or sides, 1 for one end such as a landmine or T-bar, where only the plates count, 0 for no plates: dumbbells, cables, machines with a pin.", min: 0, max: 2),
+    ], required: ["sides"], "How it's loaded, so the app can show which plates to put on. Set it on every weighted exercise. The weight on a set is the total, bar included.")
 
     private static let block = S.object([
         "id": S.string("Leave out for new blocks."),
@@ -566,6 +578,11 @@ struct Toolbox {
             var name: String?, weight_unit: String?, reliability_target: Double?, goals: [G]?
             struct G: Decodable { var title: String; var why: String?; var by: Day? }
         }
+        struct Gym: Decodable { var unit: String?; var bar: Double?; var plates: [Rack.Plate]? }
+        struct Bars: Decodable {
+            var exercises: [E]
+            struct E: Decodable { var name: String; var bar: BarLoad }
+        }
         struct Remember: Decodable { var add: [String]?; var forget_ids: [String]? }
         struct CheckInInput: Decodable { var id: String?; var at: Date; var message: String; var follow_up: String?; var repeat_days: Int? }
         struct ID: Decodable { var id: String }
@@ -600,6 +617,24 @@ struct Toolbox {
                     if let g = i.goals { p.goals = g.map { .init(title: $0.title, why: $0.why, by: $0.by) } }
                 }
                 return .init(activity: i.goals != nil ? ("scope", "Saved your goals") : nil)
+            },
+            CoachTool("set_plates", "Save the bar and plates they train with, so the app can work out what goes on each side. Leave out what you don't know. Without this it assumes an Olympic bar and a full set of plates.", S.object([
+                "unit": S.string("Defaults to their unit.", oneOf: ["kg", "lb"]),
+                "bar": S.number("Empty weight of their usual bar.", min: 0, max: 100),
+                "plates": S.array(S.object(["weight": S.number(min: 0.25, max: 100), "pairs": S.integer("How many pairs they have. Leave it out for plenty.", min: 1, max: 50)], required: ["weight"]), "Every size they have. Replaces the whole list.", min: 1),
+            ])) { (i: Gym) in
+                let unit = i.unit ?? store.profile.weightUnit
+                var r = store.profile.rack(unit)
+                if let b = i.bar { r.bar = b }
+                if let p = i.plates { r.plates = p.sorted { $0.weight > $1.weight } }
+                store.setRack(r, unit: unit)
+                return .init(["ok": true, "unit": .string(unit), "rack": .encoding(r)], activity: ("circle.circle", "Saved your bar and plates"))
+            },
+            CoachTool("set_bars", "Say how exercises already in the plan are loaded, without rewriting them. Use it when the snapshot lists exercises whose loading isn't known. It's remembered by exercise name.", S.object([
+                "exercises": S.array(S.object(["name": S.string("Exactly as in the plan."), "bar": Self.bar], required: ["name", "bar"]), min: 1),
+            ], required: ["exercises"])) { (i: Bars) in
+                for e in i.exercises { store.setBar(e.bar, for: e.name) }
+                return .init(["ok": true, "still_unknown": .array(store.unknownBars.map(JSON.string))])
             },
             CoachTool("remember", "Your long-term memory. Save anything a good coach would never forget: injuries, equipment, schedule, foods they hate, what motivates them. Older chat drops out of view; this doesn't.", S.object([
                 "add": S.array(S.string("One fact.")), "forget_ids": S.array(S.string()),

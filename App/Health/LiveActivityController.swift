@@ -9,9 +9,9 @@ final class LiveActivityController {
     private var last: Task<Void, Never>?
 
     /// Mirrors the session. Call on every change; it starts, updates and ends the activity.
-    func sync(_ session: Session?) {
+    func sync(_ session: Session?, profile: Profile = Profile()) {
         guard let session, session.isActive else { return end() }
-        let state = Self.state(session)
+        let state = Self.state(session, profile: profile)
         // The app is usually asleep when a timer runs out, so going stale is what moves the Lock Screen on.
         let content = ActivityContent(state: state, staleDate: state.isTiming ? state.timerEnd : .now.addingTimeInterval(3600))
         if activity == nil { activity = Activity<SessionActivityAttributes>.activities.first { !ending.contains($0.id) } }
@@ -37,7 +37,7 @@ final class LiveActivityController {
         last = Task { [last] in await last?.value; await work() }
     }
 
-    static func state(_ s: Session) -> SessionActivityAttributes.ContentState {
+    static func state(_ s: Session, profile: Profile = Profile()) -> SessionActivityAttributes.ContentState {
         let step = s.current
         var mode: SessionActivityAttributes.ContentState.Mode = step == nil ? .finished : .set
         if let t = s.timer { mode = t.pausedRemaining != nil ? .paused : t.kind == .rest ? .rest : .hold }
@@ -47,7 +47,7 @@ final class LiveActivityController {
         let after = step.map { $0.exercise.id == resting ? "set \($0.number), \(set!.summary)" : "\($0.exercise.name), \(set!.summary)" }
         return .init(mode: mode, setID: step?.id ?? "", exercise: step?.exercise.name ?? "All sets done",
                      position: step.map { "Set \($0.number) of \($0.exercise.sets.count)" } ?? "Open the app to finish",
-                     target: set?.summary ?? "", timerStart: s.timer?.startedAt, timerEnd: s.timer?.endsAt,
+                     target: set?.summary ?? "", plates: step.flatMap { profile.plates(set!, of: $0.exercise) }, plateChange: s.timer.flatMap { $0.kind == .rest ? profile.plateChange(in: s, after: $0.setID) : nil }, timerStart: s.timer?.startedAt, timerEnd: s.timer?.endsAt,
                      pausedText: s.timer?.pausedRemaining.map { Fmt.clock(Int($0.rounded(.up))) },
                      next: after, done: s.doneCount, missed: s.missedCount, total: s.totalCount, isTimed: step?.set.isHold ?? false,
                      cabin: s.cabin, cloth: step.flatMap { s.cloths[$0.exercise.id] } ?? .teal)
