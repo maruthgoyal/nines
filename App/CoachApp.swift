@@ -21,7 +21,7 @@ struct CoachApp: App {
                 #endif
         }
         .onChange(of: phase) { _, p in
-            if p == .active { Task { await app.wake() }; app.drills.resume() }
+            if p == .active { Pictures.setUpEarly(); Task { await app.wake() }; app.drills.resume() }
             if p == .background { AppModel.scheduleBackgroundWake() }
         }
         .backgroundTask(.appRefresh(AppModel.backgroundTask)) {
