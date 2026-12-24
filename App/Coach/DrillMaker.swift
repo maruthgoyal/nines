@@ -222,7 +222,7 @@ final class DrillMaker {
     static func pictures(_ m: Movement) async -> Data? {
         // The phone doesn't let an app draw in 3D while it's in the background.
         while UIApplication.shared.applicationState == .background { try? await Task.sleep(for: .seconds(1)); if Task.isCancelled { return nil } }
-        return await Task.detached(priority: .utility) {
+        return await Pictures.draw {
             guard let skin = FigureScene.skin, let gpu = MTLCreateSystemDefaultDevice() else { return nil }
             var ends: [Double] = [], t = 0.0
             for (i, k) in m.keys.enumerated() { t += Double(k.seconds); if i == 0 || m.keys[i].pose != m.keys[i - 1].pose { ends.append(t - 0.001) } }
@@ -246,7 +246,7 @@ final class DrillMaker {
                 c.fill(CGRect(origin: .zero, size: size))
                 for (i, p) in shots { i.draw(at: p) }
             }.jpegData(compressionQuality: 0.8)
-        }.value
+        }
     }
 
     // MARK: What it's told
