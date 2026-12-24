@@ -73,6 +73,29 @@ final class DrillTests: XCTestCase {
         XCTAssert(try problems("bodyweight-squat") { for i in $0.keys!.indices { $0.keys![i].feet!.knee = [0, 0, -1] } }.contains("points backwards"))
     }
 
+    func testALandmineIsHeldInOnePlace() throws {
+        let d = try XCTUnwrap(try fixtures().first { $0.name == "Landmine press" })
+        var slid = d
+        slid.keys![1].rightHand!.at[2] += 0.12
+        XCTAssert(DrillCheck(try XCTUnwrap(slid.movement)).problems.joined().contains("grip slides"))
+    }
+
+    /// One of every kind the app has none of: landmine, cable, machine, floor and holds. `Tools/figure.sh drills` draws them.
+    func testOtherKindsOfExercisePassAndStayInOnePiece() throws {
+        let all = try fixtures()
+        XCTAssertGreaterThanOrEqual(all.count, 6)
+        for d in all {
+            let m = try XCTUnwrap(d.movement, d.name)
+            XCTAssertNil(MovementLibrary.match(name: d.name), "\(d.name) is built in by now")
+            XCTAssertEqual(DrillCheck(m).problems, [], d.name)
+            XCTAssertTrue((3...5).contains(d.steps.count), d.name)
+        }
+    }
+    private func fixtures() throws -> [Drill] {
+        let url = try XCTUnwrap(Bundle(for: DrillTests.self).url(forResource: "drills", withExtension: "json"))
+        return try JSON.decoder.decode([Drill].self, from: Data(contentsOf: url))
+    }
+
     func testNumbersThatArentPosesSayWhatsMissing() {
         XCTAssertThrowsError(try Drill.poses([.init(seconds: 1, hips: [0, 1])])) { XCTAssert($0.localizedDescription.contains("hips")) }
         XCTAssertThrowsError(try Drill.poses([.init(seconds: 1, hands: .init(at: [0, 1, 0], elbow: [0, 0, 0]))]))

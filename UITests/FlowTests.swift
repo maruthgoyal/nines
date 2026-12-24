@@ -225,6 +225,54 @@ final class FlowTests: XCTestCase {
         wait(see(button("piece-walk")), value: "Open")
     }
 
+    // MARK: Animations the coach makes
+
+    /// Starts a workout with one exercise the app has no animation for. `good` or not, its steps come first.
+    private func launchDrawing(_ name: String, good: Bool, pause: Double) throws {
+        let url = try XCTUnwrap(Bundle(for: FlowTests.self).url(forResource: "drills", withExtension: "json"))
+        let all = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [[String: Any]])
+        let d = try XCTUnwrap(all.first { $0["name"] as? String == name })
+        func call(_ tool: String, _ input: [String: Any], after s: Double = 0.5) -> [[String: Any]] { [["type": "pause", "seconds": s], ["type": "tool_use", "id": UUID().uuidString, "name": tool, "input": input]] }
+        var keys = try XCTUnwrap(d["keys"] as? [[String: Any]])
+        if !good { keys[0]["hips"] = [0, 3, 0] }
+        let steps = call("write_steps", ["steps": d["steps"]!, "primary": d["primary"]!, "secondary": d["secondary"]!])
+        let draw = call("animate", ["keys": keys, "gear": d["gear"]!, "view": d["view"]!], after: pause)
+        let replies = good ? [steps, draw, call("keep", [:])] : [steps] + (0..<10).map { _ in draw }
+        app = XCUIApplication()
+        app.launchArguments = ["-store", "uitest-draw", "-fakekey", "1", "-quiet", "1", "-duetoday", "1", "-net", "script", "-stream", "1", "-filled", "1", "-mode", "live", "-exercise", name]
+        app.launchEnvironment["DRAWN"] = String(data: try JSONSerialization.data(withJSONObject: replies), encoding: .utf8)
+        app.launch()
+    }
+
+    func testAnAnimationIsMadeWithoutHoldingUpASet() throws {
+        try launchDrawing("Landmine press", good: true, pause: 14)
+        see(text("Making the animation"), 20); snap("making-set")
+        see(button("See the steps")).tap()
+        see(text("Brace, and press it up"), 15); see(text("You don't have to wait")); snap("making-steps")
+        button("Got it").tap()
+        see(button("set-done")).tap(); snap("making-rest")
+        see(button("Skip rest"))
+        // It's ready for the set after this rest, or the one after that if it's still being drawn.
+        for _ in 0..<2 where !button("Landmine press in 3D").exists {
+            sleep(12)
+            if button("Skip rest").exists { button("Skip rest").tap() } else { button("set-done").tap(); see(button("Skip rest")).tap() }
+            _ = button("Landmine press in 3D").waitForExistence(timeout: 4)
+        }
+        see(button("Landmine press in 3D")); snap("made-set")
+        button("Landmine press in 3D").tap()
+        scroll(to: button("Looks off?")); snap("made-viewer")
+        XCTAssertTrue(button("Looks off?").exists)
+    }
+
+    func testAnAnimationThatCannotBeMadeLeavesTheSteps() throws {
+        try launchDrawing("Landmine press", good: false, pause: 0.3)
+        see(button("No animation yet. Try again"), 60); snap("failed-set")
+        see(button("See the steps")).tap()
+        see(text("No animation yet")); see(text("Brace, and press it up")); see(button("Try again")); snap("failed-steps")
+        button("Got it").tap()
+        see(button("set-done")).tap(); see(button("Skip rest"))
+    }
+
     // MARK: Plates and sounds
 
     func testPlatesFollowTheWeightAndWhatTheyOwn() {

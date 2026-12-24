@@ -100,7 +100,7 @@ struct ExerciseScreen: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     ZStack(alignment: .topLeading) {
-                        if making { PatternStage(name: name, cloth: cloth, top: 60).frame(height: 420) } else { sorry(steps: !steps.isEmpty) }
+                        if making { PatternStage(name: name, cloth: cloth, top: 60).containerRelativeFrame(.vertical) { h, _ in min(420, h * 0.5) } } else { sorry(steps: !steps.isEmpty) }
                         Button { dismiss() } label: { Image(systemName: "chevron.down").font(.icon(18, .semibold)).frame(width: 48, height: 48).contentShape(.rect) }
                             .buttonStyle(.plain).foregroundStyle(making ? cloth.ink : .ink).accessibilityLabel("Close").padding(Space.s)
                     }

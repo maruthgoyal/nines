@@ -174,7 +174,7 @@ private struct StepView: View {
             // the buttons in the corners instead of staying under them.
             let snug = loading != nil && type < .accessibility1 && g.size.height < 400
             VStack(spacing: 0) {
-                picture(top: snug ? 28 : 72)
+                picture(top: snug || g.size.height < 300 ? 28 : 72)
                 if type < .accessibility1 { band(snug: snug) }
             }
         }

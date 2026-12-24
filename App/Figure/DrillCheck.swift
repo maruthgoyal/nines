@@ -257,6 +257,10 @@ struct DrillCheck {
         let m = movement
         guard m.keys.count > 1 else { return }
         let ends = m.keys.map { $0.pose.solve() }
+        for case .landmine(let from, let hand) in m.props {
+            let held = m.keys.map { k in simd_distance(from, hand == "left" ? k.pose.handL.at : hand == "right" ? k.pose.handR.at : (k.pose.handL.at + k.pose.handR.at) / 2) }, slip = held.max()! - held.min()!
+            if slip > 0.06 { add("landmine-slip", slip, "The grip slides \(cm(slip)) along the landmine bar. Keep the hand the same distance from the pivot in every key: it moves on an arc.") }
+        }
         for i in m.keys.indices {
             let from = (i + m.keys.count - 1) % m.keys.count, a = ends[from], b = ends[i], pa = m.keys[from].pose, pb = m.keys[i].pose
             let far = [Bone.head, .handL, .handR, .footL, .footR, .pelvis].map { simd_distance(a[$0].origin, b[$0].origin) }.max()!

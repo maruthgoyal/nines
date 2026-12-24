@@ -306,7 +306,7 @@ final class DrillMaker {
     - side: tips the body sideways, positive toward its right. turn: turns it to face its left.
     - spine: extra bend of the upper body, positive rounds forward. twist: turns the chest to its left. neck: positive looks down.
     - hands (or left_hand and right_hand): at is the middle of the palm. elbow is the direction the elbow points, such as [0.3, 0, -1] for back. fingers is where the fingers point; use it when a palm is flat on something, such as [0, -0.12, 1] for a push-up, with at 0.035 above the surface.
-    - feet (or left_foot and right_foot): at is the ankle, 0.08 above whatever a flat foot stands on. knee is the direction the kneecap points: [0.1, 0, 1] standing, [0.1, 1, 0.3] when lying or sitting with bent knees. toes_down: 90 points them at the floor. Up on the toes the ankle is higher: at 40 degrees about 0.14. toes_out turns them out.
+    - feet (or left_foot and right_foot): at is the ankle, 0.08 above whatever a flat foot stands on. knee is the direction the kneecap points: [0.1, 0, 1] standing, [0.1, 1, 0.3] when lying or sitting with bent knees. toes_down: 90 points them at the floor. Up on the toes the ankle is higher: at 40 degrees about 0.14. Lying down the angle is still the room's: 0 points the toes at +z and -90 at the ceiling, for someone on their back; 165 points them back along the floor, for someone face down with straight legs. toes_out turns them out.
     Anything you leave out stays as it was in the key before, so the first key needs hips, lean, hands and feet. A hand measured from shoulder, chest or hips goes along when the body moves.
 
     # Time
@@ -320,7 +320,7 @@ final class DrillMaker {
     - dumbbells: one in each hand. dumbbell: one, in the hand named by hand. axis is the way the handle points in the room, such as [0, 0, 1] with palms facing in.
     - kettlebell, goblet (a dumbbell held upright at the chest), ball: one weight in both hands, palms close together.
     - pull_up_bar: at [0, y, z]. cable: at is where it comes from, and it ends in the hands.
-    - landmine: a bar whose far end stays on the floor at at, usually [0, 0.03, 1.9], with plates near the end you hold. The palms, or the one hand named by hand, are 1.9 to 2.18 from at the whole time.
+    - landmine: a bar whose far end stays on the floor at at, usually [0, 0.03, 1.9], with plates near the end you hold. The palms, or the one hand named by hand, are 1.9 to 2.18 from at, and the same distance in every key, because the grip doesn't slide: the hand moves on an arc around at.
     - box and bench: at is the middle on the floor and size is [width, height, depth]. A person lying on a bench along z needs size [0.29, 0.45, 1.1]. The body rests about 0.11 above a surface when lying, and hips are 0.11 above a seat.
     - wall: at [0, 0, z], behind the figure. mat: for floor work.
     There is nothing else, so use the closest: a box for a step, a low box for a machine's platform, a cable for a resistance band. If their plan names a weight, show it.
