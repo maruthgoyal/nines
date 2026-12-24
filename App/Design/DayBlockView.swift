@@ -147,7 +147,8 @@ struct CornerButton: View {
         Group {
             if let beside {
                 label(row).onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
-                    .gesture(ShortTap { p in CGRect(origin: .zero, size: size).insetBy(dx: -4, dy: -2).contains(p) ? run() : beside() })
+                    // Not a ShortTap: near a control of SwiftUI's own, such as the number above, that loses its top few points.
+                    .gesture(SpatialTapGesture().onEnded { t in CGRect(origin: .zero, size: size).insetBy(dx: -4, dy: -2).contains(t.location) ? run() : beside() })
                     .accessibilityElement(children: .ignore).accessibilityAddTraits(.isButton).accessibilityAction { run() }
             } else { Button(action: run) { label(row) }.buttonStyle(.plain) }
         }
@@ -293,7 +294,7 @@ private struct DayPieceView: View {
             // Only the button starts a workout; the rest of its piece takes a long press.
             if starts { content.contentShape(shape).contextMenu { act.menu } }
             else if asks { Menu { act.menu } label: { content.contentShape(shape) } }
-            else { content.contentShape(shape).gesture(ShortTap { _ in act.tap() }).contextMenu { act.menu } }
+            else { content.contentShape(shape).gesture(ShortTap(action: act.tap)).contextMenu { act.menu } }
         }
     }
 }
@@ -301,11 +302,10 @@ private struct DayPieceView: View {
 /// A tap that a long press can't turn into. When the app is busy, a press can come and go before the menu opens,
 /// and a button would then mark the piece. This goes by when the finger touched and left, not by when the app noticed.
 private struct ShortTap: UIGestureRecognizerRepresentable {
-    /// Told where, in the view it's on.
-    let action: (CGPoint) -> Void
+    let action: () -> Void
 
     func makeUIGestureRecognizer(context: Context) -> Recognizer { Recognizer() }
-    func handleUIGestureRecognizerAction(_ recognizer: Recognizer, context: Context) { if recognizer.state == .ended { action(context.converter.localLocation) } }
+    func handleUIGestureRecognizerAction(_ recognizer: Recognizer, context: Context) { if recognizer.state == .ended { action() } }
 
     final class Recognizer: UITapGestureRecognizer {
         static let longest: TimeInterval = 0.5

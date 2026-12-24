@@ -172,6 +172,8 @@ final class FlowTests: XCTestCase {
         see(button("piece-train"))
         XCTAssertFalse(button("cant-train").exists)
         XCTAssertTrue(button("cooked").label.contains("Rest is cooked"), button("cooked").label)
+        // On a small phone it starts out under the bar that leads back to the workout.
+        scroll(to: button("cooked"))
         button("cooked").tap(); see(text("3 logged as missed")); wait(button("piece-train"), value: "Open")
     }
 
