@@ -17,5 +17,13 @@ enum Sound: String, CaseIterable {
         AudioServicesCreateSystemSoundID(s.url as CFURL, &id)
         return (s, id)
     })
-    func play() { if let id = Self.ids[self] { AudioServicesPlaySystemSound(id) } }
+    /// `-quiet 1`: tests make no noise on the Mac they run on.
+    static var isQuiet: Bool {
+        #if DEBUG
+        UserDefaults.standard.bool(forKey: "quiet")
+        #else
+        false
+        #endif
+    }
+    func play() { if !Self.isQuiet, let id = Self.ids[self] { AudioServicesPlaySystemSound(id) } }
 }

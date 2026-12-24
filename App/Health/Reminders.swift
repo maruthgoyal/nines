@@ -12,8 +12,8 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
     var onArrival: (() -> Void)?
     /// What to play, asked each time something is booked. Nothing plays without the notification permission.
     var prefs: () -> Prefs = { Prefs() }
-    var messageSound: UNNotificationSound? { prefs().playsMessageSound ? Sound.message.notification : nil }
-    var timerSound: UNNotificationSound? { prefs().sounds ? Sound.timer.notification : nil }
+    var messageSound: UNNotificationSound? { prefs().playsMessageSound && !Sound.isQuiet ? Sound.message.notification : nil }
+    var timerSound: UNNotificationSound? { prefs().sounds && !Sound.isQuiet ? Sound.timer.notification : nil }
 
     override init() {
         super.init()
