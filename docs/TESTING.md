@@ -35,7 +35,7 @@ All food, body scans, photos, videos, Health readings and calendar events used i
 | Reliability | Rates, honest misses, partial credit, pauses, flexible weeks, time zones, clock changes, day starts at 3 AM | Logic |
 | Crowded days | 5 to 12 promises on Today; 12 on Quilt, Plan and the cloth picker | Seen, logic |
 | Long chats | 3,000 messages | Seen |
-| Chat while a reply arrives | Scripted replies in uneven pieces: long, with a search, with cards, dropped partway, declined. In the Coach tab, setup and the workout sheet; keyboard opening and closing; largest-but-two text; dark. No text goes away, nothing jumps, no blank moments. Scrolled up, it stays put; sending goes back to the bottom | Position logged every frame, video, tap-through, logic |
+| Chat while a reply arrives | Scripted replies in uneven pieces: long, with a search, with cards, dropped partway, declined. In the Coach tab, setup and the workout sheet; keyboard opening and closing; typing several lines; largest-but-two text; dark; Reduce Motion. No text goes away, nothing jumps, no blank moments. Scrolled up, it stays put; sending goes back to the bottom | Position logged every frame, video, tap-through, logic |
 | Bad network | Offline, busy, reply cut off, bad key, no credit, refusal | Seen, logic |
 | Key and data | Change key, remove key, erase everything, using a fake key | Tap-through |
 | Sizes | iPhone 17e, 18 Pro, 18 Pro Max | Seen |
