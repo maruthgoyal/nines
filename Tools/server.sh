@@ -18,13 +18,14 @@ tailscale=$(command -v tailscale || true)
 [ -n "$tailscale" ] || tailscale=/Applications/Tailscale.app/Contents/MacOS/Tailscale
 network() {
   [ -x "$tailscale" ] || stop "Tailscale isn't installed on this Mac."
-  local json id
+  local id
   json=$("$tailscale" status --json) || stop "Tailscale isn't running."
   host=$(plutil -extract Self.DNSName raw - <<< "$json" 2> /dev/null) && [ -n "$host" ] || stop "Tailscale isn't connected."
   host=${host%.}
   id=$(plutil -extract Self.UserID raw - <<< "$json")
   login=$(plutil -extract "User.$id.LoginName" raw - <<< "$json") || stop "Can't tell who this Mac is signed in to Tailscale as."
 }
+https_taken() { "$tailscale" serve status --json | grep -Eq '"([^"]*:)?443"'; }
 running() { launchctl print "gui/$UID/$label" > /dev/null 2>&1; }
 ready() { curl --silent --output /dev/null --max-time 10 --write-out '%{http_code}' "https://$host/ready" || true; }
 shared() { "$tailscale" serve status 2> /dev/null | grep -q "http://127.0.0.1:$port"; }
@@ -32,8 +33,9 @@ shared() { "$tailscale" serve status 2> /dev/null | grep -q "http://127.0.0.1:$p
 case "${1:-}" in
   install)
     network
-    taken=$("$tailscale" serve status 2>&1 || true)
-    shared || [[ "$taken" == *"No serve config"* ]] || stop "Tailscale is already sharing something else from this Mac. Look at: tailscale serve status"
+    [ -n "$(plutil -extract CertDomains.0 raw - <<< "$json" 2> /dev/null || true)" ] || stop "Turn on HTTPS certificates first, at https://login.tailscale.com/admin/dns"
+    # Whatever this Mac shares on other ports stays as it is.
+    shared || ! https_taken || stop "Tailscale is already sharing something else on this Mac's port 443. Look at: tailscale serve status"
     echo "Building."
     swift build --package-path Server --configuration release --quiet
     mkdir -p "$folder" "$(dirname "$agent")"
