@@ -209,8 +209,10 @@ final class FlowTests: XCTestCase {
         // Already on, from an earlier run.
         guard connect.exists else { return }
         connect.tap()
-        if home.buttons["Allow"].waitForExistence(timeout: 8) { home.buttons["Allow"].tap() }
-        XCTAssertTrue(connect.waitForNonExistence(timeout: 8), "Notifications didn't turn on")
+        // A new simulator on a busy Mac can take a long time over its first question.
+        let asked = home.buttons["Allow"].waitForExistence(timeout: 60)
+        if asked { home.buttons["Allow"].tap() } else { snap("no-question") }
+        XCTAssertTrue(connect.waitForNonExistence(timeout: 30), "Notifications didn't turn on. iOS \(asked ? "asked" : "never asked"), and the app \(text("Notifications are off").exists ? "was told no" : "is still waiting").")
     }
 
     /// The app used to crash here, half a second after every tap on one of its notifications.
