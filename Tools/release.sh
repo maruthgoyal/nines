@@ -11,6 +11,22 @@ mode=${1:-send}
 case "$mode" in send | check) ;; *) stop "Use Tools/release.sh, or Tools/release.sh check." ;; esac
 team=$(sed -nE 's/^ *DEVELOPMENT_TEAM *= *([A-Z0-9]{10}).*/\1/p' Config/Local.xcconfig 2> /dev/null || true)
 [ -n "$team" ] || stop "Config/Local.xcconfig needs a line DEVELOPMENT_TEAM = your 10-character team ID. See docs/RELEASING.md."
+
+# With an App Store Connect key, nothing here needs the screen, a password or the account in Xcode.
+# Without one, Xcode's account is used. See docs/RELEASING.md.
+auth=()
+shopt -s nullglob
+keys=(~/.appstoreconnect/private_keys/AuthKey_*.p8)
+if [ ${#keys[@]} -gt 0 ]; then
+  [ ${#keys[@]} = 1 ] || stop "There's more than one key in ~/.appstoreconnect/private_keys. Keep only the one for releases."
+  key=${keys[0]}
+  issuer=$(sed -nE 's/^ *ASC_ISSUER_ID *= *([0-9a-fA-F-]{36}).*/\1/p' Config/Local.xcconfig)
+  [ -n "$issuer" ] || stop "Config/Local.xcconfig needs a line ASC_ISSUER_ID = the issuer ID shown above the keys in App Store Connect."
+  [ -z "$(find "$key" -perm +077)" ] || stop "Other users can read $key. Run: chmod 600 $key"
+  id=${key##*/AuthKey_}
+  auth=(-authenticationKeyPath "$key" -authenticationKeyID "${id%.p8}" -authenticationKeyIssuerID "$issuer")
+fi
+
 if [ "$mode" = send ]; then
   [ -z "$(git status --porcelain)" ] || stop "There are changes here that aren't committed."
   git fetch --quiet origin main
@@ -47,7 +63,7 @@ cp Config/ExportOptions.plist "$out/export.plist"
 plutil -insert teamID -string "$team" "$out/export.plist"
 export_app() {
   xcodebuild -exportArchive -archivePath "$out/Coach.xcarchive" -exportPath "$out/$1" \
-    -exportOptionsPlist "$out/export.plist" -allowProvisioningUpdates > "$out/$1.log" 2>&1 || { tail -60 "$out/$1.log"; exit 1; }
+    -exportOptionsPlist "$out/export.plist" -allowProvisioningUpdates ${auth[@]+"${auth[@]}"} > "$out/$1.log" 2>&1 || { tail -60 "$out/$1.log"; exit 1; }
 }
 export_app ipa
 unzip -q "$out"/ipa/*.ipa -d "$out/unpacked"
