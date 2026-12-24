@@ -128,6 +128,20 @@ final class FlowTests: XCTestCase {
         XCTAssertFalse(button("cant-walk").exists, "a kept piece has no corner button")
     }
 
+    /// All of the button works, right up to its top edge, on small pieces too.
+    func testEveryPartOfCantWorks() {
+        launch()
+        see(button("cant-protein"))
+        for id in ["protein", "walk", "sleep"] {
+            let piece = button("piece-\(id)"), cant = button("cant-\(id)")
+            for y in [1.0, 4, 8, 24, 46] {
+                let spot = cant.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: cant.frame.width / 2, dy: y))
+                spot.tap(); XCTContext.runActivity(named: "\(id), \(y) pt down") { _ in wait(piece, value: "Missed") }
+                spot.tap(); XCTContext.runActivity(named: "\(id), undo \(y) pt down") { _ in wait(piece, value: "Open") }
+            }
+        }
+    }
+
     func testAScrollFromCantLogsNothing() {
         launch()
         let from = see(button("cant-sleep")).coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
