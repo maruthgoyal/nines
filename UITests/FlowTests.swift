@@ -60,6 +60,29 @@ final class FlowTests: XCTestCase {
         walk.press(forDuration: 1); see(button("Clear")).tap(); wait(walk, value: "Open")
     }
 
+    /// The app freezes over and over here, so presses arrive late. The menu may not open, but the piece must not be marked.
+    func testALongPressIsNeverATap() {
+        launch("today", ["-stall", "1.5"])
+        let walk = see(button("piece-walk"), 30), middle = walk.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
+        for _ in 0..<4 {
+            middle.press(forDuration: 0.9); sleep(2)
+            XCTAssertFalse((walk.value as? String ?? "").contains("Kept"), "A long press marked the piece")
+            if button("Partly").exists { app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.02)).tap(); sleep(1) }
+        }
+    }
+
+    func testAnOpenMenuSurvivesTheMinute() {
+        launch()
+        let walk = see(button("piece-walk")); wait(walk, value: "Open")
+        func left() -> Double { 60 - Date().timeIntervalSince1970.truncatingRemainder(dividingBy: 60) }
+        while left() > 8 || left() < 6 { usleep(100_000) }
+        walk.press(forDuration: 1)
+        let item = see(button("Missed"), 3).frame
+        while left() > 0.7, left() < 10 { usleep(10_000) }
+        app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: item.midX, dy: item.midY)).press(forDuration: 1.2)
+        wait(walk, value: "Missed")
+    }
+
     func testHoldingAPieceMarksAMissAndATapUndoesIt() {
         launch()
         let food = see(button("piece-protein")), walk = button("piece-walk")
@@ -298,6 +321,51 @@ final class FlowTests: XCTestCase {
         }
         XCTAssertEqual(seen, ["Get stronger": 1, "3 days": 1, "Full gym": 1, "Bad knee": 1, "Work got busy": 1], line: line)
         XCTAssertFalse(button("Try again").exists, line: line)
+    }
+
+    // MARK: The chat while a reply arrives
+
+    /// A set-up person in live mode, answered piece by piece the way the real API does it.
+    private func chat(_ replies: String, fill: Int = 41) {
+        app = XCUIApplication()
+        app.launchArguments = ["-store", "uichat", "-fakekey", "1", "-mode", "live", "-filled", "1", "-net", "script", "-stream", "1", "-still", "1", "-screen", "coach", "-chatfill", "\(fill)"]
+        app.launchEnvironment["REPLIES"] = replies
+        app.launch()
+        see(text("Old answer \(fill - 1)"))
+        let box = see(app.descendants(matching: .any)["composer"].firstMatch)
+        box.tap(); box.typeText("What about this week?"); button("Send").tap()
+    }
+
+    /// Once they've scrolled up to read something, a reply must not move it.
+    func testAReplyDoesNotMoveWhatTheyScrolledUpTo() {
+        let long = (1...6).map { "Part \($0) of a long answer that wraps over a couple of lines in its bubble." }.joined(separator: "\\n\\n")
+        chat(#"[[{"type":"pause","seconds":5},{"type":"text","text":"\#(long)"}]]"#)
+        app.swipeDown(velocity: .slow)
+        let old = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Old answer'")).allElementsBoundByIndex.first { $0.isHittable }!
+        let name = old.label, before = old.frame.minY
+        XCTAssertFalse(text("Part 6").exists, "The reply was done before they scrolled")
+        sleep(14)   // the whole reply arrives below, out of sight
+        XCTAssertTrue(text(name).exists, "What they were reading is gone from the screen")
+        XCTAssertEqual(text(name).frame.minY, before, accuracy: 1, "The reply moved what they were reading")
+        // Sending something is a way of saying: take me back down.
+        let box = app.descendants(matching: .any)["composer"].firstMatch
+        box.tap(); box.typeText("ok"); button("Send").tap()
+        XCTAssertTrue(see(text("You: ok")).isHittable)
+    }
+
+    /// An answer that uses a search arrives in many blocks. Every part has to stay on screen once it's there.
+    func testNothingVanishesWhileAReplyArrives() {
+        chat(#"[[{"type":"text","text":"Let me check that for you."},{"type":"pause","seconds":9},{"type":"server_tool_use","id":"s1","name":"web_search","input":{}},{"type":"text","text":"Here is what I found, with one more thing to come."},{"type":"pause","seconds":4},{"type":"text","text":" And that is it."},{"type":"pause","seconds":6}]]"#)
+        see(text("Let me check that"))
+        see(text("Here is what I found"))
+        XCTAssertTrue(text("Let me check that").exists, "The first part went away")
+        see(text("And that is it"))
+        XCTAssertTrue(text("Here is what I found").exists)
+        // The reply ending is no reason to move. It ends during this wait.
+        let writing = text("Let me check that").frame.minY
+        sleep(8)
+        XCTAssertEqual(text("Let me check that").frame.minY, writing, accuracy: 1, "The end of the reply moved the chat")
+        snap("search-reply")
     }
 
     func testSetupSurvivesDroppedConnections() {

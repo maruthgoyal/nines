@@ -147,7 +147,7 @@ private struct DayPieceView: View {
             } else if past, sewn == .blank {
                 Menu { act.menu } label: { words(workout, big: false, act).contentShape(shape) }
             } else {
-                Button(action: act.tap) { words(workout, big: hero, act).contentShape(shape) }.buttonStyle(Still()).contextMenu { act.menu }
+                words(workout, big: hero, act).contentShape(shape).gesture(ShortTap(action: act.tap)).contextMenu { act.menu }
             }
         }
         .onChange(of: sewn) { old, new in
@@ -199,7 +199,29 @@ private struct DayPieceView: View {
     }
 }
 
-private struct Still: ButtonStyle { func makeBody(configuration: Configuration) -> some View { configuration.label } }
+/// A tap that a long press can't turn into. When the app is busy, a press can come and go before the menu opens,
+/// and a button would then mark the piece. This goes by when the finger touched and left, not by when the app noticed.
+private struct ShortTap: UIGestureRecognizerRepresentable {
+    let action: () -> Void
+
+    func makeUIGestureRecognizer(context: Context) -> Recognizer { Recognizer() }
+    func handleUIGestureRecognizerAction(_ recognizer: Recognizer, context: Context) { if recognizer.state == .ended { action() } }
+
+    final class Recognizer: UITapGestureRecognizer {
+        static let longest: TimeInterval = 0.5
+        private var down: TimeInterval?
+
+        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+            if down == nil { down = touches.first?.timestamp }
+            super.touchesBegan(touches, with: event)
+        }
+        override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+            if let down, let up = touches.first?.timestamp, up - down >= Self.longest { state = .failed }
+            super.touchesEnded(touches, with: event)
+        }
+        override func reset() { super.reset(); down = nil }
+    }
+}
 
 /// The same piece as a row, for the largest text sizes.
 private struct DayRow: View {

@@ -6,6 +6,8 @@ import Foundation
 /// `-net script` answers with the demo coach through the real live client, so the whole live path can be tried without a key.
 /// `-fail offline@3,hang@5` makes the 3rd and 5th different request go wrong until the person tries again.
 /// `-split 1` finishes setup in two steps, the plan first, so it can go wrong in between.
+/// `-stream 1` sends it the way the real API does: uneven pieces, pauses, thinking, searches. In `REPLIES`, `{"type":"pause","seconds":2}`
+/// waits, `{"type":"break"}` drops the connection the first time, and `{"type":"decline"}` ends the reply as declined.
 /// `REPLIES` in the environment is a JSON list of replies, each a list of content blocks, used before the demo coach's own.
 final class BadNetwork: URLProtocol {
     static let mode = UserDefaults.standard.string(forKey: "net")
@@ -26,6 +28,16 @@ final class BadNetwork: URLProtocol {
         if mode == "script" {
             let r = Script.answer(request, event: event)
             mode = r.problem; whole = r.body
+            if mode == nil, UserDefaults.standard.bool(forKey: "stream") {
+                head(200); body(start)
+                for p in r.pieces {
+                    Thread.sleep(forTimeInterval: p.wait)
+                    if p.event == "break" { client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost)); return }
+                    body(p.event)
+                }
+                client?.urlProtocolDidFinishLoading(self)
+                return
+            }
         }
         switch mode {
         case nil:
@@ -59,14 +71,14 @@ final class BadNetwork: URLProtocol {
             let p = $0.split(separator: "@"); return p.count == 2 ? Int(p[1]).map { ($0, String(p[0])) } : nil
         })
 
-        static func answer(_ r: URLRequest, event: (String) -> String) -> (problem: String?, body: String) {
+        static func answer(_ r: URLRequest, event: (String) -> String) -> (problem: String?, body: String, pieces: [(wait: Double, event: String)]) {
             var data = r.httpBody ?? Data()
             if let s = r.httpBodyStream {
                 s.open(); defer { s.close() }
                 var buffer = [UInt8](repeating: 0, count: 65536)
                 while case let n = s.read(&buffer, maxLength: buffer.count), n > 0 { data.append(contentsOf: buffer[0..<n]) }
             }
-            guard let request = try? JSON(parsing: data) else { return ("offline", "") }
+            guard let request = try? JSON(parsing: data) else { return ("offline", "", []) }
             lock.lock(); defer { lock.unlock() }
             let id = request["messages"]?.text ?? ""
             if !seen.contains(id) { seen.append(id) }
@@ -88,8 +100,12 @@ final class BadNetwork: URLProtocol {
                 else if before.contains("set_plan"), !before.contains("finish_onboarding") { content = [["type": "tool_use", "id": "demo_finish", "name": "finish_onboarding", "input": [:]]] }
             }
             given[id] = content
-            var out = ""
-            let blocks = content.array ?? []
+            var out = "", pieces: [(wait: Double, event: String)] = []
+            let first = tries[id] == 1
+            var blocks = content.array ?? []
+            let declined = blocks.contains { $0["type"]?.string == "decline" }
+            if UserDefaults.standard.bool(forKey: "stream") { pieces = Self.pieces(blocks, first: first, event: event) }
+            blocks.removeAll { ["pause", "break", "decline"].contains($0["type"]?.string ?? "") }
             for (i, b) in blocks.enumerated() {
                 func send(_ j: JSON) { out += event(j.text) }
                 if b["type"]?.string == "tool_use" {
@@ -104,7 +120,42 @@ final class BadNetwork: URLProtocol {
             }
             let stop = blocks.contains { $0["type"]?.string == "tool_use" } ? "tool_use" : "end_turn"
             out += event((["type": "message_delta", "delta": ["stop_reason": .string(stop)]] as JSON).text) + event(#"{"type":"message_stop"}"#)
-            return (problem, out)
+            pieces.append((0.05, event((["type": "message_delta", "delta": ["stop_reason": .string(declined ? "refusal" : stop)]] as JSON).text) + event(#"{"type":"message_stop"}"#)))
+            return (problem, out, pieces)
+        }
+
+        /// Uneven but the same every time, so two builds can be compared.
+        private static func pieces(_ blocks: [JSON], first: Bool, event: (String) -> String) -> [(wait: Double, event: String)] {
+            var out: [(wait: Double, event: String)] = [(0.6, event(#"{"type":"ping"}"#))], n = 7, i = 0
+            func next(_ m: Int) -> Int { n = (n * 73 + 41) % 1009; return n % m }
+            func send(_ wait: Double, _ j: JSON) { out.append((wait, event(j.text))) }
+            for b in blocks {
+                let type = b["type"]?.string ?? ""
+                switch type {
+                case "pause": out.append((b["seconds"]?.double ?? 1, event(#"{"type":"ping"}"#))); continue
+                case "break": if first { out.append((0.2, "break")); return out }; continue
+                case "decline": continue
+                case "text", "thinking":
+                    let key = type, whole = Array(b[key]?.string ?? "")
+                    send(0.05, ["type": "content_block_start", "index": .num(i), "content_block": .obj(["type": .string(type), key: ""])])
+                    var at = 0
+                    while at < whole.count {
+                        let k = min(whole.count - at, 2 + next(28))
+                        send([0.02, 0.03, 0.05, 0.09, 0.03, 0.3][next(6)], ["type": "content_block_delta", "index": .num(i), "delta": .obj(["type": .string(type + "_delta"), key: .string(String(whole[at..<at + k]))])])
+                        at += k
+                    }
+                    if let c = b["citation"] { send(0.02, ["type": "content_block_delta", "index": .num(i), "delta": ["type": "citations_delta", "citation": c]]) }
+                case "tool_use", "server_tool_use":
+                    var empty = b; empty["input"] = [:]
+                    send(0.15, ["type": "content_block_start", "index": .num(i), "content_block": empty])
+                    let raw = Array((b["input"] ?? [:]).text)
+                    for at in stride(from: 0, to: raw.count, by: 24) { send(0.06, ["type": "content_block_delta", "index": .num(i), "delta": ["type": "input_json_delta", "partial_json": .string(String(raw[at..<min(raw.count, at + 24)]))]]) }
+                default: send(0.8, ["type": "content_block_start", "index": .num(i), "content_block": b])
+                }
+                send(0.02, ["type": "content_block_stop", "index": .num(i)])
+                i += 1
+            }
+            return out
         }
     }
 }

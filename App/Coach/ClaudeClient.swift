@@ -1,8 +1,8 @@
 import Foundation
 
 enum StreamUpdate: Sendable {
-    /// Text of the block currently being written.
-    case text(index: Int, String)
+    /// Everything written in this reply so far. A reply can come in many blocks, so never just the latest one.
+    case text(String)
     /// The model began a tool call or a server tool such as web search.
     case tool(name: String)
     case thinking
@@ -144,7 +144,7 @@ struct StreamAccumulator {
             switch b["type"]?.string {
             case "tool_use", "server_tool_use": return .tool(name: b["name"]?.string ?? "")
             case "thinking", "redacted_thinking": return .thinking
-            case "text": return .text(index: i, b["text"]?.string ?? "")
+            case "text": return .text(text)
             default: return nil
             }
         case "content_block_delta":
@@ -154,7 +154,7 @@ struct StreamAccumulator {
             case "text_delta":
                 append("text")
                 blocks[i] = b
-                return .text(index: i, b["text"]?.string ?? "")
+                return .text(text)
             case "thinking_delta":
                 append("thinking")
                 blocks[i] = b
@@ -188,6 +188,17 @@ struct StreamAccumulator {
         default: break
         }
         return nil
+    }
+
+    private var text: String { Self.text(of: blocks.keys.sorted().map { blocks[$0]! }) }
+
+    /// Cited text arrives in many small blocks that belong together; text either side of a tool call doesn't.
+    static func text(of content: [JSON]) -> String {
+        var joined = "", gap = false
+        for b in content {
+            if let t = b["type"]?.string == "text" ? b["text"]?.string : nil { joined += (gap && !joined.isEmpty ? "\n\n" : "") + t; gap = false } else { gap = true }
+        }
+        return joined
     }
 
     private mutating func readUsage(_ u: JSON?) {

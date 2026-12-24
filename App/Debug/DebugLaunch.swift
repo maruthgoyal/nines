@@ -8,7 +8,11 @@ enum DebugLaunch {
     private static func arg(_ name: String) -> String? { UserDefaults.standard.string(forKey: name) }
 
     static func prepare() {
-        if Sandbox.name != nil { ClaudeClient.onUsage = DebugPort.record }
+        guard Sandbox.name != nil else { return }
+        ClaudeClient.onUsage = DebugPort.record
+        // `-stall 1.5`: the app freezes for that long, over and over, like on a phone that's busy.
+        let stall = UserDefaults.standard.double(forKey: "stall")
+        if stall > 0 { Timer.scheduledTimer(withTimeInterval: stall + 0.2, repeats: true) { _ in Thread.sleep(forTimeInterval: stall) } }
     }
 
     @MainActor static func run(_ app: AppModel) async {
@@ -20,6 +24,7 @@ enum DebugLaunch {
             app.store.updateProfile { $0.name = "Sam"; $0.facts = ["Trains at home", "Bad left knee", "Hates mornings"].map { .init(text: $0) }; $0.onboarded = true; $0.committed = true }
             _ = await Toolbox(store: app.store, services: ToolServices(open: { _ in })).call("set_plan", DemoData.plan)
             app.store.saveCheckIn(CheckIn(at: .now.addingTimeInterval(86400), message: "Made up"))
+            for i in 0..<UserDefaults.standard.integer(forKey: "chatfill") { app.store.appendChat(ChatMessage(role: i % 3 == 0 ? .user : .coach, text: i % 3 == 0 ? "Old question \(i)" : "Old answer \(i), long enough that it wraps onto a second line")) }
             if let s = arg("screen"), let v = Screen(rawValue: s) { app.open(v) }
             return
         }

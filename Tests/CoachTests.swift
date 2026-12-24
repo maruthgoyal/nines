@@ -340,8 +340,89 @@ struct ScriptedClient: ModelClient {
     func send(_ request: JSON, onUpdate: @escaping @Sendable (StreamUpdate) -> Void) async throws -> ModelReply { try await script.next(request) }
 }
 
+/// Sends a reply piece by piece through the real parser, and lets the screen catch up after each piece.
+struct StreamingClient: ModelClient {
+    /// Several lists: the connection drops at the end of each one but the last.
+    let attempts: [[JSON]]
+    let seen: @MainActor @Sendable () -> Void
+    /// Hands over the callback, to try an update that turns up too late.
+    var keep: @MainActor @Sendable (@escaping @Sendable (StreamUpdate) -> Void) -> Void = { _ in }
+
+    func send(_ request: JSON, onUpdate: @escaping @Sendable (StreamUpdate) -> Void) async throws -> ModelReply {
+        await keep(onUpdate)
+        var last = StreamAccumulator()
+        for events in attempts {
+            last = StreamAccumulator()
+            for e in events {
+                if let u = try last.consume(e) { onUpdate(u) }
+                for _ in 0..<20 { await Task.yield() }
+                await seen()
+            }
+        }
+        return try last.reply()
+    }
+
+    static func events(_ blocks: [JSON], stop: String? = "end_turn") -> [JSON] {
+        var out: [JSON] = []
+        for (i, b) in blocks.enumerated() {
+            guard let t = b["text"]?.string else { out.append(["type": "content_block_start", "index": .num(i), "content_block": b]); continue }
+            out.append(["type": "content_block_start", "index": .num(i), "content_block": ["type": "text", "text": ""]])
+            for c in t { out.append(["type": "content_block_delta", "index": .num(i), "delta": ["type": "text_delta", "text": .string(String(c))]]) }
+        }
+        if let stop { out += [["type": "message_delta", "delta": ["stop_reason": .string(stop)]], ["type": "message_stop"]] }
+        return out
+    }
+}
+
 @MainActor
 final class EngineTests: XCTestCase {
+    /// Everything on screen from the coach, written or being written, after every piece of a reply.
+    private func watch(_ attempts: [[JSON]]) async throws -> (states: [[ChatMessage]], final: [ChatMessage]) {
+        final class Box { var coach: CoachEngine?; var states: [[ChatMessage]] = [] }
+        let store = Store(records: try RecordStore(name: nil)), box = Box()
+        nonisolated(unsafe) let b = box
+        let client = StreamingClient(attempts: attempts, seen: { b.states.append(store.chat.filter { $0.role == .coach } + (b.coach?.writing ?? [])) })
+        box.coach = CoachEngine(store: store, client: client)
+        box.coach!.send("hi")
+        await box.coach!.settle()
+        XCTAssertTrue(box.coach!.writing.isEmpty, "Nothing is left over once it's posted")
+        return (box.states, store.chat.filter { $0.role == .coach })
+    }
+    /// Text on screen only grows, and finishing changes nothing at all.
+    private func checkSteady(_ r: (states: [[ChatMessage]], final: [ChatMessage]), file: StaticString = #filePath, line: UInt = #line) {
+        for (a, b) in zip(r.states, r.states.dropFirst()) {
+            XCTAssertGreaterThanOrEqual(b.map(\.text).joined().count, a.map(\.text).joined().count, "Text went away", file: file, line: line)
+            XCTAssertEqual(Array(b.map(\.id).prefix(a.count)), a.map(\.id), "A bubble was swapped for another", file: file, line: line)
+        }
+        XCTAssertEqual(r.states.last?.map(\.id), r.final.map(\.id), "Finishing replaced the bubbles", file: file, line: line)
+        XCTAssertEqual(r.states.last?.map(\.text), r.final.map(\.text), file: file, line: line)
+    }
+
+    func testAReplyInManyBlocksNeverLosesText() async throws {
+        let blocks = [text("Let me check."), ["type": "server_tool_use", "id": "s", "name": "web_search", "input": [:]], text("Short version: "), text("it works"), text(".\n\nTake it daily, **any** time.")]
+        let r = try await watch([StreamingClient.events(blocks)])
+        checkSteady(r)
+        XCTAssertEqual(r.final.map(\.text), ["Let me check.", "Short version: it works.", "Take it daily, any time."])
+    }
+
+    func testADroppedConnectionKeepsWhatWasWritten() async throws {
+        let whole = StreamingClient.events([text("Monday stays heavy.\n\nWalks stay too.")])
+        checkSteady(try await watch([Array(whole.prefix(16)), whole]))
+    }
+
+    func testALateUpdateDoesNotRepeatAMessage() async throws {
+        final class Box { var late: (@Sendable (StreamUpdate) -> Void)? }
+        let store = Store(records: try RecordStore(name: nil)), box = Box()
+        nonisolated(unsafe) let b = box
+        let coach = CoachEngine(store: store, client: StreamingClient(attempts: [StreamingClient.events([text("Done.")])], seen: {}, keep: { b.late = $0 }))
+        coach.send("hi")
+        await coach.settle()
+        box.late?(.text("Done. And more"))
+        for _ in 0..<20 { await Task.yield() }
+        XCTAssertTrue(coach.writing.isEmpty)
+        XCTAssertEqual(store.chat.filter { $0.role == .coach }.map(\.text), ["Done."])
+    }
+
     private func text(_ s: String) -> JSON { ["type": "text", "text": .string(s)] }
     private func tool(_ name: String, _ input: JSON, id: String = "t1") -> JSON { ["type": "tool_use", "id": .string(id), "name": .string(name), "input": input] }
     private func make(_ r: [Result<ModelReply, Error>]) throws -> (Store, CoachEngine, Script) {

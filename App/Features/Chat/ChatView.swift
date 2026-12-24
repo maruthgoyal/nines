@@ -47,23 +47,30 @@ struct ChatView: View {
     @Environment(AppModel.self) private var app
     /// In a workout: only recent messages, plus quick phrases.
     var compact = false
-    @State private var limit = 80
+    /// The first message shown. It stays put as the chat grows, since rows leaving at the top would move everything below.
+    @State private var first: Int?
+    /// At the bottom, the chat follows new text. Once they've scrolled up, nothing moves under them.
+    @State private var following = true
+    @State private var position = ScrollPosition(edge: .bottom)
     @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
-        let all = app.store.chat, messages = Array(all.suffix(compact ? 14 : limit))
+        let all = app.store.chat, writing = app.coach.writing, from = start(all.count), messages = Array(all[from...]) + writing
+        // Which cards to show at the bottom waits until the coach is done; this is only the line that says it's busy.
+        let busy = app.coach.isWorking && (writing.isEmpty || app.coach.status != nil)
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                if !compact, all.count > limit {
-                    Button("Earlier messages") { limit += 80 }.font(.ui(.subheadline, .semibold)).foregroundStyle(.inkSoft).frame(maxWidth: .infinity, minHeight: 44)
+            // Not lazy: guessed row heights left the chat blank for a moment after sending. Only recent messages are shown instead.
+            VStack(alignment: .leading, spacing: 0) {
+                if !compact, from > 0 {
+                    Button("Earlier messages") { first = max(0, from - 80) }.font(.ui(.subheadline, .semibold)).foregroundStyle(.inkSoft).frame(maxWidth: .infinity, minHeight: 44)
                 }
                 ForEach(Array(messages.enumerated()), id: \.element.id) { i, m in
                     let before = i > 0 ? messages[i - 1] : nil, after = i + 1 < messages.count ? messages[i + 1] : nil
                     seam(m, before)
-                    MessageRow(message: m, last: !(after?.role == .coach && after?.text.isEmpty == false && Day(containing: after!.at) == Day(containing: m.at)))
+                    MessageRow(message: m, last: !(after?.role == .coach && after?.text.isEmpty == false && Day(containing: after!.at) == Day(containing: m.at)), writing: !busy && m.id == writing.last?.id)
                         .padding(.top, before == nil ? 0 : before!.role == m.role ? Space.xs : Space.s)
                 }
-                if app.coach.isWorking { Working().padding(.top, Space.s) }
+                if busy { Working(status: app.coach.status ?? "Thinking").padding(.top, messages.last?.role == .coach ? Space.xs : Space.s) }
                 if let f = app.coach.failure {
                     VStack(alignment: .leading, spacing: Space.m) {
                         Text(f)
@@ -86,14 +93,32 @@ struct ChatView: View {
                 .padding(Space.page)
             }
         }
-        .defaultScrollAnchor(.bottom)
+        .onAppear { first = start(all.count) }
+        .scrollPosition($position)
+        .defaultScrollAnchor(.bottom, for: .initialOffset)
+        .defaultScrollAnchor(following ? .bottom : .top, for: .sizeChanges)
         .defaultScrollAnchor(.top, for: .alignment)
+        // Only their own finger changes this. New text makes the chat longer too, and that isn't scrolling up.
+        .onScrollPhaseChange { _, phase, now in
+            let g = now.geometry
+            switch phase {
+            case .interacting: following = false
+            case .idle: following = g.contentOffset.y + g.containerSize.height - g.contentInsets.bottom > g.contentSize.height - 60
+            default: break
+            }
+        }
+        .onChange(of: all.last { $0.role == .user }?.id) {
+            // Already there, it follows by itself.
+            guard !following else { return }
+            following = true
+            position.scrollTo(edge: .bottom)
+        }
         .scrollDismissesKeyboard(.interactively)
         // Dragging only works down through the keyboard, so a tap anywhere puts it away too.
         .simultaneousGesture(TapGesture().onEnded { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) })
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: Space.s) {
-                if compact, !app.coach.isWorking { QuickPhrases() }
+                if compact { QuickPhrases().disabled(app.coach.isWorking).opacity(app.coach.isWorking ? 0.4 : 1) }
                 if let q = app.store.openQuestion, let question = q.question, !question.options.isEmpty, !app.coach.isWorking {
                     let answers = Answers(question: question)
                     // Huge text would push the question itself off the screen, so the choices scroll.
@@ -105,6 +130,11 @@ struct ChatView: View {
             // Keeps scraps of text from showing between the message box and the bars below it.
             .background { LinearGradient(stops: [.init(color: .canvas.opacity(0), location: 0), .init(color: .canvas, location: 0.2)], startPoint: .top, endPoint: .bottom).ignoresSafeArea(edges: .bottom) }
         }
+    }
+
+    private func start(_ count: Int) -> Int {
+        if let first, first < count { return first }
+        return max(0, count - (compact ? 14 : 80))
     }
 
     /// Each day opens with a strip of its cloth. Later gaps in the same day only show the time.
@@ -196,21 +226,38 @@ private struct Answers: View {
 }
 
 /// The mark sews itself together while the coach thinks.
+/// What the coach is busy with, when it isn't writing.
 private struct Working: View {
-    @Environment(AppModel.self) private var app
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let status: String
 
     var body: some View {
-        let parts = CoachEngine.bubbles(app.coach.draft)
-        VStack(alignment: .leading, spacing: Space.xs) {
-            ForEach(Array(parts.enumerated()), id: \.offset) { _, p in Bubble(text: p, mine: false).padding(.leading, gutter) }
-            HStack(spacing: Space.s) {
-                TimelineView(.periodic(from: .now, by: reduceMotion ? 60 : 0.18)) { t in
-                    CoachMark(sewn: reduceMotion ? 9 : Int(t.date.timeIntervalSinceReferenceDate / 0.18) % 10)
-                }
-                Text(app.coach.status ?? (parts.isEmpty ? "Thinking" : "")).font(.ui(.subheadline, .medium)).foregroundStyle(.inkSoft)
+        HStack(spacing: Space.s) {
+            BusyMark()
+            // As tall as a one-line text, so nothing moves when the text takes its place.
+            ZStack(alignment: .leading) {
+                Text(verbatim: " ").padding(.vertical, 9).accessibilityHidden(true)
+                Text(status).font(.ui(.subheadline, .medium)).foregroundStyle(.inkSoft)
             }
-            .frame(minHeight: 40).accessibilityElement(children: .combine)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The coach's mark, being sewn over and over.
+private struct BusyMark: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// Tests hold it still, since they wait for the screen to come to rest before every step.
+    private var still: Bool {
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: "still") { return true }
+        #endif
+        return reduceMotion
+    }
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: still ? 60 : 0.18)) { t in
+            CoachMark(sewn: still ? 9 : Int(t.date.timeIntervalSinceReferenceDate / 0.18) % 10)
         }
     }
 }
@@ -233,6 +280,8 @@ private struct MessageRow: View {
     let message: ChatMessage
     /// The last text of a run carries the coach's mark.
     let last: Bool
+    /// Still being written: the mark moves instead of a separate line below, which would jump when it goes.
+    var writing = false
 
     var body: some View {
         switch message.role {
@@ -264,7 +313,7 @@ private struct MessageRow: View {
             VStack(alignment: .leading, spacing: Space.xs) {
                 if !message.text.isEmpty {
                     HStack(alignment: .bottom, spacing: Space.s) {
-                        if last { CoachMark().accessibilityHidden(true) } else { Color.clear.frame(width: 34, height: 1) }
+                        if last { Group { if writing { BusyMark() } else { CoachMark() } }.accessibilityHidden(true) } else { Color.clear.frame(width: 34, height: 1) }
                         Bubble(text: message.text, mine: false)
                     }
                 }

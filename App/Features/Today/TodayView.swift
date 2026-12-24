@@ -2,11 +2,18 @@ import SwiftUI
 
 struct TodayView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.scenePhase) private var phase
+    @State private var today = Day.today
 
     var body: some View {
-        // Re-read the day now and then so the screen turns over by itself.
-        TimelineView(.everyMinute) { _ in content(.today) }
+        // The screen turns over by itself, but only when the day does: a redraw every minute rebuilt an open menu and lost the tap on it.
+        content(today)
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in turn() }
+            .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in turn() }
+            .onChange(of: phase) { turn() }
     }
+
+    private func turn() { if today != .today { today = .today } }
 
     private func content(_ today: Day) -> some View {
         let due = app.store.pieces(on: today)
