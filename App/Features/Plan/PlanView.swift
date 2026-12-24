@@ -38,7 +38,7 @@ struct PlanView: View {
             .toolbarVisibility(.hidden, for: .navigationBar)
             .navigationDestination(for: Workout.self) { WorkoutDetail(id: $0.id) }
             .confirmationDialog("Go back to this plan?", isPresented: Binding(get: { restoring != nil }, set: { if !$0 { restoring = nil } }), titleVisibility: .visible, presenting: restoring) { v in
-                Button("Use this plan") { try? app.store.restorePlan(v.id) }
+                Button("Use this plan") { try? app.store.restorePlan(v.id, byHand: true) }
             } message: { v in Text("Before: \(v.reason). What you've logged stays as it is.") }
         }
     }

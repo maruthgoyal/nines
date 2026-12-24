@@ -118,7 +118,8 @@ enum DemoData {
                 store.saveFood(FoodEntry(at: min(at, .now), title: t, nutrients: ["kcal": k, "protein_g": p], estimated: true))
             }
         }
-        for t in ["full body today. start light, build up", "you're at 34 g protein, make lunch count"] { store.appendChat(ChatMessage(role: .coach, text: t)) }
+        let lifting = store.due(on: today, today: today).contains { $0.commitment.isWorkout }
+        for t in [lifting ? "full body today. start light, build up" : "no workout today. let your legs recover", "you're at 34 g protein, make lunch count"] { store.appendChat(ChatMessage(role: .coach, text: t)) }
         for w in 0...8 {
             let at = today.adding(-7 * w).date
             store.saveMeasurement(Measurement(name: "body weight", value: 82.4 + Double(w) * 0.22 + Double.random(in: -0.4...0.4, using: &rng), unit: "kg", at: min(at, .now), source: "Demo"))

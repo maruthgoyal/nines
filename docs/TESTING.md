@@ -31,6 +31,7 @@ All food, body scans, photos, videos, Health readings and calendar events used i
 | Calendar, check-ins | Reads times correctly; check-in notification on time; cancel; alerts come back after trying the demo | Live, seen |
 | Notifications off | Refused at the prompt, turned on in iPhone Settings, turned off again: the chat, Settings and what the coach is told all follow; saved check-ins are booked again when it's on | Scripted, seen, logic |
 | Day off | Told to the coach, or marked by hand: Today drops the coach's older texts, the chat keeps them, undo brings them back | Seen, logic |
+| What the coach said, on Today | Only texts from today (days start at 3 AM, also with the app left open), and none about a day that has since been planned differently. Otherwise a plain line about the day. The chat keeps everything | Tap-through with scripted replies and `-ahead 1`, seen at 3 AM, logic |
 | Pieces on Today | Tap, long press and menu. A menu left open as the minute changes still works, and a long press while the app is frozen never marks the piece. Both went wrong up to c04087f, and showed up as an occasional failure of `testKeepUndoAndMiss` | Tap-through |
 | Reliability | Rates, honest misses, partial credit, pauses, flexible weeks, time zones, clock changes, day starts at 3 AM | Logic |
 | Crowded days | 5 to 12 promises on Today; 12 on Quilt, Plan and the cloth picker | Seen, logic |

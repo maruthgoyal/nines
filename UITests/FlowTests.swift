@@ -337,6 +337,28 @@ final class FlowTests: XCTestCase {
         box.tap(); box.typeText("What about this week?"); button("Send").tap()
     }
 
+    /// The day after, what the coach said is still in the chat, but no longer on Today.
+    func testTodayDropsYesterdaysTexts() {
+        chat(#"[[{"type":"text","text":"Full body today, start light."}]]"#, fill: 3)
+        see(text("Full body today, start light"))
+        app.terminate()
+        func open(_ extra: [String]) {
+            app.launchArguments = ["-store", "uichat", "-fakekey", "1", "-mode", "live", "-still", "1"] + extra
+            app.launch()
+            see(button("Today")).tap()
+        }
+        let said = app.descendants(matching: .any)["coach-texts"].firstMatch, line = app.staticTexts["day-line"].firstMatch
+        open([]); see(said)
+        XCTAssertTrue(said.label.contains("Full body today"), said.label)
+        XCTAssertFalse(line.exists)
+        snap("said-today")
+        app.terminate()
+        open(["-ahead", "1"]); see(line)
+        XCTAssertFalse(said.exists, "Yesterday's text is still on Today")
+        snap("day-after")
+        button("Coach").tap(); see(text("Full body today, start light"))
+    }
+
     /// Once they've scrolled up to read something, a reply must not move it.
     func testAReplyDoesNotMoveWhatTheyScrolledUpTo() {
         let long = (1...6).map { "Part \($0) of a long answer that wraps over a couple of lines in its bubble." }.joined(separator: "\\n\\n")

@@ -230,6 +230,8 @@ struct PlanVersion: Codable, Equatable, Identifiable {
     var date = Date.now
     var reason: String
     var plan: Plan
+    /// They changed it on the Plan tab, not through the coach.
+    var byHand: Bool?
 }
 
 struct NutritionPlan: Codable, Equatable {
