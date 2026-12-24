@@ -34,6 +34,7 @@ All food, body scans, photos, videos, Health readings and calendar events used i
 | Reliability | Rates, honest misses, partial credit, pauses, flexible weeks, time zones, clock changes, day starts at 3 AM | Logic |
 | Crowded days | 5 to 12 promises on Today; 12 on Quilt, Plan and the cloth picker | Seen, logic |
 | Long chats | 3,000 messages | Seen |
+| Chat while a reply arrives | Scripted replies in uneven pieces: long, with a search, with cards, dropped partway, declined. In the Coach tab, setup and the workout sheet; keyboard opening and closing; largest-but-two text; dark. No text goes away, nothing jumps, no blank moments. Scrolled up, it stays put; sending goes back to the bottom | Position logged every frame, video, tap-through, logic |
 | Bad network | Offline, busy, reply cut off, bad key, no credit, refusal | Seen, logic |
 | Key and data | Change key, remove key, erase everything, using a fake key | Tap-through |
 | Sizes | iPhone 17e, 18 Pro, 18 Pro Max | Seen |
@@ -62,6 +63,14 @@ Apple's audit still gives contrast warnings for them, and for text that is part-
 - On an iPhone 17e in demo mode, the bottom edge of "Rough day" rests in the fade above the tab bar. It scrolls clear
 - "Rough day" logs the day's open food promises only. The rest of the day still counts
 - The live coach needs an internet connection and an Anthropic key
+
+## Checking the chat for jumps
+
+In a debug build, `-net script -stream 1` plays the replies in `REPLIES` in uneven pieces with pauses, searches and dropped connections. The debug port's `{"trace":"start"}` and `{"trace":"stop"}` write the chat's position on every frame to `Documents/debug/trace.csv`. Numbers alone missed a blank chat once, so record a video too. Run one or two simulators at most: a busy Mac causes pauses that aren't the app's.
+
+## Known occasional failure
+
+`testKeepUndoAndMiss` failed twice in 21 runs of the chat fix (once in the full run), at different steps: a long press opened no menu, and a menu choice didn't register. Both times other tests were running alongside on a busy Mac. On a quieter Mac it passed 12 of 12, as did 4e3411b, which never failed in 18 runs. The cause isn't known, so check long presses on the Today pieces on a real iPhone.
 
 ## Running the tests
 

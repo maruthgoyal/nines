@@ -20,6 +20,7 @@ enum DebugLaunch {
             app.store.updateProfile { $0.name = "Sam"; $0.facts = ["Trains at home", "Bad left knee", "Hates mornings"].map { .init(text: $0) }; $0.onboarded = true; $0.committed = true }
             _ = await Toolbox(store: app.store, services: ToolServices(open: { _ in })).call("set_plan", DemoData.plan)
             app.store.saveCheckIn(CheckIn(at: .now.addingTimeInterval(86400), message: "Made up"))
+            for i in 0..<UserDefaults.standard.integer(forKey: "chatfill") { app.store.appendChat(ChatMessage(role: i % 3 == 0 ? .user : .coach, text: i % 3 == 0 ? "Old question \(i)" : "Old answer \(i), long enough that it wraps onto a second line")) }
             if let s = arg("screen"), let v = Screen(rawValue: s) { app.open(v) }
             return
         }

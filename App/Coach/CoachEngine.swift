@@ -10,7 +10,12 @@ final class CoachEngine {
     /// What the coach is up to, for the typing indicator.
     private(set) var status: String?
     /// Text still being written. Becomes real messages when the block is complete.
-    private(set) var draft = ""
+    /// What the coach is writing right now. It keeps its ids when it's done, so the chat doesn't have to redraw it.
+    private(set) var writing: [ChatMessage] = []
+    @ObservationIgnored private var written = ""
+    @ObservationIgnored private var ids: [String] = []
+    /// Counts replies, so an update that turns up late can't bring back text that's already been posted.
+    @ObservationIgnored private var replies = 0
     private(set) var failure: String?
 
     @ObservationIgnored let store: Store
@@ -139,7 +144,7 @@ final class CoachEngine {
                     break
                 }
             }
-            draft = ""
+            stopWriting()
             status = nil
             isWorking = false
             task = nil
@@ -273,13 +278,16 @@ final class CoachEngine {
 
         while true {
             try Task.checkCancellation()
-            draft = ""
+            stopWriting()
             status = status ?? "Thinking"
             let reply: ModelReply
+            // One at a time and in order, up to the moment the reply is complete.
+            let (updates, feed) = AsyncStream.makeStream(of: StreamUpdate.self)
+            let current = replies
+            let watching = Task { for await u in updates { if current == replies { show(u) } } }
+            defer { feed.finish(); watching.cancel() }
             do {
-                reply = try await client.send(await request()) { [weak self] u in
-                    Task { @MainActor in self?.show(u) }
-                }
+                reply = try await client.send(await request()) { feed.yield($0) }
             } catch let ClaudeError.http(400, _, message) where !restarted && Self.needsFreshThread(message) {
                 // The transcript can't be continued. Start clean: state, memory and a recap carry over.
                 restarted = true
@@ -291,7 +299,7 @@ final class CoachEngine {
                 continue
             }
             try Task.checkCancellation()
-            draft = ""
+            replies += 1
             if let c = reply.containerID { thread.container = c }
             thread.tokens = reply.inputTokens
             saveThread()
@@ -356,14 +364,42 @@ final class CoachEngine {
 
     // MARK: Showing it
 
+    #if DEBUG
+    var shownCharacters: Int { writing.reduce(0) { $0 + $1.text.count } }
+    #endif
+
+    private func stopWriting() {
+        replies += 1
+        written = ""
+        ids = []
+        if !writing.isEmpty { writing = [] }
+    }
+
+    private func id(_ i: Int) -> String {
+        while ids.count <= i { ids.append(newID()) }
+        return ids[i]
+    }
+
     private func show(_ u: StreamUpdate) {
         guard isWorking else { return }
         switch u {
-        case .text(_, let t): draft = t.hasPrefix("[") ? "" : t
-        case .tool(let name): status = Self.label(for: name)
-        case .thinking: status = "Thinking"
+        case .text(let t):
+            // After a dropped connection the reply starts over. What's on screen stays until the new one has caught up.
+            guard t.count > written.count, !"[quiet]".hasPrefix(t) else { return }
+            written = t
+            // Half of a bold mark would show for a moment and then go.
+            let plain = t.replacingOccurrences(of: "**", with: ""), now = Self.bubbles(plain.hasSuffix("*") ? String(plain.dropLast()) : plain)
+            guard now != writing.map(\.text), !now.isEmpty else { return }
+            let at = writing.first?.at ?? .now
+            writing = now.enumerated().map { ChatMessage(id: id($0), role: .coach, text: $1, at: at) }
+            status = nil
+        case .tool(let name): say(Self.label(for: name))
+        case .thinking: say("Thinking")
         }
     }
+
+    /// Thinking arrives in hundreds of pieces. Only a change is worth telling the screen about.
+    private func say(_ s: String) { if status != s { status = s } }
 
     private static func label(for tool: String) -> String {
         switch tool {
@@ -387,15 +423,11 @@ final class CoachEngine {
         for c in texts.flatMap({ $0["citations"]?.array ?? [] }) {
             if let url = c["url"]?.string, !sources.contains(where: { $0.url == url }) { sources.append(.init(title: c["title"]?.string ?? url, url: url)) }
         }
-        // Cited text arrives in many small blocks that belong together; text either side of a tool call doesn't.
-        var joined = "", gap = false
-        for b in content {
-            if let t = b["type"]?.string == "text" ? b["text"]?.string : nil { joined += (gap && !joined.isEmpty ? "\n\n" : "") + t; gap = false } else { gap = true }
-        }
-        let bubbles = Self.bubbles(joined)
+        let bubbles = Self.bubbles(StreamAccumulator.text(of: content))
         for (i, b) in bubbles.enumerated() {
-            store.appendChat(ChatMessage(role: .coach, text: b, at: .now.addingTimeInterval(Double(i) / 1000), sources: i == bubbles.count - 1 && !sources.isEmpty ? sources : nil))
+            store.appendChat(ChatMessage(id: id(i), role: .coach, text: b, at: .now.addingTimeInterval(Double(i) / 1000), sources: i == bubbles.count - 1 && !sources.isEmpty ? sources : nil))
         }
+        stopWriting()
     }
 
     nonisolated static func bubbles(_ text: String) -> [String] {

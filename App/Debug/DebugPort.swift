@@ -1,5 +1,8 @@
 #if DEBUG
 import Foundation
+#if os(iOS)
+import UIKit
+#endif
 
 /// Lets test scripts talk to the running app through files in its own Documents/debug folder:
 /// put a command in in.json, read what happened from out.json. Never handles the API key.
@@ -59,8 +62,21 @@ enum DebugPort {
         }
         if let v = c["calendar"]?.string { do { try app.calendar.seed(clear: v == "clear"); result = "ok" } catch { result = .string(error.localizedDescription) } }
         if let n = c["fill"]?.int {
-            for i in 0..<n { app.store.appendChat(ChatMessage(role: i % 3 == 0 ? .user : .coach, text: i % 3 == 0 ? "Old question \(i)" : "Old answer \(i), long enough that it wraps onto a second line in the bubble")) }
+            let photo = c["photo"]?.string.flatMap { try? Media.file(folder.appending(path: $0)) }
+            for i in 0..<n { app.store.appendChat(ChatMessage(role: i % 3 == 0 ? .user : .coach, text: i % 3 == 0 ? "Old question \(i)" : "Old answer \(i), long enough that it wraps onto a second line in the bubble", attachments: i % 9 == 0 ? [photo].compactMap { $0 } : [], link: i % 14 == 4 ? .movement("goblet-squat") : nil)) }
         }
+        #if os(iOS)
+        switch c["trace"]?.string {
+        case "start": ScrollTrace.shared.start { app.coach.shownCharacters }
+        case "stop": ScrollTrace.shared.stop(into: folder)
+        case "up": ScrollTrace.shared.up()
+        default: break
+        }
+        #endif
+        #if os(iOS)
+        if let t = c["type"]?.string { app.composerText = t }
+        if c["hide_keyboard"]?.bool == true { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
+        #endif
         if c["pending"]?.bool == true { result = .array(await app.reminders.pending().map(JSON.string)) }
         if let s = c["screen"]?.string {
             app.sheet = nil

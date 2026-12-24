@@ -300,6 +300,51 @@ final class FlowTests: XCTestCase {
         XCTAssertFalse(button("Try again").exists, line: line)
     }
 
+    // MARK: The chat while a reply arrives
+
+    /// A set-up person in live mode, answered piece by piece the way the real API does it.
+    private func chat(_ replies: String, fill: Int = 41) {
+        app = XCUIApplication()
+        app.launchArguments = ["-store", "uichat", "-fakekey", "1", "-mode", "live", "-filled", "1", "-net", "script", "-stream", "1", "-still", "1", "-screen", "coach", "-chatfill", "\(fill)"]
+        app.launchEnvironment["REPLIES"] = replies
+        app.launch()
+        see(text("Old answer \(fill - 1)"))
+        let box = see(app.descendants(matching: .any)["composer"].firstMatch)
+        box.tap(); box.typeText("What about this week?"); button("Send").tap()
+    }
+
+    /// Once they've scrolled up to read something, a reply must not move it.
+    func testAReplyDoesNotMoveWhatTheyScrolledUpTo() {
+        let long = (1...6).map { "Part \($0) of a long answer that wraps over a couple of lines in its bubble." }.joined(separator: "\\n\\n")
+        chat(#"[[{"type":"pause","seconds":5},{"type":"text","text":"\#(long)"}]]"#)
+        app.swipeDown(velocity: .slow)
+        let old = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Old answer'")).allElementsBoundByIndex.first { $0.isHittable }!
+        let name = old.label, before = old.frame.minY
+        XCTAssertFalse(text("Part 6").exists, "The reply was done before they scrolled")
+        sleep(14)   // the whole reply arrives below, out of sight
+        XCTAssertTrue(text(name).exists, "What they were reading is gone from the screen")
+        XCTAssertEqual(text(name).frame.minY, before, accuracy: 1, "The reply moved what they were reading")
+        // Sending something is a way of saying: take me back down.
+        let box = app.descendants(matching: .any)["composer"].firstMatch
+        box.tap(); box.typeText("ok"); button("Send").tap()
+        XCTAssertTrue(see(text("You: ok")).isHittable)
+    }
+
+    /// An answer that uses a search arrives in many blocks. Every part has to stay on screen once it's there.
+    func testNothingVanishesWhileAReplyArrives() {
+        chat(#"[[{"type":"text","text":"Let me check that for you."},{"type":"pause","seconds":9},{"type":"server_tool_use","id":"s1","name":"web_search","input":{}},{"type":"text","text":"Here is what I found, with one more thing to come."},{"type":"pause","seconds":4},{"type":"text","text":" And that is it."},{"type":"pause","seconds":6}]]"#)
+        see(text("Let me check that"))
+        see(text("Here is what I found"))
+        XCTAssertTrue(text("Let me check that").exists, "The first part went away")
+        see(text("And that is it"))
+        XCTAssertTrue(text("Here is what I found").exists)
+        // The reply ending is no reason to move. It ends during this wait.
+        let writing = text("Let me check that").frame.minY
+        sleep(8)
+        XCTAssertEqual(text("Let me check that").frame.minY, writing, accuracy: 1, "The end of the reply moved the chat")
+        snap("search-reply")
+    }
+
     func testSetupSurvivesDroppedConnections() {
         // Hello, two of the answers, the plan as it's being written, and the step after it.
         live("uitest-net", ["-fresh", "1", "-fail", "offline@1,break@2,offline@4,break@6,offline@7"])

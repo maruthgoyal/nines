@@ -15,7 +15,7 @@ struct DemoModel: ModelClient {
         var shown = ""
         for word in r.text.split(separator: " ", omittingEmptySubsequences: false) {
             shown += (shown.isEmpty ? "" : " ") + word
-            onUpdate(.text(index: 0, shown))
+            onUpdate(.text(shown))
             try await Task.sleep(for: .seconds(0.022 * pace))
         }
         return ModelReply(content: blocks(r), stopReason: r.tools.isEmpty ? "end_turn" : "tool_use")
