@@ -297,6 +297,8 @@ Up to eight plates are drawn one by one, narrowing together to no less than 32 p
 - **Lock Screen.** The same line goes under the set in Gabarito 17, white. On rest it says what to change.
 - VoiceOver reads the band as one item: "Load 45 and 10 on each side. 45 pound bar".
 
+- **Largest text sizes.** Reps, weight, Missed and Done stay on screen without scrolling. Give way in this order, stopping as soon as it fits: the figure (120 pt without plates, gone with plates), then the cue and "Last time" move below the buttons, then the name shrinks to one line (28 pt at least), then the bar drawing. The words "45 + 10 each side" always stay.
+
 ### Hands-free
 
 One rule carries everything: **a solid ink bar means the microphone is on, and a pale outlined bar means it is off.** The bar must follow the real state of the microphone, not what the app meant to do.
@@ -324,7 +326,7 @@ One rule carries everything: **a solid ink bar means the microphone is on, and a
 
 - **Ready.** As now. On animations the coach made, the 3D viewer has a small "Looks off?" text button that asks the coach to make it again.
 - **Making, set screen (SetMaking).** The stage shows a standing figure drawn as a sewing pattern: dashed outline, 3 pt, dash 9, gap 7, with nothing filled in. It is always the same neutral standing pose, so nobody copies it as the exercise. An ink capsule on the floor says "Making the animation". "Last time" becomes "See the steps". Reps, weight, Missed and Done all work.
-- **Making, exercise screen (MoveMaking).** The stage is 420 pt, with the steps under it.
+- **Making, exercise screen (MoveMaking).** The stage is half the screen's height, so the steps can be read at once.
 - **Couldn't make it (MoveFailed).** The stage is 300 pt in the cloth's open tint, with "No animation yet", one sentence, and a dashed "Try again". The steps follow. Offline, the sentence is "This needs the internet. I'll try again when you're back on." On the set screen, keep the pattern figure and make the capsule a button that says "No animation yet. Try again".
 - The coach writes the steps first and the animation second, so there is always something to follow. Three to five steps, one sentence each.
 - When an animation arrives during a set, swap it in at the next rest. On the exercise screen, crossfade to it at once.
