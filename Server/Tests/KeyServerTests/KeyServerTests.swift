@@ -81,7 +81,8 @@ final class KeyServerTests: XCTestCase {
     }
 
     func testABrokenReplyIsNotPassedOffAsWhole() async throws {
-        let claude = try await serve { _, reply in reply.begin(200, [:]); reply.send(Data("half".utf8)); DispatchQueue.global().asyncAfter(deadline: .now() + 0.2) { reply.abort() } }
+        // Without a content type, URLSession holds the first bytes back and nothing would be on its way when it breaks off.
+        let claude = try await serve { _, reply in reply.begin(200, ["content-type": "text/event-stream"]); reply.send(Data("half".utf8)); DispatchQueue.global().asyncAfter(deadline: .now() + 0.2) { reply.abort() } }
         do { _ = try await send(request(try await keyServer(claude))); XCTFail("Should have failed") } catch is URLError {}
     }
 

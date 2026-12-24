@@ -32,8 +32,9 @@ public final class HTTPServer: @unchecked Sendable {
     public func start(onFailure: @escaping @Sendable (Error) -> Void = { _ in }) async throws -> UInt16 {
         listener.newConnectionHandler = { [queue, handler] in HTTPReply($0, queue: queue, handler: handler).start() }
         return try await withCheckedThrowingContinuation { c in
-            var waiting: CheckedContinuation<UInt16, Error>? = c
-            func finish(_ r: Result<UInt16, Error>) { waiting?.resume(with: r); waiting = nil }
+            // Only touched on the queue.
+            nonisolated(unsafe) var waiting: CheckedContinuation<UInt16, Error>? = c
+            @Sendable func finish(_ r: Result<UInt16, Error>) { waiting?.resume(with: r); waiting = nil }
             listener.stateUpdateHandler = { [listener] state in
                 switch state {
                 case .ready: finish(.success(listener.port?.rawValue ?? 0))
@@ -99,7 +100,8 @@ public final class HTTPReply: @unchecked Sendable {
     public func end() { queue.async { self.finish(Data("0\r\n\r\n".utf8)) } }
 
     /// Drops the connection without a proper ending, so a reply that broke off can't pass for a whole one.
-    public func abort() { queue.async { self.close() } }
+    /// Closing isn't enough: URLSession takes a reply that stops between two pieces as finished. So this announces one more and never sends it.
+    public func abort() { queue.async { if self.sentHead { self.finish(Data("1\r\n".utf8)) } else { self.close() } } }
 
     public func answer(_ status: Int, _ headers: [String: String] = [:], _ body: Data = Data()) {
         queue.async {

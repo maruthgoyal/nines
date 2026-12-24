@@ -58,8 +58,8 @@ case "run":
     guard let login = option("login"), let host = option("host") else { stop(usage) }
     guard let port = UInt16(option("port") ?? "8377"), port > 0 else { stop("That isn't a port.") }
     let logger = Logger(subsystem: "com.maruthgoyal.nines-server", category: "requests")
-    let key = KeyCache(KeyStore.read)
-    let server = KeyServer(access: Access(logins: [login], host: host), key: key.get) { logger.notice("\($0, privacy: .public)") }
+    let key = KeyCache { KeyStore.read() }
+    let server = KeyServer(access: Access(logins: [login], host: host), key: { key.get() }) { logger.notice("\($0, privacy: .public)") }
     do {
         let http = try HTTPServer(port: port) { server.handle($0, $1) }
         let port = try await http.start { stop("Stopped listening: \($0)") }
