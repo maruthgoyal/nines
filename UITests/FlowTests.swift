@@ -16,7 +16,8 @@ final class FlowTests: XCTestCase {
 
     private func launch(_ screen: String = "today", demo: String? = "main", _ extra: [String] = [], store: String = "uitest") {
         app = XCUIApplication()
-        app.launchArguments = ["-store", store, "-fakekey", "1"] + extra
+        // The demo plan rests on some days. These tests need its workout and its walk whatever day they run on.
+        app.launchArguments = ["-store", store, "-fakekey", "1", "-duetoday", "1"] + extra
         if let demo { app.launchArguments += ["-mode", "demo", "-demo", demo, "-screen", screen] }
         app.launch()
     }
