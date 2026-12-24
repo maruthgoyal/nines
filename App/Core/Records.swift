@@ -22,12 +22,20 @@ final class Record {
 final class RecordStore {
     enum Kind: String, CaseIterable {
         case profile, prefs, plan, planVersion, entry, honestDay, session, food, measurement, checkIn, chat, wire, thread, queue
+        /// Untouched copies of records that couldn't be read, made just before something new took their place.
+        case unreadable
     }
 
     let container: ModelContainer
     private var context: ModelContext { container.mainContext }
     /// Shown in the app: silently losing someone's log would be the worst bug this app could have.
     private(set) var lastError: String?
+    /// Records on disk that this version can't read, as "kind/key". They're left where they are.
+    private(set) var unreadable: Set<String> = []
+    /// The same since the app opened, also once something new has taken their place. A whole kind that couldn't be fetched is "kind/".
+    private(set) var unread: Set<String> = []
+    @ObservationIgnored private var unfetched: Set<String> = []
+    @ObservationIgnored private var aside: Set<String> = []
 
     /// `name` nil keeps everything in memory (tests).
     init(name: String?) throws {
@@ -43,17 +51,29 @@ final class RecordStore {
         container.mainContext.autosaveEnabled = false
     }
 
-    private func fetch(_ kind: Kind, key: String) -> Record? {
+    private func fetch(_ kind: Kind, key: String) throws -> Record? {
         let k = kind.rawValue
         var d = FetchDescriptor<Record>(predicate: #Predicate { $0.kind == k && $0.key == key })
         d.fetchLimit = 1
-        return try? context.fetch(d).first
+        return try context.fetch(d).first
+    }
+
+    func isUnreadable(_ kind: Kind, key: String) -> Bool { unreadable.contains("\(kind.rawValue)/\(key)") || unfetched.contains(kind.rawValue) }
+
+    /// Nothing the app couldn't read is ever overwritten or deleted without a copy.
+    private func setAside(_ r: Record) {
+        let id = "\(r.kind)/\(r.key)"
+        guard unreadable.contains(id) || (unfetched.contains(r.kind) && !aside.contains(id)) else { return }
+        context.insert(Record(kind: Kind.unreadable.rawValue, key: "\(id)/\(newID())", order: Date.now.timeIntervalSince1970, payload: r.payload))
+        aside.insert(id)
+        unreadable.remove(id)
     }
 
     func put<T: Encodable>(_ kind: Kind, key: String, order: Double = 0, _ value: T) {
         do {
             let data = try JSON.encoder.encode(value)
-            if let r = fetch(kind, key: key) {
+            if let r = try fetch(kind, key: key) {
+                setAside(r)
                 r.payload = data
                 r.order = order
             } else {
@@ -68,18 +88,23 @@ final class RecordStore {
     }
 
     func delete(_ kind: Kind, key: String) {
-        guard let r = fetch(kind, key: key) else { return }
+        guard let r = try? fetch(kind, key: key) else { return }
+        setAside(r)
         context.delete(r)
         save()
     }
 
     func deleteAll(_ kind: Kind) {
         let k = kind.rawValue
-        try? context.fetch(FetchDescriptor<Record>(predicate: #Predicate { $0.kind == k })).forEach(context.delete)
+        try? context.fetch(FetchDescriptor<Record>(predicate: #Predicate { $0.kind == k })).forEach { setAside($0); context.delete($0) }
         save()
     }
 
-    func wipe() { Kind.allCases.forEach(deleteAll) }
+    /// Everything, the copies too: erasing means erasing.
+    func wipe() {
+        unreadable = []; unread = []; unfetched = []; aside = []
+        Kind.allCases.forEach(deleteAll)
+    }
 
     private var holding = false
     /// Many changes, one save at the end.
@@ -97,19 +122,56 @@ final class RecordStore {
 
     func all<T: Decodable>(_ kind: Kind, as type: T.Type) -> [T] {
         let k = kind.rawValue
-        let rows = (try? context.fetch(FetchDescriptor<Record>(predicate: #Predicate { $0.kind == k }, sortBy: [SortDescriptor(\.order)]))) ?? []
+        let rows: [Record]
+        do { rows = try context.fetch(FetchDescriptor<Record>(predicate: #Predicate { $0.kind == k }, sortBy: [SortDescriptor(\.order)])) } catch {
+            unfetched.insert(k); unread.insert(k + "/")
+            return []
+        }
         return rows.compactMap { row in
             do { return try JSON.decoder.decode(T.self, from: row.payload) } catch {
-                lastError = "One saved \(k) couldn't be read and was left alone."
+                let id = "\(k)/\(row.key)"
+                if !unreadable.contains(id) { unreadable.insert(id); unread.insert(id) }
                 return nil
             }
         }
     }
 
+    /// What couldn't be read, in words. Unlike a failed save, saving something else doesn't clear it.
+    var readProblem: String? {
+        let names = Kind.allCases.compactMap { k -> String? in
+            let ids = unread.filter { $0.hasPrefix(k.rawValue + "/") }
+            guard !ids.isEmpty else { return nil }
+            return ids.contains(k.rawValue + "/") ? k.words.many : ids.count == 1 ? k.words.one : "\(ids.count) \(k.words.many)"
+        }
+        // Three kinds can share one name.
+        let once = names.enumerated().filter { !names[..<$0.offset].contains($0.element) }.map(\.element)
+        guard !once.isEmpty else { return nil }
+        return "Part of what's saved couldn't be read: \(once.formatted(.list(type: .and))). Nothing was deleted. The saved copy is still on this phone."
+    }
+
     func one<T: Decodable>(_ kind: Kind, as type: T.Type) -> T? { all(kind, as: type).last }
 }
 
-/// Photos, PDFs and text files, kept outside the database.
+extension RecordStore.Kind {
+    /// One of them, and several, the way a person would say it.
+    fileprivate var words: (one: String, many: String) {
+        switch self {
+        case .profile: ("your profile", "your profile")
+        case .prefs: ("your settings", "your settings")
+        case .plan: ("your plan", "your plan")
+        case .planVersion: ("an earlier plan", "earlier plans")
+        case .entry: ("something you logged", "things you logged")
+        case .honestDay: ("a rough day", "rough days")
+        case .session: ("a workout", "workouts")
+        case .food: ("a meal", "meals")
+        case .measurement: ("a measurement", "measurements")
+        case .checkIn: ("a check-in", "check-ins")
+        case .chat: ("a chat message", "chat messages")
+        case .wire, .thread, .queue, .unreadable: ("the coach's working notes", "parts of the coach's working notes")
+        }
+    }
+}
+
 /// A name for a separate set of everything saved (database, files, key, mode), so a test can't
 /// touch the real ones. `-store name` in debug builds; always nil in a release.
 enum Sandbox {
@@ -137,6 +199,7 @@ enum Sandbox {
     }
 }
 
+/// Photos, PDFs and text files, kept outside the database.
 enum AttachmentFiles {
     static let directory: URL = {
         let d = URL.applicationSupportDirectory.appending(path: "attachments" + Sandbox.suffix)

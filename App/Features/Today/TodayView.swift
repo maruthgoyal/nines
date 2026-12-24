@@ -11,6 +11,11 @@ struct TodayView: View {
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in turn() }
             .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in turn() }
             .onChange(of: phase) { turn() }
+            // Neither of those comes at 3 AM, when the day here turns over.
+            .task(id: today) {
+                while !Task.isCancelled, today == .today { try? await Task.sleep(for: .seconds(max(1, today.end.timeIntervalSinceNow))) }
+                turn()
+            }
     }
 
     private func turn() { if today != .today { today = .today } }
@@ -52,7 +57,7 @@ struct TodayView: View {
     }
 }
 
-/// The last thing your coach said today, beside its mark.
+/// The last thing your coach said today, beside its mark. Until there is one, a plain line about the day.
 private struct LatestTexts: View {
     @Environment(AppModel.self) private var app
     let day: Day
@@ -61,7 +66,9 @@ private struct LatestTexts: View {
         let said = app.store.latestTexts(on: day)
         if !said.isEmpty {
             Button { app.tab = .coach } label: { CoachTexts(texts: said.map(\.text)) }
-                .buttonStyle(.plain).padding(.horizontal, Space.l).accessibilityHint("Opens the chat")
+                .buttonStyle(.plain).padding(.horizontal, Space.l).accessibilityHint("Opens the chat").accessibilityIdentifier("coach-texts")
+        } else if let line = app.store.dayLine(on: day) {
+            Text(line).font(.ui(.subheadline)).foregroundStyle(.inkSoft).padding(.horizontal, Space.page).accessibilityIdentifier("day-line")
         }
     }
 }

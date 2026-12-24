@@ -36,6 +36,18 @@ final class FlowTests: XCTestCase {
     }
     private func scroll(to e: XCUIElement) { for _ in 0..<8 where !e.exists || !e.isHittable { app.swipeUp(velocity: .slow) } }
 
+    /// iOS hides the keyboard for a moment when a test types, which moves Send. A tap on its old place would hit the delete key.
+    private func send(file: StaticString = #filePath, line: UInt = #line) {
+        let b = see(button("Send"), file: file, line: line)
+        var last = CGRect.zero, still = 0
+        for _ in 0..<40 where still < 4 {
+            still = b.frame == last ? still + 1 : 0
+            last = b.frame
+            usleep(250_000)
+        }
+        b.tap()
+    }
+
     /// Saves a picture where a person can look at it afterwards.
     private func snap(_ name: String) {
         guard let dir = ProcessInfo.processInfo.environment["SHOTS"] else { return }
@@ -179,12 +191,84 @@ final class FlowTests: XCTestCase {
         XCTAssertTrue(button("hold-start").waitForExistence(timeout: 5) || button("set-done").exists)
     }
 
+    // MARK: Outside the app
+
+    private let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+
+    /// What the phone asks the first time, on a simulator that has never run the app.
+    private func allowEverything() {
+        for name in ["Allow", "Always Allow"] where home.buttons[name].exists { home.buttons[name].tap(); sleep(1) }
+    }
+
+    /// The app used to crash here, half a second after every tap on one of its notifications.
+    func testTappingTheRestAlertDoesNotCrash() {
+        launch("session-rest")
+        see(button("Skip rest"))
+        XCUIDevice.shared.press(.home)
+        let alert = home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", "Rest's up")).firstMatch
+        see(alert, 150); snap("rest-alert")
+        alert.tap()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10), "The alert didn't open the app")
+        // A crash takes a moment, and iOS may start the app again after one.
+        sleep(4)
+        XCTAssertEqual(app.state, .runningForeground, "The app closed after the alert was tapped")
+        see(button("all-exercises")); snap("after-alert")
+    }
+
+    /// Pulls the Lock Screen down over whatever is showing.
+    private func pullDownLockScreen() {
+        home.coordinate(withNormalizedOffset: .init(dx: 0.2, dy: 0.001)).press(forDuration: 0.1, thenDragTo: home.coordinate(withNormalizedOffset: .init(dx: 0.2, dy: 0.8)))
+        sleep(2); allowEverything()
+    }
+    /// Presses a button on the workout's card, then waits for the card to show `next`.
+    private func press(_ name: String, then next: String, file: StaticString = #filePath, line: UInt = #line) {
+        see(home.buttons[name].firstMatch, file: file, line: line).tap()
+        see(home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", next)).firstMatch, file: file, line: line)
+    }
+    /// Goes back into the app, which must be the same one that was left, not a restart after a crash.
+    private func checkWorkout(_ value: String, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertNotEqual(app.state, .notRunning, "The app closed", file: file, line: line)
+        app.activate()
+        wait(see(button("all-exercises"), file: file, line: line), value: value, file: file, line: line)
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 5), file: file, line: line)
+    }
+
+    /// Every button, pressed on the real Lock Screen card, with the workout open behind it.
+    func testLockScreenButtonsInTheBackground() {
+        launch("session", ["-sets", "5"]); see(button("all-exercises"))
+        XCUIDevice.shared.press(.home); sleep(2)
+        pullDownLockScreen(); snap("lock-card")
+        press("Done", then: "Skip rest")
+        press("Skip rest", then: "Dumbbell bench press")
+        press("Missed", then: "Set 2 of 3")
+        press("Done", then: "Skip rest"); snap("lock-card-rest")
+        press("Skip rest", then: "Set 3 of 3")
+        checkWorkout("6 of 18 sets done, 2 missed"); snap("after-lock")
+    }
+    func testLockScreenTimerButtons() {
+        launch("session"); see(button("hold-start"))
+        XCUIDevice.shared.press(.home); sleep(2)
+        pullDownLockScreen()
+        press("Start timer", then: "hold")
+        // Done in the three seconds before the hold begins calls it off instead.
+        sleep(6); snap("lock-card-hold")
+        press("Done", then: "Bodyweight squat")
+        checkWorkout("1 of 18 sets done")
+    }
+    func testLockScreenButtonsWithTheAppInFront() {
+        launch("session", ["-sets", "5"]); see(button("all-exercises"))
+        pullDownLockScreen()
+        press("Done", then: "Skip rest")
+        press("Skip rest", then: "Dumbbell bench press")
+        checkWorkout("5 of 18 sets done, 1 missed")
+    }
+
     func testChangeByChatMidWorkout() {
         launch("session", ["-sets", "4"])
         see(button("Coach")).tap()
         let field = see(app.textFields["composer"].exists ? app.textFields["composer"] : app.textViews["composer"].firstMatch)
         field.tap(); field.typeText("my shoulder hurts")
-        button("Send").tap()
+        send()
         see(text("Sorted. Same muscles")); snap("mid-chat")
         app.swipeDown(velocity: .fast)
         if !text("Glute bridge").waitForExistence(timeout: 3) { app.swipeDown(velocity: .fast) }
@@ -214,7 +298,7 @@ final class FlowTests: XCTestCase {
         let field = app.descendants(matching: .any)["composer"].firstMatch
         see(field).tap(); snap("keyboard")
         field.typeText("show me a deadlift")
-        button("Send").tap()
+        send()
         see(text("Drag to spin it round")); snap("movement-card")
         text("Drag to spin it round").tap()
         see(button("tab-today"))
@@ -276,13 +360,13 @@ final class FlowTests: XCTestCase {
         XCTAssertTrue(button("Send").waitForExistence(timeout: 1), "Send appears on the first pick")
         button("Get stronger").tap()
         XCTAssertTrue(button("Send").waitForNonExistence(timeout: 2), "and goes when nothing is picked")
-        button("Get stronger").tap(); button("Send").tap()
+        button("Get stronger").tap(); send()
         see(button("3 days"), 20).tap()
         see(button("Full gym"), 20).tap()
         see(button("Bad knee"), 20).tap(); button("Lower back").tap(); snap("multi")
-        button("Send").tap()
+        send()
         see(button("Work got busy"), 20).tap()
-        button("Send").tap()
+        send()
         see(button("I'm in"), 30); snap("reveal")
         button("I'm in").tap()
         see(button("sew-cloth")); snap("picker")
@@ -296,7 +380,7 @@ final class FlowTests: XCTestCase {
         see(button("Get stronger"), 20)
         let field = see(app.textFields.firstMatch.exists ? app.textFields.firstMatch : app.textViews.firstMatch)
         field.tap(); field.typeText("get stronger please")
-        button("Send").tap()
+        send()
         see(button("3 days"), 20)
     }
 
@@ -334,7 +418,52 @@ final class FlowTests: XCTestCase {
         app.launch()
         see(text("Old answer \(fill - 1)"))
         let box = see(app.descendants(matching: .any)["composer"].firstMatch)
-        box.tap(); box.typeText("What about this week?"); button("Send").tap()
+        box.tap(); box.typeText("What about this week?"); send()
+    }
+
+    /// The day after, what the coach said is still in the chat, but no longer on Today.
+    func testTodayDropsYesterdaysTexts() {
+        chat(#"[[{"type":"text","text":"Full body today, start light."}]]"#, fill: 3)
+        see(text("Full body today, start light"))
+        app.terminate()
+        func open(_ extra: [String]) {
+            app.launchArguments = ["-store", "uichat", "-fakekey", "1", "-mode", "live", "-still", "1"] + extra
+            app.launch()
+            see(button("Today")).tap()
+        }
+        let said = app.descendants(matching: .any)["coach-texts"].firstMatch, line = app.staticTexts["day-line"].firstMatch
+        open([]); see(said)
+        XCTAssertTrue(said.label.contains("Full body today"), said.label)
+        XCTAssertFalse(line.exists)
+        snap("said-today")
+        app.terminate()
+        open(["-ahead", "1"]); see(line)
+        XCTAssertFalse(said.exists, "Yesterday's text is still on Today")
+        snap("day-after")
+        button("Coach").tap(); see(text("Full body today, start light"))
+    }
+
+    /// The day here turns over at 3 AM. An app that's still open then has to turn with it.
+    func testTodayTurnsOverAt3AMWhileOpen() {
+        // A time zone where it's just before 3 AM right now, at least 25 seconds before.
+        let now = Int(Date.now.timeIntervalSince1970), lead = 60 - now % 60 > 25 ? 1 : 2
+        var offset = (3 * 60 - lead - now / 60 % 1440 + 2880) % 1440
+        if offset > 14 * 60 { offset -= 1440 }
+        let zone = String(format: "GMT%@%02d%02d", offset < 0 ? "-" : "+", abs(offset) / 60, abs(offset) % 60)
+        app = XCUIApplication()
+        app.launchArguments = ["-store", "uitest-3am", "-fakekey", "1", "-still", "1", "-mode", "demo", "-demo", "main", "-screen", "today"]
+        app.launchEnvironment["TZ"] = zone
+        app.launch()
+        func weekday(_ minutes: Int) -> String {
+            let f = DateFormatter(); f.dateFormat = "EEEE"; f.timeZone = TimeZone(secondsFromGMT: offset * 60)!
+            return f.string(from: Date(timeIntervalSince1970: Double(now + minutes * 60)))
+        }
+        let said = app.descendants(matching: .any)["coach-texts"].firstMatch
+        see(app.staticTexts[weekday(-24 * 60)].firstMatch); see(said)
+        // Nobody touches the phone.
+        see(app.staticTexts[weekday(0)].firstMatch, 130)
+        see(app.staticTexts["day-line"].firstMatch)
+        XCTAssertFalse(said.exists, "Yesterday's texts are still on Today")
     }
 
     /// Once they've scrolled up to read something, a reply must not move it.
@@ -350,7 +479,7 @@ final class FlowTests: XCTestCase {
         XCTAssertEqual(text(name).frame.minY, before, accuracy: 1, "The reply moved what they were reading")
         // Sending something is a way of saying: take me back down.
         let box = app.descendants(matching: .any)["composer"].firstMatch
-        box.tap(); box.typeText("ok"); button("Send").tap()
+        box.tap(); box.typeText("ok"); send()
         XCTAssertTrue(see(text("You: ok")).isHittable)
     }
 

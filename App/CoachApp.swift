@@ -41,6 +41,16 @@ struct RootView: View {
             else if app.store.isRevealing { PlanReveal().transition(.opacity) }
             else { MainView().transition(.opacity) }
         }
+        // On every screen, setup too.
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if let p = app.store.readProblem {
+                HStack(alignment: .firstTextBaseline, spacing: Space.m) {
+                    Text(p).font(.ui(.footnote)).frame(maxWidth: .infinity, alignment: .leading)
+                    Button("OK") { app.store.dismissReadProblem() }.buttonStyle(.plain).font(.ui(.footnote, .semibold)).frame(minWidth: 44, minHeight: 44).contentShape(.rect)
+                }
+                .padding(.horizontal, Space.page).padding(.top, Space.xs).padding(.bottom, Space.m).background(Color.raised).accessibilityIdentifier("read-problem")
+            }
+        }
         .animation(.reveal, value: app.mode)
         .animation(.reveal, value: app.store.profile.onboarded)
         .animation(.reveal, value: app.store.isRevealing)

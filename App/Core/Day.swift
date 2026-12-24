@@ -32,7 +32,13 @@ struct Day: Hashable, Comparable, Codable, Sendable, CustomStringConvertible {
         key = String(format: "%04d-%02d-%02d", c.year!, c.month!, c.day!)
     }
 
+    #if DEBUG
+    /// `-ahead 1`: the app takes tomorrow for today, to see how things look the day after.
+    private static let ahead = Sandbox.name == nil ? 0 : UserDefaults.standard.integer(forKey: "ahead")
+    static var today: Day { ahead == 0 ? Day(containing: .now) : Day(containing: .now).adding(ahead) }
+    #else
     static var today: Day { Day(containing: .now) }
+    #endif
 
     /// Midday, so daylight saving shifts never change the day.
     var date: Date {

@@ -271,6 +271,85 @@ final class ToolTests: XCTestCase {
         XCTAssertEqual(store.latestTexts(on: t).map(\.text), ["Day off it is."])
     }
 
+    func testTodayOnlyShowsWhatTheCoachSaidToday() async throws {
+        await ok("set_plan", DemoData.due(on: Day.today.weekday))
+        let t = Day.today
+        store.appendChat(ChatMessage(role: .coach, text: "full body today", at: t.start.addingTimeInterval(-1)))
+        XCTAssertEqual(store.latestTexts(on: t), [], "said a second before the day turned over")
+        XCTAssertEqual(store.latestTexts(on: t.adding(-1)).count, 1)
+        // A check-in from yesterday that the app only delivers now.
+        store.saveCheckIn(CheckIn(at: t.start.addingTimeInterval(-3600), message: "Workout tonight?"))
+        XCTAssertEqual(store.deliverCheckIns().count, 1)
+        XCTAssertEqual(store.latestTexts(on: t), [])
+        XCTAssertEqual(store.chat.count, 2, "the chat keeps them")
+        XCTAssertEqual(store.dayLine(on: t), "Full body A today, and 3 more things.")
+        store.appendChat(ChatMessage(role: .coach, text: "Morning."))
+        XCTAssertEqual(store.latestTexts(on: t).map(\.text), ["Morning."])
+    }
+
+    func testATextAboutAWorkoutGoesWhenThePlanDropsIt() async throws {
+        let t = Day.today, rest = t.weekday % 7 + 1
+        func plan(_ day: Int) -> JSON {
+            var p = DemoData.plan, promises = p["promises"]!.array!
+            promises[0]["schedule"] = ["type": "weekdays", "weekdays": [.number(String(day))]]
+            p["promises"] = .array(promises)
+            return p
+        }
+        await ok("set_plan", plan(rest))
+        await ok("set_plan", plan(t.weekday))
+        let old = store.planVersions.last!
+        store.appendChat(ChatMessage(role: .coach, text: "full body today"))
+        XCTAssertEqual(store.latestTexts(on: t).count, 1)
+        // Back to the plan that rests today, by hand on the Plan tab.
+        try store.restorePlan(old.id, byHand: true)
+        XCTAssertFalse(store.due(on: t).contains { $0.commitment.isWorkout })
+        XCTAssertEqual(store.latestTexts(on: t), [])
+        XCTAssertTrue(store.dayLine(on: t)!.hasPrefix("No workout today, "))
+        XCTAssertEqual(store.chat.map(\.text), ["full body today"], "the chat itself is left alone")
+        // And forward again: the text fits again.
+        try store.restorePlan(store.planVersions.last!.id, byHand: true)
+        XCTAssertEqual(store.latestTexts(on: t).count, 1)
+        // The coach moves the workout itself: what it said just before is about that, what it said this morning isn't.
+        let other = Store(records: try RecordStore(name: nil)), tools = Toolbox(store: other, services: ToolServices())
+        _ = await tools.call("set_plan", plan(t.weekday))
+        other.appendChat(ChatMessage(role: .coach, text: "full body today", at: .now.addingTimeInterval(-3600)))
+        other.appendChat(ChatMessage(role: .coach, text: "Resting you today instead."))
+        _ = await tools.call("set_plan", plan(rest))
+        XCTAssertEqual(other.latestTexts(on: t).map(\.text), ["Resting you today instead."])
+    }
+
+    /// A change that leaves today as it was is no reason to drop what the coach said.
+    func testATextStaysWhenThePlanChangesElsewhere() async throws {
+        await ok("set_plan", DemoData.plan)
+        store.appendChat(ChatMessage(role: .coach, text: "Lunch counts.", at: max(.now.addingTimeInterval(-3600), Day.today.start)))
+        store.changePlan(reason: "Other numbers", byHand: true) { $0.nutrition = nil }
+        XCTAssertEqual(store.latestTexts(on: .today).count, 1)
+    }
+
+    func testTheLineForTodayFitsTheDay() async throws {
+        let t = Day.today
+        XCTAssertNil(store.dayLine(on: t), "nothing planned")
+        await ok("set_plan", DemoData.due(on: t.weekday))
+        XCTAssertEqual(store.dayLine(on: t), "Full body A today, and 3 more things.")
+        store.log("train", .kept)
+        XCTAssertEqual(store.dayLine(on: t), "3 things left today.")
+        store.log("protein", .kept); store.log("walk", .missed)
+        XCTAssertEqual(store.dayLine(on: t), "One thing left today.")
+        store.log("sleep", .kept)
+        XCTAssertEqual(store.dayLine(on: t), "Nothing left for today.")
+        for id in ["train", "protein", "walk", "sleep"] { store.log(id, .excused) }
+        XCTAssertEqual(store.dayLine(on: t), "A day off. Nothing counts today.")
+    }
+
+    func testTheDemoCoachFitsTheDay() async throws {
+        for ahead in 0..<7 {
+            let demo = Store(records: try RecordStore(name: nil), isDemo: true), day = Day.today.adding(ahead)
+            _ = await Toolbox(store: demo, services: ToolServices()).call("set_plan", DemoData.plan)
+            DemoData.seedHistory(demo, today: day)
+            XCTAssertEqual(demo.chat[0].text.hasPrefix("full body today"), [1, 3, 5].contains(day.weekday), day.key)
+        }
+    }
+
     func testCheckInsAreHonestAboutNotifications() async throws {
         let soon: JSON = ["at": .string(Dates.iso(.now.addingTimeInterval(86400))), "message": "How'd it go?"]
         let off = await box.call("schedule_check_in", soon)

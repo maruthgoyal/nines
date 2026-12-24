@@ -39,11 +39,21 @@ final class Store {
     }
 
     var saveError: String? { records.lastError }
+    /// Something saved couldn't be read. Stays until they've seen it, and comes back only if there's more.
+    var readProblem: String? { records.unread.isSubset(of: seenUnread) ? nil : records.readProblem }
+    private var seenUnread = Set(UserDefaults.standard.stringArray(forKey: Store.seenKey) ?? [])
+    private static let seenKey = "seen-unreadable" + Sandbox.suffix
+    func dismissReadProblem() {
+        seenUnread.formUnion(records.unread)
+        UserDefaults.standard.set(seenUnread.sorted(), forKey: Self.seenKey)
+    }
 
     private func load() {
         profile = records.one(.profile, as: Profile.self) ?? Profile()
         prefs = records.one(.prefs, as: Prefs.self) ?? Prefs()
         plan = records.one(.plan, as: Plan.self)
+        // Without their profile they'd be sent through setup again. Everything else is still there, so they go on.
+        if records.isUnreadable(.profile, key: "me"), plan != nil || records.isUnreadable(.plan, key: "current") { profile.onboarded = true; profile.committed = true }
         plan?.commitments.fillCloths()
         planVersions = records.all(.planVersion, as: PlanVersion.self)
         entries = Dictionary(records.all(.entry, as: LogEntry.self).map { ($0.id, $0) }, uniquingKeysWith: { $1 })
@@ -73,13 +83,13 @@ final class Store {
     func workout(_ id: String) -> Workout? { plan?.workouts.first { $0.id == id } }
 
     /// Every plan change is versioned, so the coach can be bold and you can go back.
-    func changePlan(reason: String, versioned: Bool = true, _ change: (inout Plan) throws -> Void) rethrows {
+    func changePlan(reason: String, versioned: Bool = true, byHand: Bool = false, _ change: (inout Plan) throws -> Void) rethrows {
         var next = plan ?? Plan(title: "Your plan", summary: "")
         try change(&next)
         next.commitments.fillCloths()
         guard next != plan else { return }
         if versioned, let plan {
-            let v = PlanVersion(reason: reason, plan: plan)
+            let v = PlanVersion(reason: reason, plan: plan, byHand: byHand ? true : nil)
             planVersions.append(v)
             records.put(.planVersion, key: v.id, order: v.date.timeIntervalSince1970, v)
             while planVersions.count > 30 { records.delete(.planVersion, key: planVersions.removeFirst().id) }
@@ -98,9 +108,9 @@ final class Store {
     }
 
     /// Restores content from an old version while keeping the record of what was promised since.
-    func restorePlan(_ versionID: String, today: Day = .today) throws {
+    func restorePlan(_ versionID: String, today: Day = .today, byHand: Bool = false) throws {
         guard let v = planVersions.first(where: { $0.id == versionID }) else { throw StoreError("No plan version with id \(versionID).") }
-        changePlan(reason: "Before going back to an earlier plan") { p in
+        changePlan(reason: "Before going back to an earlier plan", byHand: byHand) { p in
             var old = v.plan
             for i in old.commitments.indices {
                 let wanted = old.commitments[i].schedule(on: today)
@@ -127,8 +137,10 @@ final class Store {
     func engine(today: Day = .today) -> ReliabilityEngine { ReliabilityEngine(commitments: commitments, entries: entries.values, today: today) }
 
     /// Promises due on a day, plus anything already logged that day.
-    func due(on day: Day, today: Day = .today) -> [(commitment: Commitment, outcome: Occurrence.Outcome)] {
-        let e = engine(today: today)
+    func due(on day: Day, today: Day = .today) -> [(commitment: Commitment, outcome: Occurrence.Outcome)] { due(on: day, of: commitments, today: today) }
+
+    private func due(on day: Day, of commitments: [Commitment], today: Day = .today) -> [(commitment: Commitment, outcome: Occurrence.Outcome)] {
+        let e = ReliabilityEngine(commitments: commitments, entries: entries.values, today: today)
         return commitments.compactMap { c in
             if let o = e.occurrences(of: c, in: day...day).first { return (c, o.outcome) }
             if let l = entries["\(c.id)@\(day.key)"] {
@@ -365,10 +377,36 @@ final class Store {
     // MARK: Chat
 
     /// What the coach last said on a day, for Today: up to two texts, and none from before their own last message.
+    /// Texts from another day, or about a day that has since been planned differently, stay in the chat only.
     func latestTexts(on day: Day) -> [ChatMessage] {
         let run = chat.filter { $0.role != .activity }.suffix(8).reversed().prefix { $0.role == .coach && Day(containing: $0.at) == day }
         let off = tookOff(day)
-        return run.filter { !$0.text.isEmpty && (off == nil || $0.at > off!) }.prefix(2).reversed()
+        return run.filter { !$0.text.isEmpty && (off == nil || $0.at > off!) && !isOutdated($0, on: day) }.prefix(2).reversed()
+    }
+
+    /// The plan changed after a text, and other things are due now than when it was said.
+    /// A text from just before the coach's own change is about that change, so it stays.
+    private func isOutdated(_ m: ChatMessage, on day: Day) -> Bool {
+        let later = planVersions.filter { $0.date > m.at }
+        guard let then = later.first?.plan, later.contains(where: { $0.byHand == true || $0.date.timeIntervalSince(m.at) > 600 }) else { return false }
+        func due(_ all: [Commitment]) -> Set<[String?]> { Set(self.due(on: day, of: all).map { [$0.commitment.id, $0.commitment.workoutID] }) }
+        return due(then.commitments) != due(commitments)
+    }
+
+    /// The app's own words for Today while the coach has said nothing that fits.
+    func dayLine(on day: Day) -> String? {
+        let due = due(on: day)
+        guard !due.isEmpty else { return nil }   // the screen already says so
+        if due.allSatisfy({ $0.outcome == .excused }) { return "A day off. Nothing counts today." }
+        let open = due.filter { $0.outcome == .pending }.map(\.commitment)
+        guard !open.isEmpty else { return "Nothing left for today." }
+        guard let train = open.first(where: \.isWorkout) else {
+            let many = open.count > 1
+            return due.contains { $0.commitment.isWorkout } ? (many ? "\(open.count) things left today." : "One thing left today.")
+                : (many ? "No workout today, \(open.count) things left." : "No workout today, one thing left.")
+        }
+        let title = train.workoutID.flatMap(workout)?.title ?? train.title
+        return "\(title) today" + (open.count == 1 ? "." : open.count == 2 ? ", and one more thing." : ", and \(open.count - 1) more things.")
     }
 
     /// When they marked the whole day as not counting, by hand. What was said before that no longer fits.
