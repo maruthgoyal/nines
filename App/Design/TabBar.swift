@@ -3,6 +3,8 @@ import SwiftUI
 /// Four places, in a capsule that floats over all of them.
 struct TabBar: View {
     @Binding var tab: Screen
+    /// Pointed out in the practice run.
+    var lit: Screen?
     @Environment(\.colorScheme) private var scheme
 
     static let tabs: [(screen: Screen, name: String, symbol: String)] = [
@@ -19,7 +21,7 @@ struct TabBar: View {
                         Text(t.name).font(.system(size: 11, weight: on ? .bold : .semibold))
                     }
                     .foregroundStyle(on ? .ink : .inkSoft).frame(maxWidth: .infinity, minHeight: 52)
-                    .background(on ? Color.chosen : .clear, in: .capsule).contentShape(.capsule)
+                    .background(on ? Color.chosen : .clear, in: .capsule).overlay { if lit == t.screen { Capsule().inset(by: 1.5).stroke(Color.ink, lineWidth: 3) } }.contentShape(.capsule)
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(on ? .isSelected : []).accessibilityIdentifier("tab-\(t.screen.rawValue)")

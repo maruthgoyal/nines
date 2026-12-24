@@ -147,6 +147,8 @@ final class Store {
         return commitments.compactMap { c in
             if let o = e.occurrences(of: c, in: day...day).first { return (c, o.outcome) }
             if let l = entries["\(c.id)@\(day.key)"] {
+                // "Three times a week" can go in another day, so today isn't a miss yet.
+                if l.status == .missed, case .timesPerWeek? = c.schedule(on: day) { return (c, .excused) }
                 return (c, l.status == .excused ? .excused : l.status == .missed ? .honestMiss : .kept(l.credit))
             }
             return nil
@@ -159,37 +161,64 @@ final class Store {
         let e = LogEntry(commitmentID: commitmentID, day: day, status: status, fraction: fraction, note: note, source: source)
         entries[e.id] = e
         records.put(.entry, key: e.id, order: e.day.date.timeIntervalSince1970, e)
+        if source != "honest" { forget(commitmentID, on: day) }
     }
     func clearLog(_ commitmentID: String, on day: Day) {
         let id = "\(commitmentID)@\(day.key)"
         entries[id] = nil
         records.delete(.entry, key: id)
+        forget(commitmentID, on: day)
     }
 
-    /// One tap, no questions. Food promises still open today go on the record as honest
-    /// misses. Everything else stays open, because the day isn't over.
+    // MARK: Saying what isn't happening
+
+    /// What one tap on "Today's cooked" would miss: everything still open, or never filled in on a day that's over.
+    /// A workout under way is left out. It has its own Missed and Finish.
+    func missable(on day: Day, today: Day = .today) -> [DayPiece] {
+        pieces(on: day, today: max(day, today)).filter { ($0.outcome == .pending || $0.outcome == .unlogged) && entry($0.id, on: day) == nil && !isRunning($0.commitment) }
+    }
+    func isRunning(_ c: Commitment) -> Bool {
+        guard let s = activeSession, c.isWorkout else { return false }
+        return c.workoutID == nil || c.workoutID == s.workoutID
+    }
+
+    /// Puts open promises on the record as honest misses: all of them, or only the ones named. Nothing already settled is touched.
+    /// Returns what this call changed, so undo can put back exactly that.
     @discardableResult
-    func ownBadDay(on day: Day = .today, note: String? = nil) -> HonestDay {
-        if var existing = honestDays[day] {
-            if let note { existing.note = note; honestDays[day] = existing; records.put(.honestDay, key: existing.id, order: day.date.timeIntervalSince1970, existing) }
-            return existing
-        }
-        var h = HonestDay(day: day, note: note)
-        for c in commitments where c.isNutrition && c.isActive(on: day) && entry(c.id, on: day) == nil {
-            guard due(on: day, today: max(day, .today)).contains(where: { $0.commitment.id == c.id }) else { continue }
-            log(c.id, on: day, .missed, source: "honest")
-            h.createdEntries.append(c.id)
-        }
-        honestDays[day] = h
-        records.put(.honestDay, key: h.id, order: day.date.timeIntervalSince1970, h)
-        return h
+    func ownBadDay(on day: Day = .today, only: [String]? = nil, note: String? = nil) -> [String] {
+        let ids = missable(on: day).map(\.id).filter { only?.contains($0) ?? true }
+        guard !ids.isEmpty || (only == nil && honestDays[day] == nil) || note != nil else { return [] }
+        for id in ids { log(id, on: day, .missed, source: "honest") }
+        var h = honestDays[day] ?? HonestDay(day: day)
+        if let note { h.note = note }
+        h.createdEntries += ids
+        save(h)
+        return ids
     }
 
-    func undoBadDay(on day: Day = .today) {
+    /// Everything the button changed, or only some of it.
+    func undoBadDay(on day: Day = .today, only: [String]? = nil) {
         guard let h = honestDays[day] else { return }
-        for id in h.createdEntries where entry(id, on: day)?.source == "honest" { clearLog(id, on: day) }
-        honestDays[day] = nil
-        records.delete(.honestDay, key: day.key)
+        for id in h.createdEntries where entry(id, on: day)?.source == "honest" && only?.contains(id) ?? true { clearLog(id, on: day) }
+        if only == nil { drop(h) }
+    }
+
+    /// What's still missed from that tap. Empty means the button is back.
+    func cooked(on day: Day = .today) -> [String] { (honestDays[day]?.createdEntries ?? []).filter { entry($0, on: day)?.source == "honest" } }
+
+    /// Taking the last one back takes the whole tap back.
+    private func forget(_ id: String, on day: Day) {
+        guard var h = honestDays[day], h.createdEntries.contains(id) else { return }
+        h.createdEntries.removeAll { $0 == id }
+        if h.createdEntries.isEmpty, h.note == nil { drop(h) } else { save(h) }
+    }
+    private func save(_ h: HonestDay) {
+        honestDays[h.day] = h
+        records.put(.honestDay, key: h.id, order: h.day.date.timeIntervalSince1970, h)
+    }
+    private func drop(_ h: HonestDay) {
+        honestDays[h.day] = nil
+        records.delete(.honestDay, key: h.id)
     }
 
     // MARK: Workout sessions
@@ -314,8 +343,13 @@ final class Store {
 
     private func apply(_ c: Commitment, value: Double?, on day: Day, today: Day) {
         // What a person or the coach said always beats a sensor.
-        if let e = entry(c.id, on: day), e.source != "auto" { return }
+        // Except a miss they called early: getting there after all makes it kept.
+        let called = entry(c.id, on: day).map { $0.source == "honest" && $0.status == .missed } ?? false
+        if let e = entry(c.id, on: day), e.source != "auto", !called { return }
         guard let check = c.check, c.isActive(on: day) else { return }
+        if called {
+            guard let value, let min = check.min, value >= min, check.max == nil || (day < today && value <= check.max!) else { return }
+        }
         guard let value else { return clearLog(c.id, on: day) }
         let over = check.max.map { value > $0 } ?? false
         let reached = check.min.map { value >= $0 } ?? true
@@ -400,7 +434,7 @@ final class Store {
     func dayLine(on day: Day) -> String? {
         let due = due(on: day)
         guard !due.isEmpty else { return nil }   // the screen already says so
-        if due.allSatisfy({ $0.outcome == .excused }) { return "A day off. Nothing counts today." }
+        if isOff(day, due) { return "A day off. Nothing counts today." }
         let open = due.filter { $0.outcome == .pending }.map(\.commitment)
         guard !open.isEmpty else { return "Nothing left for today." }
         guard let train = open.first(where: \.isWorkout) else {
@@ -412,11 +446,15 @@ final class Store {
         return "\(title) today" + (open.count == 1 ? "." : open.count == 2 ? ", and one more thing." : ", and \(open.count - 1) more things.")
     }
 
+    private func isOff(_ day: Day, _ due: [(commitment: Commitment, outcome: Occurrence.Outcome)]) -> Bool {
+        due.allSatisfy { $0.outcome == .excused && entry($0.commitment.id, on: day)?.status != .missed }
+    }
+
     /// When they marked the whole day as not counting, by hand. What was said before that no longer fits.
     /// Telling the coach instead needs nothing here: their message already ends the older texts.
     private func tookOff(_ day: Day) -> Date? {
         let due = due(on: day)
-        guard !due.isEmpty, due.allSatisfy({ $0.outcome == .excused }) else { return nil }
+        guard !due.isEmpty, isOff(day, due) else { return nil }
         return due.compactMap { entry($0.commitment.id, on: day) }.filter { $0.source == "you" }.map(\.loggedAt).max()
     }
 

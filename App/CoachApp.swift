@@ -39,6 +39,8 @@ struct RootView: View {
             if app.mode == nil { WelcomeView().transition(.opacity) }
             else if !app.store.profile.onboarded { InterviewView().transition(.opacity) }
             else if app.store.isRevealing { PlanReveal().transition(.opacity) }
+            // In place of the app rather than over it: hiding the app from VoiceOver as both appeared crashed it.
+            else if let day = app.tour { PracticeRun(day: day, pieces: app.store.pieces(on: day)).transition(.opacity) }
             else { MainView().transition(.opacity) }
         }
         // On every screen, setup too.

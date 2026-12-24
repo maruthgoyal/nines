@@ -107,8 +107,10 @@ struct NinesText: View {
         HStack(alignment: .firstTextBaseline, spacing: 0) {
             var n = -1
             let numbered = digits.map { c -> (Character, Int) in if c != "." { n += 1 }; return (c, n) }
-            ForEach(Array(numbered.enumerated()), id: \.offset) { _, d in
+            // A digit that changes is a new view. Reusing one that had been cloth sometimes left a gap: 88.3 read "8.3".
+            ForEach(Array(numbered.enumerated()), id: \.offset) { i, d in
                 Text(String(d.0)).display(size, .black).foregroundStyle(d.0 != "." && d.1 < sewn ? AnyShapeStyle(Self.bands(d.1)) : AnyShapeStyle(Color.ink))
+                    .id("\(i)\(d.0)\(d.1 < sewn)")
             }
             Text("%").display(size * 0.5, .heavy).foregroundStyle(.ink)
         }

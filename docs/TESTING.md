@@ -21,7 +21,11 @@ All food, body scans, photos, videos, Health readings and calendar events used i
 | Lock Screen | Done, Missed, Skip rest, Start timer, with the app in the background and in front; the number shown is the number logged. Done with the app closed | Tap-through on the real card; closed: seen |
 | Dynamic Island | Small and open | Seen |
 | Rest alert | Arrives on time when another app is open. Opening it doesn't crash the app, which it did in every version up to 0.1.0 (4.1) | Tap-through; with the app closed: seen |
-| Rough day | One tap, Undo, only open food promises, by chat too | Tap-through, live, logic |
+| Can't | One tap on the corner of an open piece misses it and nothing else; never keeps it or starts a workout; a scroll that begins on it logs nothing; Undo; the coach answers once for several taps, and not at all for one taken straight back. Not on a workout under way | Tap-through, logic, seen |
+| Today's cooked | Covers every open promise and says how many; Undo for all or one at a time; a workout under way is left out; the same for the gaps of a day that's over; by chat too | Tap-through, live, logic |
+| Practice run | After setup, from the one-time card for people who had the app before, and from Settings. Saves nothing and tells the coach nothing. Leaves out steps when there are only one or two promises | Tap-through, logic, seen |
+| Plates | Which plates go on for kg and lb, limited pairs, one-ended lifts, weights that can't be made. The app asks before it changes a weight | Logic, tap-through, seen |
+| Sounds | Message and timer sounds play only when their own switch is on, and follow silent mode | Logic, seen |
 | Language | No swearing in the app's text, and the coach stays clean even when asked to swear | Logic, live |
 | Food | From a photo, from words, same again, remove | Live, tap-through |
 | PDFs and web | A made-up body scan report, web search | Live |
@@ -64,8 +68,6 @@ Apple's audit still gives contrast warnings for them, and for text that is part-
 
 - During a workout, text stops growing at the third-largest accessibility size, so the numbers and buttons stay on screen together
 - When rest ends while the phone is locked, the card can take up to a minute to move on by itself
-- On an iPhone 17e in demo mode, the bottom edge of "Rough day" rests in the fade above the tab bar. It scrolls clear
-- "Rough day" logs the day's open food promises only. The rest of the day still counts
 - The live coach needs an internet connection and an Anthropic key
 
 ## Checking the chat for jumps

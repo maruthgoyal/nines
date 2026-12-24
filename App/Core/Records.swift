@@ -161,7 +161,7 @@ extension RecordStore.Kind {
         case .plan: ("your plan", "your plan")
         case .planVersion: ("an earlier plan", "earlier plans")
         case .entry: ("something you logged", "things you logged")
-        case .honestDay: ("a rough day", "rough days")
+        case .honestDay: ("a day you closed early", "days you closed early")
         case .session: ("a workout", "workouts")
         case .food: ("a meal", "meals")
         case .measurement: ("a measurement", "measurements")

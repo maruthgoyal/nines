@@ -37,6 +37,18 @@ final class UpdateTests: XCTestCase {
         Dictionary(uniqueKeysWithValues: try rows(RecordStore(name: name)).map { ("\($0.kind)/\($0.key)", $0.payload) })
     }
 
+    /// What's new starts where it should for someone who had the app before.
+    func testNewSettingsStartWellForPeopleWhoHadTheApp() throws {
+        for s in Self.saved {
+            let r = try rows(RecordStore(name: copy(s.name)))
+            func one<T: Decodable>(_ k: RecordStore.Kind) throws -> T { try JSON.decoder.decode(T.self, from: XCTUnwrap(r.first { $0.kind == k.rawValue }).payload) }
+            let p: Profile = try one(.profile), prefs: Prefs = try one(.prefs)
+            XCTAssertTrue(p.committed)
+            XCTAssertNil(p.toured, "they're asked once about the practice run")
+            XCTAssertTrue(prefs.playsMessageSound)
+        }
+    }
+
     // MARK: Older versions
 
     func testEveryFieldAnOlderVersionSavedIsStillUnderstood() throws {

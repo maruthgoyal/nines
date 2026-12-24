@@ -32,6 +32,9 @@ struct SettingsView: View {
                     brain
                     Button("Erase everything") { confirmWipe = true }.buttonStyle(.admit)
                 }
+                if app.store.profile.committed, app.store.activeSession == nil, !app.store.commitments.isEmpty {
+                    Button("Show me around") { dismiss(); app.startTour() }.buttonStyle(.quiet).accessibilityIdentifier("show-around")
+                }
                 Button("Font licence") { showLicence = true }.buttonStyle(.plain).font(.ui(.footnote)).foregroundStyle(.inkSoft).frame(maxWidth: .infinity, minHeight: 44).contentShape(.rect)
             }
             .padding(.horizontal, Space.page).padding(.top, Space.xl).padding(.bottom, Space.xxl)

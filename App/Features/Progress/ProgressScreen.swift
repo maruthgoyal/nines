@@ -204,7 +204,7 @@ private struct QuiltGrid: View {
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
                 Text(day.friendly).display(20)
-                if app.store.honestDays[day] != nil { Text("Owned a bad day").font(.ui(.footnote)).foregroundStyle(.inkSoft) }
+                if app.store.honestDays[day] != nil { Text("You called it cooked").font(.ui(.footnote)).foregroundStyle(.inkSoft) }
                 Spacer()
                 Button("Close", systemImage: "xmark") { app.quiltDay = nil }.labelStyle(.iconOnly).foregroundStyle(.inkSoft).frame(width: 44, height: 44)
             }

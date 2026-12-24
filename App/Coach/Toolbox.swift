@@ -502,7 +502,7 @@ struct Toolbox {
 
     private var logging: [CoachTool] {
         struct LogPromise: Decodable { var promise_id: String; var day: Day?; var status: String; var fraction: Double?; var note: String? }
-        struct Honest: Decodable { var day: Day?; var note: String?; var undo: Bool? }
+        struct Misses: Decodable { var all: Bool?; var promise_ids: [String]?; var day: Day?; var note: String?; var undo: Bool? }
         struct Food: Decodable { var id: String?; var title: String; var detail: String?; var nutrients: [String: Double]; var estimated: Bool; var at: Date? }
         struct ID: Decodable { var id: String }
         struct Measures: Decodable {
@@ -521,10 +521,26 @@ struct Toolbox {
                 let word = i.status == "clear" ? "Cleared" : i.status.capitalized
                 return .init(activity: (i.status == "kept" ? "checkmark.circle.fill" : "circle.dotted", "\(word): \(c.title)\(d == today() ? "" : ", \(d.friendly.lowercased())")"), about: c.id)
             },
-            CoachTool("log_honest_day", "The same as their '\(HonestDay.label)' button, for when they tell you the day went badly. Puts the day's open food promises on the record as honest misses. The rest stays open, because the day isn't over: use log_promise for anything else they say they missed. undo takes it back. No lecture: owning it is the win.", S.object(["day": Self.day, "note": S.string(), "undo": S.bool()])) { (i: Honest) in
+            CoachTool("log_misses", "Put open promises on the record as honest misses, the same as their Can't and '\(HonestDay.label)' buttons. Name the ones that aren't happening, or set all when the whole day is gone, which covers every kind of promise still open. Settled ones and a workout under way are never touched. undo takes the same ones back. No lecture: saying it is the win.", S.object([
+                "all": S.bool("Everything still open that day."), "promise_ids": S.array(S.string(), "Only these.", min: 1),
+                "day": Self.day, "note": S.string(), "undo": S.bool(),
+            ])) { (i: Misses) in
                 let d = try day(i.day)
-                if i.undo == true { store.undoBadDay(on: d) } else { store.ownBadDay(on: d, note: i.note) }
-                return .init(activity: ("hand.raised", i.undo == true ? "Took that back" : "On the record. Honest day logged"))
+                guard (i.all == true) != (i.promise_ids != nil) else { throw StoreError("Pass either all or promise_ids.") }
+                for id in i.promise_ids ?? [] where store.commitment(id) == nil { throw StoreError("No promise with id \(id).") }
+                @MainActor func names(_ ids: [String]) -> String { ids.compactMap { store.commitment($0)?.title }.joined(separator: ", ") }
+                if i.undo == true {
+                    if let ids = i.promise_ids { for id in ids where store.entry(id, on: d)?.status == .missed { store.clearLog(id, on: d) } } else { store.undoBadDay(on: d) }
+                    return .init(activity: ("arrow.uturn.backward", i.promise_ids.map { "Took back: \(names($0))" } ?? "Took that back"), about: i.promise_ids?.first)
+                }
+                if let ids = i.promise_ids {
+                    let open = Set(store.missable(on: d).map(\.id)), can = ids.filter(open.contains)
+                    guard !can.isEmpty else { throw StoreError("None of those is still open on \(d.key). Use log_promise to change one that's already logged.") }
+                    for id in can { store.log(id, on: d, .missed, note: i.note, source: "honest") }
+                    return .init(["missed": .array(can.map(JSON.string))], activity: ("square.dashed", "Missed: \(names(can))"), about: can.first)
+                }
+                let made = store.ownBadDay(on: d, note: i.note)
+                return .init(["missed": .array(made.map(JSON.string))], activity: ("square.dashed", made.isEmpty ? "Nothing was left open" : "\(made.count) logged as missed"))
             },
             CoachTool("log_food", "Log food or fix a logged one (pass its id). Work out nutrients from a photo, a description, a label or web search. One entry per meal.", S.object([
                 "id": S.string("Only to update an entry."), "title": S.string("Short, e.g. Chicken burrito bowl"),
@@ -715,7 +731,7 @@ struct Toolbox {
             },
             CoachTool("finish_onboarding", "Call once the first plan is saved. Shows the plan reveal, where they commit to it.", S.object([:])) { (_: Empty) in
                 guard store.plan != nil else { throw StoreError("Save a plan with set_plan first.") }
-                store.updateProfile { $0.onboarded = true }
+                store.updateProfile { $0.onboarded = true; if $0.toured == nil { $0.toured = false } }
                 return .init("The plan reveal is on screen. Keep any closing message to one short line.")
             },
         ]

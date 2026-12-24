@@ -20,6 +20,8 @@ struct Profile: Codable, Equatable {
     var onboarded = false
     /// They saw the first plan and said yes to it.
     var committed = false
+    /// The practice run on Today. Missing for people from before it, who are asked once. false means it's still to come.
+    var toured: Bool?
     /// Bar and plates by unit, "kg" or "lb". Missing means the usual ones.
     var racks: [String: Rack]?
     /// How an exercise is loaded, by lowercased name, when the plan itself doesn't say.
@@ -196,7 +198,7 @@ struct LogEntry: Codable, Equatable, Identifiable {
     /// How much was kept when partial, 0…1.
     var fraction: Double?
     var note: String?
-    /// "you", "coach", "workout", "auto" or "honest" for the one-tap button.
+    /// "you", "coach", "workout", "auto" or "honest" for one tap on "Can't" or "Today's cooked".
     var source: String
     var loggedAt = Date.now
 
@@ -209,10 +211,10 @@ struct LogEntry: Codable, Equatable, Identifiable {
     }
 }
 
-/// A bad day they owned up to, on the record.
+/// A day they closed with one tap, on the record.
 struct HonestDay: Codable, Equatable, Identifiable {
     /// What the button on Today says.
-    static let label = "Rough day"
+    static let label = "Today's cooked"
 
     var id: String { day.key }
     var day: Day
