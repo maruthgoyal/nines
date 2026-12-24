@@ -172,7 +172,11 @@ final class FlowTests: XCTestCase {
         see(button("piece-train"))
         XCTAssertFalse(button("cant-train").exists)
         XCTAssertTrue(button("cooked").label.contains("Rest is cooked"), button("cooked").label)
+        // On a small phone it starts out under the bar that leads back to the workout.
+        let bar = see(button("Back to workout"))
+        for _ in 0..<4 where button("cooked").frame.maxY > bar.frame.minY { app.swipeUp(velocity: .slow) }
         button("cooked").tap(); see(text("3 logged as missed")); wait(button("piece-train"), value: "Open")
+        bar.tap(); see(button("all-exercises"))
     }
 
     func testABadDayToldToTheCoach() {
