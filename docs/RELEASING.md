@@ -9,6 +9,7 @@ Everything runs on GitHub's Macs. No cable and no Mac of your own.
 | The label `check-signing` is added to a pull request | A signed build that is not uploaded, to check the Apple setup |
 | Something lands on `main` (other than docs) | All tests, then a signed build goes to TestFlight |
 | Started by hand, Actions > TestFlight > Run workflow | The same, on demand |
+| Started by hand, Actions > Tests > Run workflow | Logic tests, plus all the tap-through tests or just the one you name |
 
 A failed test stops the upload. The build number is the GitHub run number, so it always goes up.
 Raise `MARKETING_VERSION` in `project.yml` for a new version.

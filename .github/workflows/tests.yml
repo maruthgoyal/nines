@@ -12,6 +12,10 @@ on:
         description: Also run the tap-through tests
         type: boolean
         default: true
+      only:
+        description: Run just this tap-through test, such as testSettings
+        type: string
+        default: ''
   workflow_call:
     inputs:
       taps:
@@ -59,10 +63,12 @@ jobs:
 
       - name: Tap-through tests
         if: inputs.taps || contains(github.event.pull_request.labels.*.name, 'all-tests')
+        env:
+          ONLY: ${{ inputs.only }}
         run: |
           xcodebuild test-without-building -project Coach.xcodeproj -scheme Coach \
             -destination "$SIMULATOR" -derivedDataPath build/dd \
-            -parallel-testing-enabled NO -only-testing:CoachUITests -resultBundlePath build/taps.xcresult
+            -parallel-testing-enabled NO "-only-testing:CoachUITests${ONLY:+/FlowTests/$ONLY}" -resultBundlePath build/taps.xcresult
 
       - name: Keep the results of a failed run
         if: failure()

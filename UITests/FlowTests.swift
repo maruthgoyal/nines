@@ -200,8 +200,22 @@ final class FlowTests: XCTestCase {
         for name in ["Allow", "Always Allow"] where home.buttons[name].exists { home.buttons[name].tap(); sleep(1) }
     }
 
+    /// iOS shows no alerts until someone has said yes to them once, and a new simulator never has.
+    private func turnOnNotifications() {
+        launch("settings")
+        see(button("95%"))
+        let connect = button("Connect Notifications")
+        scroll(to: connect)
+        // Already on, from an earlier run.
+        guard connect.exists else { return }
+        connect.tap()
+        if home.buttons["Allow"].waitForExistence(timeout: 8) { home.buttons["Allow"].tap() }
+        XCTAssertTrue(connect.waitForNonExistence(timeout: 8), "Notifications didn't turn on")
+    }
+
     /// The app used to crash here, half a second after every tap on one of its notifications.
     func testTappingTheRestAlertDoesNotCrash() {
+        turnOnNotifications()
         launch("session-rest")
         see(button("Skip rest"))
         XCUIDevice.shared.press(.home)
