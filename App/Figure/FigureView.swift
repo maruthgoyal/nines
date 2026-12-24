@@ -121,6 +121,15 @@ struct FigureStage: View {
     }
 }
 
+/// Draws 3D pictures off screen, one at a time. SceneKit can crash when two renderers are being set up at the same moment.
+enum Pictures {
+    private static let queue = DispatchQueue(label: "pictures", qos: .userInitiated)
+
+    static func draw<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T {
+        await withCheckedContinuation { c in queue.async { c.resume(returning: autoreleasepool(invoking: work)) } }
+    }
+}
+
 /// Just the shape of an exercise at its hardest point, in one colour.
 struct FigureSilhouette: View {
     let movement: Movement
@@ -138,11 +147,15 @@ struct FigureSilhouette: View {
         .task(id: movement.id) {
             if let done = Self.made[movement.id] { image = done; return }
             let movement = movement
-            let made = await Task.detached(priority: .userInitiated) { Self.draw(movement) }.value
+            let made = await Self.picture(movement)
             Self.made[movement.id] = made
             image = made
         }
         .accessibilityHidden(true)
+    }
+
+    nonisolated static func picture(_ m: Movement) async -> UIImage? {
+        await Pictures.draw { draw(m) }
     }
 
     private nonisolated static func draw(_ m: Movement) -> UIImage? {
