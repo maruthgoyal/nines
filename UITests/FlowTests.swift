@@ -179,6 +179,78 @@ final class FlowTests: XCTestCase {
         XCTAssertTrue(button("hold-start").waitForExistence(timeout: 5) || button("set-done").exists)
     }
 
+    // MARK: Outside the app
+
+    private let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+
+    /// What the phone asks the first time, on a simulator that has never run the app.
+    private func allowEverything() {
+        for name in ["Allow", "Always Allow"] where home.buttons[name].exists { home.buttons[name].tap(); sleep(1) }
+    }
+
+    /// The app used to crash here, half a second after every tap on one of its notifications.
+    func testTappingTheRestAlertDoesNotCrash() {
+        launch("session-rest")
+        see(button("Skip rest"))
+        XCUIDevice.shared.press(.home)
+        let alert = home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", "Rest's up")).firstMatch
+        see(alert, 150); snap("rest-alert")
+        alert.tap()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10), "The alert didn't open the app")
+        // A crash takes a moment, and iOS may start the app again after one.
+        sleep(4)
+        XCTAssertEqual(app.state, .runningForeground, "The app closed after the alert was tapped")
+        see(button("all-exercises")); snap("after-alert")
+    }
+
+    /// Pulls the Lock Screen down over whatever is showing.
+    private func pullDownLockScreen() {
+        home.coordinate(withNormalizedOffset: .init(dx: 0.2, dy: 0.001)).press(forDuration: 0.1, thenDragTo: home.coordinate(withNormalizedOffset: .init(dx: 0.2, dy: 0.8)))
+        sleep(2); allowEverything()
+    }
+    /// Presses a button on the workout's card, then waits for the card to show `next`.
+    private func press(_ name: String, then next: String, file: StaticString = #filePath, line: UInt = #line) {
+        see(home.buttons[name].firstMatch, file: file, line: line).tap()
+        see(home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", next)).firstMatch, file: file, line: line)
+    }
+    /// Goes back into the app, which must be the same one that was left, not a restart after a crash.
+    private func checkWorkout(_ value: String, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertNotEqual(app.state, .notRunning, "The app closed", file: file, line: line)
+        app.activate()
+        wait(see(button("all-exercises"), file: file, line: line), value: value, file: file, line: line)
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 5), file: file, line: line)
+    }
+
+    /// Every button, pressed on the real Lock Screen card, with the workout open behind it.
+    func testLockScreenButtonsInTheBackground() {
+        launch("session", ["-sets", "5"]); see(button("all-exercises"))
+        XCUIDevice.shared.press(.home); sleep(2)
+        pullDownLockScreen(); snap("lock-card")
+        press("Done", then: "Skip rest")
+        press("Skip rest", then: "Dumbbell bench press")
+        press("Missed", then: "Set 2 of 3")
+        press("Done", then: "Skip rest"); snap("lock-card-rest")
+        press("Skip rest", then: "Set 3 of 3")
+        checkWorkout("6 of 18 sets done, 2 missed"); snap("after-lock")
+    }
+    func testLockScreenTimerButtons() {
+        launch("session"); see(button("hold-start"))
+        XCUIDevice.shared.press(.home); sleep(2)
+        pullDownLockScreen()
+        press("Start timer", then: "hold")
+        // Done in the three seconds before the hold begins calls it off instead.
+        sleep(6); snap("lock-card-hold")
+        press("Done", then: "Bodyweight squat")
+        checkWorkout("1 of 18 sets done")
+    }
+    func testLockScreenButtonsWithTheAppInFront() {
+        launch("session", ["-sets", "5"]); see(button("all-exercises"))
+        pullDownLockScreen()
+        press("Done", then: "Skip rest")
+        press("Skip rest", then: "Dumbbell bench press")
+        checkWorkout("5 of 18 sets done, 1 missed")
+    }
+
     func testChangeByChatMidWorkout() {
         launch("session", ["-sets", "4"])
         see(button("Coach")).tap()

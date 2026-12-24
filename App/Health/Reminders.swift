@@ -84,12 +84,19 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
         center.add(UNNotificationRequest(identifier: "timer", content: c, trigger: UNTimeIntervalNotificationTrigger(timeInterval: left, repeats: false)))
     }
 
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent n: UNNotification) async -> UNNotificationPresentationOptions {
+    // These take completion handlers on purpose. The async versions finish on a background thread,
+    // and UIKit ends the app for that: every tap on a notification crashed it.
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent n: UNNotification, withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
         // In the app, the chat and the timer already show it.
-        []
+        done([])
     }
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive r: UNNotificationResponse) async {
-        if r.notification.request.identifier != "timer" { await MainActor.run { onOpen?() } }
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive r: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
+        let isTimer = r.notification.request.identifier == "timer"
+        nonisolated(unsafe) let done = done
+        DispatchQueue.main.async {
+            if !isTimer { self.onOpen?() }
+            done()
+        }
     }
 }
 

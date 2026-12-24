@@ -18,9 +18,9 @@ All food, body scans, photos, videos, Health readings and calendar events used i
 | Coach tools | Every tool at least once, with real replies | Live, logic |
 | Changing the plan | Add, drop, pause, move or lift a pause, go back to an earlier version, promises that haven't started keep their dates | Live, scripted, logic |
 | Workouts | Whole workout, early finish, misses, undo, double tap, timers, rest, holds, swaps, shortening, surviving a force quit | Tap-through, live, logic |
-| Lock Screen | Done, Missed, Skip rest, Start timer; the number shown is the number logged | Seen |
+| Lock Screen | Done, Missed, Skip rest, Start timer, with the app in the background and in front; the number shown is the number logged. Done with the app closed | Tap-through on the real card; closed: seen |
 | Dynamic Island | Small and open | Seen |
-| Rest alert | Arrives on time when another app is open | Seen |
+| Rest alert | Arrives on time when another app is open. Opening it doesn't crash the app, which it did in every version up to 0.1.0 (4.1) | Tap-through; with the app closed: seen |
 | Rough day | One tap, Undo, only open food promises, by chat too | Tap-through, live, logic |
 | Language | No swearing in the app's text, and the coach stays clean even when asked to swear | Logic, live |
 | Food | From a photo, from words, same again, remove | Live, tap-through |
