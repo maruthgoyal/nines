@@ -74,6 +74,8 @@ private struct Names: View {
             Text(state.mode == .rest ? "Rest" : state.exercise).display(oneLine ? 18 : 20, .bold).layoutPriority(1)
             if oneLine { Spacer(minLength: 0) }
             Text(detail).font(.ui(.subheadline)).foregroundStyle(.white.opacity(0.7))
+            // The island has no room for it.
+            if !oneLine, !isStale, state.mode == .set, let plates = state.plates { Text(plates).font(.ui(.subheadline, .semibold)) }
         }
         .lineLimit(1).minimumScaleFactor(0.75)
     }

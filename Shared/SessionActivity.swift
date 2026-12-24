@@ -14,6 +14,8 @@ struct SessionActivityAttributes: ActivityAttributes {
         var position: String
         /// "8 × 60 kg" or "45s"
         var target: String
+        /// "20 + 5 each side", when the set is loaded with plates.
+        var plates: String?
         var timerStart: Date?
         var timerEnd: Date?
         /// Set while paused, as "0:32".

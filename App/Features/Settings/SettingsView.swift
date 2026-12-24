@@ -24,6 +24,7 @@ struct SettingsView: View {
                 target
                 if !app.store.pickable.isEmpty { cloths }
                 coach
+                PlatesSettings()
                 connected
                 Memories()
                 if !app.store.isDemo {
@@ -216,7 +217,7 @@ struct SettingsView: View {
 }
 
 /// Rows on a white card, with a hairline between each.
-private struct Rows<Content: View>: View {
+struct Rows<Content: View>: View {
     @ViewBuilder var content: Content
     var body: some View {
         VStack(spacing: 0) {

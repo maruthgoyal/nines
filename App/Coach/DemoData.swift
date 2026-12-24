@@ -57,7 +57,7 @@ enum DemoData {
                     ["name": "Bird dog", "movement": "bird-dog", "sets": [["reps": 8, "side": "each side"]]],
                 ]],
                 ["title": "Main work", "role": "main", "exercises": [
-                    ["name": "Romanian deadlift", "movement": "romanian-deadlift", "cue": "Hips back, not down", "sets": [["count": 3, "reps": 8, "weight": 50, "rest": 120]]],
+                    ["name": "Romanian deadlift", "movement": "romanian-deadlift", "cue": "Hips back, not down", "bar": ["sides": 2], "sets": [["count": 3, "reps": 8, "weight": 50, "rest": 120]]],
                 ]],
                 ["title": "Superset", "role": "main", "alternate": true, "exercises": [
                     ["name": "Dumbbell shoulder press", "movement": "dumbbell-shoulder-press", "sets": [["count": 3, "reps": 10, "weight": 12]]],

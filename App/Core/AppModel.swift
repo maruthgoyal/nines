@@ -93,7 +93,7 @@ final class AppModel {
         coach = CoachEngine(store: store, client: store.isDemo ? DemoModel() : ClaudeClient(key: { Keychain.claudeKey }), services: services)
 
         store.onSession = { [weak self] s in
-            self?.activity.sync(s)
+            self?.activity.sync(s, profile: self?.store.profile ?? Profile())
             self?.reminders.syncTimer(s)
         }
         store.onSessionFinished = { [weak self] s in
@@ -113,7 +113,7 @@ final class AppModel {
         SessionActions.mark = { [weak self] id, done in self?.mark(id, done ? .done : .missed); await self?.activity.settle() }
         SessionActions.skipRest = { [weak self] in try? self?.store.updateSession { $0.timer = nil }; await self?.activity.settle() }
         SessionActions.startHold = { [weak self] id in try? self?.store.updateSession { if $0.current?.id == id { $0.startHold(leadIn: 3) } }; await self?.activity.settle() }
-        activity.sync(store.activeSession)
+        activity.sync(store.activeSession, profile: store.profile)
     }
 
     func open(_ s: Screen) {

@@ -20,6 +20,10 @@ struct Profile: Codable, Equatable {
     var onboarded = false
     /// They saw the first plan and said yes to it.
     var committed = false
+    /// Bar and plates by unit, "kg" or "lb". Missing means the usual ones.
+    var racks: [String: Rack]?
+    /// How an exercise is loaded, by lowercased name, when the plan itself doesn't say.
+    var bars: [String: BarLoad]?
 
     struct Goal: Codable, Equatable, Identifiable {
         var id = newID()
@@ -322,11 +326,13 @@ struct Exercise: Codable, Equatable, Identifiable {
     var movement: String?
     var cue: String?
     var sets: [WorkSet]
+    /// Set when it's loaded with plates. nil means nobody has said.
+    var bar: BarLoad?
     /// Given once a session starts, so its colour stays put when others are swapped or moved.
     var cloth: Cloth?
 
-    init(id: String = newID(), name: String, movement: String? = nil, cue: String? = nil, sets: [WorkSet]) {
-        self.id = id; self.name = name; self.movement = movement; self.cue = cue; self.sets = sets
+    init(id: String = newID(), name: String, movement: String? = nil, cue: String? = nil, sets: [WorkSet], bar: BarLoad? = nil) {
+        self.id = id; self.name = name; self.movement = movement; self.cue = cue; self.sets = sets; self.bar = bar
     }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
@@ -335,6 +341,7 @@ struct Exercise: Codable, Equatable, Identifiable {
         movement = try c.decodeIfPresent(String.self, forKey: .movement)
         cue = try c.decodeIfPresent(String.self, forKey: .cue)
         sets = try c.decode([WorkSet].self, forKey: .sets)
+        bar = try c.decodeIfPresent(BarLoad.self, forKey: .bar)
         cloth = try c.decodeIfPresent(Cloth.self, forKey: .cloth)
     }
 }
