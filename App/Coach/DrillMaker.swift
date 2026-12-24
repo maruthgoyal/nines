@@ -171,10 +171,10 @@ final class DrillMaker {
                         guard wrote else { text("Call write_steps first."); bad = true; break }
                         let a = try input.decode(Animation.self)
                         var d = store.drill(o.name) ?? Drill(name: o.name, steps: [])
-                        d.keys = a.keys; d.gear = a.gear; d.view = a.view
+                        d.keys = a.keys; d.gear = a.gear; d.view = a.view; d.touching = a.touching; d.clear = a.clear
                         if o.again || d.version > 1 { d.version += 1 }
                         let found: [String]
-                        do { _ = try Drill.poses(a.keys); found = d.movement.map { DrillCheck($0).problems } ?? ["There are no keys."] } catch { found = [error.localizedDescription] }
+                        do { _ = try Drill.poses(a.keys); found = d.movement.map { DrillCheck.problems(d, $0) } ?? ["There are no keys."] } catch { found = [error.localizedDescription] }
                         guard found.isEmpty, let m = d.movement else {
                             passed = nil
                             text("It didn't pass. Fix these and send the whole animation again:\n" + found.prefix(8).map { "- " + $0 }.joined(separator: "\n"))
@@ -205,7 +205,7 @@ final class DrillMaker {
     }
 
     private struct Steps: Decodable { var steps: [String]; var primary: [String]; var secondary: [String]? }
-    private struct Animation: Decodable { var keys: [Drill.Key]; var gear: [Drill.Gear]?; var view: Float? }
+    private struct Animation: Decodable { var keys: [Drill.Key]; var gear: [Drill.Gear]?; var view: Float?; var touching: [String]?; var clear: [String]? }
 
     private func opening(_ o: Order) -> [JSON] {
         var s = "The exercise: \(o.name)."
@@ -275,13 +275,15 @@ final class DrillMaker {
                 "type": S.string(oneOf: Drill.Gear.Kind.allCases.map(\.rawValue)), "axis": point, "at": point, "size": point, "hand": S.string(oneOf: ["left", "right"]),
             ], required: ["type"])),
             "view": S.number("Camera angle: 0 in front, 90 from its left side. 60 to 75 for most, 10 to 25 when the movement goes sideways."),
+            "touching": S.array(S.string(oneOf: DrillContact.names), "Parts that rest on the floor or gear at every stop, such as hands and feet in a push-up, or lower_back in a dead bug. Empty when only standing."),
+            "clear": S.array(S.string(oneOf: DrillContact.names), "Parts that are held or lifted clear of it, such as knees in a bear hold. Empty when there are none."),
             "keys": S.array(S.object([
                 "seconds": S.number("Time to get to this key from the one before.", min: 0.1, max: 12),
                 "through": S.bool("Moves on without stopping."), "airborne": S.bool("Jumping or hopping: nothing needs to hold the body up."),
                 "hips": point, "lean": S.number(), "side": S.number(), "turn": S.number(), "spine": S.number(), "twist": S.number(), "neck": S.number(),
                 "hands": hand, "left_hand": hand, "right_hand": hand, "feet": foot, "left_foot": foot, "right_foot": foot,
             ], required: ["seconds"]), min: 1),
-        ], required: ["keys"])),
+        ], required: ["touching", "clear", "keys"])),
         tool("keep", "It's right. Save it.", S.object([:])),
     ]
     private static func tool(_ name: String, _ about: String, _ schema: JSON) -> JSON { ["name": .string(name), "description": .string(about), "input_schema": schema, "eager_input_streaming": true] }
@@ -325,8 +327,14 @@ final class DrillMaker {
     - wall: at [0, 0, z], behind the figure. mat: for floor work.
     There is nothing else, so use the closest: a box for a step, a low box for a machine's platform, a cable for a resistance band. If their plan names a weight, show it.
 
+    # On the floor
+    touching and clear say what rests and what doesn't. They have to agree with your steps, and the poses with both.
+    - What's clear has to look clear: at least 5 cm. A knee rests when its joint is 0.055 up, a palm at 0.035, a lying body's hips at 0.115.
+    - Lower back pressed down, for someone on their back: tip the pelvis with a lean of about -100, then bring the shoulders up with spine 25 or more. A lean of -90 with only the shoulders lifted leaves a gap under the back.
+    - Arms that hold the body up are straight unless the exercise bends them: the palm under its shoulder, and the wrist 0.54 to 0.55 from it.
+
     # What gets checked
-    Hands and feet reach their targets. Joints stay within human limits. No part goes into the floor, gear or another part of the body. Feet on the ground don't slide. Something always holds the body up, and when standing the weight is over the feet: as the hips go back, the chest comes forward. The bar stays clear of the body.
+    Hands and feet reach their targets. Joints stay within human limits. No part goes into the floor, gear or another part of the body. Feet on the ground don't slide. Something always holds the body up, and when standing the weight is over the feet: as the hips go back, the chest comes forward. The bar stays clear of the body. What you list in touching and clear, and what the steps say about the floor, matches the figure.
 
     # Examples from the app
     \(["goblet-squat", "romanian-deadlift", "bulgarian-split-squat", "dumbbell-bench-press", "push-up", "seated-cable-row", "dead-bug", "side-plank"].compactMap { MovementLibrary.movement($0) }.map(example).joined(separator: "\n"))

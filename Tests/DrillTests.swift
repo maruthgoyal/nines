@@ -15,7 +15,7 @@ final class DrillTests: XCTestCase {
         var d = Drill(MovementLibrary.movement(id)!)
         change(&d)
         let all = try JSON(parsing: JSON.encoder.encode(d))
-        return .obj(["keys": all["keys"], "gear": all["gear"], "view": all["view"]])
+        return .obj(["keys": all["keys"], "gear": all["gear"], "view": all["view"], "touching": ["feet"], "clear": []])
     }
     private func maker(_ s: Store, _ replies: [Result<ModelReply, Error>]) -> (DrillMaker, Script) {
         let script = Script(replies)
@@ -87,10 +87,64 @@ final class DrillTests: XCTestCase {
         for d in all {
             let m = try XCTUnwrap(d.movement, d.name)
             XCTAssertNil(MovementLibrary.match(name: d.name), "\(d.name) is built in by now")
-            XCTAssertEqual(DrillCheck(m).problems, [], d.name)
+            XCTAssertEqual(DrillCheck.problems(d, m), [], d.name)
             XCTAssertTrue((3...5).contains(d.steps.count), d.name)
+            for m in d.primary + d.secondary { XCTAssertNotNil(Muscle(rawValue: m), "\(d.name): the coach's tool has no \(m)") }
         }
     }
+
+    /// Holds the coach once drew wrong: the back off the floor while the steps press it down, and knees resting while the steps lift them.
+    func testTheFigureMatchesWhatIsSaidAboutTheFloor() throws {
+        let all = try fixtures()
+        func said(_ name: String, _ change: (inout Drill) -> Void) throws -> String {
+            var d = try XCTUnwrap(all.first { $0.name == name }); change(&d)
+            return DrillCheck.problems(d, try XCTUnwrap(d.movement)).joined(separator: "\n")
+        }
+        let arched: (inout Drill) -> Void = { $0.keys![0].hips = [0, 0.115, 0]; $0.keys![0].lean = -90; $0.keys![0].spine = 22; $0.keys![1].spine = 23.4 }
+        let low: (inout Drill) -> Void = { $0.keys![0].hips![1] = 0.49; $0.keys![0].feet!.at = [0.1, 0.12, -0.735] }
+        XCTAssert(try said("Hollow hold", arched).contains("lower back should rest"))
+        XCTAssert(try said("Bear hold", low).contains("knees should come clear"))
+        // The steps alone are enough, for the ones made before the coach was asked.
+        XCTAssert(try said("Hollow hold") { arched(&$0); $0.touching = nil; $0.clear = nil }.contains("lower back should rest"))
+        XCTAssert(try said("Bear hold") { low(&$0); $0.touching = nil; $0.clear = nil }.contains("knees should come clear"))
+        // Hands that hover, on one side only.
+        XCTAssert(try said("Bear hold") { $0.keys![0].leftHand = .init(at: [0.178, 0.12, 0.185], elbow: [0.4, 0, -1], fingers: [0, -0.12, 1]); $0.touching = ["left_hand"] }.contains("left hands should rest"))
+    }
+
+    func testStepsAreOnlyReadWhenTheySayItOutright() {
+        func read(_ s: String) -> [String] { DrillContact.claims(s).map { "\($0.part.rawValue) \($0.touches ? "down" : "up")" } }
+        XCTAssertEqual(read("Lift your knees just off the floor."), ["knees up"])
+        XCTAssertEqual(read("Lie on your back and press your lower back into the floor."), ["lower_back down"])
+        XCTAssertEqual(Set(read("Lift your shoulders and legs just off it.")), ["shoulders up", "feet up"])
+        XCTAssertEqual(read("Lower until your knees nearly touch the floor."), [])
+        XCTAssertEqual(read("Don't let your hips come off the floor."), [])
+        XCTAssertEqual(read("Push the floor away and stand tall."), [])
+    }
+
+    func testBuiltInExercisesMatchTheirOwnSteps() {
+        for m in MovementLibrary.all { XCTAssertEqual(DrillCheck.contact(m, DrillContact.claims(touching: [], clear: [], steps: m.steps)), [], m.id) }
+    }
+
+    /// Legs the steps call straight stay straight all the way.
+    func testALegRaiseKeepsItsLegsStraight() throws {
+        let m = try XCTUnwrap(MovementLibrary.movement("leg-raise"))
+        for i in 0..<60 {
+            let s = m.pose(at: Double(m.duration) * Double(i) / 60).solve()
+            XCTAssertGreaterThan(simd_distance(s[.thighL].origin, s[.footL].origin), 0.82, "bent at \(i)")
+        }
+    }
+
+    /// `Tools/figure.sh corners` measures the same on the drawn figure.
+    func testTheFigureStaysClearOfTheButtonsBesideIt() throws {
+        for m in MovementLibrary.all + (try fixtures()).compactMap(\.movement) {
+            for size in [CGSize(width: 375, height: 194), CGSize(width: 440, height: 420)] {
+                let corners = [CGRect(x: 8, y: 58, width: 48, height: 48), CGRect(x: size.width - 68, y: 58, width: 60, height: 60)]
+                let r = Framing.room(for: m, in: size, from: size.height < 400 ? 28 : 72, corners: corners)
+                XCTAssertLessThan(r.top, 118, "\(m.id) found no room beside them at \(size)")
+            }
+        }
+    }
+
     private func fixtures() throws -> [Drill] {
         let url = try XCTUnwrap(Bundle(for: DrillTests.self).url(forResource: "drills", withExtension: "json"))
         return try JSON.decoder.decode([Drill].self, from: Data(contentsOf: url))

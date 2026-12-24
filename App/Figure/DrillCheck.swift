@@ -22,7 +22,10 @@ struct DrillCheck {
     private struct Solid { var name: String, low: V3, high: V3 }
 
     /// `held` when the exercise is a position to stay in.
-    init(_ m: Movement) {
+    init(_ m: Movement) { self.init(solidsOf: m); run() }
+
+    /// Only the equipment, without looking at the poses.
+    init(solidsOf m: Movement) {
         movement = m
         solids = m.props.compactMap {
             switch $0 {
@@ -33,7 +36,6 @@ struct DrillCheck {
             default: nil
             }
         }
-        run()
     }
     private let solids: [Solid]
 
@@ -212,6 +214,8 @@ struct DrillCheck {
     private func top(under x: V3) -> [Float] {
         solids.filter { x.x > $0.low.x - 0.06 && x.x < $0.high.x + 0.06 && x.z > $0.low.z - 0.06 && x.z < $0.high.z + 0.06 }.map(\.high.y) + [0]
     }
+    /// The surface nearest below this point.
+    func under(_ x: V3) -> Float { top(under: x).filter { $0 < x.y + 0.03 }.max() ?? 0 }
     private func rests(_ x: V3, _ r: Float) -> Bool { top(under: x).contains { abs(x.y - r - $0) < Allowed.contact } }
     /// Heel, ball and toes of a foot, on the sole.
     private func sole(_ s: Skeleton, _ f: Float) -> [V3] { [V3(0, -Body.ankle, -0.05), V3(0, -Body.ankle, 0.12), V3(0, -Body.ankle + 0.015, 0.18)].map { s[f > 0 ? .footL : .footR].point($0) } }

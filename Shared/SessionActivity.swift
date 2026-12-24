@@ -18,6 +18,8 @@ struct SessionActivityAttributes: ActivityAttributes {
         var plates: String?
         /// "Add 5 each side", during a rest.
         var plateChange: String?
+        /// Hands-free is listening.
+        var micOn: Bool?
         var timerStart: Date?
         var timerEnd: Date?
         /// Set while paused, as "0:32".

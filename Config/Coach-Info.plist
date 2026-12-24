@@ -37,7 +37,7 @@
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Talk to your coach hands-free, and record audio with form check videos.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Turns what you say into a message to your coach.</string>
+	<string>Turns what you say into a message to your coach, or a logged set when you train hands-free.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>UIAppFonts</key>
@@ -48,6 +48,7 @@
 	<array>
 		<string>fetch</string>
 		<string>processing</string>
+		<string>audio</string>
 	</array>
 	<key>UILaunchScreen</key>
 	<dict>

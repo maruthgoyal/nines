@@ -56,6 +56,8 @@ struct Drill: Codable, Equatable {
     var keys: [Key]?
     var gear: [Gear]?
     var view: Float?
+    /// What rests on the floor or gear the whole time, and what's held clear of it. Older ones don't say.
+    var touching: [String]?, clear: [String]?
     /// Changes when it's made again, so nothing keeps showing the old one.
     var version = 1
     /// How many times it was tried and given up on, and why the last time.

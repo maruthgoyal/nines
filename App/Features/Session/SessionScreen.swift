@@ -19,8 +19,10 @@ struct SessionScreen: View {
         .foregroundStyle(Color.ink)
         .animation(.standard, value: finished?.id)
         .sheet(item: $app.sheet) { SheetContent(sheet: $0) }
-        .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
-        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+        .onAppear { UIApplication.shared.isIdleTimerDisabled = true; app.handsFree.cover(app.sheet != nil) }
+        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false; app.handsFree.cover(true) }
+        // The bar can't be seen from a chat or the camera, which may want the microphone too.
+        .onChange(of: app.sheet != nil) { _, up in app.handsFree.cover(up) }
         .onReceive(Timer.publish(every: 0.25, on: .main, in: .common).autoconnect()) { _ in app.tick() }
     }
 
@@ -96,31 +98,27 @@ extension Session {
 
 private extension Session.Step {
     /// "Set 3 of 4, each side, aim for 8 to 10. Knees out, chest tall."
-    var line: String {
+    var line: String { place + (hint.map { " \($0)" } ?? "") }
+    var hint: String? { (exercise.cue ?? block.note).map { $0 + ($0.last?.isPunctuation == true ? "" : ".") } }
+    var place: String {
         let place = ["Set \(number) of \(exercise.sets.count)", self.set.side, self.set.reps == nil && !self.set.isOpenEnded ? nil : self.set.label, self.set.aim, self.set.rpe.map { "RPE \(Fmt.number($0))" }].compactMap { $0 }.joined(separator: ", ")
-        return place + "." + ((exercise.cue ?? block.note).map { " \($0)" + ($0.last?.isPunctuation == true ? "" : ".") } ?? "")
+        return place + "."
     }
 }
 
-/// Content that takes what it needs, under a stage that takes the rest. Scrolls when text is huge.
+/// Content that takes what it needs, under a stage that takes the rest.
 private struct Staged<Stage: View, Details: View, Actions: View>: View {
-    @Environment(\.dynamicTypeSize) private var type
     @ViewBuilder var stage: Stage
     @ViewBuilder var details: Details
     @ViewBuilder var actions: Actions
 
     var body: some View {
-        if type >= .accessibility1 {
-            ScrollView { VStack(spacing: 0) { stage.frame(height: type >= .accessibility3 ? 190 : 260); details } }.ignoresSafeArea(edges: .top)
-                .safeAreaInset(edge: .bottom) { actions.padding(.top, Space.s).background(Color.canvas) }
-        } else {
-            VStack(spacing: 0) {
-                stage.frame(minHeight: 180, maxHeight: .infinity)
-                details.fixedSize(horizontal: false, vertical: true)
-                actions
-            }
-            .ignoresSafeArea(edges: .top)
+        VStack(spacing: 0) {
+            stage.frame(minHeight: 180, maxHeight: .infinity)
+            details.fixedSize(horizontal: false, vertical: true)
+            actions
         }
+        .ignoresSafeArea(edges: .top)
     }
 }
 
@@ -137,45 +135,139 @@ private struct StepView: View {
     private var cloth: Cloth { session.cloths[step.exercise.id] ?? .teal }
     private var loading: Loading? { app.store.profile.loading(set, of: step.exercise) }
 
+    /// The size the name would have if there were room.
+    @ScaledMetric(relativeTo: .largeTitle) private var nameSize: CGFloat = 34
+    /// How much has given way to large text.
+    @State private var given = 0
+
     var body: some View {
+        Group { if type >= .accessibility1 { large } else { usualSize } }
+            .onChange(of: step.id, initial: true) { _, id in waited = app.store.demo(step.exercise) == nil ? id : nil }
+    }
+
+    // MARK: Large text
+
+    /// Reps, weight, Missed and Done stay on the screen whatever the size. What gives way for them, in order: the figure,
+    /// the cue and last time, the name's size, the drawing of the bar, and last the row with the coach. What moved is
+    /// under the buttons, a scroll away.
+    private var large: some View {
+        GeometryReader { g in
+            let inset = g.safeAreaInsets.top, all = g.size.height + inset
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    ViewThatFits(in: .vertical) {
+                        screenful(0, inset); screenful(1, inset); screenful(2, inset); screenful(3, inset); screenful(4, inset); screenful(5, inset)
+                        // Only a very long name on the smallest phone. The buttons still stay.
+                        VStack(spacing: 0) { ScrollView { top(5, inset); words(5) }; bottom(5) }.preference(key: Given.self, value: 5)
+                    }
+                    .frame(height: all, alignment: .top)
+                    VStack(alignment: .leading, spacing: Space.l) {
+                        if given >= 2 {
+                            if let hint = step.hint { Text(hint) }
+                            if let last = lastTime { Text(last).monospacedDigit() }
+                            askHowLoaded
+                        }
+                        if given >= 5, !app.handsFree.isOn { VoiceRow { } }
+                    }
+                    .foregroundStyle(.inkSoft).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Space.page).padding(.vertical, given >= 2 ? Space.l : 0)
+                }
+            }
+            .scrollBounceBehavior(.basedOnSize).ignoresSafeArea(edges: .top)
+            .scrollIndicatorsFlash(trigger: step.id)
+        }
+        .onPreferenceChange(Given.self) { given = $0 }
+    }
+
+    private struct Given: PreferenceKey {
+        static let defaultValue = 0
+        static func reduce(value: inout Int, nextValue: () -> Int) { value = max(value, nextValue()) }
+    }
+
+    private func screenful(_ n: Int, _ inset: CGFloat) -> some View {
+        VStack(spacing: 0) { top(n, inset); words(n); Spacer(minLength: 0); bottom(n) }.preference(key: Given.self, value: n)
+    }
+
+    @ViewBuilder private func top(_ n: Int, _ inset: CGFloat) -> some View {
+        if n > 0, loading != nil {
+            HStack(alignment: .top) { Minimise(ink: cloth.ink, run: minimise); Spacer(); CabinTile(session: session, open: showAll) }
+                .padding(.horizontal, Space.s).padding(.top, inset + Space.xs).background(cloth.floor)
+        } else {
+            let least: CGFloat = n == 0 ? 190 : 150
+            picture(top: 28).frame(minHeight: least, idealHeight: least, maxHeight: .infinity)
+        }
+        band(drawing: n < 4)
+    }
+
+    private func words(_ n: Int) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button { app.sheet = .movement(demo?.id ?? step.exercise.name) } label: { name(n).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect) }
+                .buttonStyle(.plain).accessibilityAddTraits(.isHeader).accessibilityHint("Shows how it's done").accessibilityIdentifier("exercise-name")
+            Text(n < 2 ? step.line : step.place).foregroundStyle(.inkSoft).fixedSize(horizontal: false, vertical: true).padding(.top, Space.xs)
+            target.padding(.vertical, n < 2 ? 22 : Space.s)
+            if n < 2 { askHowLoaded }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Space.page).padding(.top, n < 2 ? Space.xl : Space.m)
+    }
+
+    @ViewBuilder private func name(_ n: Int) -> some View {
+        let text = Text(step.exercise.name).display(34)
+        if n < 3 { text.fixedSize(horizontal: false, vertical: true) } else {
+            let least = min(1, 28 / nameSize)
+            ViewThatFits(in: .horizontal) {
+                ForEach([1, 0.9, 0.8, 0.7, 0.6, 0.5].filter { $0 > least } + [least], id: \.self) { k in Text(step.exercise.name).display(34 * k).lineLimit(1).fixedSize() }
+                Text(step.exercise.name).display(34 * least).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func bottom(_ n: Int) -> some View {
+        VStack(spacing: Space.s) {
+            buttons
+            if n < 5 || app.handsFree.isOn { VoiceRow { if n < 2, let last = lastTime { Text(last).font(.ui(.subheadline)).foregroundStyle(.inkSoft).monospacedDigit() } } }
+        }
+        .padding(.horizontal, Space.page).padding(.bottom, Space.s)
+    }
+
+    @ViewBuilder private var askHowLoaded: some View {
+        if (set.weight ?? 0) > 0, step.exercise.mayUsePlates, app.store.profile.bar(for: step.exercise) == nil { AskHowLoaded(exercise: step.exercise, unit: set.weightUnit ?? "kg").padding(.bottom, Space.l) }
+    }
+
+    // MARK: The usual sizes
+
+    private var usualSize: some View {
         Staged { stage } details: {
-            // At the largest sizes the stage has no room under the figure.
-            if type >= .accessibility1 { band() }
             VStack(alignment: .leading, spacing: 0) {
                 Text(step.exercise.name).display(34).lineLimit(2).minimumScaleFactor(0.7).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
-                Text(step.line).foregroundStyle(.inkSoft).lineLimit(type >= .accessibility1 ? nil : 3).padding(.top, Space.xs)
+                Text(step.line).foregroundStyle(.inkSoft).lineLimit(3).padding(.top, Space.xs)
                 target.padding(.vertical, 22)
-                if (set.weight ?? 0) > 0, step.exercise.mayUsePlates, app.store.profile.bar(for: step.exercise) == nil { AskHowLoaded(exercise: step.exercise, unit: set.weightUnit ?? "kg").padding(.bottom, Space.l) }
+                askHowLoaded
             }
             .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Space.page).padding(.top, Space.xl)
         } actions: {
             VStack(spacing: Space.m) {
                 buttons
-                HStack {
+                VoiceRow {
                     if demo == nil {
                         Button { app.sheet = .movement(step.exercise.name) } label: { Text("See the steps").underline().frame(minHeight: 44).contentShape(.rect) }.buttonStyle(.plain).font(.ui(.subheadline, .medium)).foregroundStyle(.inkSoft)
                     } else if let last = lastTime { Text(last).font(.ui(.subheadline)).foregroundStyle(.inkSoft).monospacedDigit() }
-                    Spacer()
-                    CoachChip { app.sheet = .sessionChat }
                 }
             }
             .padding(.horizontal, Space.page).padding(.bottom, Space.s)
         }
-        .onChange(of: step.id, initial: true) { _, id in waited = app.store.demo(step.exercise) == nil ? id : nil }
     }
 
-    @ViewBuilder private func band(snug: Bool = false) -> some View {
-        if let loading { PlateBand(loading: loading, snug: snug, wanted: set.actualWeight ?? set.weight ?? 0, unit: set.weightUnit ?? "kg", cloth: cloth) { adjust(weight: $0) } }
+    @ViewBuilder private func band(snug: Bool = false, drawing: Bool = true) -> some View {
+        if let loading { PlateBand(loading: loading, snug: snug, drawing: drawing, wanted: set.actualWeight ?? set.weight ?? 0, unit: set.weightUnit ?? "kg", cloth: cloth) { adjust(weight: $0) } }
     }
 
     private var stage: some View {
         GeometryReader { g in
             // On the smallest phones the plates would leave the figure too little room to copy. It then goes up between
             // the buttons in the corners instead of staying under them.
-            let snug = loading != nil && type < .accessibility1 && g.size.height < 400
+            let snug = loading != nil && g.size.height < 400
             VStack(spacing: 0) {
                 picture(top: snug || g.size.height < 300 ? 28 : 72)
-                if type < .accessibility1 { band(snug: snug) }
+                band(snug: snug)
             }
         }
     }
@@ -183,10 +275,13 @@ private struct StepView: View {
     /// One that's finished in the middle of a set waits for the next rest, so nothing jumps while they lift.
     private var demo: Movement? { waited == step.id ? nil : app.store.demo(step.exercise) }
 
+    /// Where Minimise and the block are, on a stage this wide.
+    private static func corners(_ width: CGFloat) -> [CGRect] { [CGRect(x: Space.s, y: 58, width: 48, height: 48), CGRect(x: width - 60 - Space.s, y: 58, width: 60, height: 60)] }
+
     private func picture(top: CGFloat) -> some View {
         ZStack(alignment: .top) {
             if let demo {
-                Button { app.sheet = .movement(demo.id) } label: { FigureStage(movement: demo, cloth: cloth, top: top).contentShape(.rect) }
+                Button { app.sheet = .movement(demo.id) } label: { FigureStage(movement: demo, cloth: cloth, top: top, corners: Self.corners).contentShape(.rect) }
                     .buttonStyle(.plain).accessibilityLabel("\(demo.name) in 3D")
             } else {
                 PatternStage(name: step.exercise.name, cloth: cloth, top: top)
@@ -218,7 +313,13 @@ private struct StepView: View {
     /// Kept with the workout, so the Lock Screen shows and logs the same number.
     private func adjust(reps: Int? = nil, weight: Double? = nil) { try? app.store.updateSession { $0.adjust(step.id, reps: reps, weight: weight) } }
 
-    private var buttons: some View {
+    @ViewBuilder private var buttons: some View {
+        if let c = app.handsFree.choice, c.setID == step.id {
+            HStack(spacing: Space.m) { ForEach([c.a, c.b], id: \.self) { n in Button("\(n) reps") { app.handsFree.choose(n) }.buttonStyle(.cloth(cloth)) } }
+        } else { usual }
+    }
+
+    private var usual: some View {
         HStack(spacing: Space.m) {
             Button("Missed") { app.mark(step.id, .missed) }.buttonStyle(.admit).containerRelativeFrame(.horizontal) { w, _ in w * 0.29 }
             if set.isHold {
@@ -304,7 +405,7 @@ private struct RestView<MenuButton: View>: View {
                     Button("+30 s") { try? app.store.updateSession { $0.extendTimer(by: 30) }; Haptics.tick() }.buttonStyle(.quiet).containerRelativeFrame(.horizontal) { w, _ in w * 0.29 }.accessibilityLabel("Add 30 seconds")
                     Button("Skip rest") { try? app.store.updateSession { $0.timer = nil } }.buttonStyle(.primary)
                 }
-                HStack { Spacer(); CoachChip { app.sheet = .sessionChat } }
+                VoiceRow { }
             }
             .padding(.horizontal, Space.page).padding(.bottom, Space.s)
         }
@@ -353,7 +454,8 @@ private struct HoldView: View {
                     .buttonStyle(AdmitButton(ink: ink)).containerRelativeFrame(.horizontal) { w, _ in w * 0.29 }.accessibilityLabel(paused ? "Resume" : "Pause")
                 Button("Stop here") { try? app.store.updateSession { $0.stopHold() }; Haptics.tap() }.buttonStyle(OnCloth(cloth: cloth))
             }
-            .padding(.bottom, 68)
+            if app.handsFree.isOn { HandsFreeBar().padding(.vertical, Space.s).foregroundStyle(Color.ink) }
+            else { HStack { Spacer(); HeadphonesButton() }.frame(minHeight: 48).padding(.top, Space.m).padding(.bottom, Space.s) }
         }
         .foregroundStyle(ink).padding(.horizontal, Space.page)
         .background(cloth.color.ignoresSafeArea())

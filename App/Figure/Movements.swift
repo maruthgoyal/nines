@@ -512,12 +512,13 @@ enum MovementLibrary {
                          pose { p in
                              p.pelvis = V3(0, 0.115, 0); p.pitch = -90; p.neck = 6
                              let a = deg * .pi / 180
-                             p.feet { s in Limb(at: V3(0.06 * s, 0.115 + sin(a) * 0.84, 0.04 + cos(a) * 0.84), bend: V3(0, cos(a), -sin(a)), pitch: -90 - deg + 130) }
+                             p.feet { s in Limb(at: V3(0.06 * s, 0.115 + sin(a) * 0.848, 0.04 + cos(a) * 0.848), bend: V3(0, cos(a), -sin(a)), pitch: -90 - deg + 130) }
                              p.hands { p, s in Limb(at: V3(0.27 * s, 0.05, 0.1), bend: V3(1 * s, 0, 0)) }
                          }
                      }
-                     return [(0.5, at(6)), (1.3, at(84)), (0.2, at(84)), (1.7, at(6))]
-                 }(), view: 75),
+                     // On the arc a straight leg makes. In a straight line from end to end the knees would bend.
+                     return [(0.5, at(6)), (0.55, at(32)), (0.35, at(58)), (0.5, at(84)), (0.2, at(84)), (0.65, at(58)), (0.45, at(32)), (0.7, at(6))]
+                 }(), view: 75, through: [1, 2, 5, 6]),
         Movement(id: "crunch", name: "Crunch", aliases: ["Bodyweight crunch", "Crunches"], primary: [.core], secondary: [],
                  steps: ["Knees bent, fingertips by your temples.", "Curl your shoulder blades off the floor.", "Exhale at the top. Don't pull your neck."],
                  props: [.mat], keys: {
