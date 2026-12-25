@@ -160,6 +160,21 @@ final class DirectTests: XCTestCase {
         XCTAssertEqual(Wire.paths().count { $0.hasSuffix("register") }, 1, "Apple and Anthropic count these, so it waits before the next")
     }
 
+    /// The pass is fine but the account isn't: Claude turns down the message itself, as when a workspace doesn't allow this model.
+    func testAnAccountThatCantAnswer() async throws {
+        let no = #"{"type":"error","error":{"type":"invalid_request_error","message":"In order to access this model, your organization or workspace must have data retention enabled."}}"#
+        let (c, _, _) = client { $0.host == Self.claude && $0.path == "/v1/messages" ? (400, no) : nil }
+        #if TRYOUT
+        let r = try await c.send(Self.request) { _ in }
+        XCTAssertEqual(r.stopReason, "end_turn")
+        XCTAssertEqual(Wire.said.filter { $0.path == "/v1/messages" }.map(\.pass), ["Bearer pass1", "Bearer " + Wire.me])
+        #else
+        do { _ = try await c.send(Self.request) { _ in }; XCTFail() } catch let e as ClaudeError { XCTAssertEqual(e.localizedDescription, "Your coach is out for a moment. We're on it.") }
+        #endif
+        let told = try await done(1)
+        XCTAssertEqual(told[0]["trouble"]?.string, "our_account"); XCTAssertEqual(told[0]["why"]?.string, "messages 400")
+    }
+
     func testThePassIsKeptAndRenewedWithTheSameKey() async throws {
         _ = client()
         let kept = Locked<ClaudePass.Saved?>(nil)
@@ -182,6 +197,7 @@ final class DirectTests: XCTestCase {
         for s in [401, 402, 403, 404] { let e = ClaudeClient.plain(s, "x", "x"); XCTAssertEqual(e.trouble, "our_account"); XCTAssertNil(e.0.fix, "Signing in again wouldn't help") }
         XCTAssertEqual(ClaudeClient.plain(529, "overloaded_error", "Overloaded").0.localizedDescription, "Your coach is swamped right now. Try again in a minute.")
         XCTAssertEqual(ClaudeClient.plain(400, "invalid_request_error", "thinking blocks").0, .http(status: 400, type: "invalid_request_error", message: "thinking blocks"))
+        XCTAssertFalse(ClaudeError.http(status: 400, type: "x", message: "raw").localizedDescription.contains("raw")); XCTAssertFalse(ClaudeError.stream("raw").localizedDescription.contains("raw"))
     }
 
     func testGuessingHowMuchThereIsToRead() {

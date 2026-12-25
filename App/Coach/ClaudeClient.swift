@@ -37,8 +37,9 @@ enum ClaudeError: LocalizedError, Equatable {
         case .signedOut, .http(401, _, _): "You've been signed out. Sign in again and I'm all yours."
         // Written by our server or by `ClaudeClient.plain`, for the person reading it.
         case .http(402, _, let m), .http(403, _, let m), .http(413, _, let m), .http(429, _, let m), .http(502, _, let m), .http(503, _, let m), .http(529, _, let m): m
-        case .http(let s, _, let m): "Something went wrong on our side (\(s)): \(m)"
-        case .stream(let m): "The reply broke off: \(m)"
+        // Claude's own words are for us, not for them. Our log has the number.
+        case .http: "Something went wrong on our side. Try again in a minute."
+        case .stream: "The reply broke off. Try again?"
         case .incomplete: "The connection dropped before the reply finished."
         }
     }
@@ -104,14 +105,13 @@ struct ClaudeClient: ModelClient {
             do {
                 guard let pass else { return try await stream(Self.prepared(ours.request("POST", "/v1/messages", request.data)), onUpdate: onUpdate) }
                 do { return try await direct(request, pass, ours, onUpdate: onUpdate) } catch let e as Turned {
+                    // The pass ran out early, or Anthropic forgot this phone. A new one settles which.
+                    if e.isPass, !isRenewed { isRenewed = true; continue }
                     #if TRYOUT
                     // Only in the first copy that goes straight to Claude, for the one person who tries it.
                     if e.isRefused { return try await stream(Self.prepared(ours.request("POST", "/v1/messages", request.data)), onUpdate: onUpdate) }
                     #endif
-                    // The pass ran out early, or Anthropic forgot this phone. A new one settles which.
-                    guard e.isPass, !isRenewed else { throw e.plain }
-                    isRenewed = true
-                    continue
+                    throw e.plain
                 }
             } catch let e as ClaudeError where e.isRetryable && attempt < 2 {
                 attempt += 1
@@ -165,7 +165,7 @@ struct ClaudeClient: ModelClient {
                 if status == 401 { await pass.reject(mine) }
                 let (plain, trouble) = Self.plain(status, type, message)
                 await tell(trouble, trouble == nil ? nil : "messages \(status)")
-                throw Turned(plain: plain, isPass: status == 401)
+                throw Turned(plain: plain, isPass: status == 401, isRefused: trouble == "our_account")
             }
             used.value = reply.usage ?? [:]
             await tell(reply.stopReason == "refusal" ? "refusal" : nil)
@@ -190,7 +190,8 @@ struct ClaudeClient: ModelClient {
         }
         if [401, 402, 403, 404].contains(status) || message.contains("credit balance") { return (away, "our_account") }
         if status == 429 || status >= 500 { return (.http(status: 529, type: "overloaded_error", message: swamped), nil) }
-        // The coach starts a fresh thread on some of these, so it needs the words.
+        // The coach starts a fresh thread on some of these, so it needs the words. Any other 400 is ours to fix, like a setting in the Claude Console.
+        if status == 400, !CoachEngine.needsFreshThread(message) { return (away, "our_account") }
         return (.http(status: status, type: type, message: message), nil)
     }
     fileprivate static let swamped = "Your coach is swamped right now. Try again in a minute."

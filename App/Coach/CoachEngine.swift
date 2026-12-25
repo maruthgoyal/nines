@@ -373,7 +373,7 @@ final class CoachEngine {
         }
     }
 
-    private static func needsFreshThread(_ m: String) -> Bool {
+    nonisolated static func needsFreshThread(_ m: String) -> Bool {
         let m = m.lowercased()
         return ["thinking", "too long", "container", "tool_result", "tool_use", "exceed"].contains { m.contains($0) }
     }
