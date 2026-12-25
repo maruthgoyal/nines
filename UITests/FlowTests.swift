@@ -597,6 +597,23 @@ final class FlowTests: XCTestCase {
         XCTAssertTrue((field.value as? String ?? "").hasPrefix("pick days for my workouts:"), "\(field.value ?? "")"); snap("plan-weekly-asked")
     }
 
+    func testEveryDayOnPlanOpens() {
+        launch("plan")
+        func day(_ of: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'day-' AND label BEGINSWITH %@", of)).firstMatch }
+        // Promises and no workout.
+        see(day("Rest day")).tap(); see(app.staticTexts["day-count"]); snap("day-no-workout")
+        let promise = see(button("due-sleep")); XCTAssertGreaterThanOrEqual(promise.frame.height, 44); XCTAssertFalse(button("due-train").exists)
+        promise.tap(); see(app.staticTexts["promise-title"]); snap("day-promise"); button("Back").tap(); see(button("change-day")); button("Back").tap()
+        // A training day, its workout, and how an exercise looks.
+        let train = see(day("Full body")); scroll(to: train); let was = train.frame.minY
+        train.tap(); see(button("due-train")); snap("day-workout"); button("due-train").tap(); see(button("Start workout"))
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'Bodyweight squat'")).firstMatch.tap(); see(button("Check my form")); snap("day-exercise"); button("Close").tap()
+        see(button("Start workout")); app.navigationBars.buttons.firstMatch.tap(); see(button("due-train")); button("Back").tap()
+        see(train); XCTAssertEqual(train.frame.minY, was, accuracy: 2, "Plan is where it was")
+        train.tap(); let change = see(button("change-day")); scroll(to: change); change.tap()
+        let field = see(app.descendants(matching: .any)["composer"].firstMatch); XCTAssertTrue((field.value as? String ?? "").contains("I'd like to"), "\(field.value ?? "")")
+    }
+
     func testADayWithNothingDue() {
         launch("today", ["-rest", "1"])
         let words = app.descendants(matching: .any)["rest-day"].firstMatch

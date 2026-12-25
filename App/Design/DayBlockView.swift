@@ -113,10 +113,11 @@ private struct PieceActions {
         if piece.outcome == .pending {
             if let workout { app.start(workout) } else { app.store.log(id, on: day, .kept); Haptics.sew() }
         } else if undoes { app.takeBack(id, on: day) }
+        else { app.quiltDay = day; app.tab = .progress }
     }
-    /// A finished workout isn't undone by a stray tap.
+    /// A finished workout isn't undone by a stray tap, which shows its day on the quilt instead.
     var undoes: Bool { if case .kept = piece.outcome { workout == nil } else { true } }
-    var hint: String { piece.outcome == .pending ? (workout == nil ? "Marks it kept" : "Starts the workout") : undoes ? "Undoes it" : "" }
+    var hint: String { piece.outcome == .pending ? (workout == nil ? "Marks it kept" : "Starts the workout") : undoes ? "Undoes it" : "Shows the day" }
 
     @ViewBuilder var menu: some View {
         if let workout, piece.outcome == .pending {
@@ -440,19 +441,6 @@ extension AppModel {
         check.source == "food" ? (store.foods(on: day).isEmpty ? nil : store.nutrients(on: day)[check.metric] ?? 0) : store.readings[check.metric]?[day]
     }
 
-    private func amount(_ v: Double, _ metric: String?) -> String {
-        if metric == "sleep_hours" { let m = Int((v * 60).rounded()); return Fmt.minutes(m) }
-        return "\(Fmt.number(v)) \(metric.map(unit) ?? "")".trimmingCharacters(in: .whitespaces)
-    }
-
-    /// "protein_g" → "g"
-    func unit(_ metric: String) -> String {
-        if let t = store.plan?.nutrition?.targets.first(where: { $0.key == metric }) { return t.unit }
-        return switch metric {
-        case "steps": "steps"
-        case "sleep_hours": "hours"
-        case "kcal", "active_kcal": "kcal"
-        default: metric.hasSuffix("_g") ? "g" : metric.hasSuffix("_minutes") ? "min" : metric.hasSuffix("_ml") ? "ml" : ""
-        }
-    }
+    private func amount(_ v: Double, _ metric: String?) -> String { store.amount(v, metric) }
+    func unit(_ metric: String) -> String { store.unit(metric) }
 }

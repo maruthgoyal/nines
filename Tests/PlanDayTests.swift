@@ -91,6 +91,105 @@ final class PlanDayTests: XCTestCase {
         XCTAssertEqual(store.planDay(day(1), today: monday).set, ["train"])
     }
 
+    // MARK: A day's own page
+
+    private func rows(_ n: Int) -> [String] { store.dayPlan(day(n), today: monday).rows.map(\.id) }
+    private func page(_ promise: String, _ n: Int) -> PlanPage? { store.dayPlan(day(n), today: monday).rows.first { $0.id == promise }?.page }
+
+    func testWhatADayListsAndWhereItLeads() async throws {
+        // Food comes first in the plan and last on the page, right above the meals.
+        try await plan([protein, walk, promise("train", "workout", .weekdays([1, 3, 5]), workout: "gym")])
+        XCTAssertEqual(rows(2), ["train", "walk", "protein"]); XCTAssertEqual(rows(1), ["walk", "protein"]); XCTAssertEqual(rows(5), ["protein"])
+        XCTAssertEqual(page("train", 2), .workout("gym", promise: "train", day: day(2)))
+        XCTAssertEqual(page("walk", 2), .promise("walk", day: day(2))); XCTAssertEqual(page("protein", 2), .food)
+        for n in 1...7 { XCTAssertEqual(Set(rows(n)), Set(store.planDay(day(n), today: monday).pieces.map(\.id)), "the row on Plan and its page agree") }
+        store.changePlan(reason: "no food plan") { $0.nutrition = nil }
+        XCTAssertEqual(page("protein", 1), .promise("protein", day: day(1)))
+    }
+
+    func testARestDayHasNothing() async throws {
+        try await plan([promise("train", "workout", .weekdays([1, 3, 5]), workout: "gym")])
+        let d = store.dayPlan(day(1), today: monday)
+        XCTAssertTrue(d.rows.isEmpty && d.weekly.isEmpty && d.meals.isEmpty && d.ahead.isRest)
+    }
+
+    func testEachWorkoutOpensItsOwnAndTheDaysOwnVersion() async throws {
+        try await plan([promise("train", "workout", .weekdays([1, 3]), workout: "gym"), promise("run", "workout", .dates([])), protein])
+        store.changePlan(reason: "days") { p in
+            p.workouts.append(Workout(id: "short", title: "Short gym", minutes: 20, blocks: self.gym.blocks))
+            for i in 0...1 { p.commitments[i].plannedFrom = self.monday; p.commitments[i].setSchedule(.dates([]), from: self.monday) }
+            p.sessions = [PlannedSession(id: "a", promiseID: "train", day: self.day(1), title: "Travel day", note: "Hotel gym only.", workoutID: "short"), PlannedSession(id: "b", promiseID: "run", day: self.day(1), title: "Long run", sport: "running", meters: 16000, distanceUnit: .km),
+                          PlannedSession(id: "c", promiseID: "run", day: self.day(2), title: "Drills")]
+            p.settleSessions(today: self.monday)
+        }
+        let d = store.dayPlan(day(1), today: monday)
+        XCTAssertEqual(d.rows.map(\.id), ["train", "run", "protein"]); XCTAssertEqual(d.rows.map(\.title), ["Travel day", "Long run", "Protein"])
+        XCTAssertEqual(d.rows[0].page, .workout("short", promise: "train", day: day(1)), "never the usual one"); XCTAssertEqual(d.rows[0].line, "1 exercise, about 20 min")
+        XCTAssertEqual(d.rows[1].page, .workout("planned-b", promise: "run", day: day(1))); XCTAssertEqual(d.rows[1].line, "16 km")
+        // A session with nothing in it to start has a small page instead.
+        XCTAssertEqual(page("run", 2), .promise("run", day: day(2))); XCTAssertNil(store.dayPlan(day(2), today: monday).rows.first { $0.id == "run" }?.line)
+    }
+
+    func testAWeeklyPromiseStandsInForTheWorkout() async throws {
+        try await plan([promise("train", "workout", .timesPerWeek(3), workout: "gym"), promise("lift", "workout", .weekdays([3]), workout: "gym"), walk])
+        store.log("train", on: day(0), .kept)
+        let tuesday = store.dayPlan(day(1), today: monday), wednesday = store.dayPlan(day(2), today: monday)
+        XCTAssertEqual(tuesday.rows.map(\.id), ["walk"], "it isn't due on any one day"); XCTAssertEqual(tuesday.weekly.map(\.text), ["Train 2 more times, any days"]); XCTAssertTrue(tuesday.weeklyFirst)
+        XCTAssertEqual(wednesday.rows.map(\.id), ["lift", "walk"]); XCTAssertEqual(wednesday.weekly.count, 1); XCTAssertFalse(wednesday.weeklyFirst)
+    }
+
+    /// Lines come from the plan's numbers, never from the coach's note.
+    func testTheLineIsANumberOrNothing() async throws {
+        var steps = promise("steps", "habit", .weekdays([1, 2, 3, 4, 5])), sleep = promise("sleep", "whatever", .weekdays([1, 2, 3, 4, 5])), food = protein, quiet = walk
+        steps.check = AutoCheck(source: "health", metric: "steps", min: 8000); sleep.check = AutoCheck(source: "health", metric: "sleep_hours", min: 7.5)
+        food.check = AutoCheck(source: "food", metric: "protein_g", min: 150); quiet.detail = "Ten minutes, phone away"
+        try await plan([steps, sleep, food, quiet])
+        XCTAssertEqual(store.dayPlan(day(1), today: monday).rows.map(\.line), ["8,000 steps or more", "7 h 30 or more", nil, "150 g protein"])
+        XCTAssertEqual(store.target(of: { var c = steps; c.check = AutoCheck(source: "health", metric: "steps", max: 500); return c }(), on: day(1)), "up to 500 steps")
+    }
+
+    func testMealsOfTheDayArentPromises() async throws {
+        try await plan([walk])
+        store.mealPlans = [MealPlan(title: "Week", state: .active, meals: [PlannedMeal(day: day(1), label: "Lunch", title: "Chili"), PlannedMeal(day: day(2), title: "Soup")])]
+        let d = store.dayPlan(day(1), today: monday)
+        XCTAssertEqual(d.meals.map(\.title), ["Chili"]); XCTAssertEqual(d.rows.count, 1); XCTAssertEqual(store.planDay(day(1), today: monday).pieces.count, 1)
+        store.mealPlans[0].state = .suggested; XCTAssertTrue(store.dayPlan(day(1), today: monday).meals.isEmpty, "not in use yet")
+    }
+
+    /// The coach swaps the workout of one day in a plan with fixed days, which first has to be written down day by day.
+    func testOneDayTheCoachChanged() async throws {
+        let today = Day.today, box = Toolbox(store: store)
+        func at(_ n: Int) -> Day { today.adding(n) }
+        var train = promise("train", "workout", .weekdays(Set(1...7)), workout: "gym"); train.phases = [.init(from: at(-14), schedule: .weekdays(Set(1...7)))]
+        var steps = walk; steps.phases = [.init(from: at(-14), schedule: .weekdays(Set(1...7)))]
+        let r = await box.call("set_plan", DemoData.plan); XCTAssertFalse(r.isError)
+        let gym = gym; store = Store(records: try RecordStore(name: nil)); store.changePlan(reason: "First") { $0.commitments = [train, steps]; $0.workouts = [gym, Workout(id: "short", title: "Short gym", blocks: gym.blocks)]; $0.sessions = nil }
+        store.changePlan(reason: "One day") { p in
+            p.commitments[0].plannedFrom = today; p.commitments[0].setSchedule(.dates([]), from: today)
+            p.sessions = (0..<14).map { PlannedSession(promiseID: "train", day: at($0), title: $0 == 2 ? "Short gym" : "Gym", workoutID: $0 == 2 ? "short" : "gym") }
+            p.settleSessions(today: today)
+        }
+        XCTAssertEqual((1...7).map { store.isChanged(at($0)) }, [false, true, false, false, false, false, false])
+        XCTAssertEqual(store.dayPlan(at(2)).rows.map(\.id), ["train", "walk"], "it keeps its other promises")
+        XCTAssertEqual(store.dayPlan(at(2)).rows[0].page, .workout("short", promise: "train", day: at(2)))
+    }
+
+    func testACommaTakesOnlyOrdinaryCapitals() {
+        XCTAssertEqual(["Squat, push, pull", "RDL and rows", "Romanian deadlifts", "I pick", "Full-body", "5 rounds", ""].map(\.midSentence), ["squat, push, pull", "RDL and rows", "Romanian deadlifts", "I pick", "full-body", "5 rounds", ""])
+        XCTAssertEqual(Workout(title: "A", focus: "Legs", minutes: 40, blocks: []).outline, "40 min, legs"); XCTAssertEqual(Workout(title: "A", focus: "Legs", blocks: []).outline, "Legs")
+    }
+
+    func testNoScoreUntilSomethingCameDue() async throws {
+        try await plan([promise("walk", "habit", .weekdays([2]), from: 0)])
+        XCTAssertNil(store.engine(today: monday).reliability().rate)
+        XCTAssertNil(store.engine(today: day(1)).reliability().rate, "due today, and the day isn't over")
+        XCTAssertEqual(store.engine(today: day(2)).reliability().rate, 0, "missed is a real 0%")
+    }
+
+    func testWhichDayIsMeant() {
+        XCTAssertEqual(day(0).said(from: monday), "today"); XCTAssertEqual(day(6).said(from: monday), "on Sunday"); XCTAssertEqual(day(7).said(from: monday), "on Monday, Jan 11")
+    }
+
     func testSomeoneWhoDoesntTrain() async throws {
         try await plan([protein, walk])
         let tuesday = store.planDay(day(1), today: monday), saturday = store.planDay(day(5), today: monday)
