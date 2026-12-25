@@ -1,6 +1,6 @@
 # Letting friends in
 
-Everything App Store Connect asks for before people outside the team can test. Nothing here is submitted yet, and nobody is
+Everything App Store Connect asks for before people outside the team can test. Nobody is
 invited until Maruth says so.
 
 ## Test information
@@ -41,6 +41,6 @@ invited until Maruth says so.
 ## On the day
 
 1. Set `FRIENDS_UNTIL` in the mini's `Backend/cloudrun/env.yaml` and deploy, so a plan picked in TestFlight is a full one.
-2. Set a monthly spend limit on the Claude key. Each friend can cost up to `MONTHLY_BUDGET_USD`.
+2. The Claude Console has a spend limit of $50 a month for everyone together. Each friend can cost up to `MONTHLY_BUDGET_USD`.
 3. TestFlight > new external group "Friends" > add the build > submit it for beta review.
 4. Once approved, invite by email. Make no public link: anyone could join and get a full plan.
