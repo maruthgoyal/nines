@@ -122,6 +122,41 @@ With Reduce Motion, crossfade in 0.2 s and draw stitches at once.
 - `Commitment` gains an optional `cloth`. Let the coach set it through the same tool that creates or edits a promise, and let the user change it. If it is missing, use the least used cloth, in table order.
 - Piece order within a day: training first, then plan order. Freeze the order once the day has started so pieces don't move.
 
+## Text the coach writes (2026-12-25)
+
+Maruth on the Food card in Plan: "EXTREMELY verbose and long it's insane". Screens show labels and numbers. Explaining happens in chat.
+
+1. **Every field has a limit, set in the tool.** The tool refuses text that is too long and tells the coach the limit, so it rewrites. The app never cuts the coach's sentence for it.
+
+   | Field | Limit | Lines at the normal size |
+   |---|---|---|
+   | Name of a promise, workout, exercise, meal or target | 28 characters | 1, or 2 inside a quilt piece |
+   | Line under a name, exercise cue | 60 characters | 1, 2 on the SE |
+   | One-line summary on a card | 90 characters | 2 |
+   | Target value, such as "130 g" or "2,100 to 2,500" | 16 characters | 1, never shortened |
+   | Step in a recipe, prep or exercise | 120 characters | 3 |
+   | Guideline on a Details screen | heading 40, text 240 characters | heading always shown, text folded |
+
+2. **A card is a glance.** At most one summary and four rows, and never taller than about a third of the screen at the normal text size. The rest sits behind one "Details" row with a chevron.
+3. **Old or imported text that is too long** shows its first sentence if that fits, otherwise only the heading, with the full text on Details. No "..." in the middle of a thought, no small scrolling areas inside a card, no shrinking the type.
+4. **Safety text is never folded or shortened:** allergies, "Check the label", cooking temperatures, pain and injury limits.
+5. **Say it once.** Leave out what the screen already shows: targets that are in the summary, example meals while a meal plan is in use, promises that are on Today.
+6. At larger text sizes lines wrap and the card may grow. The limits on characters and rows stay.
+7. Chat is the exception: bubbles show in full, and the coach's voice rules keep them short.
+8. Test every screen that shows coach text with each field at its limit, and with old text of 2,000 characters.
+
+### Food in Plan
+
+- It sits below the seven days. The days are the point of the screen.
+- White card, title "Food" in Gabarito 20. Summary in SF 15 inkSoft. Then up to four rows of 44 pt with hairlines: name in SF 16 on the left, value in Gabarito 700, 17 pt, on the right. Protein first unless a promise is about something else. Last row "Details" with a chevron. No cloth, no icons, no bars: progress belongs on Today.
+- With no summary the rows start right under the title. With no targets and no summary the card isn't shown.
+
+### Details
+
+- Same header as a recipe: back chevron, "Food" in Gabarito 32. The summary, then all targets in one card, then "Avoid" with allergies and hated foods, always open.
+- "How your coach is thinking": one row per guideline, heading in SF 16, chevron, folded. A tap opens it in place. More than one can be open.
+- One quiet button at the bottom, "Change it", opens the chat with "change my food plan: " typed in.
+
 ## Accessibility
 
 - Every piece is a button with the promise as its label, the outcome as its value and LogMenu items as custom actions.
