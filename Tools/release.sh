@@ -1,6 +1,6 @@
 #!/bin/bash
-# Signs the app and sends it to TestFlight, once Tools/test.sh has passed on this code. Uses only what's committed on GitHub's main.
-#   Tools/release.sh            sign and send
+# Signs the app and sends it to TestFlight, once its tests have passed. Uses only what's committed on GitHub's main.
+#   Tools/release.sh            sign and send. Runs every test alongside if none have passed here on this code
 #   Tools/release.sh check      sign without testing or sending, to check the Apple setup
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -39,7 +39,6 @@ if [ "$mode" = send ]; then
       echo "Passed at ${commit:0:7}: ${what:-every test}."
     fi
   done < <(cat build/tested 2> /dev/null)
-  [ -n "$passed" ] || stop "No tests have passed here on this code. Run Tools/test.sh with the names of the tap-through tests it touches, or with none for every test."
 fi
 
 # The date and time, so it always goes up.
@@ -48,6 +47,12 @@ out=build/release
 rm -rf "$out"
 mkdir -p "$out"
 xcodegen generate --quiet
+
+testing=
+if [ "$mode" = send ] && [ -z "$passed" ]; then
+  GENERATED=1 Tools/test.sh & testing=$!
+  trap '[ -z "$testing" ] || kill "$testing" 2> /dev/null || true' EXIT
+fi
 
 echo "Building $build for iPhone."
 # Signing only at export means no development certificate is needed. Apple keeps the distribution certificate.
@@ -73,6 +78,11 @@ codesign -d --entitlements - --xml "$out/unpacked/Payload/Coach.app" 2> /dev/nul
 grep -q com.apple.developer.healthkit "$out/entitlements.plist" || stop "The signed app has lost its Apple Health entitlement."
 [ "$(plutil -extract aps-environment raw "$out/entitlements.plist" 2> /dev/null || true)" = production ] || stop "The signed app can't get push notifications. Turn on Push Notifications for the app ID at developer.apple.com and try again."
 [ "$mode" = send ] || { echo "Signed. Nothing was sent."; exit 0; }
+
+if [ -n "$testing" ]; then
+  wait "$testing" || { testing=; stop "The tests failed, so nothing was sent."; }
+  testing=
+fi
 
 echo "Sending."
 plutil -replace destination -string upload "$out/export.plist"

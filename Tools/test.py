@@ -92,7 +92,8 @@ def main(names):
     for old in products.glob("*.xctestrun"): old.unlink()
     with ThreadPoolExecutor() as pool:
         starting = [pool.submit(s.start, bundles) for s in simulators]
-        subprocess.run(["xcodegen", "generate", "--quiet"], check=True)
+        # Tools/release.sh builds from the same project at the same time, and has already made it.
+        if "GENERATED" not in os.environ: subprocess.run(["xcodegen", "generate", "--quiet"], check=True)
         with open("build/build.log", "w") as f:
             built = subprocess.run(["xcodebuild", "build-for-testing", "-project", "Coach.xcodeproj", "-scheme", "Coach", "-derivedDataPath", "build/dd",
                                     "-destination", "generic/platform=iOS Simulator", "ARCHS=arm64"], stdout=f, stderr=subprocess.STDOUT)
