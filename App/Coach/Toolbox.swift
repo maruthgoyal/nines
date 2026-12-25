@@ -665,8 +665,8 @@ struct Toolbox {
                 try store.updateSession { s in
                     switch i.action {
                     case "start_hold":
-                        guard s.current?.set.seconds != nil else { throw StoreError("The current set isn't timed.") }
-                        s.startHold()
+                        guard let c = s.current, c.set.seconds != nil || c.countsUp else { throw StoreError("The current set isn't timed.") }
+                        s.startTimer()
                     case "start_rest":
                         guard let n = i.seconds, n > 0 else { throw StoreError("start_rest needs seconds.") }
                         s.startRest(seconds: n)

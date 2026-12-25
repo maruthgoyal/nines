@@ -158,7 +158,8 @@ private struct SessionBar: View {
                       if let t = s.timer, t.kind == .count {
                         Group { if let so = t.pausedElapsed { Text(Fmt.clock(Int(so))) } else { Text(timerInterval: t.startedAt...Date.distantFuture, countsDown: false) } }.multilineTextAlignment(type.isAccessibilitySize ? .leading : .trailing).frame(width: type.isAccessibilitySize ? nil : 72, alignment: .trailing)
                       } else if let t = s.timer, t.pausedRemaining == nil, t.endsAt > .now {
-                        Text(timerInterval: Date.now...t.endsAt, countsDown: true).multilineTextAlignment(type.isAccessibilitySize ? .leading : .trailing).frame(width: type.isAccessibilitySize ? nil : 64, alignment: .trailing)
+                        // It can run out between the check and here, and a range that ends before it starts is a crash.
+                        Text(timerInterval: min(.now, t.endsAt)...t.endsAt, countsDown: true).multilineTextAlignment(type.isAccessibilitySize ? .leading : .trailing).frame(width: type.isAccessibilitySize ? nil : 64, alignment: .trailing)
                       } else {
                         Text("\(s.doneCount) of \(s.totalCount)").foregroundStyle(.inkSoft).lineLimit(1)
                       }
