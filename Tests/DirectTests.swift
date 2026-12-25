@@ -69,7 +69,7 @@ final class DirectTests: XCTestCase {
         let name = "direct-test-" + UUID().uuidString, d = UserDefaults(suiteName: name)!
         addTeardownBlock { UserDefaults.standard.removePersistentDomain(forName: name) }
         let time = CoachTime(saved: d)
-        return (ClaudeClient(token: { me }, pass: pass(), time: time, server: Wire.session, session: Wire.session), time, d)
+        return (ClaudeClient(token: { me }, pass: pass(), time: time, closed: Locked(.distantPast), server: Wire.session, session: Wire.session), time, d)
     }
     private func pass(_ kept: Locked<ClaudePass.Saved?> = Locked(nil)) -> ClaudePass {
         let key = Data(repeating: 7, count: 32).base64EncodedString()
@@ -160,9 +160,20 @@ final class DirectTests: XCTestCase {
         XCTAssertEqual(Wire.paths().count { $0.hasSuffix("register") }, 1, "Apple and Anthropic count these, so it waits before the next")
     }
 
-    /// The pass is fine but the account isn't: Claude turns down the message itself, as when a workspace doesn't allow this model.
-    func testAnAccountThatCantAnswer() async throws {
+    /// It happened with standard retention switched on. The answer still comes straight from Claude, from the model before.
+    func testAModelThatIsTurnedDown() async throws {
         let no = #"{"type":"error","error":{"type":"invalid_request_error","message":"In order to access this model, your organization or workspace must have data retention enabled."}}"#
+        let (c, _, _) = client { $0.host == Self.claude && $0.path == "/v1/messages" && $0.body.contains("opus-5-6") ? (400, no) : nil }
+        _ = try await c.send(Self.request) { _ in }
+        _ = try await c.send(Self.request) { _ in }
+        let asked = Wire.said.filter { $0.path == "/v1/messages" }
+        XCTAssertEqual(asked.map(\.pass), ["Bearer pass1", "Bearer pass1", "Bearer pass1"], "Nothing goes through our server")
+        XCTAssertEqual(asked.map { $0.body.contains(ClaudeClient.spare) }, [false, true, true], "It doesn't ask again each time")
+    }
+
+    /// The pass is fine but the account isn't: Claude turns down the message itself, whichever model is asked.
+    func testAnAccountThatCantAnswer() async throws {
+        let no = #"{"type":"error","error":{"type":"invalid_request_error","message":"This account can't do that."}}"#
         let (c, _, _) = client { $0.host == Self.claude && $0.path == "/v1/messages" ? (400, no) : nil }
         #if TRYOUT
         let r = try await c.send(Self.request) { _ in }

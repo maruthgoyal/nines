@@ -171,7 +171,7 @@ func LoadConfig(command string, getenv func(string) string) (Config, error) {
 		Claude: ClaudeConfig{
 			Key:            e.str("ANTHROPIC_API_KEY", ""),
 			BaseURL:        e.str("ANTHROPIC_BASE_URL", "https://api.anthropic.com"),
-			Models:         strings.Split(e.str("CLAUDE_MODELS", "claude-opus-5-6"), ","),
+			Models:         strings.Split(e.str("CLAUDE_MODELS", "claude-opus-5-6,claude-opus-5-5"), ","),
 			TrialMicros:    e.dollars("TRIAL_BUDGET_USD", "2"),
 			MonthlyMicros:  e.dollars("MONTHLY_BUDGET_USD", "12"),
 			TrialDayMicros: e.dollars("TRIAL_DAILY_USD", "5"),
