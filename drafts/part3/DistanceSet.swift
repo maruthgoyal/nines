@@ -95,7 +95,7 @@ struct CountUpView: View {
         let place = step.exercise.sets.count > 1 ? "Set \(step.number) of \(step.exercise.sets.count), \(amount)" : amount
         return [place, step.hint.map { place.isEmpty ? $0 : $0.lowercasedFirst }].compactMap { $0 }.joined(separator: ", ")
     }
-    private func spoken(_ s: Int) -> String { [s >= 3600 ? "\(s / 3600) hours" : nil, "\(s / 60 % 60) minutes", s < 3600 ? "\(s % 60) seconds" : nil].compactMap { $0 }.joined(separator: " ") }
+    private func spoken(_ s: Int) -> String { Duration.seconds(s).formatted(.units(allowed: s < 3600 ? [.minutes, .seconds] : [.hours, .minutes], width: .wide)) }
 }
 
 // MARK: - How far it really was

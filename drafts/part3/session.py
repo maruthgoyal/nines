@@ -119,7 +119,7 @@ ed('App/Features/Session/SessionScreen.swift',[
         // At the largest sizes there isn't room for words beside the number.
         let layout = load != nil && type >= .accessibility1 ? AnyLayout(VStackLayout(spacing: Space.m)) : AnyLayout(HStackLayout(alignment: load == nil ? .top : .center, spacing: Space.m))
         return Group { if step.countsUp { EffortTarget(set: set) } else { layout {'''),
-('''(alignment: .top, spacing: Space.m) {
+('''alignment: .top, spacing: Space.m) {
             if set.reps != nil || set.isOpenEnded {''','''
             if set.reps != nil || set.isOpenEnded {'''),
 ('''up: { adjust(weight: load(true) ?? w + jump) })
