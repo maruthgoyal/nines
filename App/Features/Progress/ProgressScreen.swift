@@ -31,7 +31,7 @@ struct ProgressScreen: View {
                 }
                 .onChange(of: app.quiltDay, initial: true) { _, d in if d != nil { withAnimation { scroll.scrollTo("quilt", anchor: .center) } } }
             }
-            .onCanvas()
+            .onCanvas().underBar()
             .toolbarVisibility(.hidden, for: .navigationBar)
             .navigationDestination(for: String.self) { PromiseDetail(id: $0) }
         }
@@ -324,9 +324,9 @@ private struct PromiseDetail: View {
                     }
                     .background(Color.surface, in: .corner(.card))
                 }
-                .padding(Space.l)
+                .padding(Space.l).padding(.bottom, Space.l)
             }
-            .onCanvas()
+            .onCanvas().underBar()
             .navigationTitle(c.title.label()).navigationBarTitleDisplayMode(.inline)
         }
     }
@@ -372,9 +372,9 @@ struct SessionDetail: View {
                     }
                 }
             }
-            .padding(Space.l)
+            .padding(Space.l).padding(.bottom, Space.l)
         }
-        .onCanvas()
+        .onCanvas().underBar()
         .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Delete workout", systemImage: "trash") { confirm = true } } }
         .confirmationDialog("Delete this workout?", isPresented: $confirm, titleVisibility: .visible) {
             Button("Delete", role: .destructive) { app.store.deleteSession(session.id); dismiss() }

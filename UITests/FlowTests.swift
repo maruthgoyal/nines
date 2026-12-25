@@ -604,6 +604,32 @@ final class FlowTests: XCTestCase {
         XCTAssertFalse(app.descendants(matching: .any)["day-line"].exists); XCTAssertFalse(button("cooked").exists); snap("today-rest")
     }
 
+    /// Scrolls a page to its very end and checks that its last button stands clear of the bar.
+    private func endIsClear(_ last: XCUIElement, _ when: String, bar: XCUIElement? = nil, line: UInt = #line) {
+        see(last, line: line)
+        var y = CGFloat.infinity
+        for _ in 0..<25 where last.frame.maxY != y { y = last.frame.maxY; app.swipeUp(velocity: .fast) }
+        let top = (bar ?? button("tab-plan")).frame.minY
+        XCTAssertLessThanOrEqual(last.frame.maxY, top - 20, "\(when): the end of the page is at \(last.frame.maxY), the bar at \(top)", line: line)
+        snap("end-" + when.replacingOccurrences(of: " ", with: "-"))
+    }
+
+    func testTheEndOfAPageStandsClearOfTheBar() {
+        continueAfterFailure = true
+        launch("plan"); let last = button("Change something")
+        endIsClear(last, "opened on Plan")
+        // The bar leaves for the keyboard and comes back.
+        button("tab-coach").tap(); see(app.descendants(matching: .any)["composer"].firstMatch).tap(); see(app.keyboards.firstMatch)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.32)).tap()
+        see(button("tab-plan")).tap(); endIsClear(last, "after typing in chat")
+        // A page pushed on top, and back.
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Full body B'")).firstMatch.tap(); see(button("Start workout"))
+        XCTAssertLessThanOrEqual(button("Start workout").frame.maxY, button("tab-plan").frame.minY, "Start workout is behind the bar"); snap("end-pushed")
+        button("Start workout").tap(); let less = see(button("Minimise")); less.tap()
+        let running = see(button("Back to workout")); snap("end-pushed-running")
+        app.navigationBars.buttons.firstMatch.tap(); endIsClear(last, "with a workout running", bar: running)
+    }
+
     func testSettings() {
         launch("settings")
         see(button("95%")).tap()

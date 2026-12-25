@@ -244,7 +244,7 @@ struct RoadScreen: View {
                 }
                 .padding(.bottom, Space.xxl)
             }
-            .onCanvas().toolbarVisibility(.hidden, for: .navigationBar)
+            .onCanvas().underBar().toolbarVisibility(.hidden, for: .navigationBar)
             .onAppear {
                 guard !opened else { return }
                 opened = true

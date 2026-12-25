@@ -88,7 +88,7 @@ struct FoodDetails: View {
             }
             .padding(.horizontal, Space.page).padding(.top, Space.s).padding(.bottom, Space.xxl)
         }
-        .onCanvas().toolbarVisibility(.hidden, for: .navigationBar)
+        .onCanvas().underBar().toolbarVisibility(.hidden, for: .navigationBar)
     }
 
     private func section(_ title: String, @ViewBuilder _ body: () -> some View) -> some View {

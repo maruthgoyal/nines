@@ -35,7 +35,7 @@ struct PlanView: View {
                 }
                 .padding(.top, Space.s).padding(.bottom, Space.xxl)
             }
-            .onCanvas()
+            .onCanvas().underBar()
             .toolbarVisibility(.hidden, for: .navigationBar)
             .navigationDestination(for: Workout.self) { WorkoutDetail(id: $0.id) }
             .confirmationDialog("Go back to this plan?", isPresented: Binding(get: { restoring != nil }, set: { if !$0 { restoring = nil } }), titleVisibility: .visible, presenting: restoring) { v in
@@ -64,7 +64,7 @@ struct PlanView: View {
     /// A promise that can go on any day of the week, above the week it counts for.
     private func line(_ l: WeekLine) -> some View {
         Button { app.ask(l.ask) } label: {
-            HStack(spacing: Space.s) {
+            HStack(alignment: type >= .accessibility1 ? .firstTextBaseline : .center, spacing: Space.s) {
                 Swatch(cloth: l.commitment.cloth ?? .teal, sewn: .open, size: 20)
                 Text(l.text).font(.ui(.subheadline)).foregroundStyle(.inkSoft).multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
@@ -191,7 +191,8 @@ struct WorkoutDetail: View {
                 .padding(.horizontal, Space.l).padding(.bottom, Space.xl)
             }
             .onCanvas()
-            .fades().safeAreaInset(edge: .bottom) { Button("Start workout") { app.start(w) }.buttonStyle(.cloth(app.store.commitments.first { $0.workoutID == w.id }?.cloth ?? .teal)).padding(.horizontal, Space.page).padding(.vertical, Space.s).pinned() }
+            .fades().safeAreaInset(edge: .bottom, spacing: 0) { Button("Start workout") { app.start(w) }.buttonStyle(.cloth(app.store.commitments.first { $0.workoutID == w.id }?.cloth ?? .teal)).padding(.horizontal, Space.page).padding(.top, Space.s).padding(.bottom, Space.m).pinned() }
+            .underBar()
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Change this workout", systemImage: "square.and.pencil") { app.ask("In \(w.title.label()), I'd like to ") } } }
         }
     }

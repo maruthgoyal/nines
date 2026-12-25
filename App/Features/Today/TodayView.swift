@@ -41,7 +41,7 @@ struct TodayView: View {
             }
             .padding(.top, Space.xs).padding(.bottom, Space.xl)
         }
-        .onCanvas()
+        .onCanvas().underBar()
     }
 
     private func header(_ today: Day) -> some View {

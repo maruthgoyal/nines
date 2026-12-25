@@ -46,7 +46,7 @@ struct ClothPicker: View {
             .padding(.vertical, Space.l)
         }
         .onCanvas()
-        .fades().safeAreaInset(edge: .bottom) {
+        .fades().safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: Space.xs) {
                 Button("Sew it in") { sew(cloth) }.buttonStyle(.cloth(cloth)).accessibilityIdentifier("sew-cloth")
                 if ids.count > 1 { Button("Keep your picks", action: done).font(.ui(.headline)).foregroundStyle(.inkSoft).frame(minHeight: 44) }

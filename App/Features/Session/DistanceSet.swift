@@ -199,7 +199,7 @@ struct HowFarView: View {
             .padding(.horizontal, Space.page).padding(.vertical, Space.xl)
         }
         .scrollBounceBehavior(.basedOnSize).scrollDismissesKeyboard(.interactively)
-        .fades().safeAreaInset(edge: .bottom) {
+        .fades().safeAreaInset(edge: .bottom, spacing: 0) {
             Button("Save") { save(meters > 0 ? meters : nil) }.buttonStyle(.cloth(cloth)).disabled(hasDistance ? meters <= 0 : seconds <= 0).padding(.horizontal, Space.page).padding(.vertical, Space.s).pinned().accessibilityIdentifier("save-effort")
         }
         .foregroundStyle(Color.ink)

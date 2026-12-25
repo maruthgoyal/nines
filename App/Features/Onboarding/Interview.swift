@@ -67,7 +67,7 @@ struct PlanReveal: View {
             }
             .padding(Space.xl)
         }
-        .fades().safeAreaInset(edge: .bottom) {
+        .fades().safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: Space.s) {
                 Button("I'm in") {
                     Haptics.tap()

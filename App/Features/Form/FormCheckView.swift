@@ -28,7 +28,7 @@ struct FormCheckView: View {
             .scrollDismissesKeyboard(.interactively)
             .onCanvas()
             .toolbarVisibility(.hidden, for: .navigationBar)
-            .fades(!stills.isEmpty).safeAreaInset(edge: .bottom) {
+            .fades(!stills.isEmpty).safeAreaInset(edge: .bottom, spacing: 0) {
                 if !stills.isEmpty { Button("Ask my coach") { send() }.buttonStyle(.primary).padding(.horizontal, Space.page).padding(.vertical, Space.s).pinned().disabled(exercise.isEmpty || app.coach.isWorking) }
             }
             .onChange(of: picked) { _, p in

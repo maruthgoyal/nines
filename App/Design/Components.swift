@@ -50,6 +50,29 @@ extension View {
     func onCanvas() -> some View { foregroundStyle(Color.ink).background(Color.canvas.ignoresSafeArea()) }
 }
 
+extension EnvironmentValues {
+    /// How much of the bottom of the screen the floating bar takes, home indicator included. Nothing while it's away.
+    @Entry var barHeight: CGFloat = 0
+}
+
+extension View {
+    /// Outermost on every scrolling page under the floating bar, so its end and its pinned buttons stand clear of it.
+    /// Its content brings its own air at the end, `Space.xl` or more.
+    func underBar() -> some View { modifier(UnderBar()) }
+}
+
+/// A page in a navigation stack isn't told about the bar, and one outside a stack is. This adds only what's missing.
+struct UnderBar: ViewModifier {
+    @Environment(\.barHeight) private var bar
+    @State private var given: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: max(0, bar - given)).allowsHitTesting(false).accessibilityHidden(true) }
+            .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { given = $0 }
+    }
+}
+
 struct FadesBelow: ViewModifier {
     let on: Bool
     @State private var more = false

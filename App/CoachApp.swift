@@ -66,6 +66,8 @@ struct MainView: View {
     @Environment(AppModel.self) private var app
     @State private var typing = false
     @State private var visited: Set<Screen> = []
+    @State private var bar: CGFloat = 0
+    private var showsBar: Bool { !typing && !(app.onRecipe && app.tab == .plan) }
     private let clock = Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()
 
     var body: some View {
@@ -79,13 +81,15 @@ struct MainView: View {
                 }
             }
         }
+        .environment(\.barHeight, showsBar ? bar : 0)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if !typing, !(app.onRecipe && app.tab == .plan) {
+            if showsBar {
                 VStack(spacing: Space.s) {
                     SessionBar()
                     TabBar(tab: $app.tab)
                 }
                 .padding(.top, Space.xs)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height + $0.safeAreaInsets.bottom } action: { bar = $0 }
                 // Content fades out under the bar instead of showing cut in half around it.
                 // Not on Coach: the message box sits there, and brings its own.
                 .background(alignment: .top) {

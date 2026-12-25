@@ -12,7 +12,7 @@ struct GroceriesScreen: View {
             if let p = app.store.mealPlan { content(p, p.groceries).padding(.horizontal, Space.page).padding(.bottom, Space.xxl) }
             else { Text("No meal plan, so nothing to buy.").foregroundStyle(.inkSoft).padding(Space.page) }
         }
-        .scrollDismissesKeyboard(.interactively).onCanvas().toolbarVisibility(.hidden, for: .navigationBar)
+        .scrollDismissesKeyboard(.interactively).onCanvas().underBar().toolbarVisibility(.hidden, for: .navigationBar)
     }
 
     private func content(_ p: MealPlan, _ g: Groceries) -> some View {
