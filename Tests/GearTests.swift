@@ -83,6 +83,12 @@ final class GearTests: XCTestCase {
         says(try problems(drill([behind], hands: .init(at: [0.05, 1.2, 0.3], elbow: [0.6, -0.5, -1]))), "band goes")
     }
 
+    /// A shin is thin, so a band right through it is never very deep.
+    func testABandThroughAThinLimbIsCaught() throws {
+        let across = Drill.Gear(type: .band, path: [.init(at: [-0.7, 0.3, 0]), .init(on: "left_ankle")])
+        says(try problems(drill([across])), "right shin")
+    }
+
     func testGearWithAPieceMissingSaysSo() throws {
         says(try problems(drill([.init(type: .band, path: [.init(on: "left_hand")])])), "at least 2 places")
         says(try problems(drill([.init(type: .band)])), "at least 2 places")

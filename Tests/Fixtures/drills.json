@@ -903,7 +903,7 @@
  {
   "name": "Banded ankle push-out",
   "steps": [
-   "Sit tall, band tied to a post beside you and around one foot.",
+   "Sit tall, band tied to a post in front of the other foot and around this one.",
    "Turn that foot out against the band.",
    "Come back slowly."
   ],
@@ -927,13 +927,13 @@
     "path": [
      {
       "at": [
-       -0.7,
+       -0.55,
        0.1,
-       0.45
+       0.72
       ]
      },
      {
-      "on": "left_ankle"
+      "on": "left_foot"
      }
     ]
    }
@@ -950,7 +950,7 @@
      "at": [
       0.12,
       0.08,
-      0.42
+      0.3
      ],
      "knee": [
       0.05,
@@ -990,7 +990,7 @@
     "seconds": 1,
     "left_foot": {
      "at": [
-      0.17,
+      0.2,
       0.1,
       0.44
      ],
@@ -999,7 +999,7 @@
       1,
       0.6
      ],
-     "toes_out": 24
+     "toes_out": 30
     }
    },
    {

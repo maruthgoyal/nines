@@ -224,7 +224,8 @@ struct DrillCheck {
             let line = Capsule(name: "band", a: a, b: b, r: 0.006)
             for c in parts where !holds(c.name) {
                 let deep = c.r + line.r - Self.gap(c, line)
-                if deep > Allowed.flesh { add("band-\(c.name)", deep, "The band goes \(cm(deep)) into the \(c.name) \(when). It runs straight from \(at(a)) to \(at(b)).") }
+                // A thin limb is run right through long before the band is that deep.
+                if deep > min(Allowed.flesh, c.r * 0.6) { add("band-\(c.name)", deep, "The band goes \(cm(deep)) into the \(c.name) \(when). It runs straight from \(at(a)) to \(at(b)).") }
             }
         }
     }

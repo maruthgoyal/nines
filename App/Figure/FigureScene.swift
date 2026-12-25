@@ -323,7 +323,7 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
         case .wall(let z):
             // One in front of the body lets it show through.
             let n = node(SCNBox(width: 1.7, height: 1.75, length: 0.05, chamferRadius: 0.02), material(look.pad, rough: 0.9), at: V3(0, 0.875, z + (z > 0 ? 0.025 : -0.025)))
-            if z > 0 { n.opacity = 0.45; n.castsShadow = false }
+            if z > 0 { n.opacity = 0.7; n.castsShadow = false }
             scene.rootNode.addChildNode(n)
         case .step(let z, let h):
             let n = pad(V3(0.6, h, 0.24), look)
