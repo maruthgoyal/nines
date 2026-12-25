@@ -4,7 +4,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 PHONE = "iPhone 18 Pro"
-SIMULATORS = int(os.environ.get("SIMULATORS", 4))
+SIMULATORS = int(os.environ.get("SIMULATORS", 6))   # the most for one run
+IN_ALL = 7                                          # one more, so a few tests can run next to a full run
 SHARED = Path.home() / "Library/Caches/nines-tests"   # every checkout on this Mac takes turns on the same simulators
 RESULT = re.compile(r"Test Case '-\[(\w+)\.(\w+) (\w+)\]' (passed|failed|skipped) \(([\d.]+) seconds\)")
 began = time.time()
@@ -44,19 +45,20 @@ class Simulator:
 
 
 def take_simulators(most):
-    """Whichever are free. If another run has them all, waits for one."""
+    """Whichever are free, once that's at least half of what it asks for. A full run on one or two would take longer than waiting."""
     SHARED.mkdir(parents=True, exist_ok=True)
     said = False
     while True:
         taken = []
-        for n in range(1, SIMULATORS + 1):
+        for n in range(1, max(IN_ALL, SIMULATORS) + 1):
             lock = open(SHARED / f"{n}.lock", "w")
             try: fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError: lock.close(); continue
             taken.append(Simulator(n, lock))
             if len(taken) == most: break
-        if taken: return taken
-        if not said: say("Another run has every simulator. Waiting for one."); said = True
+        if len(taken) >= most / 2: return taken
+        for s in taken: s.lock.close()
+        if not said: say("Other runs have too many of the simulators. Waiting for some."); said = True
         time.sleep(1)
 
 
