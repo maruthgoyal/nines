@@ -172,4 +172,13 @@ final class ScreenTextTests: XCTestCase {
         for s in ["", " ", ".", "abc", "-3", "0", "nan", "inf"] { XCTAssertEqual(HowFarView.number(s), 0, s) }
         XCTAssertEqual(HowFarView.number("24.5"), 24.5); XCTAssertEqual(HowFarView.number("24,5"), 24.5)
     }
+
+    /// A card that just slid under the finger doesn't take the tap.
+    @MainActor func testACardThatJustMovedDoesntTakeAYes() {
+        let s = Steady(), t = Date(timeIntervalSinceReferenceDate: 0)
+        s.moved(to: 400, now: t); XCTAssertTrue(s.isStill(now: t), "It only just appeared")
+        s.moved(to: 402, now: t); XCTAssertTrue(s.isStill(now: t), "A hair doesn't count")
+        s.moved(to: 340, now: t); XCTAssertFalse(s.isStill(now: t.addingTimeInterval(0.2)))
+        XCTAssertTrue(s.isStill(now: t.addingTimeInterval(0.5)))
+    }
 }

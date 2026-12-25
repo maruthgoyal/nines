@@ -99,6 +99,7 @@ struct MealPlanCard: View {
     @Environment(AppModel.self) private var app
     let id: String
     @State private var problem: String?
+    @State private var steady = Steady()
 
     var body: some View {
         if let p = app.store.mealPlans.first(where: { $0.id == id }) {
@@ -119,7 +120,7 @@ struct MealPlanCard: View {
                     } else if p.state == .suggested {
                         HStack(spacing: Space.s) {
                             if no { Button("Change it") { app.ask("Can you take out what I can't have? ") }.buttonStyle(SolidButton(height: 50)) }
-                            else { Button("Use it") { do { try app.store.useMeals(id); Haptics.success(); app.coach.notify("They tapped Use it on \(p.title), so that's their meal plan now. If they cook ahead and it has no prep session yet, set one up. Then one short text.") } catch { problem = error.localizedDescription } }.buttonStyle(SolidButton(height: 50)).accessibilityIdentifier("use-meals") }
+                            else { Button("Use it") { guard steady.isStill else { return }; do { try app.store.useMeals(id); Haptics.success(); app.coach.notify("They tapped Use it on \(p.title), so that's their meal plan now. If they cook ahead and it has no prep session yet, set one up. Then one short text.") } catch { problem = error.localizedDescription } }.buttonStyle(SolidButton(height: 50)).accessibilityIdentifier("use-meals") }
                             Button("Look first") { app.sheet = .meals(id) }.buttonStyle(QuietButton(height: 50))
                         }
                     } else if p.state == .active { Button("Open meals") { app.sheet = .meals(id) }.buttonStyle(SolidButton(height: 50)) }
@@ -129,8 +130,18 @@ struct MealPlanCard: View {
                 .padding(Space.l)
             }
             .background(Color.surface).clipShape(.corner(.card))
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { steady.moved(to: $0) }
         }
     }
+}
+
+/// Whether something has stopped moving. While the coach writes, a card slides up, and a tap meant for the line above
+/// would say yes to a whole week of food.
+@MainActor final class Steady {
+    private var at: CGFloat?, last = Date.distantPast
+    func moved(to y: CGFloat, now: Date = .now) { if let at, abs(at - y) > 4 { last = now }; at = y }
+    func isStill(now: Date) -> Bool { now.timeIntervalSince(last) > 0.35 }
+    var isStill: Bool { isStill(now: .now) }
 }
 
 extension MealPlan {

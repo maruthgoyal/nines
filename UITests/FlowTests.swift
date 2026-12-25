@@ -532,7 +532,7 @@ final class FlowTests: XCTestCase {
         launch("session"); see(button("hold-start"))
         XCUIDevice.shared.press(.home); sleep(2)
         pullDownLockScreen()
-        press("Start timer", then: "hold")
+        press("Start timer", then: "Done")
         // Done in the three seconds before the hold begins calls it off instead.
         sleep(6); snap("lock-card-hold")
         press("Done", then: "Bodyweight squat")
@@ -1193,12 +1193,33 @@ final class FlowTests: XCTestCase {
     private func meals(_ state: String, _ screen: String = "today", _ extra: [String] = []) { launch(screen, ["-meals", state] + extra) }
     private func openMeals() { let m = button("meals"); if !m.exists { see(button("Plan")).tap() }; scroll(to: see(button("meals"))); button("meals").tap() }
 
+    /// A week the coach came up with waits on Plan too, not only in the chat. Asking for another would throw it away.
+    func testASuggestedWeekWaitsOnPlan() {
+        meals("suggested", "plan"); see(button("look-meals")); XCTAssertFalse(button("plan-meals").exists); snap("plan-suggested")
+        button("look-meals").tap(); see(text("This week's food")); button("Close").tap()
+        see(button("look-meals"))
+    }
+
+    /// The end of a workout at the largest text: everything the coach says can be read, and the way out stays on the screen.
+    func testTheEndOfAWorkoutAtTheLargestText() {
+        launch("set", ["-set", "distance", "-sets", "1"] + Self.largest)
+        see(button("finish-workout")).tap()
+        if button("Skip").appears(within: 3) { button("Skip").tap() }
+        XCTAssertTrue(see(button("sew-in")).isHittable); see(app.descendants(matching: .any)["Your block"].firstMatch)
+        // Its texts are read out as one, so what counts is where the last one ends.
+        let last = see(text("Showing up")); for _ in 0..<6 where last.frame.maxY > button("sew-in").frame.minY { app.swipeUp(velocity: .slow) }
+        XCTAssertLessThanOrEqual(last.frame.maxY, button("sew-in").frame.minY + 1); snap("largest-summary")
+        button("sew-in").tap(); XCTAssertTrue(button("sew-in").goesAway(within: 5))
+    }
+
     func testAWeekOfFoodFromTheChat() {
         launch("coach")
         let field = see(app.descendants(matching: .any)["composer"].firstMatch); field.tap(); field.typeText("Can you plan my meals for the week?"); send()
         see(text("allergies"), 30); snap("meals-ask")
         field.tap(); field.typeText("I'm allergic to nuts"); send()
         let use = see(button("use-meals"), 40); scroll(to: use); snap("meals-plan-card")
+        // The card moves up while the coach is still writing, so a tap waits for its last words, like a person would.
+        see(text("friday dinner's yours"), 20)
         // A label to read doesn't stand in the way, and shows which one.
         button("plan-notes").tap(); see(text("Whole wheat bread")); snap("meals-look-labels"); button("Close").tap()
         button("Look first").tap(); see(text("This week's food")); snap("meals-look"); button("Close").tap()
