@@ -337,7 +337,7 @@ extension MovementLibrary {
                  steps: ["Lie on your back with both legs long.", "Slide one heel toward you, as far as is easy.", "Slide it back out. Then switch."],
                  props: [.mat], keys: {
                      func at(_ z: Float) -> Pose { lying { p in p.footL = Limb(at: V3(0.1, 0.072, z), bend: V3(0.02, 1, 0.2), pitch: z > 0.8 ? -72 : -18) } }
-                     return bothSides([(1.4, at(0.42)), (0.4, at(0.42)), (1.4, at(0.845)), (0.3, at(0.845))])
+                     return bothSides([(1.4, at(0.42)), (0.4, at(0.42)), (1.4, at(0.885)), (0.3, at(0.885))])
                  }(), view: 75),
         Movement(id: "straight-leg-raise", name: "Straight leg raise", aliases: ["Single straight leg raise", "Supine straight leg raise", "Single leg raise", "Straight leg raises"], primary: [.quads, .hipFlexors], secondary: [.core],
                  steps: ["Lie down, one knee bent, the other leg long.", "Tighten your thigh and lift that leg.", "Stop level with the other knee. Lower slowly."],
@@ -370,7 +370,7 @@ extension MovementLibrary {
     private static func lying(_ edit: (inout Pose) -> Void) -> Pose {
         pose { p in
             p.pelvis = V3(0, 0.115, 0); p.pitch = -90; p.neck = -8
-            p.feet { s in Limb(at: V3(0.1 * s, 0.072, 0.845), bend: V3(0, 1, 0), pitch: -72) }
+            p.feet { s in Limb(at: V3(0.1 * s, 0.072, 0.885), bend: V3(0, 1, 0), pitch: -72) }
             p.hands { _, s in Limb(at: V3(0.27 * s, 0.05, 0.1), bend: V3(1 * s, 0, 0)) }
             edit(&p)
         }
