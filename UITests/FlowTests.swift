@@ -623,7 +623,38 @@ final class FlowTests: XCTestCase {
         XCTAssertFalse(app.navigationBars["Your coach"].exists, "Nothing starts before they agree")
         scroll(to: button("Not now")); button("Not now").tap(); see(button("Sign in for testing")).tap()
         scroll(to: button("I agree")); button("I agree").tap()
+        // The App Store has nothing to show here, and the free trial can be started anyway.
+        see(text("Start free")); see(text("You won't be charged")); snap("start-free-no-plans")
+        XCTAssertFalse(app.navigationBars["Your coach"].exists, "They hear what's free before it starts")
+        scroll(to: button("Start my free trial")); button("Start my free trial").tap()
         see(app.navigationBars["Your coach"], 20); snap("signed-in")
+    }
+
+    private func signUp(_ cloud: String) throws {
+        let shop = try SKTestSession(configurationFileNamed: "Nines")
+        shop.resetToDefaultState(); shop.clearTransactions(); shop.disableDialogs = true
+        launch(demo: nil, ["-mode", "none", "-cloud", cloud, "-devlogin", "Sam", "-net", "script"], store: "uitest-\(Int(Date.now.timeIntervalSince1970))")
+        see(button("Meet your coach")).tap(); see(button("Makes sense")).tap(); see(button("Sign in for testing")).tap()
+        see(text("What your coach sees")); scroll(to: button("I agree")); button("I agree").tap()
+    }
+
+    private func option(_ name: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch }
+
+    func testPickingAPlanWhileSigningUp() throws {
+        try signUp("new")
+        see(text("Start free")); see(button("Start my free trial")); XCTAssertTrue(see(option("Yearly")).label.contains("$179.99")); XCTAssertTrue(see(option("Monthly")).label.contains("$19.99")); snap("start-free")
+        option("Monthly").tap()
+        see(button("Go monthly for $19.99")); see(text("charged to your Apple Account")); snap("start-monthly")
+        button("Go monthly for $19.99").tap()
+        see(app.navigationBars["Your coach"], 30)
+    }
+
+    /// A phone that already had its trial isn't promised another one, and they can still look inside.
+    func testSigningUpWithoutATrial() throws {
+        try signUp("newout")
+        see(text("already had its free trial")); see(button("Go yearly for $179.99")); XCTAssertFalse(option("Free trial").exists); snap("start-no-trial")
+        scroll(to: button("Not now")); button("Not now").tap()
+        see(app.navigationBars["Your coach"], 20)
     }
 
     func testTheEndOfTheTrialOffersPlans() throws {
@@ -1120,6 +1151,8 @@ final class FlowTests: XCTestCase {
         button("Sign in for testing").tap()
         see(text("What your coach sees")); sleep(1)
         XCTAssertGreaterThan(text("What your coach sees").frame.minY, 0, "It starts at the top"); walk("consent", to: ["I agree", "Not now"])
+        for _ in 0..<6 where !button("I agree").isHittable { app.swipeDown(velocity: .slow) }
+        button("I agree").tap(); see(text("Start free")); sleep(1); walk("start", to: ["Start my free trial", "Have a code?", "Restore purchases"])
 
         let shop = try SKTestSession(configurationFileNamed: "Nines")
         shop.resetToDefaultState(); shop.clearTransactions()

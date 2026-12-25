@@ -6,8 +6,14 @@ struct SignInView: View {
     @Environment(AppModel.self) private var app
     @State private var busy = false
     @State private var problem: String?
+    /// They're new and have said yes. What's free and what isn't comes before their coach does.
+    @State private var picking = false
 
     var body: some View {
+        if picking, app.cloud.me != nil { PlansView { try await app.enter() } } else { signIn }
+    }
+
+    private var signIn: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.xl) {
                 if let me = app.cloud.me, !me.consented { Consent(busy: busy, problem: problem, agree: agree) { app.cloud.signOut() } } else { start }
@@ -31,14 +37,19 @@ struct SignInView: View {
         }
         if let problem { Text(problem).font(.ui(.subheadline, .medium)) }
         VStack(alignment: .leading, spacing: Space.m) {
-            Note("sparkles", "Your first stretch with your coach is free. No card needed.")
+            Note("sparkles", "It starts with a free trial, no card needed. You'll see what it costs after that before you begin.")
             Note("hand.raised.fill", "You see exactly what's shared, and say yes, before anything is.")
         }
         .card()
         Button("Look around with a demo coach") { app.start(.demo) }.buttonStyle(.quiet).disabled(busy)
     }
 
-    private func agree() { go { try await app.cloud.agree() } }
+    private func agree() {
+        go {
+            try await app.cloud.agree()
+            if app.cloud.me?.plan.isPaid == false { picking = true }
+        }
+    }
 
     /// On to their coach, unless there's something to agree to first.
     private func go(_ first: @escaping () async throws -> Void) {
@@ -47,7 +58,7 @@ struct SignInView: View {
         Task {
             do {
                 try await first()
-                if app.cloud.me?.consented == true { try await app.enter() }
+                if app.cloud.me?.consented == true, !picking { try await app.enter() }
             } catch { problem = error.spoken }
             busy = false
         }
