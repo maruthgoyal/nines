@@ -4,6 +4,8 @@ import SwiftUI
 /// Shapes from `rest-day/rest.js` in the design.
 enum SleeperArt {
     static let size = CGSize(width: 390, height: 272)
+    /// Above the knees there's nothing but z's.
+    static let air: CGFloat = 78
     /// What a rest day shows of it on Plan.
     static let crop = CGRect(x: 208, y: 84, width: 111, height: 108)
     static let columns = 6, rows = 4
@@ -41,7 +43,7 @@ enum SleeperArt {
     private static func line(_ a: CGPoint, _ b: CGPoint) -> Path { Path { $0.move(to: a); $0.addLine(to: b) } }
 
     /// The bed and the three z's. None of it moves.
-    static func drawBed(_ g: inout GraphicsContext) {
+    static func drawBed(_ g: inout GraphicsContext, asleep: Bool = true) {
         g.fill(Path(CGRect(x: 0, y: bed - 6, width: 130, height: size.height - 14 - (bed - 6))), with: .color(mattress))
         g.stroke(line(CGPoint(x: 0, y: bed + 10), CGPoint(x: 112, y: bed + 10)), with: .color(.inkSoft.opacity(0.55)), style: stitch())
         let p = Path { p in
@@ -54,6 +56,7 @@ enum SleeperArt {
         }
         g.fill(p, with: .color(pillow))
         g.stroke(line(CGPoint(x: -8, y: bed - 9), CGPoint(x: 96, y: bed - 9)), with: .color(.inkSoft.opacity(0.45)), style: stitch())
+        guard asleep else { return }
         for (x, y, z) in [(104.0, 88.0, 11.0), (124, 60, 15), (150, 26, 20)] {
             let path = Path { $0.addLines([CGPoint(x: x, y: y), CGPoint(x: x + z, y: y), CGPoint(x: x, y: y + z), CGPoint(x: x + z, y: y + z)]) }
             g.stroke(path, with: .color(.inkSoft), style: stitch(1.6 + z / 20, [4.4, 3.6]))
@@ -112,13 +115,15 @@ struct Sleeper: View {
     private let patches: [SleeperArt.Patch]
     /// False on another tab or under another screen.
     private let isShown: Bool
+    /// Without the z's and the air above the quilt, where the words need the room.
+    private let low: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var phase
     @State private var onScreen = false
     @State private var chest = Breath()
     @State private var saving = ProcessInfo.processInfo.isLowPowerModeEnabled
 
-    init(days: [[Cloth]], isShown: Bool) { patches = SleeperArt.patches(days); self.isShown = isShown }
+    init(days: [[Cloth]], isShown: Bool, low: Bool = false) { patches = SleeperArt.patches(days); self.isShown = isShown; self.low = low }
 
     static func breathes(shown: Bool, onScreen: Bool, active: Bool, reduceMotion: Bool, saving: Bool, quiet: Bool) -> Bool {
         shown && onScreen && active && !reduceMotion && !saving && !quiet
@@ -127,7 +132,7 @@ struct Sleeper: View {
     var body: some View {
         let moves = Self.breathes(shown: isShown, onScreen: onScreen, active: phase == .active, reduceMotion: reduceMotion, saving: saving, quiet: Sound.isQuiet)
         ZStack {
-            Canvas { g, s in fit(&g, s); SleeperArt.drawBed(&g) }
+            Canvas { g, s in fit(&g, s); SleeperArt.drawBed(&g, asleep: !low) }
             TimelineView(.animation(minimumInterval: 1.0 / 20, paused: !moves)) { t in
                 let breath = chest.height(t.date)
                 Canvas { g, s in
@@ -137,7 +142,7 @@ struct Sleeper: View {
                 }
             }
         }
-        .aspectRatio(SleeperArt.size, contentMode: .fit)
+        .aspectRatio(CGSize(width: SleeperArt.size.width, height: SleeperArt.size.height - (low ? SleeperArt.air : 0)), contentMode: .fit)
         .frame(maxWidth: .infinity)
         .onChange(of: moves, initial: true) { chest.run(moves) }
         .onScrollVisibilityChange(threshold: 0.05) { onScreen = $0 }
@@ -145,7 +150,10 @@ struct Sleeper: View {
         .accessibilityHidden(true)
     }
 
-    private func fit(_ g: inout GraphicsContext, _ s: CGSize) { g.scaleBy(x: s.width / SleeperArt.size.width, y: s.width / SleeperArt.size.width) }
+    private func fit(_ g: inout GraphicsContext, _ s: CGSize) {
+        g.scaleBy(x: s.width / SleeperArt.size.width, y: s.width / SleeperArt.size.width)
+        if low { g.translateBy(x: 0, y: -SleeperArt.air) }
+    }
 }
 
 /// The same quilt close up and still, for a rest day on Plan.

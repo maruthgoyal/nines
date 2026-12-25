@@ -45,7 +45,7 @@ extension View {
     /// Behind the buttons that stay at the bottom of a page. What scrolls there needs `fades()`.
     func pinned() -> some View { background { Color.canvas.ignoresSafeArea(edges: .bottom).allowsHitTesting(false) } }
     /// On the scroll view above pinned buttons, before its safe area inset. The last lines fade out while there's more below, so nothing is cut in half.
-    func fades(_ on: Bool = true) -> some View { modifier(FadesBelow(on: on)) }
+    func fades(_ on: Bool = true, height: CGFloat = 24) -> some View { modifier(FadesBelow(on: on, height: height)) }
     /// Every page: ink on canvas, so nothing falls back to pure black or white.
     func onCanvas() -> some View { foregroundStyle(Color.ink).background(Color.canvas.ignoresSafeArea()) }
 }
@@ -74,7 +74,7 @@ struct UnderBar: ViewModifier {
 }
 
 struct FadesBelow: ViewModifier {
-    let on: Bool
+    let on: Bool, height: CGFloat
     @State private var more = false
 
     /// How far down the content is still to come, past a rounding error.
@@ -84,7 +84,7 @@ struct FadesBelow: ViewModifier {
         content
             .onScrollGeometryChange(for: Bool.self) { Self.isMore(content: $0.contentSize.height, offset: $0.contentOffset.y, height: $0.containerSize.height, inset: $0.contentInsets.bottom) } action: { more = $1 }
             .overlay(alignment: .bottom) {
-                LinearGradient(colors: [.canvas.opacity(0), .canvas], startPoint: .top, endPoint: .bottom).frame(height: 24)
+                LinearGradient(colors: [.canvas.opacity(0), .canvas], startPoint: .top, endPoint: .bottom).frame(height: height)
                     .opacity(on && more ? 1 : 0).animation(.quick, value: more).allowsHitTesting(false).accessibilityHidden(true)
             }
     }

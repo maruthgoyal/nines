@@ -390,10 +390,13 @@ private struct WeekCard: View {
         if let i = r.item, let d = i.day, d < .today || i.outcome.isResolved {
             if let s = done(i.promiseID, on: d) {
                 NavigationLink { SessionDetail(session: s) } label: { line }.buttonStyle(.plain)
-            } else { Button { app.quiltDay = d; app.tab = .progress } label: { line }.buttonStyle(.plain) }
+            } else if d > .today.adding(-28), d <= .today { Button { app.quiltDay = d; app.tab = .progress } label: { line }.buttonStyle(.plain) }
+            // The quilt doesn't go back that far.
+            else { NavigationLink(value: PlanPage.promise(i.promiseID, day: d)) { line }.buttonStyle(.plain) }
         } else if let i = r.item, let c = app.store.commitment(i.promiseID), let w = app.store.workout(for: c, on: i.day ?? .today) {
-            NavigationLink(value: w) { line }.buttonStyle(.plain)
-        } else { line }
+            NavigationLink(value: PlanPage.workout(w.id, promise: c.id, day: i.day ?? .today)) { line }.buttonStyle(.plain)
+        } else if let i = r.item { NavigationLink(value: PlanPage.promise(i.promiseID, day: i.day ?? max(.today, all.weeks[at].start))) { line }.buttonStyle(.plain) }
+        else { line }
     }
 
     /// What they did with this app for a promise that day.
