@@ -1,0 +1,1073 @@
+Nines move 1
+{"kind":"chat","size":131,"order":1798220654.680155,"key":"3c70e89f1c"}
+{"at":"2026-12-25T17:44:14.680Z","attachments":[],"id":"3c70e89f1c","role":"coach","text":"full body today. start light, build up"}{"size":133,"key":"7a0cabb527","order":1798220654.680476,"kind":"chat"}
+{"at":"2026-12-25T17:44:14.680Z","attachments":[],"id":"7a0cabb527","role":"coach","text":"you're at 34 g protein, make lunch count"}{"kind":"chat","size":179,"order":1798220654.7063131,"key":"f3e8317d9f"}
+{"at":"2026-12-25T17:44:14.706Z","attachments":[{"id":"dead3555ad","kind":"image","mime":"image/jpeg","name":"Lunch.jpg"}],"id":"f3e8317d9f","role":"user","text":"My lunch today"}{"size":90,"key":"344fc32849","order":1798224254.691381,"kind":"checkIn"}
+{"at":"2026-12-25T18:44:14.691Z","delivered":false,"id":"344fc32849","message":"Shoes on"}{"kind":"entry","size":111,"order":1793386800,"key":"walk@2026-10-30"}
+{"commitmentID":"walk","day":"2026-10-30","loggedAt":"2026-12-25T17:44:14.618Z","source":"you","status":"kept"}{"size":112,"key":"sleep@2026-10-30","order":1793386800,"kind":"entry"}
+{"commitmentID":"sleep","day":"2026-10-30","loggedAt":"2026-12-25T17:44:14.628Z","source":"you","status":"kept"}{"kind":"entry","size":112,"order":1793386800,"key":"train@2026-10-30"}
+{"commitmentID":"train","day":"2026-10-30","loggedAt":"2026-12-25T17:44:14.608Z","source":"you","status":"kept"}{"size":114,"key":"protein@2026-10-30","order":1793386800,"kind":"entry"}
+{"commitmentID":"protein","day":"2026-10-30","loggedAt":"2026-12-25T17:44:14.610Z","source":"you","status":"kept"}{"kind":"entry","size":117,"order":1793473200,"key":"sleep@2026-10-31"}
+{"commitmentID":"sleep","day":"2026-10-31","loggedAt":"2026-12-25T17:44:14.628Z","source":"honest","status":"missed"}{"size":112,"key":"sleep@2026-11-01","order":1793563200,"kind":"entry"}
+{"commitmentID":"sleep","day":"2026-11-01","loggedAt":"2026-12-25T17:44:14.629Z","source":"you","status":"kept"}{"kind":"entry","size":119,"order":1793563200,"key":"protein@2026-11-01"}
+{"commitmentID":"protein","day":"2026-11-01","loggedAt":"2026-12-25T17:44:14.610Z","source":"honest","status":"missed"}{"kind":"entry","size":112,"order":1793649600,"key":"sleep@2026-11-02"}
+{"commitmentID":"sleep","day":"2026-11-02","loggedAt":"2026-12-25T17:44:14.629Z","source":"you","status":"kept"}{"order":1793649600,"size":114,"kind":"entry","key":"protein@2026-11-02"}
+{"commitmentID":"protein","day":"2026-11-02","loggedAt":"2026-12-25T17:44:14.610Z","source":"you","status":"kept"}{"kind":"entry","size":111,"order":1793649600,"key":"walk@2026-11-02"}
+{"commitmentID":"walk","day":"2026-11-02","loggedAt":"2026-12-25T17:44:14.618Z","source":"you","status":"kept"}{"order":1793649600,"size":112,"kind":"entry","key":"train@2026-11-02"}
+{"commitmentID":"train","day":"2026-11-02","loggedAt":"2026-12-25T17:44:14.608Z","source":"you","status":"kept"}{"kind":"entry","size":117,"order":1793736000,"key":"sleep@2026-11-03"}
+{"commitmentID":"sleep","day":"2026-11-03","loggedAt":"2026-12-25T17:44:14.629Z","source":"honest","status":"missed"}{"order":1793736000,"size":111,"kind":"entry","key":"walk@2026-11-03"}
+{"commitmentID":"walk","day":"2026-11-03","loggedAt":"2026-12-25T17:44:14.618Z","source":"you","status":"kept"}{"kind":"entry","size":114,"order":1793736000,"key":"protein@2026-11-03"}
+{"commitmentID":"protein","day":"2026-11-03","loggedAt":"2026-12-25T17:44:14.610Z","source":"you","status":"kept"}{"order":1793822400,"size":111,"kind":"entry","key":"walk@2026-11-04"}
+{"commitmentID":"walk","day":"2026-11-04","loggedAt":"2026-12-25T17:44:14.619Z","source":"you","status":"kept"}{"kind":"entry","size":112,"order":1793822400,"key":"sleep@2026-11-04"}
+{"commitmentID":"sleep","day":"2026-11-04","loggedAt":"2026-12-25T17:44:14.629Z","source":"you","status":"kept"}{"order":1793822400,"size":112,"kind":"entry","key":"train@2026-11-04"}
+{"commitmentID":"train","day":"2026-11-04","loggedAt":"2026-12-25T17:44:14.608Z","source":"you","status":"kept"}{"kind":"entry","size":114,"order":1793908800,"key":"protein@2026-11-05"}
+{"commitmentID":"protein","day":"2026-11-05","loggedAt":"2026-12-25T17:44:14.610Z","source":"you","status":"kept"}{"kind":"entry","size":111,"order":1793908800,"key":"walk@2026-11-05"}
+{"commitmentID":"walk","day":"2026-11-05","loggedAt":"2026-12-25T17:44:14.619Z","source":"you","status":"kept"}{"order":1793908800,"kind":"entry","key":"sleep@2026-11-05","size":112}
+{"commitmentID":"sleep","day":"2026-11-05","loggedAt":"2026-12-25T17:44:14.630Z","source":"you","status":"kept"}{"kind":"entry","size":114,"order":1793995200,"key":"protein@2026-11-06"}
+{"commitmentID":"protein","day":"2026-11-06","loggedAt":"2026-12-25T17:44:14.610Z","source":"you","status":"kept"}{"order":1793995200,"kind":"entry","key":"train@2026-11-06","size":112}
+{"commitmentID":"train","day":"2026-11-06","loggedAt":"2026-12-25T17:44:14.608Z","source":"you","status":"kept"}{"kind":"entry","size":111,"order":1793995200,"key":"walk@2026-11-06"}
+{"commitmentID":"walk","day":"2026-11-06","loggedAt":"2026-12-25T17:44:14.619Z","source":"you","status":"kept"}{"order":1793995200,"kind":"entry","key":"sleep@2026-11-06","size":112}
+{"commitmentID":"sleep","day":"2026-11-06","loggedAt":"2026-12-25T17:44:14.630Z","source":"you","status":"kept"}{"kind":"entry","size":112,"order":1794081600,"key":"sleep@2026-11-07"}
+{"commitmentID":"sleep","day":"2026-11-07","loggedAt":"2026-12-25T17:44:14.630Z","source":"you","status":"kept"}{"order":1794081600,"kind":"entry","key":"protein@2026-11-07","size":114}
+{"commitmentID":"protein","day":"2026-11-07","loggedAt":"2026-12-25T17:44:14.611Z","source":"you","status":"kept"}{"kind":"entry","size":114,"order":1794168000,"key":"protein@2026-11-08"}
+{"commitmentID":"protein","day":"2026-11-08","loggedAt":"2026-12-25T17:44:14.611Z","source":"you","status":"kept"}{"order":1794168000,"kind":"entry","key":"sleep@2026-11-08","size":112}
+{"commitmentID":"sleep","day":"2026-11-08","loggedAt":"2026-12-25T17:44:14.631Z","source":"you","status":"kept"}{"kind":"entry","size":112,"order":1794254400,"key":"train@2026-11-09"}
+{"commitmentID":"train","day":"2026-11-09","loggedAt":"2026-12-25T17:44:14.608Z","source":"you","status":"kept"}{"order":1794254400,"kind":"entry","key":"sleep@2026-11-09","size":112}
+{"commitmentID":"sleep","day":"2026-11-09","loggedAt":"2026-12-25T17:44:14.631Z","source":"you","status":"kept"}{"kind":"entry","size":114,"order":1794254400,"key":"protein@2026-11-09"}
+{"commitmentID":"protein","day":"2026-11-09","loggedAt":"2026-12-25T17:44:14.611Z","source":"you","status":"kept"}{"order":1794340800,"kind":"entry","key":"sleep@2026-11-10","size":112}
+{"commitmentID":"sleep","day":"2026-11-10","loggedAt":"2026-12-25T17:44:14.632Z","source":"you","status":"kept"}{"order":1794340800,"kind":"entry","key":"walk@2026-11-10","size":111}
+{"commitmentID":"walk","day":"2026-11-10","loggedAt":"2026-12-25T17:44:14.619Z","source":"you","status":"kept"}{"size":114,"key":"protein@2026-11-11","order":1794427200,"kind":"entry"}
+{"commitmentID":"protein","day":"2026-11-11","loggedAt":"2026-12-25T17:44:14.611Z","source":"you","status":"kept"}{"order":1794427200,"kind":"entry","key":"train@2026-11-11","size":112}
+{"commitmentID":"train","day":"2026-11-11","loggedAt":"2026-12-25T17:44:14.608Z","source":"you","status":"kept"}{"size":112,"key":"sleep@2026-11-11","order":1794427200,"kind":"entry"}
+{"commitmentID":"sleep","day":"2026-11-11","loggedAt":"2026-12-25T17:44:14.632Z","source":"you","status":"kept"}{"order":1794513600,"kind":"entry","key":"protein@2026-11-12","size":114}
+{"commitmentID":"protein","day":"2026-11-12","loggedAt":"2026-12-25T17:44:14.611Z","source":"you","status":"kept"}{"size":117,"key":"sleep@2026-11-12","order":1794513600,"kind":"entry"}
+{"commitmentID":"sleep","day":"2026-11-12","loggedAt":"2026-12-25T17:44:14.632Z","source":"honest","status":"missed"}{"order":1794513600,"kind":"entry","key":"walk@2026-11-12","size":111}
+{"commitmentID":"walk","day":"2026-11-12","loggedAt":"2026-12-25T17:44:14.619Z","source":"you","status":"kept"}{"size":114,"key":"protein@2026-11-13","order":1794600000,"kind":"entry"}
+{"commitmentID":"protein","day":"2026-11-13","loggedAt":"2026-12-25T17:44:14.611Z","source":"you","status":"kept"}{"order":1794600000,"kind":"entry","key":"walk@2026-11-13","size":111}
+{"commitmentID":"walk","day":"2026-11-13","loggedAt":"2026-12-25T17:44:14.619Z","source":"you","status":"kept"}{"size":130,"key":"sleep@2026-11-13","order":1794600000,"kind":"entry"}
+{"commitmentID":"sleep","day":"2026-11-13","fraction":0.5,"loggedAt":"2026-12-25T17:44:14.632Z","source":"you","status":"partial"}{"order":1794600000,"kind":"entry","key":"train@2026-11-13","size":112}
+{"commitmentID":"train","day":"2026-11-13","loggedAt":"2026-12-25T17:44:14.608Z","source":"you","status":"kept"}{"size":112,"key":"sleep@2026-11-14","order":1794686400,"kind":"entry"}
+{"commitmentID":"sleep","day":"2026-11-14","loggedAt":"2026-12-25T17:44:14.633Z","source":"you","status":"kept"}{"order":1794686400,"kind":"entry","key":"protein@2026-11-14","size":114}
+{"commitmentID":"protein","day":"2026-11-14","loggedAt":"2026-12-25T17:44:14.611Z","source":"you","status":"kept"}{"size":112,"key":"sleep@2026-11-15","order":1794772800,"kind":"entry"}
+{"commitmentID":"sleep","day":"2026-11-15","loggedAt":"2026-12-25T17:44:14.633Z","source":"you","status":"kept"}{"order":1794772800,"kind":"entry","key":"protein@2026-11-15","size":114}
+{"commitmentID":"protein","day":"2026-11-15","loggedAt":"2026-12-25T17:44:14.611Z","source":"you","status":"kept"}{"size":112,"key":"train@2026-11-16","order":1794859200,"kind":"entry"}
+{"commitmentID":"train","day":"2026-11-16","loggedAt":"2026-12-25T17:44:14.608Z","source":"you","status":"kept"}{"order":1794859200,"kind":"entry","key":"protein@2026-11-16","size":114}
+{"commitmentID":"protein","day":"2026-11-16","loggedAt":"2026-12-25T17:44:14.611Z","source":"you","status":"kept"}{"size":111,"key":"walk@2026-11-16","order":1794859200,"kind":"entry"}
+{"commitmentID":"walk","day":"2026-11-16","loggedAt":"2026-12-25T17:44:14.620Z","source":"you","status":"kept"}{"order":1794859200,"kind":"entry","key":"sleep@2026-11-16","size":117}
+{"commitmentID":"sleep","day":"2026-11-16","loggedAt":"2026-12-25T17:44:14.633Z","source":"honest","status":"missed"}{"size":111,"key":"walk@2026-11-17","order":1794945600,"kind":"entry"}
+{"commitmentID":"walk","day":"2026-11-17","loggedAt":"2026-12-25T17:44:14.620Z","source":"you","status":"kept"}{"order":1794945600,"kind":"entry","key":"sleep@2026-11-17","size":112}
+{"commitmentID":"sleep","day":"2026-11-17","loggedAt":"2026-12-25T17:44:14.634Z","source":"you","status":"kept"}{"size":114,"key":"protein@2026-11-18","order":1795032000,"kind":"entry"}
+{"commitmentID":"protein","day":"2026-11-18","loggedAt":"2026-12-25T17:44:14.612Z","source":"you","status":"kept"}{"order":1795032000,"kind":"entry","key":"walk@2026-11-18","size":111}
+{"commitmentID":"walk","day":"2026-11-18","loggedAt":"2026-12-25T17:44:14.620Z","source":"you","status":"kept"}{"size":112,"key":"train@2026-11-18","order":1795032000,"kind":"entry"}
+{"commitmentID":"train","day":"2026-11-18","loggedAt":"2026-12-25T17:44:14.608Z","source":"you","status":"kept"}{"order":1795032000,"kind":"entry","key":"sleep@2026-11-18","size":112}
+{"commitmentID":"sleep","day":"2026-11-18","loggedAt":"2026-12-25T17:44:14.634Z","source":"you","status":"kept"}{"size":111,"key":"walk@2026-11-19","order":1795118400,"kind":"entry"}
+{"commitmentID":"walk","day":"2026-11-19","loggedAt":"2026-12-25T17:44:14.620Z","source":"you","status":"kept"}{"order":1795118400,"kind":"entry","key":"protein@2026-11-19","size":114}
+{"commitmentID":"protein","day":"2026-11-19","loggedAt":"2026-12-25T17:44:14.612Z","source":"you","status":"kept"}{"size":117,"key":"sleep@2026-11-19","order":1795118400,"kind":"entry"}
+{"commitmentID":"sleep","day":"2026-11-19","loggedAt":"2026-12-25T17:44:14.634Z","source":"honest","status":"missed"}{"order":1795204800,"kind":"entry","key":"walk@2026-11-20","size":111}
+{"commitmentID":"walk","day":"2026-11-20","loggedAt":"2026-12-25T17:44:14.620Z","source":"you","status":"kept"}{"size":112,"key":"sleep@2026-11-20","order":1795204800,"kind":"entry"}
+{"commitmentID":"sleep","day":"2026-11-20","loggedAt":"2026-12-25T17:44:14.634Z","source":"you","status":"kept"}{"order":1795204800,"kind":"entry","key":"protein@2026-11-20","size":114}
+{"commitmentID":"protein","day":"2026-11-20","loggedAt":"2026-12-25T17:44:14.612Z","source":"you","status":"kept"}{"size":132,"key":"protein@2026-11-21","order":1795291200,"kind":"entry"}
+{"commitmentID":"protein","day":"2026-11-21","fraction":0.5,"loggedAt":"2026-12-25T17:44:14.612Z","source":"you","status":"partial"}{"order":1795291200,"kind":"entry","key":"sleep@2026-11-21","size":112}
+{"commitmentID":"sleep","day":"2026-11-21","loggedAt":"2026-12-25T17:44:14.635Z","source":"you","status":"kept"}{"size":114,"key":"protein@2026-11-22","kind":"entry","order":1795377600}
+{"commitmentID":"protein","day":"2026-11-22","loggedAt":"2026-12-25T17:44:14.612Z","source":"you","status":"kept"}{"order":1795377600,"kind":"entry","key":"sleep@2026-11-22","size":112}
+{"commitmentID":"sleep","day":"2026-11-22","loggedAt":"2026-12-25T17:44:14.635Z","source":"you","status":"kept"}{"size":111,"key":"walk@2026-11-23","kind":"entry","order":1795464000}
+{"commitmentID":"walk","day":"2026-11-23","loggedAt":"2026-12-25T17:44:14.621Z","source":"you","status":"kept"}{"order":1795464000,"kind":"entry","key":"protein@2026-11-23","size":119}
+{"commitmentID":"protein","day":"2026-11-23","loggedAt":"2026-12-25T17:44:14.612Z","source":"honest","status":"missed"}{"size":112,"key":"train@2026-11-23","kind":"entry","order":1795464000}
+{"commitmentID":"train","day":"2026-11-23","loggedAt":"2026-12-25T17:44:14.608Z","source":"you","status":"kept"}{"order":1795464000,"kind":"entry","key":"sleep@2026-11-23","size":112}
+{"commitmentID":"sleep","day":"2026-11-23","loggedAt":"2026-12-25T17:44:14.636Z","source":"you","status":"kept"}{"size":116,"key":"walk@2026-11-24","kind":"entry","order":1795550400}
+{"commitmentID":"walk","day":"2026-11-24","loggedAt":"2026-12-25T17:44:14.621Z","source":"honest","status":"missed"}{"order":1795550400,"kind":"entry","key":"protein@2026-11-24","size":114}
+{"commitmentID":"protein","day":"2026-11-24","loggedAt":"2026-12-25T17:44:14.612Z","source":"you","status":"kept"}{"size":112,"key":"sleep@2026-11-24","kind":"entry","order":1795550400}
+{"commitmentID":"sleep","day":"2026-11-24","loggedAt":"2026-12-25T17:44:14.636Z","source":"you","status":"kept"}{"order":1795636800,"kind":"entry","key":"walk@2026-11-25","size":111}
+{"commitmentID":"walk","day":"2026-11-25","loggedAt":"2026-12-25T17:44:14.621Z","source":"you","status":"kept"}{"size":114,"key":"protein@2026-11-25","kind":"entry","order":1795636800}
+{"commitmentID":"protein","day":"2026-11-25","loggedAt":"2026-12-25T17:44:14.612Z","source":"you","status":"kept"}{"order":1795636800,"kind":"entry","key":"train@2026-11-25","size":112}
+{"commitmentID":"train","day":"2026-11-25","loggedAt":"2026-12-25T17:44:14.608Z","source":"you","status":"kept"}{"size":112,"key":"sleep@2026-11-25","kind":"entry","order":1795636800}
+{"commitmentID":"sleep","day":"2026-11-25","loggedAt":"2026-12-25T17:44:14.636Z","source":"you","status":"kept"}{"order":1795723200,"kind":"entry","key":"protein@2026-11-26","size":114}
+{"commitmentID":"protein","day":"2026-11-26","loggedAt":"2026-12-25T17:44:14.613Z","source":"you","status":"kept"}{"size":112,"key":"sleep@2026-11-26","kind":"entry","order":1795723200}
+{"commitmentID":"sleep","day":"2026-11-26","loggedAt":"2026-12-25T17:44:14.637Z","source":"you","status":"kept"}{"order":1795723200,"kind":"entry","key":"walk@2026-11-26","size":111}
+{"commitmentID":"walk","day":"2026-11-26","loggedAt":"2026-12-25T17:44:14.621Z","source":"you","status":"kept"}{"size":114,"key":"protein@2026-11-27","kind":"entry","order":1795809600}
+{"commitmentID":"protein","day":"2026-11-27","loggedAt":"2026-12-25T17:44:14.613Z","source":"you","status":"kept"}{"order":1795809600,"kind":"entry","key":"train@2026-11-27","size":117}
+{"commitmentID":"train","day":"2026-11-27","loggedAt":"2026-12-25T17:44:14.608Z","source":"honest","status":"missed"}{"size":112,"key":"sleep@2026-11-27","kind":"entry","order":1795809600}
+{"commitmentID":"sleep","day":"2026-11-27","loggedAt":"2026-12-25T17:44:14.637Z","source":"you","status":"kept"}{"order":1795809600,"kind":"entry","key":"walk@2026-11-27","size":111}
+{"commitmentID":"walk","day":"2026-11-27","loggedAt":"2026-12-25T17:44:14.622Z","source":"you","status":"kept"}{"size":112,"key":"sleep@2026-11-28","kind":"entry","order":1795896000}
+{"commitmentID":"sleep","day":"2026-11-28","loggedAt":"2026-12-25T17:44:14.638Z","source":"you","status":"kept"}{"order":1795896000,"kind":"entry","key":"protein@2026-11-28","size":116}
+{"commitmentID":"protein","day":"2026-11-28","loggedAt":"2026-12-25T17:44:14.613Z","source":"you","status":"missed"}{"size":112,"key":"sleep@2026-11-29","kind":"entry","order":1795982400}
+{"commitmentID":"sleep","day":"2026-11-29","loggedAt":"2026-12-25T17:44:14.638Z","source":"you","status":"kept"}{"order":1795982400,"kind":"entry","key":"protein@2026-11-29","size":114}
+{"commitmentID":"protein","day":"2026-11-29","loggedAt":"2026-12-25T17:44:14.613Z","source":"you","status":"kept"}{"size":117,"key":"train@2026-11-30","kind":"entry","order":1796068800}
+{"commitmentID":"train","day":"2026-11-30","loggedAt":"2026-12-25T17:44:14.609Z","source":"honest","status":"missed"}{"order":1796068800,"kind":"entry","key":"protein@2026-11-30","size":114}
+{"commitmentID":"protein","day":"2026-11-30","loggedAt":"2026-12-25T17:44:14.613Z","source":"you","status":"kept"}{"size":111,"key":"walk@2026-11-30","kind":"entry","order":1796068800}
+{"commitmentID":"walk","day":"2026-11-30","loggedAt":"2026-12-25T17:44:14.622Z","source":"you","status":"kept"}{"order":1796068800,"kind":"entry","key":"sleep@2026-11-30","size":112}
+{"commitmentID":"sleep","day":"2026-11-30","loggedAt":"2026-12-25T17:44:14.639Z","source":"you","status":"kept"}{"size":112,"key":"sleep@2026-12-01","kind":"entry","order":1796155200}
+{"commitmentID":"sleep","day":"2026-12-01","loggedAt":"2026-12-25T17:44:14.639Z","source":"you","status":"kept"}{"order":1796155200,"kind":"entry","key":"walk@2026-12-01","size":111}
+{"commitmentID":"walk","day":"2026-12-01","loggedAt":"2026-12-25T17:44:14.622Z","source":"you","status":"kept"}{"size":114,"key":"protein@2026-12-01","kind":"entry","order":1796155200}
+{"commitmentID":"protein","day":"2026-12-01","loggedAt":"2026-12-25T17:44:14.614Z","source":"you","status":"kept"}{"order":1796241600,"kind":"entry","key":"walk@2026-12-02","size":111}
+{"commitmentID":"walk","day":"2026-12-02","loggedAt":"2026-12-25T17:44:14.622Z","source":"you","status":"kept"}{"size":114,"key":"protein@2026-12-02","kind":"entry","order":1796241600}
+{"commitmentID":"protein","day":"2026-12-02","loggedAt":"2026-12-25T17:44:14.614Z","source":"you","status":"kept"}{"order":1796241600,"kind":"entry","key":"sleep@2026-12-02","size":112}
+{"commitmentID":"sleep","day":"2026-12-02","loggedAt":"2026-12-25T17:44:14.639Z","source":"you","status":"kept"}{"size":117,"key":"train@2026-12-02","kind":"entry","order":1796241600}
+{"commitmentID":"train","day":"2026-12-02","loggedAt":"2026-12-25T17:44:14.609Z","source":"honest","status":"missed"}{"order":1796328000,"kind":"entry","key":"walk@2026-12-03","size":111}
+{"commitmentID":"walk","day":"2026-12-03","loggedAt":"2026-12-25T17:44:14.623Z","source":"you","status":"kept"}{"size":112,"key":"sleep@2026-12-03","kind":"entry","order":1796328000}
+{"commitmentID":"sleep","day":"2026-12-03","loggedAt":"2026-12-25T17:44:14.640Z","source":"you","status":"kept"}{"order":1796328000,"kind":"entry","key":"protein@2026-12-03","size":114}
+{"commitmentID":"protein","day":"2026-12-03","loggedAt":"2026-12-25T17:44:14.614Z","source":"you","status":"kept"}{"size":117,"key":"sleep@2026-12-04","kind":"entry","order":1796414400}
+{"commitmentID":"sleep","day":"2026-12-04","loggedAt":"2026-12-25T17:44:14.640Z","source":"honest","status":"missed"}{"order":1796414400,"kind":"entry","key":"walk@2026-12-04","size":111}
+{"commitmentID":"walk","day":"2026-12-04","loggedAt":"2026-12-25T17:44:14.623Z","source":"you","status":"kept"}{"size":114,"key":"protein@2026-12-04","kind":"entry","order":1796414400}
+{"commitmentID":"protein","day":"2026-12-04","loggedAt":"2026-12-25T17:44:14.614Z","source":"you","status":"kept"}{"order":1796414400,"kind":"entry","key":"train@2026-12-04","size":112}
+{"commitmentID":"train","day":"2026-12-04","loggedAt":"2026-12-25T17:44:14.609Z","source":"you","status":"kept"}{"size":117,"key":"sleep@2026-12-05","kind":"entry","order":1796500800}
+{"commitmentID":"sleep","day":"2026-12-05","loggedAt":"2026-12-25T17:44:14.640Z","source":"honest","status":"missed"}{"order":1796500800,"kind":"entry","key":"protein@2026-12-05","size":116}
+{"commitmentID":"protein","day":"2026-12-05","loggedAt":"2026-12-25T17:44:14.614Z","source":"you","status":"missed"}{"size":112,"key":"sleep@2026-12-06","kind":"entry","order":1796587200}
+{"commitmentID":"sleep","day":"2026-12-06","loggedAt":"2026-12-25T17:44:14.641Z","source":"you","status":"kept"}{"order":1796587200,"kind":"entry","key":"protein@2026-12-06","size":114}
+{"commitmentID":"protein","day":"2026-12-06","loggedAt":"2026-12-25T17:44:14.614Z","source":"you","status":"kept"}{"size":114,"key":"protein@2026-12-07","kind":"entry","order":1796673600}
+{"commitmentID":"protein","day":"2026-12-07","loggedAt":"2026-12-25T17:44:14.615Z","source":"you","status":"kept"}{"order":1796673600,"kind":"entry","key":"train@2026-12-07","size":112}
+{"commitmentID":"train","day":"2026-12-07","loggedAt":"2026-12-25T17:44:14.609Z","source":"you","status":"kept"}{"size":111,"key":"walk@2026-12-07","kind":"entry","order":1796673600}
+{"commitmentID":"walk","day":"2026-12-07","loggedAt":"2026-12-25T17:44:14.623Z","source":"you","status":"kept"}{"order":1796673600,"kind":"entry","key":"sleep@2026-12-07","size":112}
+{"commitmentID":"sleep","day":"2026-12-07","loggedAt":"2026-12-25T17:44:14.641Z","source":"you","status":"kept"}{"size":111,"key":"walk@2026-12-08","kind":"entry","order":1796760000}
+{"commitmentID":"walk","day":"2026-12-08","loggedAt":"2026-12-25T17:44:14.623Z","source":"you","status":"kept"}{"order":1796760000,"kind":"entry","key":"protein@2026-12-08","size":114}
+{"commitmentID":"protein","day":"2026-12-08","loggedAt":"2026-12-25T17:44:14.615Z","source":"you","status":"kept"}{"size":112,"key":"sleep@2026-12-08","kind":"entry","order":1796760000}
+{"commitmentID":"sleep","day":"2026-12-08","loggedAt":"2026-12-25T17:44:14.641Z","source":"you","status":"kept"}{"order":1796846400,"kind":"entry","key":"walk@2026-12-09","size":111}
+{"commitmentID":"walk","day":"2026-12-09","loggedAt":"2026-12-25T17:44:14.624Z","source":"you","status":"kept"}{"size":112,"key":"train@2026-12-09","kind":"entry","order":1796846400}
+{"commitmentID":"train","day":"2026-12-09","loggedAt":"2026-12-25T17:44:14.609Z","source":"you","status":"kept"}{"order":1796846400,"kind":"entry","key":"protein@2026-12-09","size":114}
+{"commitmentID":"protein","day":"2026-12-09","loggedAt":"2026-12-25T17:44:14.615Z","source":"you","status":"kept"}{"size":112,"key":"sleep@2026-12-09","kind":"entry","order":1796846400}
+{"commitmentID":"sleep","day":"2026-12-09","loggedAt":"2026-12-25T17:44:14.642Z","source":"you","status":"kept"}{"order":1796932800,"kind":"entry","key":"protein@2026-12-10","size":114}
+{"commitmentID":"protein","day":"2026-12-10","loggedAt":"2026-12-25T17:44:14.615Z","source":"you","status":"kept"}{"size":112,"key":"sleep@2026-12-10","kind":"entry","order":1796932800}
+{"commitmentID":"sleep","day":"2026-12-10","loggedAt":"2026-12-25T17:44:14.642Z","source":"you","status":"kept"}{"order":1796932800,"kind":"entry","key":"walk@2026-12-10","size":111}
+{"commitmentID":"walk","day":"2026-12-10","loggedAt":"2026-12-25T17:44:14.624Z","source":"you","status":"kept"}{"size":114,"key":"protein@2026-12-11","kind":"entry","order":1797019200}
+{"commitmentID":"protein","day":"2026-12-11","loggedAt":"2026-12-25T17:44:14.615Z","source":"you","status":"kept"}{"order":1797019200,"kind":"entry","key":"train@2026-12-11","size":112}
+{"commitmentID":"train","day":"2026-12-11","loggedAt":"2026-12-25T17:44:14.609Z","source":"you","status":"kept"}{"size":111,"key":"walk@2026-12-11","kind":"entry","order":1797019200}
+{"commitmentID":"walk","day":"2026-12-11","loggedAt":"2026-12-25T17:44:14.624Z","source":"you","status":"kept"}{"order":1797019200,"kind":"entry","key":"sleep@2026-12-11","size":112}
+{"commitmentID":"sleep","day":"2026-12-11","loggedAt":"2026-12-25T17:44:14.642Z","source":"you","status":"kept"}{"size":116,"key":"protein@2026-12-12","kind":"entry","order":1797105600}
+{"commitmentID":"protein","day":"2026-12-12","loggedAt":"2026-12-25T17:44:14.615Z","source":"you","status":"missed"}{"order":1797105600,"kind":"entry","key":"sleep@2026-12-12","size":130}
+{"commitmentID":"sleep","day":"2026-12-12","fraction":0.5,"loggedAt":"2026-12-25T17:44:14.643Z","source":"you","status":"partial"}{"size":114,"key":"protein@2026-12-13","kind":"entry","order":1797192000}
+{"commitmentID":"protein","day":"2026-12-13","loggedAt":"2026-12-25T17:44:14.616Z","source":"you","status":"kept"}{"order":1797192000,"kind":"entry","key":"sleep@2026-12-13","size":112}
+{"commitmentID":"sleep","day":"2026-12-13","loggedAt":"2026-12-25T17:44:14.643Z","source":"you","status":"kept"}{"size":112,"key":"train@2026-12-14","kind":"entry","order":1797278400}
+{"commitmentID":"train","day":"2026-12-14","loggedAt":"2026-12-25T17:44:14.609Z","source":"you","status":"kept"}{"order":1797278400,"kind":"entry","key":"sleep@2026-12-14","size":112}
+{"commitmentID":"sleep","day":"2026-12-14","loggedAt":"2026-12-25T17:44:14.643Z","source":"you","status":"kept"}{"size":111,"key":"walk@2026-12-14","kind":"entry","order":1797278400}
+{"commitmentID":"walk","day":"2026-12-14","loggedAt":"2026-12-25T17:44:14.624Z","source":"you","status":"kept"}{"order":1797278400,"kind":"entry","key":"protein@2026-12-14","size":114}
+{"commitmentID":"protein","day":"2026-12-14","loggedAt":"2026-12-25T17:44:14.616Z","source":"you","status":"kept"}{"size":112,"key":"sleep@2026-12-15","kind":"entry","order":1797364800}
+{"commitmentID":"sleep","day":"2026-12-15","loggedAt":"2026-12-25T17:44:14.644Z","source":"you","status":"kept"}{"order":1797364800,"kind":"entry","key":"walk@2026-12-15","size":111}
+{"commitmentID":"walk","day":"2026-12-15","loggedAt":"2026-12-25T17:44:14.625Z","source":"you","status":"kept"}{"size":114,"key":"protein@2026-12-15","kind":"entry","order":1797364800}
+{"commitmentID":"protein","day":"2026-12-15","loggedAt":"2026-12-25T17:44:14.616Z","source":"you","status":"kept"}{"order":1797451200,"kind":"entry","key":"sleep@2026-12-16","size":112}
+{"commitmentID":"sleep","day":"2026-12-16","loggedAt":"2026-12-25T17:44:14.644Z","source":"you","status":"kept"}{"size":114,"key":"protein@2026-12-16","kind":"entry","order":1797451200}
+{"commitmentID":"protein","day":"2026-12-16","loggedAt":"2026-12-25T17:44:14.616Z","source":"you","status":"kept"}{"order":1797451200,"kind":"entry","key":"train@2026-12-16","size":112}
+{"commitmentID":"train","day":"2026-12-16","loggedAt":"2026-12-25T17:44:14.609Z","source":"you","status":"kept"}{"size":111,"key":"walk@2026-12-16","kind":"entry","order":1797451200}
+{"commitmentID":"walk","day":"2026-12-16","loggedAt":"2026-12-25T17:44:14.625Z","source":"you","status":"kept"}{"order":1797537600,"kind":"entry","key":"walk@2026-12-17","size":111}
+{"commitmentID":"walk","day":"2026-12-17","loggedAt":"2026-12-25T17:44:14.625Z","source":"you","status":"kept"}{"size":114,"key":"protein@2026-12-17","kind":"entry","order":1797537600}
+{"commitmentID":"protein","day":"2026-12-17","loggedAt":"2026-12-25T17:44:14.616Z","source":"you","status":"kept"}{"order":1797537600,"kind":"entry","key":"sleep@2026-12-17","size":112}
+{"commitmentID":"sleep","day":"2026-12-17","loggedAt":"2026-12-25T17:44:14.645Z","source":"you","status":"kept"}{"size":112,"key":"sleep@2026-12-18","kind":"entry","order":1797624000}
+{"commitmentID":"sleep","day":"2026-12-18","loggedAt":"2026-12-25T17:44:14.645Z","source":"you","status":"kept"}{"order":1797624000,"kind":"entry","key":"protein@2026-12-18","size":114}
+{"commitmentID":"protein","day":"2026-12-18","loggedAt":"2026-12-25T17:44:14.616Z","source":"you","status":"kept"}{"size":112,"key":"train@2026-12-18","kind":"entry","order":1797624000}
+{"commitmentID":"train","day":"2026-12-18","loggedAt":"2026-12-25T17:44:14.609Z","source":"you","status":"kept"}{"order":1797624000,"kind":"entry","key":"walk@2026-12-18","size":111}
+{"commitmentID":"walk","day":"2026-12-18","loggedAt":"2026-12-25T17:44:14.625Z","source":"you","status":"kept"}{"size":116,"key":"protein@2026-12-19","kind":"entry","order":1797710400}
+{"commitmentID":"protein","day":"2026-12-19","loggedAt":"2026-12-25T17:44:14.617Z","source":"you","status":"missed"}{"order":1797710400,"kind":"entry","key":"sleep@2026-12-19","size":112}
+{"commitmentID":"sleep","day":"2026-12-19","loggedAt":"2026-12-25T17:44:14.645Z","source":"you","status":"kept"}{"size":114,"key":"protein@2026-12-20","kind":"entry","order":1797796800}
+{"commitmentID":"protein","day":"2026-12-20","loggedAt":"2026-12-25T17:44:14.617Z","source":"you","status":"kept"}{"order":1797796800,"kind":"entry","key":"sleep@2026-12-20","size":117}
+{"commitmentID":"sleep","day":"2026-12-20","loggedAt":"2026-12-25T17:44:14.646Z","source":"honest","status":"missed"}{"size":111,"key":"walk@2026-12-21","kind":"entry","order":1797883200}
+{"commitmentID":"walk","day":"2026-12-21","loggedAt":"2026-12-25T17:44:14.626Z","source":"you","status":"kept"}{"order":1797883200,"kind":"entry","key":"train@2026-12-21","size":112}
+{"commitmentID":"train","day":"2026-12-21","loggedAt":"2026-12-25T17:44:14.609Z","source":"you","status":"kept"}{"size":117,"key":"sleep@2026-12-21","kind":"entry","order":1797883200}
+{"commitmentID":"sleep","day":"2026-12-21","loggedAt":"2026-12-25T17:44:14.646Z","source":"honest","status":"missed"}{"order":1797883200,"kind":"entry","key":"protein@2026-12-21","size":114}
+{"commitmentID":"protein","day":"2026-12-21","loggedAt":"2026-12-25T17:44:14.617Z","source":"you","status":"kept"}{"size":114,"key":"protein@2026-12-22","kind":"entry","order":1797969600}
+{"commitmentID":"protein","day":"2026-12-22","loggedAt":"2026-12-25T17:44:14.617Z","source":"you","status":"kept"}{"order":1797969600,"kind":"entry","key":"walk@2026-12-22","size":111}
+{"commitmentID":"walk","day":"2026-12-22","loggedAt":"2026-12-25T17:44:14.626Z","source":"you","status":"kept"}{"size":112,"key":"sleep@2026-12-22","kind":"entry","order":1797969600}
+{"commitmentID":"sleep","day":"2026-12-22","loggedAt":"2026-12-25T17:44:14.647Z","source":"you","status":"kept"}{"order":1798056000,"kind":"entry","key":"sleep@2026-12-23","size":112}
+{"commitmentID":"sleep","day":"2026-12-23","loggedAt":"2026-12-25T17:44:14.647Z","source":"you","status":"kept"}{"size":114,"key":"protein@2026-12-23","kind":"entry","order":1798056000}
+{"commitmentID":"protein","day":"2026-12-23","loggedAt":"2026-12-25T17:44:14.617Z","source":"you","status":"kept"}{"order":1798056000,"kind":"entry","key":"walk@2026-12-23","size":111}
+{"commitmentID":"walk","day":"2026-12-23","loggedAt":"2026-12-25T17:44:14.626Z","source":"you","status":"kept"}{"size":112,"key":"train@2026-12-23","kind":"entry","order":1798056000}
+{"commitmentID":"train","day":"2026-12-23","loggedAt":"2026-12-25T17:44:14.609Z","source":"you","status":"kept"}{"order":1798142400,"kind":"entry","key":"protein@2026-12-24","size":114}
+{"commitmentID":"protein","day":"2026-12-24","loggedAt":"2026-12-25T17:44:14.618Z","source":"you","status":"kept"}{"size":112,"key":"sleep@2026-12-24","kind":"entry","order":1798142400}
+{"commitmentID":"sleep","day":"2026-12-24","loggedAt":"2026-12-25T17:44:14.648Z","source":"you","status":"kept"}{"order":1798142400,"kind":"entry","key":"walk@2026-12-24","size":111}
+{"commitmentID":"walk","day":"2026-12-24","loggedAt":"2026-12-25T17:44:14.627Z","source":"you","status":"kept"}{"size":146,"key":"1cb91c57c1","kind":"food","order":1797091800}
+{"at":"2026-12-12T16:10:00.000Z","estimated":true,"id":"1cb91c57c1","nutrients":{"kcal":430,"protein_g":34},"title":"Greek yogurt, berries, oats"}{"order":1797109800,"kind":"food","key":"03f362f3a0","size":139}
+{"at":"2026-12-12T21:10:00.000Z","estimated":true,"id":"03f362f3a0","nutrients":{"kcal":690,"protein_g":48},"title":"Chicken burrito bowl"}{"size":146,"key":"3508e1b61a","kind":"food","order":1797178200}
+{"at":"2026-12-13T16:10:00.000Z","estimated":true,"id":"3508e1b61a","nutrients":{"kcal":430,"protein_g":34},"title":"Greek yogurt, berries, oats"}{"order":1797196200,"kind":"food","key":"1c45ead9c1","size":139}
+{"at":"2026-12-13T21:10:00.000Z","estimated":true,"id":"1c45ead9c1","nutrients":{"kcal":690,"protein_g":48},"title":"Chicken burrito bowl"}{"size":143,"key":"02ddc27f6a","kind":"food","order":1797217800}
+{"at":"2026-12-14T03:10:00.000Z","estimated":true,"id":"02ddc27f6a","nutrients":{"kcal":720,"protein_g":52},"title":"Salmon, potatoes, greens"}{"order":1797264600,"kind":"food","key":"4deb48564a","size":146}
+{"at":"2026-12-14T16:10:00.000Z","estimated":true,"id":"4deb48564a","nutrients":{"kcal":430,"protein_g":34},"title":"Greek yogurt, berries, oats"}{"size":139,"key":"cc68b3c139","kind":"food","order":1797282600}
+{"at":"2026-12-14T21:10:00.000Z","estimated":true,"id":"cc68b3c139","nutrients":{"kcal":690,"protein_g":48},"title":"Chicken burrito bowl"}{"order":1797304200,"kind":"food","key":"b449e7eeb3","size":143}
+{"at":"2026-12-15T03:10:00.000Z","estimated":true,"id":"b449e7eeb3","nutrients":{"kcal":720,"protein_g":52},"title":"Salmon, potatoes, greens"}{"size":146,"key":"3b80943633","kind":"food","order":1797351000}
+{"at":"2026-12-15T16:10:00.000Z","estimated":true,"id":"3b80943633","nutrients":{"kcal":430,"protein_g":34},"title":"Greek yogurt, berries, oats"}{"order":1797369000,"kind":"food","key":"6a6a7c194c","size":139}
+{"at":"2026-12-15T21:10:00.000Z","estimated":true,"id":"6a6a7c194c","nutrients":{"kcal":690,"protein_g":48},"title":"Chicken burrito bowl"}{"size":143,"key":"6019d9385b","kind":"food","order":1797390600}
+{"at":"2026-12-16T03:10:00.000Z","estimated":true,"id":"6019d9385b","nutrients":{"kcal":720,"protein_g":52},"title":"Salmon, potatoes, greens"}{"order":1797437400,"kind":"food","key":"ed24556214","size":146}
+{"at":"2026-12-16T16:10:00.000Z","estimated":true,"id":"ed24556214","nutrients":{"kcal":430,"protein_g":34},"title":"Greek yogurt, berries, oats"}{"size":139,"key":"ab45186492","kind":"food","order":1797455400}
+{"at":"2026-12-16T21:10:00.000Z","estimated":true,"id":"ab45186492","nutrients":{"kcal":690,"protein_g":48},"title":"Chicken burrito bowl"}{"order":1797477000,"kind":"food","key":"d0d973f5fd","size":143}
+{"at":"2026-12-17T03:10:00.000Z","estimated":true,"id":"d0d973f5fd","nutrients":{"kcal":720,"protein_g":52},"title":"Salmon, potatoes, greens"}{"size":146,"key":"866489ad37","kind":"food","order":1797523800}
+{"at":"2026-12-17T16:10:00.000Z","estimated":true,"id":"866489ad37","nutrients":{"kcal":430,"protein_g":34},"title":"Greek yogurt, berries, oats"}{"order":1797541800,"kind":"food","key":"8b37ac0d15","size":139}
+{"at":"2026-12-17T21:10:00.000Z","estimated":true,"id":"8b37ac0d15","nutrients":{"kcal":690,"protein_g":48},"title":"Chicken burrito bowl"}{"size":143,"key":"6906e0dc71","kind":"food","order":1797563400}
+{"at":"2026-12-18T03:10:00.000Z","estimated":true,"id":"6906e0dc71","nutrients":{"kcal":720,"protein_g":52},"title":"Salmon, potatoes, greens"}{"order":1797610200,"kind":"food","key":"78d6266be7","size":146}
+{"at":"2026-12-18T16:10:00.000Z","estimated":true,"id":"78d6266be7","nutrients":{"kcal":430,"protein_g":34},"title":"Greek yogurt, berries, oats"}{"size":139,"key":"065b076862","kind":"food","order":1797628200}
+{"at":"2026-12-18T21:10:00.000Z","estimated":true,"id":"065b076862","nutrients":{"kcal":690,"protein_g":48},"title":"Chicken burrito bowl"}{"order":1797649800,"kind":"food","key":"89a153db1f","size":143}
+{"at":"2026-12-19T03:10:00.000Z","estimated":true,"id":"89a153db1f","nutrients":{"kcal":720,"protein_g":52},"title":"Salmon, potatoes, greens"}{"size":146,"key":"bba35f0296","kind":"food","order":1797696600}
+{"at":"2026-12-19T16:10:00.000Z","estimated":true,"id":"bba35f0296","nutrients":{"kcal":430,"protein_g":34},"title":"Greek yogurt, berries, oats"}{"order":1797714600,"kind":"food","key":"95c20d1572","size":139}
+{"at":"2026-12-19T21:10:00.000Z","estimated":true,"id":"95c20d1572","nutrients":{"kcal":690,"protein_g":48},"title":"Chicken burrito bowl"}{"size":146,"key":"1b7fd55f91","kind":"food","order":1797783000}
+{"at":"2026-12-20T16:10:00.000Z","estimated":true,"id":"1b7fd55f91","nutrients":{"kcal":430,"protein_g":34},"title":"Greek yogurt, berries, oats"}{"order":1797801000,"kind":"food","key":"0cbe09f116","size":139}
+{"at":"2026-12-20T21:10:00.000Z","estimated":true,"id":"0cbe09f116","nutrients":{"kcal":690,"protein_g":48},"title":"Chicken burrito bowl"}{"size":143,"key":"335308997e","kind":"food","order":1797822600}
+{"at":"2026-12-21T03:10:00.000Z","estimated":true,"id":"335308997e","nutrients":{"kcal":720,"protein_g":52},"title":"Salmon, potatoes, greens"}{"order":1797869400,"kind":"food","key":"abc1a06b6e","size":146}
+{"at":"2026-12-21T16:10:00.000Z","estimated":true,"id":"abc1a06b6e","nutrients":{"kcal":430,"protein_g":34},"title":"Greek yogurt, berries, oats"}{"size":139,"key":"1dc238304f","kind":"food","order":1797887400}
+{"at":"2026-12-21T21:10:00.000Z","estimated":true,"id":"1dc238304f","nutrients":{"kcal":690,"protein_g":48},"title":"Chicken burrito bowl"}{"order":1797909000,"kind":"food","key":"546b9328d9","size":143}
+{"at":"2026-12-22T03:10:00.000Z","estimated":true,"id":"546b9328d9","nutrients":{"kcal":720,"protein_g":52},"title":"Salmon, potatoes, greens"}{"size":146,"key":"775ac4c883","kind":"food","order":1797955800}
+{"at":"2026-12-22T16:10:00.000Z","estimated":true,"id":"775ac4c883","nutrients":{"kcal":430,"protein_g":34},"title":"Greek yogurt, berries, oats"}{"order":1797973800,"kind":"food","key":"bfbd69b971","size":139}
+{"at":"2026-12-22T21:10:00.000Z","estimated":true,"id":"bfbd69b971","nutrients":{"kcal":690,"protein_g":48},"title":"Chicken burrito bowl"}{"size":143,"key":"7b457de061","kind":"food","order":1797995400}
+{"at":"2026-12-23T03:10:00.000Z","estimated":true,"id":"7b457de061","nutrients":{"kcal":720,"protein_g":52},"title":"Salmon, potatoes, greens"}{"order":1798042200,"kind":"food","key":"8164118f25","size":146}
+{"at":"2026-12-23T16:10:00.000Z","estimated":true,"id":"8164118f25","nutrients":{"kcal":430,"protein_g":34},"title":"Greek yogurt, berries, oats"}{"size":139,"key":"8b477d8903","kind":"food","order":1798060200}
+{"at":"2026-12-23T21:10:00.000Z","estimated":true,"id":"8b477d8903","nutrients":{"kcal":690,"protein_g":48},"title":"Chicken burrito bowl"}{"order":1798081800,"kind":"food","key":"ad2b786b2a","size":143}
+{"at":"2026-12-24T03:10:00.000Z","estimated":true,"id":"ad2b786b2a","nutrients":{"kcal":720,"protein_g":52},"title":"Salmon, potatoes, greens"}{"size":146,"key":"ca73dfd2e3","kind":"food","order":1798128600}
+{"at":"2026-12-24T16:10:00.000Z","estimated":true,"id":"ca73dfd2e3","nutrients":{"kcal":430,"protein_g":34},"title":"Greek yogurt, berries, oats"}{"order":1798146600,"kind":"food","key":"47623422b2","size":139}
+{"at":"2026-12-24T21:10:00.000Z","estimated":true,"id":"47623422b2","nutrients":{"kcal":690,"protein_g":48},"title":"Chicken burrito bowl"}{"size":143,"key":"3c7e2bd8b0","kind":"food","order":1798168200}
+{"at":"2026-12-25T03:10:00.000Z","estimated":true,"id":"3c7e2bd8b0","nutrients":{"kcal":720,"protein_g":52},"title":"Salmon, potatoes, greens"}{"order":1798215000,"kind":"food","key":"a7c680eb05","size":146}
+{"at":"2026-12-25T16:10:00.000Z","estimated":true,"id":"a7c680eb05","nutrients":{"kcal":430,"protein_g":34},"title":"Greek yogurt, berries, oats"}{"size":72,"key":"2026-12-16","kind":"honestDay","order":1797451200}
+{"at":"2026-12-25T17:44:14.648Z","createdEntries":[],"day":"2026-12-16"}{"order":1793386800,"kind":"measurement","key":"eb62fc60e6","size":125}
+{"at":"2026-10-30T19:00:00.000Z","id":"eb62fc60e6","name":"body weight","source":"Demo","unit":"kg","value":84.0377418214217}{"size":109,"key":"1b766b0a63","kind":"measurement","order":1793908800}
+{"at":"2026-11-05T20:00:00.000Z","id":"1b766b0a63","name":"body fat","source":"Demo","unit":"%","value":21.8}{"order":1793995200,"kind":"measurement","key":"8ab728cedf","size":126}
+{"at":"2026-11-06T20:00:00.000Z","id":"8ab728cedf","name":"body weight","source":"Demo","unit":"kg","value":83.94318588993748}{"size":125,"key":"0a43992406","kind":"measurement","order":1794600000}
+{"at":"2026-11-13T20:00:00.000Z","id":"0a43992406","name":"body weight","source":"Demo","unit":"kg","value":84.0466470543909}{"order":1795204800,"kind":"measurement","key":"b258ed5763","size":126}
+{"at":"2026-11-20T20:00:00.000Z","id":"b258ed5763","name":"body weight","source":"Demo","unit":"kg","value":83.78791714779273}{"size":126,"key":"b6b57e9859","kind":"measurement","order":1795809600}
+{"at":"2026-11-27T20:00:00.000Z","id":"b6b57e9859","name":"body weight","source":"Demo","unit":"kg","value":83.24851445809144}{"order":1796414400,"kind":"measurement","key":"64fe98b9fa","size":126}
+{"at":"2026-12-04T20:00:00.000Z","id":"64fe98b9fa","name":"body weight","source":"Demo","unit":"kg","value":83.06049469528998}{"size":126,"key":"54949998c8","kind":"measurement","order":1797019200}
+{"at":"2026-12-11T20:00:00.000Z","id":"54949998c8","name":"body weight","source":"Demo","unit":"kg","value":83.06666357555224}{"order":1797624000,"kind":"measurement","key":"763e2f8f94","size":126}
+{"at":"2026-12-18T20:00:00.000Z","id":"763e2f8f94","name":"body weight","source":"Demo","unit":"kg","value":82.55246661745794}{"size":109,"key":"83d2e21deb","kind":"measurement","order":1797883200}
+{"at":"2026-12-21T20:00:00.000Z","id":"83d2e21deb","name":"body fat","source":"Demo","unit":"%","value":20.9}{"order":1798220654.6809402,"kind":"measurement","key":"3b9c51cd27","size":126}
+{"at":"2026-12-25T17:44:14.680Z","id":"3b9c51cd27","name":"body weight","source":"Demo","unit":"kg","value":82.01752417792926}{"size":6609,"key":"current","kind":"plan","order":0}
+{"commitments":[{"cloth":"teal","detail":"About 40 minutes. A short one still counts.","id":"train","kind":"workout","phases":[{"from":"2026-10-30","schedule":{"type":"weekdays","weekdays":[1,3,5]}}],"symbol":"dumbbell.fill","title":"Train","workoutID":"full-a"},{"check":{"metric":"protein_g","min":130,"source":"food"},"cloth":"crimson","detail":"130 g or more","id":"protein","kind":"nutrition","phases":[{"from":"2026-10-30","schedule":{"every_days":1,"from":"2026-10-30","type":"every_days"}}],"symbol":"fork.knife","title":"Hit your protein"},{"cloth":"plum","detail":"Ten minutes, phone away","id":"walk","kind":"habit","phases":[{"from":"2026-10-30","schedule":{"type":"weekdays","weekdays":[1,2,3,4,5]}}],"symbol":"figure.walk","title":"Walk after lunch"},{"cloth":"navy","id":"sleep","kind":"sleep","phases":[{"from":"2026-10-30","schedule":{"every_days":1,"from":"2026-10-30","type":"every_days"}}],"symbol":"moon.fill","title":"In bed by 11"}],"createdAt":"2026-12-25T17:44:14.607Z","nutrition":{"guidelines":["Protein at every meal\nAbout a palm and a half each time. Spread over the day it's easier to hit than one huge dinner.","Two fists of veg by dinner","Drinks count too\nNobody's judging, but a couple of juices or beers can be a whole meal's worth of energy."],"meals":[{"detail":"Two minutes, eaten standing up","id":"55dd67c129","nutrients":{"kcal":430,"protein_g":34},"title":"Greek yogurt, berries, oats"},{"id":"b9e63779af","nutrients":{"kcal":690,"protein_g":48},"title":"Chicken burrito bowl"}],"summary":"Protein first, plants at most meals, and nothing is banned.","targets":[{"key":"protein_g","label":"Protein","min":130,"unit":"g"},{"key":"kcal","label":"Energy","max":2500,"min":2100,"unit":"kcal"}]},"summary":"Three short full-body sessions and a few daily basics that fit a busy week.","title":"Strong, on your worst week","workouts":[{"blocks":[{"alternate":false,"exercises":[{"cue":"Move with your breath","id":"d7a09387d2","movement":"cat-cow","name":"Cat-cow","sets":[{"id":"4dd02f6ddd","seconds":40,"status":"pending"}]},{"cue":"Loosen up, no rush","id":"166abc192f","movement":"bodyweight-squat","name":"Bodyweight squat","sets":[{"id":"c70445031c","reps":10,"status":"pending"}]},{"id":"a9f83a2b73","movement":"arm-circles","name":"Arm circles","sets":[{"id":"d2aba7560c","seconds":30,"status":"pending"}]}],"id":"3e16d2d5c5","role":"warmup","title":"Warm-up"},{"alternate":false,"exercises":[{"cue":"Elbows inside your knees","id":"0132e5c9cc","movement":"goblet-squat","name":"Goblet squat","sets":[{"id":"e209d00e0b","reps":8,"reps_max":10,"rest":90,"status":"pending","weight":20,"weight_unit":"kg"},{"id":"abcdef1891","reps":8,"reps_max":10,"rest":90,"status":"pending","weight":20,"weight_unit":"kg"},{"id":"d95b05f456","reps":8,"reps_max":10,"rest":90,"status":"pending","weight":20,"weight_unit":"kg"}]},{"cue":"Shoulder blades pinned","id":"6a5b260fba","movement":"dumbbell-bench-press","name":"Dumbbell bench press","sets":[{"id":"24f6b7e175","reps":8,"reps_max":10,"rest":90,"status":"pending","weight":18,"weight_unit":"kg"},{"id":"56d3fd7490","reps":8,"reps_max":10,"rest":90,"status":"pending","weight":18,"weight_unit":"kg"},{"id":"1997c73fdd","reps":8,"reps_max":10,"rest":90,"status":"pending","weight":18,"weight_unit":"kg"}]},{"cue":"Pull to your hip","id":"b29fb83a90","movement":"one-arm-dumbbell-row","name":"One-arm dumbbell row","sets":[{"id":"a585f74baf","reps":10,"rest":75,"side":"each side","status":"pending","weight":20,"weight_unit":"kg"},{"id":"a52fe5ffa0","reps":10,"rest":75,"side":"each side","status":"pending","weight":20,"weight_unit":"kg"},{"id":"e610e1c82e","reps":10,"rest":75,"side":"each side","status":"pending","weight":20,"weight_unit":"kg"}]},{"cue":"Squeeze your glutes, keep breathing","id":"de35f29371","movement":"plank","name":"Plank","sets":[{"id":"65b1879f36","rest":45,"seconds":40,"status":"pending"},{"id":"78e9c88a6d","rest":45,"seconds":40,"status":"pending"},{"id":"4ef13410ff","rest":45,"seconds":40,"status":"pending"}]}],"id":"02dd65aa30","role":"main","title":"Main work"},{"alternate":false,"exercises":[{"id":"eb37828f92","movement":"hip-flexor-stretch","name":"Half-kneeling hip flexor stretch","sets":[{"id":"ace40ba3d1","seconds":40,"side":"left","status":"pending"},{"id":"7c71888e0b","seconds":40,"side":"right","status":"pending"}]},{"cue":"Slow breaths into your back","id":"9581ee5c90","movement":"childs-pose","name":"Child's pose","sets":[{"id":"23cd891e85","seconds":60,"status":"pending"}]}],"id":"49e34b5028","role":"cooldown","title":"Cool-down"}],"focus":"Squat, push, pull","id":"full-a","minutes":40,"title":"Full body A"},{"blocks":[{"alternate":false,"exercises":[{"id":"1c26d57dcb","movement":"glute-bridge","name":"Glute bridge","sets":[{"id":"729ce1edc1","reps":12,"status":"pending"}]},{"id":"e50190cc9e","movement":"bird-dog","name":"Bird dog","sets":[{"id":"c07000d315","reps":8,"side":"each side","status":"pending"}]}],"id":"de3d7e78da","role":"warmup","title":"Warm-up"},{"alternate":false,"exercises":[{"bar":{"sides":2},"cue":"Hips back, not down","id":"4bf4ae6311","movement":"romanian-deadlift","name":"Romanian deadlift","sets":[{"id":"34428c9418","reps":8,"rest":120,"status":"pending","weight":50,"weight_unit":"kg"},{"id":"ef0b77f03a","reps":8,"rest":120,"status":"pending","weight":50,"weight_unit":"kg"},{"id":"aa311581e4","reps":8,"rest":120,"status":"pending","weight":50,"weight_unit":"kg"}]}],"id":"209b6e7c4a","role":"main","title":"Main work"},{"alternate":true,"exercises":[{"id":"6e731e50fa","movement":"dumbbell-shoulder-press","name":"Dumbbell shoulder press","sets":[{"id":"247ac4b254","reps":10,"status":"pending","weight":12,"weight_unit":"kg"},{"id":"bcfef5cf56","reps":10,"status":"pending","weight":12,"weight_unit":"kg"},{"id":"3833ae3ddd","reps":10,"status":"pending","weight":12,"weight_unit":"kg"}]},{"cue":"Tall and tight, small steps","id":"154e6ebe9b","name":"Farmer's carry","sets":[{"id":"808ffabe3d","rest":75,"seconds":40,"status":"pending","weight":24,"weight_unit":"kg"},{"id":"3b9419994e","rest":75,"seconds":40,"status":"pending","weight":24,"weight_unit":"kg"},{"id":"da54f4ca98","rest":75,"seconds":40,"status":"pending","weight":24,"weight_unit":"kg"}]}],"id":"0a8e7d2b5e","role":"main","title":"Superset"},{"alternate":false,"exercises":[{"id":"f304d85d7e","movement":"standing-forward-fold","name":"Standing forward fold","sets":[{"id":"a9a07538a3","seconds":60,"status":"pending"}]}],"id":"a627e0f351","role":"cooldown","title":"Cool-down"}],"focus":"Hinge, press, carry","id":"full-b","minutes":40,"title":"Full body B"}]}{"order":0,"kind":"prefs","key":"me","size":151}
+{"calendarConnected":false,"effort":"medium","healthConnected":false,"notifications":false,"proactive":true,"saveWorkoutsToHealth":true,"sounds":false}{"size":112,"key":"me","kind":"profile","order":0}
+{"committed":true,"facts":[],"goals":[],"name":"Sam","onboarded":true,"reliabilityTarget":0.9,"weightUnit":"kg"}{"order":1793408400,"kind":"session","key":"c6d6ea7b22","size":3938}
+{"blocks":[{"alternate":false,"exercises":[{"cue":"Move with your breath","id":"d7a09387d2","movement":"cat-cow","name":"Cat-cow","sets":[{"finished_at":"2026-10-31T01:01:00.000Z","id":"9ec3947fdf","seconds":40,"status":"done"}]},{"cue":"Loosen up, no rush","id":"166abc192f","movement":"bodyweight-squat","name":"Bodyweight squat","sets":[{"actual_reps":10,"finished_at":"2026-10-31T01:01:00.000Z","id":"68187f3a65","reps":10,"status":"done"}]},{"id":"a9f83a2b73","movement":"arm-circles","name":"Arm circles","sets":[{"finished_at":"2026-10-31T01:01:00.000Z","id":"a8b63edc50","seconds":30,"status":"done"}]}],"id":"3e16d2d5c5","role":"warmup","title":"Warm-up"},{"alternate":false,"exercises":[{"cloth":"teal","cue":"Elbows inside your knees","id":"0132e5c9cc","movement":"goblet-squat","name":"Goblet squat","sets":[{"actual_reps":8,"actual_weight":12,"finished_at":"2026-10-31T01:01:00.000Z","id":"82491d7d64","reps":8,"reps_max":10,"rest":90,"status":"done","weight":20,"weight_unit":"kg"},{"actual_reps":8,"actual_weight":12,"finished_at":"2026-10-31T01:01:00.000Z","id":"65ce0ba630","reps":8,"reps_max":10,"rest":90,"status":"done","weight":20,"weight_unit":"kg"},{"actual_reps":8,"actual_weight":12,"finished_at":"2026-10-31T01:01:00.000Z","id":"92f425bfa9","reps":8,"reps_max":10,"rest":90,"status":"done","weight":20,"weight_unit":"kg"}]},{"cloth":"mustard","cue":"Shoulder blades pinned","id":"6a5b260fba","movement":"dumbbell-bench-press","name":"Dumbbell bench press","sets":[{"actual_reps":8,"actual_weight":10,"finished_at":"2026-10-31T01:01:00.000Z","id":"5c4ef5df55","reps":8,"reps_max":10,"rest":90,"status":"done","weight":18,"weight_unit":"kg"},{"actual_reps":8,"actual_weight":10,"finished_at":"2026-10-31T01:01:00.000Z","id":"c9bc0afb2a","reps":8,"reps_max":10,"rest":90,"status":"done","weight":18,"weight_unit":"kg"},{"actual_reps":8,"actual_weight":10,"finished_at":"2026-10-31T01:01:00.000Z","id":"138de796cf","reps":8,"reps_max":10,"rest":90,"status":"done","weight":18,"weight_unit":"kg"}]},{"cloth":"sky","cue":"Pull to your hip","id":"b29fb83a90","movement":"one-arm-dumbbell-row","name":"One-arm dumbbell row","sets":[{"actual_reps":10,"actual_weight":12,"finished_at":"2026-10-31T01:01:00.000Z","id":"2be13fb4c8","reps":10,"rest":75,"side":"each side","status":"done","weight":20,"weight_unit":"kg"},{"actual_reps":10,"actual_weight":12,"finished_at":"2026-10-31T01:01:00.000Z","id":"164a8bcfa2","reps":10,"rest":75,"side":"each side","status":"done","weight":20,"weight_unit":"kg"},{"actual_reps":10,"actual_weight":12,"finished_at":"2026-10-31T01:01:00.000Z","id":"7c703b81fc","reps":10,"rest":75,"side":"each side","status":"done","weight":20,"weight_unit":"kg"}]},{"cloth":"pink","cue":"Squeeze your glutes, keep breathing","id":"de35f29371","movement":"plank","name":"Plank","sets":[{"finished_at":"2026-10-31T01:01:00.000Z","id":"5f850e3c7f","rest":45,"seconds":40,"status":"done"},{"finished_at":"2026-10-31T01:01:00.000Z","id":"b5e74bc7df","rest":45,"seconds":40,"status":"done"},{"finished_at":"2026-10-31T01:01:00.000Z","id":"0de8c33b1e","rest":45,"seconds":40,"status":"done"}]}],"id":"02dd65aa30","role":"main","title":"Main work"},{"alternate":false,"exercises":[{"id":"eb37828f92","movement":"hip-flexor-stretch","name":"Half-kneeling hip flexor stretch","sets":[{"finished_at":"2026-10-31T01:01:00.000Z","id":"bee80bd204","seconds":40,"side":"left","status":"done"},{"finished_at":"2026-10-31T01:01:00.000Z","id":"208a5c0f91","seconds":40,"side":"right","status":"done"}]},{"cue":"Slow breaths into your back","id":"9581ee5c90","movement":"childs-pose","name":"Child's pose","sets":[{"finished_at":"2026-10-31T01:01:00.000Z","id":"cff0fc071f","seconds":60,"status":"done"}]}],"id":"49e34b5028","role":"cooldown","title":"Cool-down"}],"day":"2026-10-30","endedAt":"2026-10-31T01:38:54.525Z","id":"c6d6ea7b22","startedAt":"2026-10-31T01:00:00.000Z","title":"Full body A","workoutID":"full-a"}{"size":2854,"key":"d746b4e45c","kind":"session","order":1793671200}
+{"blocks":[{"alternate":false,"exercises":[{"id":"1c26d57dcb","movement":"glute-bridge","name":"Glute bridge","sets":[{"actual_reps":12,"finished_at":"2026-11-03T02:01:00.000Z","id":"8e75290b7f","reps":12,"status":"done"}]},{"id":"e50190cc9e","movement":"bird-dog","name":"Bird dog","sets":[{"actual_reps":8,"finished_at":"2026-11-03T02:01:00.000Z","id":"c694164a76","reps":8,"side":"each side","status":"done"}]}],"id":"de3d7e78da","role":"warmup","title":"Warm-up"},{"alternate":false,"exercises":[{"bar":{"sides":2},"cloth":"teal","cue":"Hips back, not down","id":"4bf4ae6311","movement":"romanian-deadlift","name":"Romanian deadlift","sets":[{"actual_reps":8,"actual_weight":31.5,"finished_at":"2026-11-03T02:01:00.000Z","id":"a88911efbb","reps":8,"rest":120,"status":"done","weight":50,"weight_unit":"kg"},{"actual_reps":8,"actual_weight":31.5,"finished_at":"2026-11-03T02:01:00.000Z","id":"03a7484cc2","reps":8,"rest":120,"status":"done","weight":50,"weight_unit":"kg"},{"actual_reps":8,"actual_weight":31.5,"finished_at":"2026-11-03T02:01:00.000Z","id":"21ba600cc6","reps":8,"rest":120,"status":"done","weight":50,"weight_unit":"kg"}]}],"id":"209b6e7c4a","role":"main","title":"Main work"},{"alternate":true,"exercises":[{"cloth":"mustard","id":"6e731e50fa","movement":"dumbbell-shoulder-press","name":"Dumbbell shoulder press","sets":[{"actual_reps":10,"actual_weight":4.5,"finished_at":"2026-11-03T02:01:00.000Z","id":"2c55e98374","reps":10,"status":"done","weight":12,"weight_unit":"kg"},{"actual_reps":10,"actual_weight":4.5,"finished_at":"2026-11-03T02:01:00.000Z","id":"cb0f2055fe","reps":10,"status":"done","weight":12,"weight_unit":"kg"},{"actual_reps":10,"actual_weight":4.5,"finished_at":"2026-11-03T02:01:00.000Z","id":"205eada059","reps":10,"status":"done","weight":12,"weight_unit":"kg"}]},{"cloth":"sky","cue":"Tall and tight, small steps","id":"154e6ebe9b","name":"Farmer's carry","sets":[{"actual_weight":16.5,"finished_at":"2026-11-03T02:01:00.000Z","id":"6269975328","rest":75,"seconds":40,"status":"done","weight":24,"weight_unit":"kg"},{"actual_weight":16.5,"finished_at":"2026-11-03T02:01:00.000Z","id":"d626064b42","rest":75,"seconds":40,"status":"done","weight":24,"weight_unit":"kg"},{"actual_weight":16.5,"finished_at":"2026-11-03T02:01:00.000Z","id":"0818f74c66","rest":75,"seconds":40,"status":"done","weight":24,"weight_unit":"kg"}]}],"id":"0a8e7d2b5e","role":"main","title":"Superset"},{"alternate":false,"exercises":[{"id":"f304d85d7e","movement":"standing-forward-fold","name":"Standing forward fold","sets":[{"finished_at":"2026-11-03T02:01:00.000Z","id":"4afa32533d","seconds":60,"status":"done"}]}],"id":"a627e0f351","role":"cooldown","title":"Cool-down"}],"day":"2026-11-02","endedAt":"2026-11-03T02:39:43.640Z","id":"d746b4e45c","startedAt":"2026-11-03T02:00:00.000Z","title":"Full body B","workoutID":"full-b"}{"order":1793844000,"kind":"session","key":"b0f0f64d1f","size":3938}
+{"blocks":[{"alternate":false,"exercises":[{"cue":"Move with your breath","id":"d7a09387d2","movement":"cat-cow","name":"Cat-cow","sets":[{"finished_at":"2026-11-05T02:01:00.000Z","id":"d1d48a64ab","seconds":40,"status":"done"}]},{"cue":"Loosen up, no rush","id":"166abc192f","movement":"bodyweight-squat","name":"Bodyweight squat","sets":[{"actual_reps":10,"finished_at":"2026-11-05T02:01:00.000Z","id":"052e77e744","reps":10,"status":"done"}]},{"id":"a9f83a2b73","movement":"arm-circles","name":"Arm circles","sets":[{"finished_at":"2026-11-05T02:01:00.000Z","id":"ecf8c5e5b8","seconds":30,"status":"done"}]}],"id":"3e16d2d5c5","role":"warmup","title":"Warm-up"},{"alternate":false,"exercises":[{"cloth":"teal","cue":"Elbows inside your knees","id":"0132e5c9cc","movement":"goblet-squat","name":"Goblet squat","sets":[{"actual_reps":8,"actual_weight":13,"finished_at":"2026-11-05T02:01:00.000Z","id":"775f6d9d13","reps":8,"reps_max":10,"rest":90,"status":"done","weight":20,"weight_unit":"kg"},{"actual_reps":8,"actual_weight":13,"finished_at":"2026-11-05T02:01:00.000Z","id":"99b12acc4d","reps":8,"reps_max":10,"rest":90,"status":"done","weight":20,"weight_unit":"kg"},{"actual_reps":8,"actual_weight":13,"finished_at":"2026-11-05T02:01:00.000Z","id":"3f9e29e166","reps":8,"reps_max":10,"rest":90,"status":"done","weight":20,"weight_unit":"kg"}]},{"cloth":"mustard","cue":"Shoulder blades pinned","id":"6a5b260fba","movement":"dumbbell-bench-press","name":"Dumbbell bench press","sets":[{"actual_reps":8,"actual_weight":11,"finished_at":"2026-11-05T02:01:00.000Z","id":"09aadd2a83","reps":8,"reps_max":10,"rest":90,"status":"done","weight":18,"weight_unit":"kg"},{"actual_reps":8,"actual_weight":11,"finished_at":"2026-11-05T02:01:00.000Z","id":"f37f54f999","reps":8,"reps_max":10,"rest":90,"status":"done","weight":18,"weight_unit":"kg"},{"actual_reps":8,"actual_weight":11,"finished_at":"2026-11-05T02:01:00.000Z","id":"ca90d2a03c","reps":8,"reps_max":10,"rest":90,"status":"done","weight":18,"weight_unit":"kg"}]},{"cloth":"sky","cue":"Pull to your hip","id":"b29fb83a90","movement":"one-arm-dumbbell-row","name":"One-arm dumbbell row","sets":[{"actual_reps":10,"actual_weight":13,"finished_at":"2026-11-05T02:01:00.000Z","id":"8ba2ddc1c0","reps":10,"rest":75,"side":"each side","status":"done","weight":20,"weight_unit":"kg"},{"actual_reps":10,"actual_weight":13,"finished_at":"2026-11-05T02:01:00.000Z","id":"6bd86432b0","reps":10,"rest":75,"side":"each side","status":"done","weight":20,"weight_unit":"kg"},{"actual_reps":10,"actual_weight":13,"finished_at":"2026-11-05T02:01:00.000Z","id":"dac53ba390","reps":10,"rest":75,"side":"each side","status":"done","weight":20,"weight_unit":"kg"}]},{"cloth":"pink","cue":"Squeeze your glutes, keep breathing","id":"de35f29371","movement":"plank","name":"Plank","sets":[{"finished_at":"2026-11-05T02:01:00.000Z","id":"0c70ab47bd","rest":45,"seconds":40,"status":"done"},{"finished_at":"2026-11-05T02:01:00.000Z","id":"893035f5e5","rest":45,"seconds":40,"status":"done"},{"finished_at":"2026-11-05T02:01:00.000Z","id":"004d11a643","rest":45,"seconds":40,"status":"done"}]}],"id":"02dd65aa30","role":"main","title":"Main work"},{"alternate":false,"exercises":[{"id":"eb37828f92","movement":"hip-flexor-stretch","name":"Half-kneeling hip flexor stretch","sets":[{"finished_at":"2026-11-05T02:01:00.000Z","id":"cf53c1c9d9","seconds":40,"side":"left","status":"done"},{"finished_at":"2026-11-05T02:01:00.000Z","id":"39258801cc","seconds":40,"side":"right","status":"done"}]},{"cue":"Slow breaths into your back","id":"9581ee5c90","movement":"childs-pose","name":"Child's pose","sets":[{"finished_at":"2026-11-05T02:01:00.000Z","id":"3576455893","seconds":60,"status":"done"}]}],"id":"49e34b5028","role":"cooldown","title":"Cool-down"}],"day":"2026-11-04","endedAt":"2026-11-05T02:41:58.339Z","id":"b0f0f64d1f","startedAt":"2026-11-05T02:00:00.000Z","title":"Full body A","workoutID":"full-a"}{"size":2848,"key":"0971b4c18b","kind":"session","order":1794016800}
+{"blocks":[{"alternate":false,"exercises":[{"id":"1c26d57dcb","movement":"glute-bridge","name":"Glute bridge","sets":[{"actual_reps":12,"finished_at":"2026-11-07T02:01:00.000Z","id":"53494811ac","reps":12,"status":"done"}]},{"id":"e50190cc9e","movement":"bird-dog","name":"Bird dog","sets":[{"actual_reps":8,"finished_at":"2026-11-07T02:01:00.000Z","id":"21fa6fcdb3","reps":8,"side":"each side","status":"done"}]}],"id":"de3d7e78da","role":"warmup","title":"Warm-up"},{"alternate":false,"exercises":[{"bar":{"sides":2},"cloth":"teal","cue":"Hips back, not down","id":"4bf4ae6311","movement":"romanian-deadlift","name":"Romanian deadlift","sets":[{"actual_reps":8,"actual_weight":34,"finished_at":"2026-11-07T02:01:00.000Z","id":"cd2e842691","reps":8,"rest":120,"status":"done","weight":50,"weight_unit":"kg"},{"actual_reps":8,"actual_weight":34,"finished_at":"2026-11-07T02:01:00.000Z","id":"e966ef1b20","reps":8,"rest":120,"status":"done","weight":50,"weight_unit":"kg"},{"actual_reps":8,"actual_weight":34,"finished_at":"2026-11-07T02:01:00.000Z","id":"0020a9f43d","reps":8,"rest":120,"status":"done","weight":50,"weight_unit":"kg"}]}],"id":"209b6e7c4a","role":"main","title":"Main work"},{"alternate":true,"exercises":[{"cloth":"mustard","id":"6e731e50fa","movement":"dumbbell-shoulder-press","name":"Dumbbell shoulder press","sets":[{"actual_reps":10,"actual_weight":5.5,"finished_at":"2026-11-07T02:01:00.000Z","id":"01c3ef8d3e","reps":10,"status":"done","weight":12,"weight_unit":"kg"},{"actual_reps":10,"actual_weight":5.5,"finished_at":"2026-11-07T02:01:00.000Z","id":"6c95e23554","reps":10,"status":"done","weight":12,"weight_unit":"kg"},{"actual_reps":10,"actual_weight":5.5,"finished_at":"2026-11-07T02:01:00.000Z","id":"2e5f6b7e9a","reps":10,"status":"done","weight":12,"weight_unit":"kg"}]},{"cloth":"sky","cue":"Tall and tight, small steps","id":"154e6ebe9b","name":"Farmer's carry","sets":[{"actual_weight":17.5,"finished_at":"2026-11-07T02:01:00.000Z","id":"88d7679845","rest":75,"seconds":40,"status":"done","weight":24,"weight_unit":"kg"},{"actual_weight":17.5,"finished_at":"2026-11-07T02:01:00.000Z","id":"b4b7633055","rest":75,"seconds":40,"status":"done","weight":24,"weight_unit":"kg"},{"actual_weight":17.5,"finished_at":"2026-11-07T02:01:00.000Z","id":"d9fb25d381","rest":75,"seconds":40,"status":"done","weight":24,"weight_unit":"kg"}]}],"id":"0a8e7d2b5e","role":"main","title":"Superset"},{"alternate":false,"exercises":[{"id":"f304d85d7e","movement":"standing-forward-fold","name":"Standing forward fold","sets":[{"finished_at":"2026-11-07T02:01:00.000Z","id":"4256a138c0","seconds":60,"status":"done"}]}],"id":"a627e0f351","role":"cooldown","title":"Cool-down"}],"day":"2026-11-06","endedAt":"2026-11-07T02:36:25.852Z","id":"0971b4c18b","startedAt":"2026-11-07T02:00:00.000Z","title":"Full body B","workoutID":"full-b"}{"order":1794276000,"kind":"session","key":"1acad2d910","size":3938}
+{"blocks":[{"alternate":false,"exercises":[{"cue":"Move with your breath","id":"d7a09387d2","movement":"cat-cow","name":"Cat-cow","sets":[{"finished_at":"2026-11-10T02:01:00.000Z","id":"6b1488a5c5","seconds":40,"status":"done"}]},{"cue":"Loosen up, no rush","id":"166abc192f","movement":"bodyweight-squat","name":"Bodyweight squat","sets":[{"actual_reps":10,"finished_at":"2026-11-10T02:01:00.000Z","id":"4005cd506d","reps":10,"status":"done"}]},{"id":"a9f83a2b73","movement":"arm-circles","name":"Arm circles","sets":[{"finished_at":"2026-11-10T02:01:00.000Z","id":"3c0b57cca3","seconds":30,"status":"done"}]}],"id":"3e16d2d5c5","role":"warmup","title":"Warm-up"},{"alternate":false,"exercises":[{"cloth":"teal","cue":"Elbows inside your knees","id":"0132e5c9cc","movement":"goblet-squat","name":"Goblet squat","sets":[{"actual_reps":8,"actual_weight":14,"finished_at":"2026-11-10T02:01:00.000Z","id":"0d8730ea23","reps":8,"reps_max":10,"rest":90,"status":"done","weight":20,"weight_unit":"kg"},{"actual_reps":8,"actual_weight":14,"finished_at":"2026-11-10T02:01:00.000Z","id":"5742cea530","reps":8,"reps_max":10,"rest":90,"status":"done","weight":20,"weight_unit":"kg"},{"actual_reps":8,"actual_weight":14,"finished_at":"2026-11-10T02:01:00.000Z","id":"620500ad4d","reps":8,"reps_max":10,"rest":90,"status":"done","weight":20,"weight_unit":"kg"}]},{"cloth":"mustard","cue":"Shoulder blades pinned","id":"6a5b260fba","movement":"dumbbell-bench-press","name":"Dumbbell bench press","sets":[{"actual_reps":8,"actual_weight":12,"finished_at":"2026-11-10T02:01:00.000Z","id":"ce6c8eb9c0","reps":8,"reps_max":10,"rest":90,"status":"done","weight":18,"weight_unit":"kg"},{"actual_reps":8,"actual_weight":12,"finished_at":"2026-11-10T02:01:00.000Z","id":"12901398e2","reps":8,"reps_max":10,"rest":90,"status":"done","weight":18,"weight_unit":"kg"},{"actual_reps":8,"actual_weight":12,"finished_at":"2026-11-10T02:01:00.000Z","id":"6fa153b42a","reps":8,"reps_max":10,"rest":90,"status":"done","weight":18,"weight_unit":"kg"}]},{"cloth":"sky","cue":"Pull to your hip","id":"b29fb83a90","movement":"one-arm-dumbbell-row","name":"One-arm dumbbell row","sets":[{"actual_reps":10,"actual_weight":14,"finished_at":"2026-11-10T02:01:00.000Z","id":"3c67709ef5","reps":10,"rest":75,"side":"each side","status":"done","weight":20,"weight_unit":"kg"},{"actual_reps":10,"actual_weight":14,"finished_at":"2026-11-10T02:01:00.000Z","id":"f049d21fba","reps":10,"rest":75,"side":"each side","status":"done","weight":20,"weight_unit":"kg"},{"actual_reps":10,"actual_weight":14,"finished_at":"2026-11-10T02:01:00.000Z","id":"dce4862402","reps":10,"rest":75,"side":"each side","status":"done","weight":20,"weight_unit":"kg"}]},{"cloth":"pink","cue":"Squeeze your glutes, keep breathing","id":"de35f29371","movement":"plank","name":"Plank","sets":[{"finished_at":"2026-11-10T02:01:00.000Z","id":"19d3f3a2d7","rest":45,"seconds":40,"status":"done"},{"finished_at":"2026-11-10T02:01:00.000Z","id":"8e22cbf0d4","rest":45,"seconds":40,"status":"done"},{"finished_at":"2026-11-10T02:01:00.000Z","id":"97bab67a47","rest":45,"seconds":40,"status":"done"}]}],"id":"02dd65aa30","role":"main","title":"Main work"},{"alternate":false,"exercises":[{"id":"eb37828f92","movement":"hip-flexor-stretch","name":"Half-kneeling hip flexor stretch","sets":[{"finished_at":"2026-11-10T02:01:00.000Z","id":"48cffd51ce","seconds":40,"side":"left","status":"done"},{"finished_at":"2026-11-10T02:01:00.000Z","id":"98a1760733","seconds":40,"side":"right","status":"done"}]},{"cue":"Slow breaths into your back","id":"9581ee5c90","movement":"childs-pose","name":"Child's pose","sets":[{"finished_at":"2026-11-10T02:01:00.000Z","id":"9b86a2f438","seconds":60,"status":"done"}]}],"id":"49e34b5028","role":"cooldown","title":"Cool-down"}],"day":"2026-11-09","endedAt":"2026-11-10T02:45:02.765Z","id":"1acad2d910","startedAt":"2026-11-10T02:00:00.000Z","title":"Full body A","workoutID":"full-a"}{"size":2854,"key":"bf7c509520","kind":"session","order":1794448800}
+{"blocks":[{"alternate":false,"exercises":[{"id":"1c26d57dcb","movement":"glute-bridge","name":"Glute bridge","sets":[{"actual_reps":12,"finished_at":"2026-11-12T02:01:00.000Z","id":"293964c331","reps":12,"status":"done"}]},{"id":"e50190cc9e","movement":"bird-dog","name":"Bird dog","sets":[{"actual_reps":8,"finished_at":"2026-11-12T02:01:00.000Z","id":"a85b14fb59","reps":8,"side":"each side","status":"done"}]}],"id":"de3d7e78da","role":"warmup","title":"Warm-up"},{"alternate":false,"exercises":[{"bar":{"sides":2},"cloth":"teal","cue":"Hips back, not down","id":"4bf4ae6311","movement":"romanian-deadlift","name":"Romanian deadlift","sets":[{"actual_reps":8,"actual_weight":36.5,"finished_at":"2026-11-12T02:01:00.000Z","id":"0f46d651a2","reps":8,"rest":120,"status":"done","weight":50,"weight_unit":"kg"},{"actual_reps":8,"actual_weight":36.5,"finished_at":"2026-11-12T02:01:00.000Z","id":"9ec473a6e1","reps":8,"rest":120,"status":"done","weight":50,"weight_unit":"kg"},{"actual_reps":8,"actual_weight":36.5,"finished_at":"2026-11-12T02:01:00.000Z","id":"0d515ae2b4","reps":8,"rest":120,"status":"done","weight":50,"weight_unit":"kg"}]}],"id":"209b6e7c4a","role":"main","title":"Main work"},{"alternate":true,"exercises":[{"cloth":"mustard","id":"6e731e50fa","movement":"dumbbell-shoulder-press","name":"Dumbbell shoulder press","sets":[{"actual_reps":10,"actual_weight":6.5,"finished_at":"2026-11-12T02:01:00.000Z","id":"c3b3d9aabb","reps":10,"status":"done","weight":12,"weight_unit":"kg"},{"actual_reps":10,"actual_weight":6.5,"finished_at":"2026-11-12T02:01:00.000Z","id":"58f3720136","reps":10,"status":"done","weight":12,"weight_unit":"kg"},{"actual_reps":10,"actual_weight":6.5,"finished_at":"2026-11-12T02:01:00.000Z","id":"890a3a268c","reps":10,"status":"done","weight":12,"weight_unit":"kg"}]},{"cloth":"sky","cue":"Tall and tight, small steps","id":"154e6ebe9b","name":"Farmer's carry","sets":[{"actual_weight":18.5,"finished_at":"2026-11-12T02:01:00.000Z","id":"f007f51eea","rest":75,"seconds":40,"status":"done","weight":24,"weight_unit":"kg"},{"actual_weight":18.5,"finished_at":"2026-11-12T02:01:00.000Z","id":"d569c35d20","rest":75,"seconds":40,"status":"done","weight":24,"weight_unit":"kg"},{"actual_weight":18.5,"finished_at":"2026-11-12T02:01:00.000Z","id":"6b8b7c3a65","rest":75,"seconds":40,"status":"done","weight":24,"weight_unit":"kg"}]}],"id":"0a8e7d2b5e","role":"main","title":"Superset"},{"alternate":false,"exercises":[{"id":"f304d85d7e","movement":"standing-forward-fold","name":"Standing forward fold","sets":[{"finished_at":"2026-11-12T02:01:00.000Z","id":"f98f1cbfce","seconds":60,"status":"done"}]}],"id":"a627e0f351","role":"cooldown","title":"Cool-down"}],"day":"2026-11-11","endedAt":"2026-11-12T02:43:43.478Z","id":"bf7c509520","startedAt":"2026-11-12T02:00:00.000Z","title":"Full body B","workoutID":"full-b"}{"order":1794621600,"kind":"session","key":"358f45cd4c","size":3938}
+{"blocks":[{"alternate":false,"exercises":[{"cue":"Move with your breath","id":"d7a09387d2","movement":"cat-cow","name":"Cat-cow","sets":[{"finished_at":"2026-11-14T02:01:00.000Z","id":"cafe96bc97","seconds":40,"status":"done"}]},{"cue":"Loosen up, no rush","id":"166abc192f","movement":"bodyweight-squat","name":"Bodyweight squat","sets":[{"actual_reps":10,"finished_at":"2026-11-14T02:01:00.000Z","id":"2fed3c5117","reps":10,"status":"done"}]},{"id":"a9f83a2b73","movement":"arm-circles","name":"Arm circles","sets":[{"finished_at":"2026-11-14T02:01:00.000Z","id":"56d7146b4d","seconds":30,"status":"done"}]}],"id":"3e16d2d5c5","role":"warmup","title":"Warm-up"},{"alternate":false,"exercises":[{"cloth":"teal","cue":"Elbows inside your knees","id":"0132e5c9cc","movement":"goblet-squat","name":"Goblet squat","sets":[{"actual_reps":8,"actual_weight":15,"finished_at":"2026-11-14T02:01:00.000Z","id":"3a2305e116","reps":8,"reps_max":10,"rest":90,"status":"done","weight":20,"weight_unit":"kg"},{"actual_reps":8,"actual_weight":15,"finished_at":"2026-11-14T02:01:00.000Z","id":"3ddfe97e90","reps":8,"reps_max":10,"rest":90,"status":"done","weight":20,"weight_unit":"kg"},{"actual_reps":8,"actual_weight":15,"finished_at":"2026-11-14T02:01:00.000Z","id":"7dc06a4ec8","reps":8,"reps_max":10,"rest":90,"status":"done","weight":20,"weight_unit":"kg"}]},{"cloth":"mustard","cue":"Shoulder blades pinned","id":"6a5b260fba","movement":"dumbbell-bench-press","name":"Dumbbell bench press","sets":[{"actual_reps":8,"actual_weight":13,"finished_at":"2026-11-14T02:01:00.000Z","id":"c8d706d016","reps":8,"reps_max":10,"rest":90,"status":"done","weight":18,"weight_unit":"kg"},{"actual_reps":8,"actual_weight":13,"finished_at":"2026-11-14T02:01:00.000Z","id":"a24c281698","reps":8,"reps_max":10,"rest":90,"status":"done","weight":18,"weight_unit":"kg"},{"actual_reps":8,"actual_weight":13,"finished_at":"2026-11-14T02:01:00.000Z","id":"b5a7bd0d9b","reps":8,"reps_max":10,"rest":90,"status":"done","weight":18,"weight_unit":"kg"}]},{"cloth":"sky","cue":"Pull to your hip","id":"b29fb83a90","movement":"one-arm-dumbbell-row","name":"One-arm dumbbell row","sets":[{"actual_reps":10,"actual_weight":15,"finished_at":"2026-11-14T02:01:00.000Z","id":"b063c6eabb","reps":10,"rest":75,"side":"each side","status":"done","weight":20,"weight_unit":"kg"},{"actual_reps":10,"actual_weight":15,"finished_at":"2026-11-14T02:01:00.000Z","id":"cfc82aca01","reps":10,"rest":75,"side":"each side","status":"done","weight":20,"weight_unit":"kg"},{"actual_reps":10,"actual_weight":15,"finished_at":"2026-11-14T02:01:00.000Z","id":"e7b97818c6","reps":10,"rest":75,"side":"each side","status":"done","weight":20,"weight_unit":"kg"}]},{"cloth":"pink","cue":"Squeeze your glutes, keep breathing","id":"de35f29371","movement":"plank","name":"Plank","sets":[{"finished_at":"2026-11-14T02:01:00.000Z","id":"57cca0f3d0","rest":45,"seconds":40,"status":"done"},{"finished_at":"2026-11-14T02:01:00.000Z","id":"8d74f30991","rest":45,"seconds":40,"status":"done"},{"finished_at":"2026-11-14T02:01:00.000Z","id":"ad03e0367e","rest":45,"seconds":40,"status":"done"}]}],"id":"02dd65aa30","role":"main","title":"Main work"},{"alternate":false,"exercises":[{"id":"eb37828f92","movement":"hip-flexor-stretch","name":"Half-kneeling hip flexor stretch","sets":[{"finished_at":"2026-11-14T02:01:00.000Z","id":"1c0c147c2c","seconds":40,"side":"left","status":"done"},{"finished_at":"2026-11-14T02:01:00.000Z","id":"4513cc0e2d","seconds":40,"side":"right","status":"done"}]},{"cue":"Slow breaths into your back","id":"9581ee5c90","movement":"childs-pose","name":"Child's pose","sets":[{"finished_at":"2026-11-14T02:01:00.000Z","id":"c5137737c7","seconds":60,"status":"done"}]}],"id":"49e34b5028","role":"cooldown","title":"Cool-down"}],"day":"2026-11-13","endedAt":"2026-11-14T02:38:50.441Z","id":"358f45cd4c","startedAt":"2026-11-14T02:00:00.000Z","title":"Full body A","workoutID":"full-a"}{"size":2848,"key":"bbd12ce44c","kind":"session","order":1794880800}
+{"blocks":[{"alternate":false,"exercises":[{"id":"1c26d57dcb","movement":"glute-bridge","name":"Glute bridge","sets":[{"actual_reps":12,"finished_at":"2026-11-17T02:01:00.000Z","id":"deee6f8b69","reps":12,"status":"done"}]},{"id":"e50190cc9e","movement":"bird-dog","name":"Bird dog","sets":[{"actual_reps":8,"finished_at":"2026-11-17T02:01:00.000Z","id":"f567b70f69","reps":8,"side":"each side","status":"done"}]}],"id":"de3d7e78da","role":"warmup","title":"Warm-up"},{"alternate":false,"exercises":[{"bar":{"sides":2},"cloth":"teal","cue":"Hips back, not down","id":"4bf4ae6311","movement":"romanian-deadlift","name":"Romanian deadlift","sets":[{"actual_reps":8,"actual_weight":39,"finished_at":"2026-11-17T02:01:00.000Z","id":"b279d0f97b","reps":8,"rest":120,"status":"done","weight":50,"weight_unit":"kg"},{"actual_reps":8,"actual_weight":39,"finished_at":"2026-11-17T02:01:00.000Z","id":"36cb9e6faf","reps":8,"rest":120,"status":"done","weight":50,"weight_unit":"kg"},{"actual_reps":8,"actual_weight":39,"finished_at":"2026-11-17T02:01:00.000Z","id":"04b5e123d5","reps":8,"rest":120,"status":"done","weight":50,"weight_unit":"kg"}]}],"id":"209b6e7c4a","role":"main","title":"Main work"},{"alternate":true,"exercises":[{"cloth":"mustard","id":"6e731e50fa","movement":"dumbbell-shoulder-press","name":"Dumbbell shoulder press","sets":[{"actual_reps":10,"actual_weight":7.5,"finished_at":"2026-11-17T02:01:00.000Z","id":"cd678ae142","reps":10,"status":"done","weight":12,"weight_unit":"kg"},{"actual_reps":10,"actual_weight":7.5,"finished_at":"2026-11-17T02:01:00.000Z","id":"6df96b6ebc","reps":10,"status":"done","weight":12,"weight_unit":"kg"},{"actual_reps":10,"actual_weight":7.5,"finished_at":"2026-11-17T02:01:00.000Z","id":"8f5dcb0b0b","reps":10,"status":"done","weight":12,"weight_unit":"kg"}]},{"cloth":"sky","cue":"Tall and tight, small steps","id":"154e6ebe9b","name":"Farmer's carry","sets":[{"actual_weight":19.5,"finished_at":"2026-11-17T02:01:00.000Z","id":"fb66156b84","rest":75,"seconds":40,"status":"done","weight":24,"weight_unit":"kg"},{"actual_weight":19.5,"finished_at":"2026-11-17T02:01:00.000Z","id":"4592f023f1","rest":75,"seconds":40,"status":"done","weight":24,"weight_unit":"kg"},{"actual_weight":19.5,"finished_at":"2026-11-17T02:01:00.000Z","id":"49becc8d83","rest":75,"seconds":40,"status":"done","weight":24,"weight_unit":"kg"}]}],"id":"0a8e7d2b5e","role":"main","title":"Superset"},{"alternate":false,"exercises":[{"id":"f304d85d7e","movement":"standing-forward-fold","name":"Standing forward fold","sets":[{"finished_at":"2026-11-17T02:01:00.000Z","id":"38b7275382","seconds":60,"status":"done"}]}],"id":"a627e0f351","role":"cooldown","title":"Cool-down"}],"day":"2026-11-16","endedAt":"2026-11-17T02:37:16.619Z","id":"bbd12ce44c","startedAt":"2026-11-17T02:00:00.000Z","title":"Full body B","workoutID":"full-b"}{"order":1795053600,"kind":"session","key":"b2d840d112","size":3938}
+{"blocks":[{"alternate":false,"exercises":[{"cue":"Move with your breath","id":"d7a09387d2","movement":"cat-cow","name":"Cat-cow","sets":[{"finished_at":"2026-11-19T02:01:00.000Z","id":"488f50b725","seconds":40,"status":"done"}]},{"cue":"Loosen up, no rush","id":"166abc192f","movement":"bodyweight-squat","name":"Bodyweight squat","sets":[{"actual_reps":10,"finished_at":"2026-11-19T02:01:00.000Z","id":"302387f87d","reps":10,"status":"done"}]},{"id":"a9f83a2b73","movement":"arm-circles","name":"Arm circles","sets":[{"finished_at":"2026-11-19T02:01:00.000Z","id":"6087436ddf","seconds":30,"status":"done"}]}],"id":"3e16d2d5c5","role":"warmup","title":"Warm-up"},{"alternate":false,"exercises":[{"cloth":"teal","cue":"Elbows inside your knees","id":"0132e5c9cc","movement":"goblet-squat","name":"Goblet squat","sets":[{"actual_reps":8,"actual_weight":16,"finished_at":"2026-11-19T02:01:00.000Z","id":"994a679127","reps":8,"reps_max":10,"rest":90,"status":"done","weight":20,"weight_unit":"kg"},{"actual_reps":8,"actual_weight":16,"finished_at":"2026-11-19T02:01:00.000Z","id":"7b49d8a4d6","reps":8,"reps_max":10,"rest":90,"status":"done","weight":20,"weight_unit":"kg"},{"actual_reps":8,"actual_weight":16,"finished_at":"2026-11-19T02:01:00.000Z","id":"0333c11c7d","reps":8,"reps_max":10,"rest":90,"status":"done","weight":20,"weight_unit":"kg"}]},{"cloth":"mustard","cue":"Shoulder blades pinned","id":"6a5b260fba","movement":"dumbbell-bench-press","name":"Dumbbell bench press","sets":[{"actual_reps":8,"actual_weight":14,"finished_at":"2026-11-19T02:01:00.000Z","id":"09d9c7a8b2","reps":8,"reps_max":10,"rest":90,"status":"done","weight":18,"weight_unit":"kg"},{"actual_reps":8,"actual_weight":14,"finished_at":"2026-11-19T02:01:00.000Z","id":"29f91cce16","reps":8,"reps_max":10,"rest":90,"status":"done","weight":18,"weight_unit":"kg"},{"actual_reps":8,"actual_weight":14,"finished_at":"2026-11-19T02:01:00.000Z","id":"f4b5dcb693","reps":8,"reps_max":10,"rest":90,"status":"done","weight":18,"weight_unit":"kg"}]},{"cloth":"sky","cue":"Pull to your hip","id":"b29fb83a90","movement":"one-arm-dumbbell-row","name":"One-arm dumbbell row","sets":[{"actual_reps":10,"actual_weight":16,"finished_at":"2026-11-19T02:01:00.000Z","id":"10a9a65ff7","reps":10,"rest":75,"side":"each side","status":"done","weight":20,"weight_unit":"kg"},{"actual_reps":10,"actual_weight":16,"finished_at":"2026-11-19T02:01:00.000Z","id":"c230ff7924","reps":10,"rest":75,"side":"each side","status":"done","weight":20,"weight_unit":"kg"},{"actual_reps":10,"actual_weight":16,"finished_at":"2026-11-19T02:01:00.000Z","id":"f30c5f26dd","reps":10,"rest":75,"side":"each side","status":"done","weight":20,"weight_unit":"kg"}]},{"cloth":"pink","cue":"Squeeze your glutes, keep breathing","id":"de35f29371","movement":"plank","name":"Plank","sets":[{"finished_at":"2026-11-19T02:01:00.000Z","id":"2e2fda4e8a","rest":45,"seconds":40,"status":"done"},{"finished_at":"2026-11-19T02:01:00.000Z","id":"a7728ba083","rest":45,"seconds":40,"status":"done"},{"finished_at":"2026-11-19T02:01:00.000Z","id":"f48bc101a8","rest":45,"seconds":40,"status":"done"}]}],"id":"02dd65aa30","role":"main","title":"Main work"},{"alternate":false,"exercises":[{"id":"eb37828f92","movement":"hip-flexor-stretch","name":"Half-kneeling hip flexor stretch","sets":[{"finished_at":"2026-11-19T02:01:00.000Z","id":"2595a85a4a","seconds":40,"side":"left","status":"done"},{"finished_at":"2026-11-19T02:01:00.000Z","id":"96be714e8a","seconds":40,"side":"right","status":"done"}]},{"cue":"Slow breaths into your back","id":"9581ee5c90","movement":"childs-pose","name":"Child's pose","sets":[{"finished_at":"2026-11-19T02:01:00.000Z","id":"856beb286a","seconds":60,"status":"done"}]}],"id":"49e34b5028","role":"cooldown","title":"Cool-down"}],"day":"2026-11-18","endedAt":"2026-11-19T02:36:09.942Z","id":"b2d840d112","startedAt":"2026-11-19T02:00:00.000Z","title":"Full body A","workoutID":"full-a"}{"size":2854,"key":"188803705d","kind":"session","order":1795485600}
+{"blocks":[{"alternate":false,"exercises":[{"id":"1c26d57dcb","movement":"glute-bridge","name":"Glute bridge","sets":[{"actual_reps":12,"finished_at":"2026-11-24T02:01:00.000Z","id":"837a28758d","reps":12,"status":"done"}]},{"id":"e50190cc9e","movement":"bird-dog","name":"Bird dog","sets":[{"actual_reps":8,"finished_at":"2026-11-24T02:01:00.000Z","id":"2e1a0ff4c3","reps":8,"side":"each side","status":"done"}]}],"id":"de3d7e78da","role":"warmup","title":"Warm-up"},{"alternate":false,"exercises":[{"bar":{"sides":2},"cloth":"teal","cue":"Hips back, not down","id":"4bf4ae6311","movement":"romanian-deadlift","name":"Romanian deadlift","sets":[{"actual_reps":8,"actual_weight":41.5,"finished_at":"2026-11-24T02:01:00.000Z","id":"6859521de4","reps":8,"rest":120,"status":"done","weight":50,"weight_unit":"kg"},{"actual_reps":8,"actual_weight":41.5,"finished_at":"2026-11-24T02:01:00.000Z","id":"bc6c7e1b97","reps":8,"rest":120,"status":"done","weight":50,"weight_unit":"kg"},{"actual_reps":8,"actual_weight":41.5,"finished_at":"2026-11-24T02:01:00.000Z","id":"c565f38e3a","reps":8,"rest":120,"status":"done","weight":50,"weight_unit":"kg"}]}],"id":"209b6e7c4a","role":"main","title":"Main work"},{"alternate":true,"exercises":[{"cloth":"mustard","id":"6e731e50fa","movement":"dumbbell-shoulder-press","name":"Dumbbell shoulder press","sets":[{"actual_reps":10,"actual_weight":8.5,"finished_at":"2026-11-24T02:01:00.000Z","id":"5cf35561ba","reps":10,"status":"done","weight":12,"weight_unit":"kg"},{"actual_reps":10,"actual_weight":8.5,"finished_at":"2026-11-24T02:01:00.000Z","id":"bb0228e39e","reps":10,"status":"done","weight":12,"weight_unit":"kg"},{"actual_reps":10,"actual_weight":8.5,"finished_at":"2026-11-24T02:01:00.000Z","id":"5fd86af937","reps":10,"status":"done","weight":12,"weight_unit":"kg"}]},{"cloth":"sky","cue":"Tall and tight, small steps","id":"154e6ebe9b","name":"Farmer's carry","sets":[{"actual_weight":20.5,"finished_at":"2026-11-24T02:01:00.000Z","id":"46099fc30f","rest":75,"seconds":40,"status":"done","weight":24,"weight_unit":"kg"},{"actual_weight":20.5,"finished_at":"2026-11-24T02:01:00.000Z","id":"b714393493","rest":75,"seconds":40,"status":"done","weight":24,"weight_unit":"kg"},{"actual_weight":20.5,"finished_at":"2026-11-24T02:01:00.000Z","id":"02284c56ae","rest":75,"seconds":40,"status":"done","weight":24,"weight_unit":"kg"}]}],"id":"0a8e7d2b5e","role":"main","title":"Superset"},{"alternate":false,"exercises":[{"id":"f304d85d7e","movement":"standing-forward-fold","name":"Standing forward fold","sets":[{"finished_at":"2026-11-24T02:01:00.000Z","id":"57658782a0","seconds":60,"status":"done"}]}],"id":"a627e0f351","role":"cooldown","title":"Cool-down"}],"day":"2026-11-23","endedAt":"2026-11-24T02:37:06.950Z","id":"188803705d","startedAt":"2026-11-24T02:00:00.000Z","title":"Full body B","workoutID":"full-b"}{"order":1795658400,"kind":"session","key":"ccb73262ca","size":3938}
+{"blocks":[{"alternate":false,"exercises":[{"cue":"Move with your breath","id":"d7a09387d2","movement":"cat-cow","name":"Cat-cow","sets":[{"finished_at":"2026-11-26T02:01:00.000Z","id":"3175454311","seconds":40,"status":"done"}]},{"cue":"Loosen up, no rush","id":"166abc192f","movement":"bodyweight-squat","name":"Bodyweight squat","sets":[{"actual_reps":10,"finished_at":"2026-11-26T02:01:00.000Z","id":"b7d4d436f4","reps":10,"status":"done"}]},{"id":"a9f83a2b73","movement":"arm-circles","name":"Arm circles","sets":[{"finished_at":"2026-11-26T02:01:00.000Z","id":"003fd8496c","seconds":30,"status":"done"}]}],"id":"3e16d2d5c5","role":"warmup","title":"Warm-up"},{"alternate":false,"exercises":[{"cloth":"teal","cue":"Elbows inside your knees","id":"0132e5c9cc","movement":"goblet-squat","name":"Goblet squat","sets":[{"actual_reps":8,"actual_weight":17,"finished_at":"2026-11-26T02:01:00.000Z","id":"bf30990b20","reps":8,"reps_max":10,"rest":90,"status":"done","weight":20,"weight_unit":"kg"},{"actual_reps":8,"actual_weight":17,"finished_at":"2026-11-26T02:01:00.000Z","id":"526a4244a4","reps":8,"reps_max":10,"rest":90,"status":"done","weight":20,"weight_unit":"kg"},{"actual_reps":8,"actual_weight":17,"finished_at":"2026-11-26T02:01:00.000Z","id":"568e3c5721","reps":8,"reps_max":10,"rest":90,"status":"done","weight":20,"weight_unit":"kg"}]},{"cloth":"mustard","cue":"Shoulder blades pinned","id":"6a5b260fba","movement":"dumbbell-bench-press","name":"Dumbbell bench press","sets":[{"actual_reps":8,"actual_weight":15,"finished_at":"2026-11-26T02:01:00.000Z","id":"e9b408387c","reps":8,"reps_max":10,"rest":90,"status":"done","weight":18,"weight_unit":"kg"},{"actual_reps":8,"actual_weight":15,"finished_at":"2026-11-26T02:01:00.000Z","id":"2adccdbbaa","reps":8,"reps_max":10,"rest":90,"status":"done","weight":18,"weight_unit":"kg"},{"actual_reps":8,"actual_weight":15,"finished_at":"2026-11-26T02:01:00.000Z","id":"59118cccfc","reps":8,"reps_max":10,"rest":90,"status":"done","weight":18,"weight_unit":"kg"}]},{"cloth":"sky","cue":"Pull to your hip","id":"b29fb83a90","movement":"one-arm-dumbbell-row","name":"One-arm dumbbell row","sets":[{"actual_reps":10,"actual_weight":17,"finished_at":"2026-11-26T02:01:00.000Z","id":"6c240ed67e","reps":10,"rest":75,"side":"each side","status":"done","weight":20,"weight_unit":"kg"},{"actual_reps":10,"actual_weight":17,"finished_at":"2026-11-26T02:01:00.000Z","id":"ef42ab3350","reps":10,"rest":75,"side":"each side","status":"done","weight":20,"weight_unit":"kg"},{"actual_reps":10,"actual_weight":17,"finished_at":"2026-11-26T02:01:00.000Z","id":"34d3c353c7","reps":10,"rest":75,"side":"each side","status":"done","weight":20,"weight_unit":"kg"}]},{"cloth":"pink","cue":"Squeeze your glutes, keep breathing","id":"de35f29371","movement":"plank","name":"Plank","sets":[{"finished_at":"2026-11-26T02:01:00.000Z","id":"3bdcc6f420","rest":45,"seconds":40,"status":"done"},{"finished_at":"2026-11-26T02:01:00.000Z","id":"299b370517","rest":45,"seconds":40,"status":"done"},{"finished_at":"2026-11-26T02:01:00.000Z","id":"1c0836c47e","rest":45,"seconds":40,"status":"done"}]}],"id":"02dd65aa30","role":"main","title":"Main work"},{"alternate":false,"exercises":[{"id":"eb37828f92","movement":"hip-flexor-stretch","name":"Half-kneeling hip flexor stretch","sets":[{"finished_at":"2026-11-26T02:01:00.000Z","id":"798c33e927","seconds":40,"side":"left","status":"done"},{"finished_at":"2026-11-26T02:01:00.000Z","id":"2cbd403aec","seconds":40,"side":"right","status":"done"}]},{"cue":"Slow breaths into your back","id":"9581ee5c90","movement":"childs-pose","name":"Child's pose","sets":[{"finished_at":"2026-11-26T02:01:00.000Z","id":"7c2fe44569","seconds":60,"status":"done"}]}],"id":"49e34b5028","role":"cooldown","title":"Cool-down"}],"day":"2026-11-25","endedAt":"2026-11-26T02:44:23.119Z","id":"ccb73262ca","startedAt":"2026-11-26T02:00:00.000Z","title":"Full body A","workoutID":"full-a"}{"size":2848,"key":"924e5438b8","kind":"session","order":1796436000}
+{"blocks":[{"alternate":false,"exercises":[{"id":"1c26d57dcb","movement":"glute-bridge","name":"Glute bridge","sets":[{"actual_reps":12,"finished_at":"2026-12-05T02:01:00.000Z","id":"aad7fa0193","reps":12,"status":"done"}]},{"id":"e50190cc9e","movement":"bird-dog","name":"Bird dog","sets":[{"actual_reps":8,"finished_at":"2026-12-05T02:01:00.000Z","id":"9ae129a2ec","reps":8,"side":"each side","status":"done"}]}],"id":"de3d7e78da","role":"warmup","title":"Warm-up"},{"alternate":false,"exercises":[{"bar":{"sides":2},"cloth":"teal","cue":"Hips back, not down","id":"4bf4ae6311","movement":"romanian-deadlift","name":"Romanian deadlift","sets":[{"actual_reps":8,"actual_weight":44,"finished_at":"2026-12-05T02:01:00.000Z","id":"8877f91800","reps":8,"rest":120,"status":"done","weight":50,"weight_unit":"kg"},{"actual_reps":8,"actual_weight":44,"finished_at":"2026-12-05T02:01:00.000Z","id":"bb9be3bf8d","reps":8,"rest":120,"status":"done","weight":50,"weight_unit":"kg"},{"actual_reps":8,"actual_weight":44,"finished_at":"2026-12-05T02:01:00.000Z","id":"6f3d90a01a","reps":8,"rest":120,"status":"done","weight":50,"weight_unit":"kg"}]}],"id":"209b6e7c4a","role":"main","title":"Main work"},{"alternate":true,"exercises":[{"cloth":"mustard","id":"6e731e50fa","movement":"dumbbell-shoulder-press","name":"Dumbbell shoulder press","sets":[{"actual_reps":10,"actual_weight":9.5,"finished_at":"2026-12-05T02:01:00.000Z","id":"ffc2a62ce6","reps":10,"status":"done","weight":12,"weight_unit":"kg"},{"actual_reps":10,"actual_weight":9.5,"finished_at":"2026-12-05T02:01:00.000Z","id":"ad4f0d765c","reps":10,"status":"done","weight":12,"weight_unit":"kg"},{"actual_reps":10,"actual_weight":9.5,"finished_at":"2026-12-05T02:01:00.000Z","id":"6a576a2297","reps":10,"status":"done","weight":12,"weight_unit":"kg"}]},{"cloth":"sky","cue":"Tall and tight, small steps","id":"154e6ebe9b","name":"Farmer's carry","sets":[{"actual_weight":21.5,"finished_at":"2026-12-05T02:01:00.000Z","id":"9684afe449","rest":75,"seconds":40,"status":"done","weight":24,"weight_unit":"kg"},{"actual_weight":21.5,"finished_at":"2026-12-05T02:01:00.000Z","id":"718088c04d","rest":75,"seconds":40,"status":"done","weight":24,"weight_unit":"kg"},{"actual_weight":21.5,"finished_at":"2026-12-05T02:01:00.000Z","id":"a47a594e5a","rest":75,"seconds":40,"status":"done","weight":24,"weight_unit":"kg"}]}],"id":"0a8e7d2b5e","role":"main","title":"Superset"},{"alternate":false,"exercises":[{"id":"f304d85d7e","movement":"standing-forward-fold","name":"Standing forward fold","sets":[{"finished_at":"2026-12-05T02:01:00.000Z","id":"a241d8de9a","seconds":60,"status":"done"}]}],"id":"a627e0f351","role":"cooldown","title":"Cool-down"}],"day":"2026-12-04","endedAt":"2026-12-05T02:38:18.900Z","id":"924e5438b8","startedAt":"2026-12-05T02:00:00.000Z","title":"Full body B","workoutID":"full-b"}{"order":1796695200,"kind":"session","key":"93314eb1bf","size":3938}
+{"blocks":[{"alternate":false,"exercises":[{"cue":"Move with your breath","id":"d7a09387d2","movement":"cat-cow","name":"Cat-cow","sets":[{"finished_at":"2026-12-08T02:01:00.000Z","id":"6920745c48","seconds":40,"status":"done"}]},{"cue":"Loosen up, no rush","id":"166abc192f","movement":"bodyweight-squat","name":"Bodyweight squat","sets":[{"actual_reps":10,"finished_at":"2026-12-08T02:01:00.000Z","id":"4bb88dd920","reps":10,"status":"done"}]},{"id":"a9f83a2b73","movement":"arm-circles","name":"Arm circles","sets":[{"finished_at":"2026-12-08T02:01:00.000Z","id":"97bba196de","seconds":30,"status":"done"}]}],"id":"3e16d2d5c5","role":"warmup","title":"Warm-up"},{"alternate":false,"exercises":[{"cloth":"teal","cue":"Elbows inside your knees","id":"0132e5c9cc","movement":"goblet-squat","name":"Goblet squat","sets":[{"actual_reps":8,"actual_weight":18,"finished_at":"2026-12-08T02:01:00.000Z","id":"db07957494","reps":8,"reps_max":10,"rest":90,"status":"done","weight":20,"weight_unit":"kg"},{"actual_reps":8,"actual_weight":18,"finished_at":"2026-12-08T02:01:00.000Z","id":"480324c326","reps":8,"reps_max":10,"rest":90,"status":"done","weight":20,"weight_unit":"kg"},{"actual_reps":8,"actual_weight":18,"finished_at":"2026-12-08T02:01:00.000Z","id":"a9c027edd6","reps":8,"reps_max":10,"rest":90,"status":"done","weight":20,"weight_unit":"kg"}]},{"cloth":"mustard","cue":"Shoulder blades pinned","id":"6a5b260fba","movement":"dumbbell-bench-press","name":"Dumbbell bench press","sets":[{"actual_reps":8,"actual_weight":16,"finished_at":"2026-12-08T02:01:00.000Z","id":"4fa23b09c5","reps":8,"reps_max":10,"rest":90,"status":"done","weight":18,"weight_unit":"kg"},{"actual_reps":8,"actual_weight":16,"finished_at":"2026-12-08T02:01:00.000Z","id":"a9e54a6dc7","reps":8,"reps_max":10,"rest":90,"status":"done","weight":18,"weight_unit":"kg"},{"actual_reps":8,"actual_weight":16,"finished_at":"2026-12-08T02:01:00.000Z","id":"7ac7c7b2e1","reps":8,"reps_max":10,"rest":90,"status":"done","weight":18,"weight_unit":"kg"}]},{"cloth":"sky","cue":"Pull to your hip","id":"b29fb83a90","movement":"one-arm-dumbbell-row","name":"One-arm dumbbell row","sets":[{"actual_reps":10,"actual_weight":18,"finished_at":"2026-12-08T02:01:00.000Z","id":"b048582da4","reps":10,"rest":75,"side":"each side","status":"done","weight":20,"weight_unit":"kg"},{"actual_reps":10,"actual_weight":18,"finished_at":"2026-12-08T02:01:00.000Z","id":"ba1fff0286","reps":10,"rest":75,"side":"each side","status":"done","weight":20,"weight_unit":"kg"},{"actual_reps":10,"actual_weight":18,"finished_at":"2026-12-08T02:01:00.000Z","id":"eae412425e","reps":10,"rest":75,"side":"each side","status":"done","weight":20,"weight_unit":"kg"}]},{"cloth":"pink","cue":"Squeeze your glutes, keep breathing","id":"de35f29371","movement":"plank","name":"Plank","sets":[{"finished_at":"2026-12-08T02:01:00.000Z","id":"b80ee0c8e2","rest":45,"seconds":40,"status":"done"},{"finished_at":"2026-12-08T02:01:00.000Z","id":"923228e719","rest":45,"seconds":40,"status":"done"},{"finished_at":"2026-12-08T02:01:00.000Z","id":"e544f12a47","rest":45,"seconds":40,"status":"done"}]}],"id":"02dd65aa30","role":"main","title":"Main work"},{"alternate":false,"exercises":[{"id":"eb37828f92","movement":"hip-flexor-stretch","name":"Half-kneeling hip flexor stretch","sets":[{"finished_at":"2026-12-08T02:01:00.000Z","id":"898120dac9","seconds":40,"side":"left","status":"done"},{"finished_at":"2026-12-08T02:01:00.000Z","id":"1c0240d56d","seconds":40,"side":"right","status":"done"}]},{"cue":"Slow breaths into your back","id":"9581ee5c90","movement":"childs-pose","name":"Child's pose","sets":[{"finished_at":"2026-12-08T02:01:00.000Z","id":"6b4b2cfcea","seconds":60,"status":"done"}]}],"id":"49e34b5028","role":"cooldown","title":"Cool-down"}],"day":"2026-12-07","endedAt":"2026-12-08T02:43:27.668Z","id":"93314eb1bf","startedAt":"2026-12-08T02:00:00.000Z","title":"Full body A","workoutID":"full-a"}{"size":2857,"key":"7cfc64a56f","kind":"session","order":1796868000}
+{"blocks":[{"alternate":false,"exercises":[{"id":"1c26d57dcb","movement":"glute-bridge","name":"Glute bridge","sets":[{"actual_reps":12,"finished_at":"2026-12-10T02:01:00.000Z","id":"98aa0afe45","reps":12,"status":"done"}]},{"id":"e50190cc9e","movement":"bird-dog","name":"Bird dog","sets":[{"actual_reps":8,"finished_at":"2026-12-10T02:01:00.000Z","id":"2f5aa8c537","reps":8,"side":"each side","status":"done"}]}],"id":"de3d7e78da","role":"warmup","title":"Warm-up"},{"alternate":false,"exercises":[{"bar":{"sides":2},"cloth":"teal","cue":"Hips back, not down","id":"4bf4ae6311","movement":"romanian-deadlift","name":"Romanian deadlift","sets":[{"actual_reps":8,"actual_weight":46.5,"finished_at":"2026-12-10T02:01:00.000Z","id":"fefe543916","reps":8,"rest":120,"status":"done","weight":50,"weight_unit":"kg"},{"actual_reps":8,"actual_weight":46.5,"finished_at":"2026-12-10T02:01:00.000Z","id":"aed76c8c54","reps":8,"rest":120,"status":"done","weight":50,"weight_unit":"kg"},{"actual_reps":8,"actual_weight":46.5,"finished_at":"2026-12-10T02:01:00.000Z","id":"e550d7abd6","reps":8,"rest":120,"status":"done","weight":50,"weight_unit":"kg"}]}],"id":"209b6e7c4a","role":"main","title":"Main work"},{"alternate":true,"exercises":[{"cloth":"mustard","id":"6e731e50fa","movement":"dumbbell-shoulder-press","name":"Dumbbell shoulder press","sets":[{"actual_reps":10,"actual_weight":10.5,"finished_at":"2026-12-10T02:01:00.000Z","id":"4476a4f359","reps":10,"status":"done","weight":12,"weight_unit":"kg"},{"actual_reps":10,"actual_weight":10.5,"finished_at":"2026-12-10T02:01:00.000Z","id":"9712cda0b8","reps":10,"status":"done","weight":12,"weight_unit":"kg"},{"actual_reps":10,"actual_weight":10.5,"finished_at":"2026-12-10T02:01:00.000Z","id":"8f661dc229","reps":10,"status":"done","weight":12,"weight_unit":"kg"}]},{"cloth":"sky","cue":"Tall and tight, small steps","id":"154e6ebe9b","name":"Farmer's carry","sets":[{"actual_weight":22.5,"finished_at":"2026-12-10T02:01:00.000Z","id":"2cb5acaa50","rest":75,"seconds":40,"status":"done","weight":24,"weight_unit":"kg"},{"actual_weight":22.5,"finished_at":"2026-12-10T02:01:00.000Z","id":"d6e36d8975","rest":75,"seconds":40,"status":"done","weight":24,"weight_unit":"kg"},{"actual_weight":22.5,"finished_at":"2026-12-10T02:01:00.000Z","id":"b472a2d711","rest":75,"seconds":40,"status":"done","weight":24,"weight_unit":"kg"}]}],"id":"0a8e7d2b5e","role":"main","title":"Superset"},{"alternate":false,"exercises":[{"id":"f304d85d7e","movement":"standing-forward-fold","name":"Standing forward fold","sets":[{"finished_at":"2026-12-10T02:01:00.000Z","id":"67397d5122","seconds":60,"status":"done"}]}],"id":"a627e0f351","role":"cooldown","title":"Cool-down"}],"day":"2026-12-09","endedAt":"2026-12-10T02:40:05.428Z","id":"7cfc64a56f","startedAt":"2026-12-10T02:00:00.000Z","title":"Full body B","workoutID":"full-b"}{"order":1797040800,"kind":"session","key":"73fb4543ab","size":3938}
+{"blocks":[{"alternate":false,"exercises":[{"cue":"Move with your breath","id":"d7a09387d2","movement":"cat-cow","name":"Cat-cow","sets":[{"finished_at":"2026-12-12T02:01:00.000Z","id":"ea7a3eba39","seconds":40,"status":"done"}]},{"cue":"Loosen up, no rush","id":"166abc192f","movement":"bodyweight-squat","name":"Bodyweight squat","sets":[{"actual_reps":10,"finished_at":"2026-12-12T02:01:00.000Z","id":"0e5b09975b","reps":10,"status":"done"}]},{"id":"a9f83a2b73","movement":"arm-circles","name":"Arm circles","sets":[{"finished_at":"2026-12-12T02:01:00.000Z","id":"a876c90a0b","seconds":30,"status":"done"}]}],"id":"3e16d2d5c5","role":"warmup","title":"Warm-up"},{"alternate":false,"exercises":[{"cloth":"teal","cue":"Elbows inside your knees","id":"0132e5c9cc","movement":"goblet-squat","name":"Goblet squat","sets":[{"actual_reps":8,"actual_weight":19,"finished_at":"2026-12-12T02:01:00.000Z","id":"b327533e93","reps":8,"reps_max":10,"rest":90,"status":"done","weight":20,"weight_unit":"kg"},{"actual_reps":8,"actual_weight":19,"finished_at":"2026-12-12T02:01:00.000Z","id":"3946e9f217","reps":8,"reps_max":10,"rest":90,"status":"done","weight":20,"weight_unit":"kg"},{"actual_reps":8,"actual_weight":19,"finished_at":"2026-12-12T02:01:00.000Z","id":"436ae94387","reps":8,"reps_max":10,"rest":90,"status":"done","weight":20,"weight_unit":"kg"}]},{"cloth":"mustard","cue":"Shoulder blades pinned","id":"6a5b260fba","movement":"dumbbell-bench-press","name":"Dumbbell bench press","sets":[{"actual_reps":8,"actual_weight":17,"finished_at":"2026-12-12T02:01:00.000Z","id":"d9f82d45e4","reps":8,"reps_max":10,"rest":90,"status":"done","weight":18,"weight_unit":"kg"},{"actual_reps":8,"actual_weight":17,"finished_at":"2026-12-12T02:01:00.000Z","id":"638e8db805","reps":8,"reps_max":10,"rest":90,"status":"done","weight":18,"weight_unit":"kg"},{"actual_reps":8,"actual_weight":17,"finished_at":"2026-12-12T02:01:00.000Z","id":"18276899e8","reps":8,"reps_max":10,"rest":90,"status":"done","weight":18,"weight_unit":"kg"}]},{"cloth":"sky","cue":"Pull to your hip","id":"b29fb83a90","movement":"one-arm-dumbbell-row","name":"One-arm dumbbell row","sets":[{"actual_reps":10,"actual_weight":19,"finished_at":"2026-12-12T02:01:00.000Z","id":"b587434c10","reps":10,"rest":75,"side":"each side","status":"done","weight":20,"weight_unit":"kg"},{"actual_reps":10,"actual_weight":19,"finished_at":"2026-12-12T02:01:00.000Z","id":"887b063622","reps":10,"rest":75,"side":"each side","status":"done","weight":20,"weight_unit":"kg"},{"actual_reps":10,"actual_weight":19,"finished_at":"2026-12-12T02:01:00.000Z","id":"cf742c7ad7","reps":10,"rest":75,"side":"each side","status":"done","weight":20,"weight_unit":"kg"}]},{"cloth":"pink","cue":"Squeeze your glutes, keep breathing","id":"de35f29371","movement":"plank","name":"Plank","sets":[{"finished_at":"2026-12-12T02:01:00.000Z","id":"bba0783eb3","rest":45,"seconds":40,"status":"done"},{"finished_at":"2026-12-12T02:01:00.000Z","id":"93d372a448","rest":45,"seconds":40,"status":"done"},{"finished_at":"2026-12-12T02:01:00.000Z","id":"7c8bf64d23","rest":45,"seconds":40,"status":"done"}]}],"id":"02dd65aa30","role":"main","title":"Main work"},{"alternate":false,"exercises":[{"id":"eb37828f92","movement":"hip-flexor-stretch","name":"Half-kneeling hip flexor stretch","sets":[{"finished_at":"2026-12-12T02:01:00.000Z","id":"4874372336","seconds":40,"side":"left","status":"done"},{"finished_at":"2026-12-12T02:01:00.000Z","id":"858cdf9ce6","seconds":40,"side":"right","status":"done"}]},{"cue":"Slow breaths into your back","id":"9581ee5c90","movement":"childs-pose","name":"Child's pose","sets":[{"finished_at":"2026-12-12T02:01:00.000Z","id":"2c19979dd0","seconds":60,"status":"done"}]}],"id":"49e34b5028","role":"cooldown","title":"Cool-down"}],"day":"2026-12-11","endedAt":"2026-12-12T02:34:08.434Z","id":"73fb4543ab","startedAt":"2026-12-12T02:00:00.000Z","title":"Full body A","workoutID":"full-a"}{"size":2851,"key":"ad84e80ff4","kind":"session","order":1797300000}
+{"blocks":[{"alternate":false,"exercises":[{"id":"1c26d57dcb","movement":"glute-bridge","name":"Glute bridge","sets":[{"actual_reps":12,"finished_at":"2026-12-15T02:01:00.000Z","id":"58c5363ede","reps":12,"status":"done"}]},{"id":"e50190cc9e","movement":"bird-dog","name":"Bird dog","sets":[{"actual_reps":8,"finished_at":"2026-12-15T02:01:00.000Z","id":"c81571f54c","reps":8,"side":"each side","status":"done"}]}],"id":"de3d7e78da","role":"warmup","title":"Warm-up"},{"alternate":false,"exercises":[{"bar":{"sides":2},"cloth":"teal","cue":"Hips back, not down","id":"4bf4ae6311","movement":"romanian-deadlift","name":"Romanian deadlift","sets":[{"actual_reps":8,"actual_weight":49,"finished_at":"2026-12-15T02:01:00.000Z","id":"805222a55a","reps":8,"rest":120,"status":"done","weight":50,"weight_unit":"kg"},{"actual_reps":8,"actual_weight":49,"finished_at":"2026-12-15T02:01:00.000Z","id":"849f61a2a4","reps":8,"rest":120,"status":"done","weight":50,"weight_unit":"kg"},{"actual_reps":8,"actual_weight":49,"finished_at":"2026-12-15T02:01:00.000Z","id":"75a9d12ec7","reps":8,"rest":120,"status":"done","weight":50,"weight_unit":"kg"}]}],"id":"209b6e7c4a","role":"main","title":"Main work"},{"alternate":true,"exercises":[{"cloth":"mustard","id":"6e731e50fa","movement":"dumbbell-shoulder-press","name":"Dumbbell shoulder press","sets":[{"actual_reps":10,"actual_weight":11.5,"finished_at":"2026-12-15T02:01:00.000Z","id":"d9d705ec63","reps":10,"status":"done","weight":12,"weight_unit":"kg"},{"actual_reps":10,"actual_weight":11.5,"finished_at":"2026-12-15T02:01:00.000Z","id":"d7620f9a73","reps":10,"status":"done","weight":12,"weight_unit":"kg"},{"actual_reps":10,"actual_weight":11.5,"finished_at":"2026-12-15T02:01:00.000Z","id":"3ab926724e","reps":10,"status":"done","weight":12,"weight_unit":"kg"}]},{"cloth":"sky","cue":"Tall and tight, small steps","id":"154e6ebe9b","name":"Farmer's carry","sets":[{"actual_weight":23.5,"finished_at":"2026-12-15T02:01:00.000Z","id":"afc3c53033","rest":75,"seconds":40,"status":"done","weight":24,"weight_unit":"kg"},{"actual_weight":23.5,"finished_at":"2026-12-15T02:01:00.000Z","id":"b8bc3ead4a","rest":75,"seconds":40,"status":"done","weight":24,"weight_unit":"kg"},{"actual_weight":23.5,"finished_at":"2026-12-15T02:01:00.000Z","id":"f43f5a4b8e","rest":75,"seconds":40,"status":"done","weight":24,"weight_unit":"kg"}]}],"id":"0a8e7d2b5e","role":"main","title":"Superset"},{"alternate":false,"exercises":[{"id":"f304d85d7e","movement":"standing-forward-fold","name":"Standing forward fold","sets":[{"finished_at":"2026-12-15T02:01:00.000Z","id":"1e9ee7b9ba","seconds":60,"status":"done"}]}],"id":"a627e0f351","role":"cooldown","title":"Cool-down"}],"day":"2026-12-14","endedAt":"2026-12-15T02:42:17.512Z","id":"ad84e80ff4","startedAt":"2026-12-15T02:00:00.000Z","title":"Full body B","workoutID":"full-b"}{"order":1797472800,"kind":"session","key":"4650e7e9ac","size":3938}
+{"blocks":[{"alternate":false,"exercises":[{"cue":"Move with your breath","id":"d7a09387d2","movement":"cat-cow","name":"Cat-cow","sets":[{"finished_at":"2026-12-17T02:01:00.000Z","id":"b4ae23b161","seconds":40,"status":"done"}]},{"cue":"Loosen up, no rush","id":"166abc192f","movement":"bodyweight-squat","name":"Bodyweight squat","sets":[{"actual_reps":10,"finished_at":"2026-12-17T02:01:00.000Z","id":"77b7bad956","reps":10,"status":"done"}]},{"id":"a9f83a2b73","movement":"arm-circles","name":"Arm circles","sets":[{"finished_at":"2026-12-17T02:01:00.000Z","id":"f45a6b11b2","seconds":30,"status":"done"}]}],"id":"3e16d2d5c5","role":"warmup","title":"Warm-up"},{"alternate":false,"exercises":[{"cloth":"teal","cue":"Elbows inside your knees","id":"0132e5c9cc","movement":"goblet-squat","name":"Goblet squat","sets":[{"actual_reps":8,"actual_weight":20,"finished_at":"2026-12-17T02:01:00.000Z","id":"4a2d0385b6","reps":8,"reps_max":10,"rest":90,"status":"done","weight":20,"weight_unit":"kg"},{"actual_reps":8,"actual_weight":20,"finished_at":"2026-12-17T02:01:00.000Z","id":"3233088da3","reps":8,"reps_max":10,"rest":90,"status":"done","weight":20,"weight_unit":"kg"},{"actual_reps":8,"actual_weight":20,"finished_at":"2026-12-17T02:01:00.000Z","id":"1b2db57011","reps":8,"reps_max":10,"rest":90,"status":"done","weight":20,"weight_unit":"kg"}]},{"cloth":"mustard","cue":"Shoulder blades pinned","id":"6a5b260fba","movement":"dumbbell-bench-press","name":"Dumbbell bench press","sets":[{"actual_reps":8,"actual_weight":18,"finished_at":"2026-12-17T02:01:00.000Z","id":"32dd88a57b","reps":8,"reps_max":10,"rest":90,"status":"done","weight":18,"weight_unit":"kg"},{"actual_reps":8,"actual_weight":18,"finished_at":"2026-12-17T02:01:00.000Z","id":"e62db1f8fc","reps":8,"reps_max":10,"rest":90,"status":"done","weight":18,"weight_unit":"kg"},{"actual_reps":8,"actual_weight":18,"finished_at":"2026-12-17T02:01:00.000Z","id":"fc98686d3b","reps":8,"reps_max":10,"rest":90,"status":"done","weight":18,"weight_unit":"kg"}]},{"cloth":"sky","cue":"Pull to your hip","id":"b29fb83a90","movement":"one-arm-dumbbell-row","name":"One-arm dumbbell row","sets":[{"actual_reps":10,"actual_weight":20,"finished_at":"2026-12-17T02:01:00.000Z","id":"ed317998ea","reps":10,"rest":75,"side":"each side","status":"done","weight":20,"weight_unit":"kg"},{"actual_reps":10,"actual_weight":20,"finished_at":"2026-12-17T02:01:00.000Z","id":"cddc12a034","reps":10,"rest":75,"side":"each side","status":"done","weight":20,"weight_unit":"kg"},{"actual_reps":10,"actual_weight":20,"finished_at":"2026-12-17T02:01:00.000Z","id":"18d4aea3ba","reps":10,"rest":75,"side":"each side","status":"done","weight":20,"weight_unit":"kg"}]},{"cloth":"pink","cue":"Squeeze your glutes, keep breathing","id":"de35f29371","movement":"plank","name":"Plank","sets":[{"finished_at":"2026-12-17T02:01:00.000Z","id":"8f6dbc6a6c","rest":45,"seconds":40,"status":"done"},{"finished_at":"2026-12-17T02:01:00.000Z","id":"247dd0e88f","rest":45,"seconds":40,"status":"done"},{"finished_at":"2026-12-17T02:01:00.000Z","id":"c6a4d47b3c","rest":45,"seconds":40,"status":"done"}]}],"id":"02dd65aa30","role":"main","title":"Main work"},{"alternate":false,"exercises":[{"id":"eb37828f92","movement":"hip-flexor-stretch","name":"Half-kneeling hip flexor stretch","sets":[{"finished_at":"2026-12-17T02:01:00.000Z","id":"467c51c3b6","seconds":40,"side":"left","status":"done"},{"finished_at":"2026-12-17T02:01:00.000Z","id":"b19c55bbe6","seconds":40,"side":"right","status":"done"}]},{"cue":"Slow breaths into your back","id":"9581ee5c90","movement":"childs-pose","name":"Child's pose","sets":[{"finished_at":"2026-12-17T02:01:00.000Z","id":"6836d00067","seconds":60,"status":"done"}]}],"id":"49e34b5028","role":"cooldown","title":"Cool-down"}],"day":"2026-12-16","endedAt":"2026-12-17T02:42:28.660Z","id":"4650e7e9ac","startedAt":"2026-12-17T02:00:00.000Z","title":"Full body A","workoutID":"full-a"}{"size":2839,"key":"7024b77fbd","kind":"session","order":1797645600}
+{"blocks":[{"alternate":false,"exercises":[{"id":"1c26d57dcb","movement":"glute-bridge","name":"Glute bridge","sets":[{"actual_reps":12,"finished_at":"2026-12-19T02:01:00.000Z","id":"b674292c43","reps":12,"status":"done"}]},{"id":"e50190cc9e","movement":"bird-dog","name":"Bird dog","sets":[{"actual_reps":8,"finished_at":"2026-12-19T02:01:00.000Z","id":"d240b4e481","reps":8,"side":"each side","status":"done"}]}],"id":"de3d7e78da","role":"warmup","title":"Warm-up"},{"alternate":false,"exercises":[{"bar":{"sides":2},"cloth":"teal","cue":"Hips back, not down","id":"4bf4ae6311","movement":"romanian-deadlift","name":"Romanian deadlift","sets":[{"actual_reps":8,"actual_weight":50,"finished_at":"2026-12-19T02:01:00.000Z","id":"6749ff75da","reps":8,"rest":120,"status":"done","weight":50,"weight_unit":"kg"},{"actual_reps":8,"actual_weight":50,"finished_at":"2026-12-19T02:01:00.000Z","id":"5ec2f9746d","reps":8,"rest":120,"status":"done","weight":50,"weight_unit":"kg"},{"actual_reps":8,"actual_weight":50,"finished_at":"2026-12-19T02:01:00.000Z","id":"a2238f8c05","reps":8,"rest":120,"status":"done","weight":50,"weight_unit":"kg"}]}],"id":"209b6e7c4a","role":"main","title":"Main work"},{"alternate":true,"exercises":[{"cloth":"mustard","id":"6e731e50fa","movement":"dumbbell-shoulder-press","name":"Dumbbell shoulder press","sets":[{"actual_reps":10,"actual_weight":12,"finished_at":"2026-12-19T02:01:00.000Z","id":"e1a46f85b2","reps":10,"status":"done","weight":12,"weight_unit":"kg"},{"actual_reps":10,"actual_weight":12,"finished_at":"2026-12-19T02:01:00.000Z","id":"eed9e8bae3","reps":10,"status":"done","weight":12,"weight_unit":"kg"},{"actual_reps":10,"actual_weight":12,"finished_at":"2026-12-19T02:01:00.000Z","id":"5999065dab","reps":10,"status":"done","weight":12,"weight_unit":"kg"}]},{"cloth":"sky","cue":"Tall and tight, small steps","id":"154e6ebe9b","name":"Farmer's carry","sets":[{"actual_weight":24,"finished_at":"2026-12-19T02:01:00.000Z","id":"49fca703aa","rest":75,"seconds":40,"status":"done","weight":24,"weight_unit":"kg"},{"actual_weight":24,"finished_at":"2026-12-19T02:01:00.000Z","id":"34db223b23","rest":75,"seconds":40,"status":"done","weight":24,"weight_unit":"kg"},{"actual_weight":24,"finished_at":"2026-12-19T02:01:00.000Z","id":"e0b31ed93e","rest":75,"seconds":40,"status":"done","weight":24,"weight_unit":"kg"}]}],"id":"0a8e7d2b5e","role":"main","title":"Superset"},{"alternate":false,"exercises":[{"id":"f304d85d7e","movement":"standing-forward-fold","name":"Standing forward fold","sets":[{"finished_at":"2026-12-19T02:01:00.000Z","id":"de7721aab3","seconds":60,"status":"done"}]}],"id":"a627e0f351","role":"cooldown","title":"Cool-down"}],"day":"2026-12-18","endedAt":"2026-12-19T02:42:04.835Z","id":"7024b77fbd","startedAt":"2026-12-19T02:00:00.000Z","title":"Full body B","workoutID":"full-b"}{"order":1797904800,"kind":"session","key":"d8b39c6190","size":3938}
+{"blocks":[{"alternate":false,"exercises":[{"cue":"Move with your breath","id":"d7a09387d2","movement":"cat-cow","name":"Cat-cow","sets":[{"finished_at":"2026-12-22T02:01:00.000Z","id":"300118844f","seconds":40,"status":"done"}]},{"cue":"Loosen up, no rush","id":"166abc192f","movement":"bodyweight-squat","name":"Bodyweight squat","sets":[{"actual_reps":10,"finished_at":"2026-12-22T02:01:00.000Z","id":"d24f4e2c65","reps":10,"status":"done"}]},{"id":"a9f83a2b73","movement":"arm-circles","name":"Arm circles","sets":[{"finished_at":"2026-12-22T02:01:00.000Z","id":"99553d939d","seconds":30,"status":"done"}]}],"id":"3e16d2d5c5","role":"warmup","title":"Warm-up"},{"alternate":false,"exercises":[{"cloth":"teal","cue":"Elbows inside your knees","id":"0132e5c9cc","movement":"goblet-squat","name":"Goblet squat","sets":[{"actual_reps":8,"actual_weight":20,"finished_at":"2026-12-22T02:01:00.000Z","id":"431199be87","reps":8,"reps_max":10,"rest":90,"status":"done","weight":20,"weight_unit":"kg"},{"actual_reps":8,"actual_weight":20,"finished_at":"2026-12-22T02:01:00.000Z","id":"bdcbcfe18a","reps":8,"reps_max":10,"rest":90,"status":"done","weight":20,"weight_unit":"kg"},{"actual_reps":8,"actual_weight":20,"finished_at":"2026-12-22T02:01:00.000Z","id":"180946429d","reps":8,"reps_max":10,"rest":90,"status":"done","weight":20,"weight_unit":"kg"}]},{"cloth":"mustard","cue":"Shoulder blades pinned","id":"6a5b260fba","movement":"dumbbell-bench-press","name":"Dumbbell bench press","sets":[{"actual_reps":8,"actual_weight":18,"finished_at":"2026-12-22T02:01:00.000Z","id":"cb589e1d4f","reps":8,"reps_max":10,"rest":90,"status":"done","weight":18,"weight_unit":"kg"},{"actual_reps":8,"actual_weight":18,"finished_at":"2026-12-22T02:01:00.000Z","id":"622705a26c","reps":8,"reps_max":10,"rest":90,"status":"done","weight":18,"weight_unit":"kg"},{"actual_reps":8,"actual_weight":18,"finished_at":"2026-12-22T02:01:00.000Z","id":"e5d1e05866","reps":8,"reps_max":10,"rest":90,"status":"done","weight":18,"weight_unit":"kg"}]},{"cloth":"sky","cue":"Pull to your hip","id":"b29fb83a90","movement":"one-arm-dumbbell-row","name":"One-arm dumbbell row","sets":[{"actual_reps":10,"actual_weight":20,"finished_at":"2026-12-22T02:01:00.000Z","id":"abecb4a98d","reps":10,"rest":75,"side":"each side","status":"done","weight":20,"weight_unit":"kg"},{"actual_reps":10,"actual_weight":20,"finished_at":"2026-12-22T02:01:00.000Z","id":"ab62feaacb","reps":10,"rest":75,"side":"each side","status":"done","weight":20,"weight_unit":"kg"},{"actual_reps":10,"actual_weight":20,"finished_at":"2026-12-22T02:01:00.000Z","id":"64d7b34d45","reps":10,"rest":75,"side":"each side","status":"done","weight":20,"weight_unit":"kg"}]},{"cloth":"pink","cue":"Squeeze your glutes, keep breathing","id":"de35f29371","movement":"plank","name":"Plank","sets":[{"finished_at":"2026-12-22T02:01:00.000Z","id":"270e9a39eb","rest":45,"seconds":40,"status":"done"},{"finished_at":"2026-12-22T02:01:00.000Z","id":"893548b6ff","rest":45,"seconds":40,"status":"done"},{"finished_at":"2026-12-22T02:01:00.000Z","id":"6ca4493d2d","rest":45,"seconds":40,"status":"done"}]}],"id":"02dd65aa30","role":"main","title":"Main work"},{"alternate":false,"exercises":[{"id":"eb37828f92","movement":"hip-flexor-stretch","name":"Half-kneeling hip flexor stretch","sets":[{"finished_at":"2026-12-22T02:01:00.000Z","id":"5f4ba41e9d","seconds":40,"side":"left","status":"done"},{"finished_at":"2026-12-22T02:01:00.000Z","id":"0d0ca0754f","seconds":40,"side":"right","status":"done"}]},{"cue":"Slow breaths into your back","id":"9581ee5c90","movement":"childs-pose","name":"Child's pose","sets":[{"finished_at":"2026-12-22T02:01:00.000Z","id":"a05572ba2b","seconds":60,"status":"done"}]}],"id":"49e34b5028","role":"cooldown","title":"Cool-down"}],"day":"2026-12-21","endedAt":"2026-12-22T02:41:33.956Z","id":"d8b39c6190","startedAt":"2026-12-22T02:00:00.000Z","title":"Full body A","workoutID":"full-a"}{"size":2839,"key":"28643c2fcc","kind":"session","order":1798077600}
+{"blocks":[{"alternate":false,"exercises":[{"id":"1c26d57dcb","movement":"glute-bridge","name":"Glute bridge","sets":[{"actual_reps":12,"finished_at":"2026-12-24T02:01:00.000Z","id":"5900a30fb7","reps":12,"status":"done"}]},{"id":"e50190cc9e","movement":"bird-dog","name":"Bird dog","sets":[{"actual_reps":8,"finished_at":"2026-12-24T02:01:00.000Z","id":"d982c5f31d","reps":8,"side":"each side","status":"done"}]}],"id":"de3d7e78da","role":"warmup","title":"Warm-up"},{"alternate":false,"exercises":[{"bar":{"sides":2},"cloth":"teal","cue":"Hips back, not down","id":"4bf4ae6311","movement":"romanian-deadlift","name":"Romanian deadlift","sets":[{"actual_reps":8,"actual_weight":50,"finished_at":"2026-12-24T02:01:00.000Z","id":"7b059bf548","reps":8,"rest":120,"status":"done","weight":50,"weight_unit":"kg"},{"actual_reps":8,"actual_weight":50,"finished_at":"2026-12-24T02:01:00.000Z","id":"07297a6eae","reps":8,"rest":120,"status":"done","weight":50,"weight_unit":"kg"},{"actual_reps":8,"actual_weight":50,"finished_at":"2026-12-24T02:01:00.000Z","id":"ab8a493459","reps":8,"rest":120,"status":"done","weight":50,"weight_unit":"kg"}]}],"id":"209b6e7c4a","role":"main","title":"Main work"},{"alternate":true,"exercises":[{"cloth":"mustard","id":"6e731e50fa","movement":"dumbbell-shoulder-press","name":"Dumbbell shoulder press","sets":[{"actual_reps":10,"actual_weight":12,"finished_at":"2026-12-24T02:01:00.000Z","id":"986df9d062","reps":10,"status":"done","weight":12,"weight_unit":"kg"},{"actual_reps":10,"actual_weight":12,"finished_at":"2026-12-24T02:01:00.000Z","id":"deb1e03f05","reps":10,"status":"done","weight":12,"weight_unit":"kg"},{"actual_reps":10,"actual_weight":12,"finished_at":"2026-12-24T02:01:00.000Z","id":"c0792d6a70","reps":10,"status":"done","weight":12,"weight_unit":"kg"}]},{"cloth":"sky","cue":"Tall and tight, small steps","id":"154e6ebe9b","name":"Farmer's carry","sets":[{"actual_weight":24,"finished_at":"2026-12-24T02:01:00.000Z","id":"786f05cf22","rest":75,"seconds":40,"status":"done","weight":24,"weight_unit":"kg"},{"actual_weight":24,"finished_at":"2026-12-24T02:01:00.000Z","id":"cb07f7628b","rest":75,"seconds":40,"status":"done","weight":24,"weight_unit":"kg"},{"actual_weight":24,"finished_at":"2026-12-24T02:01:00.000Z","id":"7577b00a61","rest":75,"seconds":40,"status":"done","weight":24,"weight_unit":"kg"}]}],"id":"0a8e7d2b5e","role":"main","title":"Superset"},{"alternate":false,"exercises":[{"id":"f304d85d7e","movement":"standing-forward-fold","name":"Standing forward fold","sets":[{"finished_at":"2026-12-24T02:01:00.000Z","id":"6ac140c5fc","seconds":60,"status":"done"}]}],"id":"a627e0f351","role":"cooldown","title":"Cool-down"}],"day":"2026-12-23","endedAt":"2026-12-24T02:45:28.780Z","id":"28643c2fcc","startedAt":"2026-12-24T02:00:00.000Z","title":"Full body B","workoutID":"full-b"}{"size":72420,"file":"dead3555ad"}
+ÿØÿà JFIF      ÿá ŒExif  MM *                  J       R(       ‡i       Z                                       x    ÿí 8Photoshop 3.0 8BIM      8BIM%     ÔŒÙ ²é€	˜ìøB~ÿÀ x" ÿÄ           	
+ÿÄ µ   } !1AQa"q2‘¡#B±ÁRÑð$3br‚	
+%&'()*456789:CDEFGHIJSTUVWXYZcdefghijstuvwxyzƒ„…†‡ˆ‰Š’“”•–—˜™š¢£¤¥¦§¨©ª²³´µ¶·¸¹ºÂÃÄÅÆÇÈÉÊÒÓÔÕÖ×ØÙÚáâãäåæçèéêñòóôõö÷øùúÿÄ        	
+ÿÄ µ  w !1AQaq"2B‘¡±Á	#3RðbrÑ
+$4á%ñ&'()*56789:CDEFGHIJSTUVWXYZcdefghijstuvwxyz‚ƒ„…†‡ˆ‰Š’“”•–—˜™š¢£¤¥¦§¨©ª²³´µ¶·¸¹ºÂÃÄÅÆÇÈÉÊÒÓÔÕÖ×ØÙÚâãäåæçèéêòóôõö÷øùúÿÛ C 
+
+
+
+
+
+ÿÛ C		ÿÝ  qÿÚ   ? ý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ÿÐý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ÿÑý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ÿÒý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ÿÓý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ÿÔý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ÿÕý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š*X`žåÄVñ¼®z*)cù
+i_DTW]eà?ßàÁ¥Î ÷˜GþD+]mŸÁÏÍ†»žÖØ£s;À.?ñêê§€ÄÔø`Ì'Š¥ŠHòJ+è;?‚–kƒ©Ë'¨†!êÅÿ •tÖ¿	¼o6)îqÿ =f#ÿ @Ù]Ôò,\·Iz¿ò¹Í,Î‚ÙÜùZŠû.×Á>´Ç“¥[w‘§ÿ Ý[ðXÙZÿ Ç­¼Pÿ ×4Uþ@W\8r£ø¦—Êÿ äa,Þ?f'Äöú6¯wÿ ¶73gþyÂíü­ˆ|âéþæ“t3ýô)ÿ ¡b¾Ê¢ºcÃ”þÔßõ÷˜Ë7ŸHŸ%CðÃÆ²òlcÕæˆ~‰­þx¹þðµýésÿ  ©¯©(­ãÃøe»ü'šÖò>jàÇˆÏúÛË%ú4ÿ ´Å[O‚º©ûú¸ú#Ÿð¯¢¨­VG„ìþòe_¹óòüº?VŒ} 'ÿ g ø%/}aðÿ ñÊ÷Ú*¿±pÉø±hâ?›ðG‚Â‘lÈdà/ÿ m¦Ÿ‚RöÖÿ ÿ ¯}¢Ÿö.ù?þbþÑÄ7àŸ›àÐûš´gëû9ªÏðWUsQ·?Tqþ5ôU/$Áÿ /âÆ³,GÁ5IðcÄcýUå“}ZEÿ Úf¨Ið‹ÅÉ÷E¬ŸîËý	E}IECÈp¯kýå¬Ò¿‘òTß<k"ÀH=RhèXÊ›Á.ƒïé7GÜBÿ úkìª+põ³'ø‘k6«Õ#áÛW´ÿ «˜qÿ =!uþ`Vm}éUg±²ºÿ «x¦ÿ ®ˆ­üÁ®yðâû5?ø&ÑÍûÇñÿ €|+E}—uàŸ	]çÎÒ­†{Æ‚#ÿ Žm®vëá7ƒ®3åE=¶ç”Äÿ è{ë–|=ˆ_“þ½£šÒ{¦|­E}yðRÍ²l59côD$ýT§ò®^óàç‰aËZOkrA¹‘àWøõqTÊ1pÞô±Ñ}	}£É(®º÷À~/°ÉŸK€ïü†Z¹i žÙÌW¼N:«©Sùá©F¤>8µêtÆ¤eð»‘QE™aEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPÿÖý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š)UYØ*ÌN ’h(®×Jø{âÝ[‹Áÿ –—º\7ÌGÑMzF•ðZ1‡ÖµÞ±Ú®ýöàÿ è"»èe˜šºÆyèsTÆQ‡Å#À«KOÑµmU¶é¶sÜó‚b˜©ñ¯¬tÏ xKJÃA§Ç+ãŸ3úáòú]z"F¡#Pª£ €Ò½j<;'­YýÇLÙ}ˆýçËzwÂ_^á®R%?óÚMÍ¢nýH®ïOø-¦Ç†Õ5	§=ÖX‡Ó-¼ŸÒ½®Šõhä˜Xn¯êqTÌkËgoCŠ°øwàí?=:9˜äËŸÁ‰_Òºë{kkHÄV±$(:,j~@SÑ^:éé¥èŽ9Ôœþ'p¢Š+RŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š(  ¸¶¶»ŒÅuL‡ªÈ¡‡äA=5}Uÿ Ã¿j2iÑÂÇø &,~
+Bþ•Äê´Ù2Ú^¡4²Ì«(úevú×µÑ\Urì5OŠòüŽ˜bëCi3åGá/‹,²ÖÉêùã&ÖÇÑöþ„×¨hÚ¶”Ûu+9í¹À2ÆÊÐ‘ƒøWÜT×D‘JH¡•†# ¥y•¸zŒ¿‡&¿²žmQ|jçÁ´WØzŸ€<%ªå§Óã‰ÏñÁ˜N}p˜ýA¯9Õ~Frú. WÒ;¥Èÿ ¾Ðý×“_!ÄÃXZ^ŸðNêy|ZEvº¯Ãßé9il^xÇü´·ýèúá~`>ª+‹edb®
+°8 ðA¯*­”ÝªE¯Sº#5x»‰EVE…Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@ÿ×ý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ŠÚÒ<;­ëÒyzUœ“ó‚àb5ú¹ÂÄ×®è¿dm²ø‚ð(êa¶äþ.ÃðSõ®Ì6½áÇNýzØªT¾6xHˆ dž Ûhÿ <W¬íx¬Í´-ÿ -nt¸õÁÈú)¯¦ôo	ø{@û2Ê8äòÕ†ùOü²ÇµtUïaøu-kËä¿Ìó*æÏjkï<_Hø5¦A¶MjîK§êc„yQý	åá¶½;Jðî‡¢(]”6äoUË‘îç,[TW¹CBðâ—ç÷žm\MZŸ‚Š(®£ ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¬]WÃº¶¤j–PÜ1½—³Œ0ümQS8FJÒWCŒœ]âÏÕþi“î“E»’Õúˆæl@xaøî¯*Ö>x¯FÜòÙ›˜WþZÛ~õqë€7õQ_^Ñ^N#$ÃTÖ+•ù‘ßK2­õ> © ŒÁ’¾ÒÖ|'áí|í;(äÿ ËU%ð5ÁüÕäš×Á™t¾¼:ˆnx?ƒ¨ÁüT}kÂÄäXŠzÓ÷—âzTs:RÒZEmjþÖô<½VÎH9Àr3}eOàk¼iÂQ|²Vg£)+¦QEHÂŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ÿÐý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š)ñÇ$Î±D¬îç
+ª2I=€h”W©ø{áF½ªíŸT#M·<áÆéˆöN1ÿ  C^å xÃž
+övÂ[…ÿ —‰ðògÔq…ÿ €^¾%ÄVÖK•yÿ —ü1Á_1¥OE«>wÐ~x›]Û/‘ö;vçÍ¹Êd²˜Ü}¸Áõ¯iÐ¾xoJÛ-ò¶£8ç3q}£cýâÕéÔWÒar|=Zæ~äy³
+µ4NËÈŽ(¢‚5ŠXÑTP=€àT”Q^©ÂQE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE G,QOE2,ˆã¬)àðkÍuß…^ÕwKb­§NyÌ<ÅŸxÏÿ t­zu…|5*Ë–¬niN´é»ÁØù#^øqâmt¾GÛ-×Ÿ6Û/þÒcp÷ãÖ¸*ûÒ¹ÀÞñg¼¶\7ü¼A„“>§Œ7üùüW/‹/“ÿ 3Õ¡š½ª¯š>:¢½OÄ?
+5í+túY•¸ç6ÌºsŸø	$ú
+òù#’h¥VGC†V ŽÄ•óµðÕh¾Z±±ëR­
+ŠðwEV¡EPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPÿÑý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ž‘¼®±Æ¥Ýˆ
+ª2I=€ï^á†:æ»²æô>Ìó¾UýãöSƒøœL×Ð>ðnƒá”O·>0×üòŸ^qòƒè 
+õðy5zþô½Øùÿ ‘ÁˆÌ)ÓÑjÏðçÂmkTÙs¬7öu¹ça§aþïEÿ r=+Ýôè>@4Ëeã;üò·üôÏ Àö®–Šúœ&YC¬ßw¹âWÆU«ñ=;Q^ÊQE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE ÍkÞÐ|H„jvÊeÆtù%_øëC‘í]-)Æqåšº*3”]âìÏ˜üGð›ZÒ÷Üèíý£n9ØÙÔ»Ñ¿à<ŸJò§âvŽE(êHea‚ìGjûÆ¹oø7Añ2¨[…Ÿ[ˆ¾IG§8ù€ô`E|ö3 Œ½ì;³ìö=\>hÖ•uó>4¢½+Äÿ uÍ}Í:…˜ç|KûÄí''ñ¸¯5¯™¯‡©F\•™ìÓ«
+‹šáEV&EPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPÿÒý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š»§é×Ú­ÒYiÐ=ÄïÑdýO`rxïÞøIii²÷Ä¤\ÍÔ[!ýÒÿ ¼x.}¸_­vá0±.ÔÖúõñTè«ÉžAá¯ëž(¶[ƒ‡¸—+õÁêÇØgßôW†>è>ÙpSí—«ÏŸ0)ÿ ayõäû×wQÃÃ
+,h€*ª€Ð 8Ÿ_[‚Ê(Ð÷ž²îÿ CÁÄãêUÑh‚Š(¯Xá
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+à|OðïAñû€Ÿc½n|ø@ùûkÀo¯Þ»ê+*Ô)Õ%Et]:’ƒæƒ³>7ñ/‚õÏÈMô[íÉÂ\E–ŒúdõSìqíšäëïbŽhÚ‘dGYX¤ ƒÁã>+øIiw¾÷ÃD[MÔÛ9ýÓºy(}¹_¥|¾;!”}ü>«·_ø'µ†ÌÔ½ÚºyŸ:QWu:ûJº{-F·:£Œ¨ìAìG©WÎÊ-;=ÏY4ÕÐQE†QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE ÿÓý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š*þ›¥êÅÚXé=ÄïÑTt¤ô w'Šq‹“´V¢m%vP¯JðÃ][Ä;//wYXì?y ÿ aOcýãÇ¦kÔ¼!ð»NÑ‚_k{/oFLf°?xSÇ ï^±_M€Èvž'îÿ 3ÇÅffÞbèžÒ<=köM*ÝbSïÕÜú³Oò€­ª(¯§„#Ëdx²““¼ž¡EU(¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š ÅÖü=¤x†×ìš­ºÊ£;£¡õVä{ƒ_7ø»á®­áí÷–[¯lIu¼Œ¶£°þðã×õUçãrÚ8•ï+>ÿ Öç^R‹ÓnÇÁtWÓž/ø]§k!ï´M–W§$¦1§ÜºO¨ãÔw¯œµ-/PÑîÞÇSíçNªÃ¨õ¡±WÆãrú¸gï­;ŸA‡ÅS¬½Ýû(¢Šá:BŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ÿÔý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Šr#ÈëjY˜€ª£$“Ðë^ñà¿…Yê~)OFŽÏùOþÊ?âº°˜:¸‰òÓ_äŒ+â!J<Ógá ê¾)‘n6¶ ü×>ö:ˆÇñ~ƒëÅ}9 øwIðÝ ³ÒáƒòdŽìÝÿ ìlÇq"Å„DUT` : AO¯µÀå”°ÊëYw>{Œgg¢ìQEz'QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QGJ‰§…~ôŠ?E€–ŠªomGYá“üª3¨ÚŽ„Ÿ ªå}€½EfRß²¹üøÓ«dj9%ØZ+ ê«Ú3ùÒkÓ/ü{ÿ ­OÙÈŠ+û[þ™ãßýj?µ¿é—þ=ÿ Ö£ÙÈŠ+ j«Þ3ùÓ†«tj=œ€Õ¢³F©oÝ\~üjA¨Úž¤¨¥É.À^¢ª‹ÛSÒAøä:•g…¾ìŠJÌ	h£­€(¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š +^ðî“âKCgªB$;$I=Õ»#ÜÜ¢¦pŒâã%tTdâïÏ‘ü_àWÂÒ5ÀêÀŸ–áGÝÏA þïÐýx®¾ñ’8åFŠUŽ
+²°È õ¢¼#ÆŸ
+°$Ôü,ž­%Ÿó1ý”þ…|¦c‘¸^¦UÛüs	™){•wîx-çGÚ9«)!•†#¨#Ö›_8zÁEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPÿÕý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ´´#PÖïSOÓ!i¦~Ã¢ŽìÇ ÔÖÏ…|!ªx®ïÉ³_.Þ2<ë†"Oö›ÐÇšú§Ã¾Ò¼1d,ôØð[l­Ì’0îÇùÀ¯[.Ê§‰|òÒ?Ÿ¡Ã‹ÇFŠåZÈç<ð÷NðÂ-ÝÆÛ­DŽe#å=D`ôÿ {©öW¡ÑE}¥
+èÁBš²>v¥YT—4Þ¡EVÆaEPEPEPEPEPEPEPEPEPEPEPEPEËc20_© 	(¬é5+uû™síÀýj“ês7ÜP¿©«TäÀÞ¨Þh£ûî«õ5Í=Ìò}÷cíœÈTj—p:Ôm—¡-ôãŠ¬ú¯÷#üÍcÑV©ÄÔ®[¦ÕúñÍWk«–ë#~Ê«ÑT¢€RÌßx“õ¤¢Š`QE QE QE QE QE QE QE (f_ºHúTëur½$oÄçùÕz)Y º•ÊõÚßQþ«	ªÿ ~?ÈÖ=œ"Bš³u%~£ü3VÒh¤ûŽ­ô5ÉÑPé.€vW,—3Ç÷‡¶r?#VÓS™~ú†ýC¤ÀÞ¢³£Ô­Ûïå¿#ô«©,rÆÁ¾†¡Å­À’Š(¤EPEPEPEPEPEPEPEPEPEPEPEPEPžxÏáîâtk»}¶ºˆJË&:	 ëþ÷Qî8¯˜5m#PÑ/_OÔáhfNÇ£Ì§¡ÔWÜUÏø‹Ã:W‰ìž¥JçÊ•x’6=Ôÿ 0x5âfY<+Þ¥-%ø?ë¹é`ó	S÷gªüŠè®¯Å^Õ<)wäÞ/™o!>MÂ‘Ç§û-êá‘Ír•ñÕiNœœ&¬Ñôœf¹¢ô
+(¢³((¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š ÿÖý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ½Á¯|O"ÞÞn·ÓTó&0ò‘ÕcÏêÝ¹éµà/†Òêþ^±¯#GcÃE	áçô'¸OÕ»`r~Š( a…8ÐUQ…P: @+è²¼™ÔµZëÝè»ÿ À<œnaÉûº[÷+iúu–•g†Ÿ
+ÁC
+‹üÏrOry5vŠ+ëRIYm»°¢Š)ˆ(¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢‘™Tnb Í -.¥|&\ûp?:Í–þâ^Ø=Ö­Slé&Š!™/·Ê³äÕq–÷<
+Å$““Í%j©. \’úæOâÚ=þ½T$““É¤¢­$¶ ¢Š)€QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE R‚AÈàÒQ@#¾¹ø·Fçÿ ¯WãÕñ*•÷ŠÄ¢¥Á0:¸æŠQ˜Ø7·Ê¥®@Gr+ûˆ¸'xônZÉÒìGEgE©A'”>üÎ´•†å ƒÜVm5¸ER ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š(–¡§Yj¶rXj¬ðJ0ÈßÌwv#‘_/xßáõï†$kÛ=×k$Æ^"z,˜ý¡ö=~®¨åŠ)ãhfE’7YXeX ƒÔàÇåôñQ´´—Fuaqs£-6ì|E{~K¤yšÆ‚%-,#—ƒÔŽå?Uï‘ÈñúølN¥	û:ˆúZ5£V<Ð
+(¢¹ÍBŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ÿ×ý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š(ëÀ ½Ûá÷ÃS'•®xŽ,'«½èÒÛÑ{÷ô7~|8ÞV½â³7olãîz;ïz/n§žžã_S”äûVÄ/Eþg‹ŽÌ?åÝ'êÀp(¢ŠúsÅ
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¨e¸Š™ÝèH	ª9fŠ™/ó¬iõ9ˆFÁêzÖk31ÜÄ’{šÖ4ŸP5¦ÕHþßáY’K$§21o­GEj¢–ÀQEPQ@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@I²DsúTtP¼:¡é:ÿ À—ü+V)¢˜f6üë“¥Ve;”GqYÊ’{×ÑXPjr'ãÔu­x®"œf6Ï·zÆPh	¨¢Š
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€3Á¯øƒðÔÇæëž‹)ËÏjƒîú´`võ^Ý½¿Q\¸¼<D9*Ãáñ£.hŸÑ_AüCøp.|Ý{ÃÑbn^âÙßõtÞõ^ýG=~|¯„Æ`êaªrOäûŸM‡ÄF´y¢QEr…Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@ÿÐý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ¾‡øuðèYˆµý~,Ü=½»õ^ŽãûþƒøzžzGðãáçÙ„^!×£ýñÃÛ[¸ûžŽãûßÝºžz{}VQ”ÚÕë­z/Õž&?ÝS~¬(¢ŠúcÆ
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¤fU˜€s@QË4p®éüë2ãSå·ÿ hÿ AYï#nrXžæµ6÷J}Ißå€l§¯ÿ Z³	,rÄ’{šJ+e¶ ¢Š)€QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE R‚TåIw”P¤“§Ë8Þ=G_þ½lE4s.èØü«“§#¼m¹	R;ŠÎTÓØºŠÈ·ÔÁùn?ÚÔV²²°¤{ŠÅÅ­ÀZ(¢¤Š( Š( Š( Š( Š( Š( Š( Š( Š( ¼Kâ/Ã¡x%×ô±p2÷è?Öúºïúâê9ëí´W6+OMÓ¨¿àP¯*Ræ‰ð]ôÄ‡Ÿiø‡A÷Ã/snƒïúºïxwê9ëóå|3SS’'Üú|>"5£Í¢Š+Ü(¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š ÿÑý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ½Ûá¯Ãï3Êñ¹ÉÃÚÀã¯q#OîŽý}3“ðÛÀ_Úò&½¬Gþƒf˜¯qÜÿ °ýôxéœý(8ôÙ6UÍlEe§Eúž>aŽ·î©üÂŠ(¯ª<0¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢™$‰—à
+Ä¹ÔL¤9EõîÂª0l‹è Êýo­aÍq,ç2;ÐTVñ‚@QEXQ@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@OÄ°ÆxîCPQC@tv÷ÑO…?#úÿ J»\}i[jlºú÷ãXÊ—`7¨¦G"J¡ã9ŸX€QE QE QE QE QE QE QE QE QE W€üJø}å™|G¡Çòr÷P éÜÈ£ÓûÃ·^™Ç¿PFx5ËŒÂCOÙÏþß^TgÍàº+Ø>$øû"W×´xÿ ÐdlÍõ{ö	ÿ ¾O1¯Åa§B£§PúŠ5£V<ñ
+(¢¹ÍBŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ÿÒý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ½á÷‚$ñ=ïÛ/T®›nß¼=®9òÔÿ èG°÷5‰á
+Ýø¯T[8s¼xk‰±Â'·ûMÐÇ 5õæ§YéVPéöˆ v¢æ}I<“Ü×¹“åžÞ^Ö¢÷Wãÿ  óqøÏf¹!ñ?À³QÁC
+„Ž5
+ª£Tp €©(¢¾ÐùÐ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢ŠB@<@Tîoc·GÌþžŸZ¥u¨õŽÜý[ü+ ’NMk}XÍ<“¶é}aQQEnEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEP°Ï$º3QØÖýµìwiù_Ó×é\Ý r*%Àì(¬k]G¤wèßã[ ‚29°”ZÜ¢Š*@(¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š ŽX£ž'†eŠU•†C)à‚;ƒ_*üAðDž½ûe’–Ón÷g©‰Ï>[ý÷â¾®ªZŽgªÙM§ßÆ%‚uÚê˜ô òc\†8ª|¯u³:°˜©Qúu>¢º¿øVïÂš£YÍ™-äË[ÍŽ=ÿ Ú^„~=®R¾
+­)S›„Õš>¢SŠ”v
+(¢³((¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š ÿÓý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ´´&÷[Ô!Ó4ôß4Íè£»1ì äÖz#ÈëjY˜…U$“Ðë_Wü=ðbxcNûMÚƒ¨Ý(2ž¾Zõƒíü^§Ø
+ô2ì±5y~ÊÜåÅâU_¯C£ðÏ‡l¼1¥G¦ÙÄ|ÒËŒ4’¬…tQ_{N„T"¬‘òò““r–áEU’QE QE QE QE QE QE QE QUî.c·L·$ô^æ„®’J‘!y ¬«Ç¸;GÊžž¿Z‚yä¸}Ò ì*è…;jÀ(¢ŠÐŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ®ÚÞ=¹Ú~dôôúU*)4žŒ²9RTÈ5%r°O%»îŒýGc]½Ìw	•àŽ«ÜW<á`,QE QE QE QE QE QE QE QE QE sþ&ðí—‰ô©4ÛÁ´Ÿš)q–ŽAÑ‡ò#¸¯u}&÷DÔ&Ó5Ù4-ƒèÃ³)îäWÜUçŸ¼ž'Ó¾Óh j6ªLG§˜½Ldûÿ ¡ö&¼Lã-öðö´×¼¿ýlzY~3ÙK’_>N¢œèñ»G"•e%YHÁuzÓkâ¢
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€?ÿÔý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š+¼ð„$ñNªÂ‘ajC\7MÞ‘ƒêÝý¾+ZeVjœ7dT©EÎ[#¾øUà vx§SOúó‡ç)¢þ~†½ê™ikJUQ€ à =>¿AÁá!‡¤©Çþù\EyU›œ‚Š(®£ ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢ŠÏ¼½.>dþTÒmÙ%Ýâ[®ÑËžƒÓë\ô’<¬]ÎI¦³3ÌrORi+¦0HŠ(ª ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( §Ç#ÄÁÐàŠeÒZ^%Âí<8ê=~•r¹fRNèEoÙÞ‰Ç—':ÂtíªBŠ(¬€(¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š ð_Š¾
+ŠtÄÿ ¯ÈÔ~Rú7çêkÁkï#Ich¥Pèà«+‚èkä¯xBOj¤Û©6Dµ»uÛë>«ÛÔ{æ¾K<Ë¹Ö)­ÿ æ{Ùn/™{)ïÐàè¢ŠùÃÖ
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€?ÿÕý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ú^›w¬ji¶)¾{‡
+£°õ'ÐÉ>•öO‡tOé0évc"1—|`É!ûÌ~½½jàþxCûNþÛ¾L^Þ Øs'=‹u>Øµëö™._ìiûY¯yþùÜÇí%ìã²
+(¢½ÃÍ
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¬ëÛÑ1D~sÔÿ wÿ ¯M&Ýíè„¢9~çû¿ýzÁ$““É4„’rh®˜Å$EU QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE R‚AÈàŠJ(~ÊôLRœ?cýïþ½h×	"·ì¯DÀE)ùÇCýïþ½a8u@hÑEQ@Q@Q@Q@Q@Q@Q@aø‹A´ñ&“6—x0$GÆLrºÃéßÔdw­Ê*gÎ.2Z2£'Ì·>Õ4Û½PŸM¾M“Û¹V¡ ŽAôªôçÅléßÛv)›Û$;ÂŽe„rG¹^£Û#Ò¾c¯ÏóÃUpéÐúœ.!V§Í×¨QEÂt…Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@ÿÖý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ½+á¯„á!Õ¾Ýx™°²`ÎâI:ª{ŽííÇzà´í>ëU¾ƒN²MóÜ8Dç¹ô rOa_fø{Dµðö‘o¥Z¬Kó¾9w?yÔþCŠörl·«Ï?†?‹<üÃì¡ËÙµEWÛŸ6QE QE QE QE QE QE QE QTï.–Ý09sÐz{ÓJú #½¼.?õ‡ô¬I9<“C1f,Ç$òM%tÆ) 
+(¢¨Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ”GRQ@•àœyr¬­hW ¬Uƒ)Áƒ]ÒÜ&:_zÂp¶¨”QEdEPEPEPEPEPEPEP_*üJðü#Ú·Û¬Ó¬Y G'VOaÝ}¸í_UV/ˆtK_éUØÂÊ¿#ã”q÷X}æ8¯?2Á,M«c¯‰tj_§SâZ*î£§ÝiWÓé×©²{w(ãÜw ŽAî*•|¢Ó³Üú„ÓWAERQE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QEÿ×ý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š+¬ð_†äñF¹‰[§ïnvO#>¬x\ö­)R•I¨CvLæ¡)l_øIáAih|KzŸ¾¹-þ»·ÕÏOö~µí4È¢ŽÒT"F¡UT` è>¿CÂa£B’¥‡É×¬êÍÍ…Q]&!EPEPEPEPEPEPE²$Hds€(;›„·qäŸº=MsRHÒ¹w9&Ÿ<ïq!vü ¨k¦² ¢Š*À(¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š )ñÈÑ8t8"™E u×	qáÁxz±\¬½¼×ñ¢ºh¤IPH‡ ×4á`$¢Š* (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š ño‹~vƒÄ¶Iûë`äâ‹³}Põÿ gé_:WÞ2ÅÑ¼3(t‘J²°È*F#ÐŠøëÆž“ÂúäÖ nÿ ½·sÞ6<ú©àý3Þ¾K>ÀòËëZ=ýàžîW‰æ^Ê[­ŽNŠ(¯œ=p¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š(ÿÐý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ¾¶øwááÍÂm½¼ÄÓär¼|©ÿ ŸrkÄþøcûw\·)›M<¬¯ž'ð/æ2}†;×ÕUõ9G‰—¢ý_èx™¦#þ\ÇæQE}9ãQ@Q@Q@Q@Q@Q@Q@H' ®vòèÜ>î/Ozµ¨Ýu·Œÿ ¼¥dVôáÕ€QE¨Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@]³º6ï†û×ÛÞ©QI««0:ðA-ci×]-ä?îŸé[5Í(ÙØŠ(© ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ®â'†ˆô6éºöÏ3AËqó'ü=À®úŠÊ½Õ¦éÏf]:ŽSŽèø.Šô¯‰ÞþÂ×í²bÓP-*c¢IükùœcŽÕæµùÖ"„¨Ôtçº>¶•ER
+qêQEbhQE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE ÿÑý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( žˆòºÇ–w!U@É$ð ¦W¬|&ðçö¦²ÚÅÊfßNÁLŽvû¿÷Èù½Ž+£‡•z±¥¦Uªªps}sðo‡“Ã:¾ž@óØy·;Êýyô^{
+êh¢¿E§N4à¡‘òS›”œ¥»
+(¢¬¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ªw·?g÷Û§·½Y’E‰ŽpróÌÓÈdný ­)ÆîàDI'&Š(®€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€ H9ÒY\ý¢<7ß^¾þõÍÔ°LÐH$^ÝG¨¨œn€êè¦G"Ê‚D9Ÿ\ÀQE QE QE QE QE QE QE rÞ2ðòx›A¸ÓÀz6ÝiS§>ÊŸc_º<NÑÈ¥]	VR0AkïùâÏ‡?²õ•Ö-“úŽKàp³¯Þÿ ¾‡Íîs_7Ÿàù¢±Ýhý_+ÄYºO®Ç“ÑEògºQE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE ÿÒý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ÇÍ"Å—w`ª£’Iàõ¯³<# '†ôm0æ…ß;â•ùo®:`+Àþø{ûW^:¤ë›}4	z›îÃ–ö z×Ô5õœ?„åƒÄK®‹Ðð³Z÷’¤ºnQE}!äQ@Q@Q@Q@Q@Q@U+ë",/ß~·½4®ìv£sæ?’‡åCÏ¹ÿ ëVmWRVV ¢Š)€QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE¥§\ùoä¹ù\ñìúõ½\}tv7|Xo¾œzÆ¬z .ÑEˆQ@Q@Q@Q@Q@Q@s^.ÐÄšÎ˜@óJïðÊœ¯Ó=±5ÒÑQRœg	lÊ„œd¤·GÁÒFðÈÑJ¥«)à‚8 ý)•ê<=ý•¯RÅ¾¤‡Ë÷ÇãÃ{’}+Ë+óœMF¬©K¡õ´jªS]BŠ(¬BŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ÿÓý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š+½øo ÿ nøš5w[Ùÿ ¤Ëž‡aùñlqèkBŒªÔTã»"¥E¹¾‡ÑÐ‡|9mfë¶âQçÜzùŽýÑ…ü+¯¢Šý•(Ó‚§‘ò3›œœžì(¢ŠÐ€¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š(‚©f8 d×/q1žS!éÐAZZÆ ·^ü·ô[Óµ ¢Š+P
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¬[ÿ x{JÈÔµ;;R:‰gDoÈ°5|E*1ç­%Ý»/ÄÖ
+µ¥ÉJ.O²Wüª+Ío>/|<²ÈmY%aÚ¥“?Š®ßÖ¹«ŸÞ„‘W÷…!@?ñùþ•óx®9áì>•q´ïå4ÿ Ùô8nÏkëO	Sç¿;ßE|í7í¡®~Ï¤]¿¦÷DþEªƒþÑÐõz·û×`í#^5O¸RãÊ3”YêÓðË‰§¶üåùÈúbŠù‹þ<gþEî?ë÷ÿ ´T©ûG@Öh¿îÝƒÿ ´…f¼\á6ì±ù%Oþ@Õø[Å_ªÿ äôÿ ù#éŠ+çhh±ö"í=v:?ó+[Vß¼1h¯íýKÂ„ã’1ý+º‡‰|1UÚ8Èüî¿4Ž*Þq-e„—ÊÏòlöú+Ílþ/|<½À]Y"cÚh¥‹.ßÖ»x{UÀÓu;;¢z§GoÈ15ôX> Êñzaq0Ÿøgù3ÁÅäy–\NpõŒ—æª(¢½sÊ
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+žÞc¢AÓ¡¢ ¢†€ëÕƒ(e9dRÖF™qmÛ·+ýEk×,£g`
+(¢¤Š( Š( Š( Š( Š( Š( CÇ: ñ‡.lÑw\D<û_1à¼2¿|u_zWÉ4ì/Oå.Û{Ïô˜±Ðo?:þž=¯˜â.‘ÄGÑþ‡³•WÞ“õGEWËØQE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QEÿÔý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ¾¦øU¡exmo¥\O©7œsÔD8Œ}1–ÿ WÎ~Ò$×µ»=&<þþ@áŒrçðPM}­QÁC…HÔ*¨èF ü}'a¯9W}4_×õ¹äfµ­Mu$¢Š+ë(¢Š (¢Š (¢Š (¢Š (¢Š (¢Š *9¥Xci IXz”ûÜB§…äýj£»šîÒ9vä±É¦ÑEu QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QYº¦±¥h–ÆóW»†Òüs8@O ÏSì9¯ñí¢Ù–ƒÃV¨H8Í˜aú÷ÛèB×Îç¼[”dÑæÌkÆ¶ò~‘W;X÷ò^Í3irà(¹.ûEzÉÙ~7>„®_\ñ¯…|9¸k:½¼‹Ö-Ûåÿ ¿i—ý+âß|Rñ·ˆ·%Ö öð7ü°´ýÊcÐ•;˜¼Æ¼ø’NO$×â¹ç´¢Ü2Œ5ÿ ½7eÿ €­òeè~»“x!RVžiˆ·÷`¯ÿ “=?òV}m¬þÐš¶èô=>âõ‡æagÜ}ö#ê¼»VøëãC+döúržDA›í)~}Àã4Wå9¯Š|Mº–%Â=¡îþ+ÞûÙúnYá¯à¬ã‡S}çï~ÝüƒRñg‰µ‚´õ[»…=QæmŸ‚çhü«Ÿ¢Šø\N.¾"~Ò¼Ü¥Ý¶ßâ}¦F„y(AEvI%øQ\æáEPEPEPEPA¦ø³ÄÚ9Ùš­ÝºŽˆ“6ÏÅs´þUèÚOÇ_éø[×·ÔPuóâ
+ØöhŠsîA¯¢½ü·Š³Œ¾ßSÄÎ²“·Ý·àxy‡e8ëýo	>î*ÿ ~ÿ ‰õ¾ûBhW;c×4û‹&<…„ñs÷ jõÝÆ¾ñÑ£jv÷7H·l—þý¾ô¯ÎºPH9_¦dÞ9ç˜f£Ž„kGÓ–_|tÿ ÉOÏ3orlEå‚”©?^hýÏ_ü˜ý;¢¾ðÿ Å/xwjZêqÿ Ë¿ß&=c¹Gû¬+Ý¼9û@h·…`ñ-£éòðæh~¤}õú ÕûAã'æ-SÄIÑ›é?‡ÿ Zà\§åç„Ùæó¡ZÝßÿ zý×>„¢³t½cJÖí…æ‘wÜ'øápàCŽ‡ØóZUú¥*Ð«R”“‹Ù­SùŸšÕ¥:stê&šÝ=
+(¢´3
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€ŽÑ¸uà©È®ªVhÖEèGå\ji³ìs‘õ¬êFêànQEÎEPEPEPEPEPEP^cñ[BþÕðÛ_D¹ŸMo8c©ˆñ úcÿ ¯N¨åŠ9âxePÉ"•e=
+°Áˆ¬14jR¥.¦”j:sS]ƒè­¯ih:Ýæ“&q!OñFyCø©±kó‰ÁÆN2Ý_&“AETŒ(¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š ÿÕý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š)@,@$ð  vø1¢î’÷Ä¯
+>Í	>§çòÚ?^û\ï…4a x~ËLÆ$Ž0ÒûÊÿ 3þ§Úº*ý/Ãû<a×¯©òxº¾Ò«QEÚs…Q@Q@Q@Q@Q@Q@ÜJ ‰¤=º{žÕËX–<’rkKSŸ|‚Ñ9?SY•ÑN6W ¢Š+@
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+*­åížk%íüÑÛÁÜòJÁQG¹<WÎ4øô‘™,<sÊ›é×åñÆzý_þù5ó\IÅÙ^EGÚæ5lÞÑZÊ^‹õv]Ùô<?ÂÙ–uWÙ`)Ý-äôŠõ¦¯²=û]ñ&‡á›C{®^Gk;wœ»‘Ùe˜û kæïü½¸/iáo³GÈû]È)÷XùUÿ nú
+ùûSÕu-fíïõ[™.®$ûÒJÅÐg €àU
+þhâ¯s\Áº9böû­fÿ íï³ÿ nê¿˜þ†á¯rÌ
+U³íªvzA|ºÿ ÛÚ>ÈÑÔõ}SZºkÝZê[¹ÛøærÄAžƒØqYÔQ_Õ­:³u*É¹=ÛÕ¿™úÍ*P§NšI-’Ñ ¢Š+3@¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š(GLÕõMéot›©m'_ã…Ê’=:cÅ{ÿ …>?ÞÛ”´ñu·Úcà}®Ø”{´|+Àvý|ßE}7q†o’TçËë8®±Þ/Ö/OžþgÏg¼+•çåÇÒR}%´—¤–¿-¼ÒÄš‰­î‡yÔ|nØpèOgC†Sì@­ºüÒÓ5]KF»Ký*æK[ˆþì‘1Sô8êpx5ô§‚þ=$†;Fð¢úùO¼‘ŽŸTÿ ¾EGðy~=Ç›/cQý¯°þ{Ççuýãùÿ Š| Çà“¯•¿kO·Û_-¥ò³ò>™¢ªÙÞÙê6±ÞØMÄÉ$L{ÅZ¯Ûa8Î*pwLüzp”dã%f‚Š(ª$(¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š )A*C9”PUo(ž%wëì{ÔÕ…¦O²C	èü¨­ÚåœlÀ(¢Š
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€<ã>‹¶K/D¼0û4ÄzŒ²ËpüxE}¥âÍkþ½Ó1™$Œ´^Ò§ÌŸ¨Áö¯‹ˆ*H#pA¯ŠÏpÞÏíÒüúŸE–Uæ¥Êú	EWˆzAEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPÿÖý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( »‡š?öÏŠìâuÝ±ûL¿îÅ‚3õ}£ñ®"¾Œø5¤yeÞµ"ü÷Rc'þyÅÔ«ÀkÐÊðþÛ½–¯ärãjû:-žÑEWèÊ…Q@Q@Q@Q@Q@Q@E4¢šFþúÔµªMÊÀ?ÞoéUw`2Y‹1fä““øÒQEu QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE2I#Š6–Vˆ31À rI'€&ÒWcJú!õæÞ9ø x*6·‘¾Ù©”´‰†Fzƒõ=‡zò¯ˆŸÎeÑ¼þ©.¡ÌBþ†à=š¾e–Yg•æÚI$bÎîK31ä’O$šü<f£ƒrÀäMN¦Î¦ñø™ùü>½?oà¯	*â”q¹ÕáÔ6“ÿ ò¯/‹Ó¯Wâßø‡Æw^v¯p|•lÅmVþ‹Üÿ ´r}ë¢ŠþcÇcñ8ÚòÄâæç9nÛ»?¢°x,>ŒpøX(Ál’²
+(¢¹ ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š(¯ð—Ž|CàË¯;H¸>K6e¶“-ŸUìÚ>õö'¾'h5mão±ê@eí%a“Ž¦6à8ýGqÞ¾©"–X%I vŽHØ2:¬¬9È"¿Dà¿³Nš¥í(uƒ{…ý—øwGÁqw‡Ùn{RK’·I¥ÿ ¥/´¿Ìý8¢¾aøwñ¼æ-Æ¯è‘jü„ÀècþÝ«é¸äŽXÖX˜:8¬§ ƒÈ Ž5ýwÃY—gØ_¬à'{o¤¢û5ù=ŸF,ñcòLOÕñÐ·i/†KÉþ›®£è¢ŠúSç‚Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( V*Á—‚Gá]T2‰¢YñÖ¹J×Òæå ?ï/õ¬êFêàlÑEÎEPEPEPEPEPEP_!|CÑÿ ±¼Wy.Ø®OÚbÿ v\“£î…}{^/ñ—HóôËMj5ùíd0ÈGüó—¡?Fÿ Wáý¦ÉoÌô2Ú¼•­ÜùÎŠ(¯‡>(¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š ÿ×ý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Ug`Š	f8 u$×Û>Ò—DÐì´° 6ðª¾:<¹üX“_-|=Ò¿µ¼[c.cþÑ'¦"ù†}‹`~5õý}_Ð´eYú&mWXÓ^¡EWÒž0QE QE QE QE QE QE ŒÁT³p É®RY²4‡øŽkoR—Ëƒ`êç€ëX½%¥À(¢ŠÔŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š+Ä>!Ò¼/¥Ë«ë €:»¹èˆ;±ôüN &±Äb)aéJ½y(Æ*í½K«6¡B¥z‘£F.R“²KVß‘oUÕtíÂ]OU-í ]Ï#ž ©' ’zWÆ¾+j^1•ôí;}ž§ˆ³‰'ÇF”ƒÓÑ¾N1Ïøóâ­ãCÍ¹&XýšÑOÊƒ¦æþó‘Ôöè0+‚¯ä¯¼V¯›ÊY~VÜ0û7³ŸùGËw×²þ¡à¨åj8üÉ)b7Kuó—ŸNÙEWâÇë¡EPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEP^»ðçâ¶¥àéSNÔwÞiy‹9’õh‰==Pð{`ç>EEzÙ.wÊqqÆà*8Í}Ívkª}™æfù>4ÃK	‚”àû§ÑùŸ¥šV«§kvjzTéqm:îIð}AA<ƒÖ´+àü@Õ¼¨y¶ÄÏc3´Ú1ù\tÜ¿Ýp:ýE}Éáïé^(ÒâÕôy„°IÁuG˜z~# ƒ_Ù<âˆèr;CïCÿ nuø­ŸFÿ ’øß€ñYnuïÐ“÷eúK³üëª[tQE~Š|QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE T‘Hb‘dÂsQÑ@z°e¼‚2)k;M—Ìƒaê‡éZ5ÈÕ€(¢Š@QE QE QE QE QE ‹â-)u½÷K q*g qÊÁ€5µELà¥³dâÔ‘ðc+#`C)Á¨"’»_ˆZWöO‹o¢Qˆç´Gô—æ8ö‘øW_›V¤éÔ•7ÑØû
+sSŠ’êQEdXQE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QEÿÐý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( }ø-¥b=C[q÷ŠÚÆ}†ÿ šþUîõÇxLþÊð–Ÿ<±ùïë™ŽñŸp…v5ú[GÙa¡/ÏSå1•9ëJAEWqÌQE QE QE QE QE QQO †&ÿ ãëÚ€0oåónå‡_Ö©PI'&ŠëJÊÀQE0
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¬ýWU°Ñ4éõ]NU‚ÚÙÈíØv w$ð äž+:µaJ¥Gh¥vÞ‰%»eÒ¥:“Té«Éè’Ý·Ð©âé~Ò¦Ö5y|¸"Ë»žˆƒ»ß™à>ñ¿õ_ê¦úø˜íã%m­”å"CüØÿ wöÏÄj9ÕÌ»¡±€•´¶Ï¿ÞnÅÛ¹íÐp+‚¯ãÏ|I©žVxkéÎ×Wåü«æõ²_ÕÞx}O&¢±¸Å|L—þ ŸEçÝü–—¹EWäGêaEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEP]§‚<oªø#UÖ$Éo!slÇ	*äÃø[·¸È<]Ù—æŒ"¼$ÜjEÝ5ý}ëf´g&;CBX\TT¡%fŸõ÷>‡é‡¼C¥ø£J‡XÒ%ó ”rŽ:£ŽÌ;þc‚	Û¯€>øóPð6¬.bÝ5Œä-Ý¶xuþòö½~‡ƒ_wéZ­†·§Aªé’¬ö×(7^ã¸#±‚ ñ_Ú~qõ#ÂZvŽ"ßïGÉþGÑ¿ä><àŠÙ*ð¼¨Oá—þÚü×âµ]RÐ¢Š+ôSà‚Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ¶ùW òŸÇ§ë]qàr+«‚A4K þ!Ï×½aUuZ(¢² ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š(Â>4éYOÖÐ}ÒÖ²c—Oäßx}‡ãý3ûWÂZ„
+2ñGç§®a;Î=È~5ñå|N}G“Î¾Òÿ €}YSš/`¢Š+Å=¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š(ÿÑý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ´´m=µ]ZÏM\ÿ ¤ÏDŽÁˆþšÍ¯NøK§}·Å‰rÃ+e“{na°èDþÑ„¥íkFŸve^§%9K±õ""Æ‹ ª  @JuWéÈQ@Q@Q@Q@Q@Q@ej’a!üG'è+V¹»é<Ë–ô_”~ýzÒš»Q] QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE 2I#Š6–Vˆ31ÀP9$žÀ
+øâ·Äi|c©giÎWH³såž|ƒƒ+NÈ;zœAøßñåü£Kéý¡*ÄBêÿ ÷Ï¨¯˜kù{Æ/^"¤²¾^ä_ïê×Ùô]{½:ký!á?ªãããïËøiôOíz¾–½t(¢Šþ|?t
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+õß…?¥ðv¥ý¨¹m"ñÇš:ùª=;8î9ê0|ŠŠõ²Lë”ãiãðR´âþMuOº{3ÌÎ2Œ6gƒžÂKæ»5æº§1É±¬±0tpYNCÈ ÷Sëæ‚SÁZÌ¾¿Ùò¹üL$þ©ÿ |ú
+úz¿ºxO‰ð¹ö]~Ké%Ö2[§ú>ªÌþ/â~Ää˜ùàqÛX¾’Gþ}ÐQEô§ÏQ@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@mére#ü'#èk®XÉåÜ¯£|§ñÿ ëÔÍ]ÒQEÊEPEPEPEPEPEP]DhÜVzz×ÃúÎžÚV­y¦¶Ñ§’ Op¤€Í}Å_,üZÓ¾ÅâÇ¹Q…½†9½·(Øôùþ!£ÍF5;?Ìõrš–¨áÜó(¢¾<÷ÂŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ÿÒý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ¾‰ø-§ùzn¡ª0æy–>Ñ.ã©Ò¾v¯¯þØgø?NŒŒ4Ñ›†÷ó‰aÿ Ž‘^ÞAK›ÍÙÀ<ìÒv£nìíh¢ŠûSçŠ( Š( Š( Š( Š( Š( åqm!þMr„’rzšÞÔ¤Ûo³»œ~šÀ­é-.EV QE QE QE QE QE QE QE QE QE QE QE QE QE QE æß¼s‚´’ÝÔ¯7Eh‡œ|Òè€þ$]ýíå¶g5ýì‚(-ãidvè¨£$þUùùãŸ]xÏÄ7¼û–ùvÑùg
+“´}OV÷&¿.ñS¿°²Ïe†—ûE[¨ÿ uu—ËeçèÏÒ<5àÿ í¬ÇÚâî)ÙËÍôÏwåêŽRYežWžgi$‘‹»±Ë31É$ž¤šŽŠ+øµ¶ÝÙýv’JÈ(¢ŠC
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€$ŠY`•'…Ú9#`èêpÊÊr#¡¾ïøcã˜ük ,—¥g¶+´dãåGð Šø2ºÿ x²ëÁž!·ÕàÜÐçË¹ˆËHXÃê:¯¸ú'†¼i>Íª¿ÜT²šíÚ^±ü®»âÇ=Ë\i¯ßBî¿xúKó³?Chª¶W–Úœ7öR	`¸e×£#ƒùUªþÞ„ã8©ÁÝ3øêp”dã%f‚Š(ª$(¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š )A äu”PY‰#Yñ jJÎÓdÝo³º~šÑ®I+; QE€(¢Š (¢Š (¢Š (¢Š (¢Š +Å>4éþf›§êŠ9‚f…´«¸gèSõ¯k®+â%‡ö‡ƒõÀËC¸_o$†?øè5Å˜Òö˜iÇËòÔéÂO’´_™òQ_žVQE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE ÿÓý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( 	­á{™ã·ˆeåuEìp+î{kxí-¢µˆa!EG²ŒÐWÈ²û‹ô¸ÈYÄÇé2ìµö5}gS´'S»·Ýÿ xy¼ýèÄ(¢ŠúCÇ
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€0u7Ý2§÷Gêk6§¹2wV8ú•uEY QE@QE QE QE QE QE QE QE QE QE QE QE QE QE QXž$×m<5¡Þk—§÷v±—ÛœsÂ ÷f ­c‰ÄSÃÒ•zÎÑŠm¾ÉjÙ¶…JõcF’¼¤ÒK»z$xÇ¿Ò?ØIË…žø©è½cŒý~ùÿ €úšùr¯êºÞ³©\ê·ïæ\]HÒÈÞìsè@;
+¡_Á\gÄÕsìÚ®aSázEvŠÙ~¯Í³ûg„¸vžK–SÀÃâZÉ÷“Ýþ‹É ¢Š+å¥
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€>£ø	ãC"Ià»ù9@ÓØ–=W¬‘§ßð/A_L×æ–•©ÝèÚ•¶«`þ]Å¬‹,mî§8> ô#¸¯Ñ/ë¶ž%ÐìõË#û»¨ÃíÎJ8áÐû«Ò¿­|âçËÞQˆ•êQø|áÓÿ zz8ŸËÞ/ð²ÁcÖiA~î®þSëÿ -}S6è¢Šý¼üp(¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š ÒÓlÌŸÞ¨­êå­ŸËÑ†~‡­u5ÏUjEV`QE QE QE QE QE Í¼wvÒÚÊ2“#FÃÙ†èjz(jú0>¸…í§’ÞQ‡‰Ù{©Á¨k®ñå—Ø<_ª@NfI€“ÿ f®F¿3­O’¤¡Ù´}9sEK¸QE™aEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPÿÔý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( [ø9gçx–{¶Ö­ƒèÎÊéšúf¼;à¥¦Û=Nüõ’Å?õÌ?ú¯q¯ºÉ)òá#çv|Îc>jïÈ(¢ŠõŽ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¨æ.'î©5%PÔ_m±Þ _éN*îÀsÔQEu€QE QE QE QE QE QE QE QE QE QE QE QE QE QE WÊüVg½¶ð£þîÛ7X=eaûµ?î©Ýÿ •ôÖ±ªZèšUÞ¯xq¤/3ú£8ç ÷¯Îm_SºÖµK­Zõ·Ow+Ìþ€±Î°è=«ðÿ 8™àòÈeT_¿[(-ÿ ð'eæ“GìžðêÅæ2Ìê¯r–ßãä®ýZ3¨¢ŠþK?¨Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ¾øâ³íÏ„nß÷w9¹µÉé*Þ(ÿ yFïø	õ¯›ëGHÔî´]R×V²m³ÚJ“'¡*sƒìzjúnâ™&oG0†Ñ~òï¤—Ý·žâ¬ŠÆWW-ä½×ÚKTþýü®~•ÑYº>©m­éVš½™Ì7p¤ÉêŒàûŽ‡Þ´«ûêXU„jÓw‹WOº{ÄiNœÝ:ŠÍ;5Ù ¢Š+C0¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ®²ó"Gþòƒ\t:sî¶û¤ëýk*«K~Š(¬ (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š ù›ãŸ“âX.Ô`\Ú®O«#0?¦+É+è?v›¬ôËð?ÕË,$ÿ ×@è¾|¯Íéòbæ¾yõ	óPˆQEæEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPÿÕý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ª~ZýŸÁÑKŒ}¦y¥ü—ÿ ²W¥×-à›_²xKJ‡ÍªH~²ÿ û5u5ú>
+˜xGÉ#‰—5Y?6QEt˜…Q@Q@Q@Q@Q@cê¯þ­>¤ÖÅsú“n¹Ç÷TëýkJkÞ>Š(®€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€>{ý <Flô[O@Ø“P:`?çŒ$`÷Ÿºkäzô/Š^ ÿ „‹ÆÚ…Ò6è-ßìzl‡*HöfÜßyí
+ø‘Ÿ¼ßˆ+â"ï¾Hÿ †:iêï/™ý¡áþGý—‘Ð¡%iÉsKÖZþ
+ËäQE|)öEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEP×³ÿ ˆÍæ‹wá©Û2iïçBüñ˜œþëäŸ÷…}	_ü-ñü#¾6Óî¶Ápÿ dŸÓdØPO²¶Öü+ïªþÌðo?yÇQÞt_#ÿ ñü=ßûtþIñg#ú†y*ð^åeÍóÚ_Ž¿0¢Š+õƒó¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ­)ÿ Ö'ÐŠÇ­5¶ÜãûÊGõþ•3^èQ\ QE QE QE QE QE QE y§Å›_´x:YqŸ³O¿™òÿ özùZ¾Ëñµ¯Úü%ªÃŒâÕäX†ÿ ý–¾4¯Žâ[wGÐeR½&¼ÂŠ(¯ õŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ÿÖý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š+KF·û^¯ck×Î¹†?ûéÀþµQ3I	»+ŸlXÁö[+{Qÿ ,bHÿ ï•úUª(¯ÓR²²>5»êQE1Q@Q@Q@Q@Q@r÷MºæCþÑ—Ôtæ¹;˜±îsZÒ@%Q[€QE QE QE QE QE QE QE QE QE QE QE QE QE W/ã]sþÏ
+êzÈ;d··o(ÿ ÓWù#ÿ ÇØWQ_=~ÐºÏÙ´-?C°×·3Þ8CìYÁÿ €×Ìq¦qý—‘âqÉÚQ‹·øŸ»Å£èøC)þÒÎpø6®¥%ð­eø&|’I''’i(¢¿€î¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š(A äpE~‰ø+\ÿ „Âºf²Né.-×Í?ôÕ>I?ñõ5ù×_[þÏZÏÚt-CC‘²ÖW2Ú9ÇAì	ÿ Wí~gžO'îÖ‹ÿ À£ï/Ã˜üƒÆl§ë4q±ZÒ’ÿ Àe£üyO¡h¢Šþ¹?–‚Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ¬Z¶Û˜Ïû@~|UzU;X0ìsIì_Ey¢¹ (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š «}Ú¬®-Oü¶‰ãÿ ¾”ë_
+×Þ•ðî³oöM^ú×§“s4÷Ë‘ý+æ8’S—¯è{YD¾%èfÑEòÇ´QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE ÿ×ý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( º¯Cçø»ILgHÿ ÷ÁÝý+•®ÿ á„>ol	é™Ïáú‘]88óW„|×æcˆv¥'äÏ­h¢Šýù¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š()Ûl27¢Ÿå\¥t×§²l~f¹šÞ–ÀQEjEPEPEPEPEPEPEPEPEPEPEPEPEP_üuÕ¿´<röJršu¼Pc¶çk¯ÎúWÚÕùÇâÍHë&Õu<ån.ætÿ sqÚ?À¯Ã<yÌ½ŽOG­Ißåþn'ìÞ	åþ×6­‹kJp·ÎOü“9ú(¢¿“éà¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¯føªÿ gøå,™°š¼°c¶õjŸ¯È@ú×Œ×Aá=Hèþ&Òµ<ámîáwÿ spÜ?È¯…s/ìüãŒ¾œ[ô¾¿…Ï‰rÿ ¯e8Œ%µ”$—­´ül~ŽQEþ‚ŸÂáEPEPEPEPEPEPEPEPEPEPEPEPEPEPWn†6õQüªZ«dsköÇäjÕr=À(¢Š@QE QE QE QE QE ñ¯áò<]«&1›§ûìîþµöU|•ñ>+Æ·ätBãñ‰AýA¯ˆ£ûˆËÏôg©”¿ÞµäpQE|qôEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPÿÐý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ½Cá{ü]»þyÚÊß™Uþµåõëÿ #Ïˆï%þí“ûêHÿ Â»òÅ|U?S›íB^‡Ò´QE~‚| QE QE QE QE QE QEGQ8µ#Ô\íoj‡ýGûcùÁ®Š[ QE Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@¾$¿þÊðö§©ƒkg<ªÚD$~µù»_y|^¼ûÃÍYÁÃJ‘B=üÉQOþ:M|_ÊÞ?c9óL6ù`åÿ I¯ý´þ—ð?	Ë–â1?Í4¿ð§ÿ ·Q_‚¶…Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@¤^¿þÕðö™©“ug¬Útþµµ^kð†óí¿4—'-K	öòåuøèéUþ†ðþ3ëy^þÜ!/¾)ŸÂæê¹–#¾Ää¾é4QEzç”QE QE QE QE QE QE QE QE QE QE QE QE QE tZqÍ¨„Š½YºYÿ GaþÙþB´«–{°
+(¢¤Š( Š( Š( Š( Š( ¾[ø»Ïnÿ ž–±7äY¥}I_5|g#³—ûÖJ?ï™$ÿ ñ³å|/ÍŽVÿ ò<‚Š(¯ˆ>Œ(¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š ÿÑý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ½«àªgUÔ_ÒÝæÿ ýjñZ÷?‚k›­Yý#€~eÿ Â½,¡_ŸäÎ<{ÿ g—õÔúŠ(¯¾>\(¢Š (¢Š (¢Š (¢Š (¢Š (¢Š ÊÕOîÐµý+¶uSòÆ=Ïô¬jé§ð€QE`QE QE QE QE QE QE QE QE QE QE QE QE QE x‡Çë“‚"„øø¿…ö	#ÿ 5ñ•}gûDÍ·CÒmÿ ¿vïÿ |&?öjù2¿<j¯í8ž¤?–0_…ÿ Sú×Â<œ9	4¤ÿ ~EWäÇéáEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPÙ¿ nLÞ–ãÞþdØ¤oüØ×·×Îß³´Û´=Zßû—hÿ ÷Úcÿ e¯¢kû¯ÃJþ×†0sËo¹µúÅÞ!Ñö\G‹÷¯÷¤ÿ P¢Š+îOŒ
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€6ô£û·íJÕ¬(ü²qýk^¹ª|@QE@Q@Q@Q@Q@Q@|ëñ©1ªéÏënãòþ½}_?|l\]i/ëãò)þ5äçkýŽ_/ÌîË_ûBùþG†QEð§ÓQ@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@ÿÒý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ½ßàˆýæ°Ù¶þrW„W¼üë¬ý-ö­z™7ûä>“8³÷y|¿3Þè¢ŠûÃæŠ( Š( Š( Š( Š( Š( }[þYÀ¿¥cÖÆ­ÿ ,¿à_Ò±ë¦ŸÂEU€QE QE QE QE QE QE QE QE QE QE QE QE QEó?íøƒ@ûÏvß‹ükåºú{öÎ<=éþ›ÿ ´+æþ&ñ}ß‹1_öçþ›ý…áZ·á¿íÿ ý9 ¢Š+óCô ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š(êOÙÅó¿÷^Ñ¿1/øWÓóìáœx‡Óýÿ k×ÓÕý»á¿	á/ýÿ ý93øïÅ%n(ÅÛŸún!EWèççáEPEPEPEPEPEPEPEPEPEPEPEPEPÆ“ÿ -à?Ö¶+Iÿ –¿ðë[ÍSâ ¢Š* (¢Š (¢Š (¢Š (¢Š (¢Š +À¾7Þhçý›Ÿç{íx'Æîº7Òëÿ iW—¹Ïåù£·.ÿ xÏò<Š(¯ƒ>œ(¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š ÿÓý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ½ßà‰ýî°?Ù¶þrW„W¹ül]jÉëò/þ5éäßïùþLãÌ?Ýåýu>¢Š+ïO—
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€1õoùeÿ þ•[:¨ùc>çúV5tÓø@(¢Š°
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€>gý£“0huî×ó…|·_YþÑ0îÐô›Œ}Ë·Lÿ ¾™ÿ ÙkäÊþ*ñŽŸ/âuÿ ’E~‡õï„õ9¸f‚ìæ¿òy?Ô(¢ŠüÀý(¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š ú“öqLA¯Éýç´_ÈKþ5ôÅ|íû;C·CÕ®1÷îÑ3þâgÿ f¯¢kû‡Âš|œ)ƒ^R|äÿ SøÛÄÚœüMŠ~q_t"‚Š(¯ÐÏ„
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€64Ÿùkÿ þµ±YPùd>ãúÖ½sTø€(¢Š€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+ð/Ç÷º8ÿ fçùÇ^û_?|llÝi)éçó)þåg_îsù~hîË¿Þ#óü¢Š+á¦
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€?ÿÔý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ½«à«ãUÔcõ·Cù?ÿ ^¼V½àÄ˜ñä_Þ²cÿ |Éø×£”»báêrc—î$}+EWßŸ,QE QE QE QE QE QE ej£÷hÚþ•‰[Ú ÿ GSèãùÁ®ŠQZ QE QE QE QE QE QE QE QE QE QE QE QE QEâ­ŒÞŠ`?ãÞþ'Ø¤‰üØWÆU÷—Åë?¶ü<Õ´IÃÛË•ÿ ã ×Áµü‡ã®Ùñ*ô8¿¹É~ˆþ¨ð_í2)SþZ’_z‹ýXQEø¹úàQE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QEöoÀc‚%˜øø¿™ÇÐ$iüÔ×·×šü!³ûÃÍ%ÃJ’Ì}üÉ]‡þ:EzU}p6êü=‚¤÷öpz¿êñž'Ûç¸º‹þ~I}Îß QEõGÌ…Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@zPýÛŸö¿¥jÖn–?ÑØú¹þB´«– ¢Š*@(¢Š (¢Š (¢Š (¢Š (¢Š +ç_OWNÒÝÏæÿ ýjú*¾jøÏ&|Gg÷l”ÿ ßRIþägý‘ú£¿,_¿_3È(¢ŠøcéBŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ÿÕý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ½Cá¾_‹‚ÿ ÏKYWÿ Aoé^_]ÿ Ã	¼¯ØÒA2Æ&#õÙ—ÊØšoÍø¥z2ôgÖ´QE~ˆ|˜QE QE QE QE QE QEGQµ'Ðƒ\ít×£6²lþF¹šè¥°QZ QE QE QE QE QE QE QE QE QE QE QE QE QE‹âKí_jzh7VsÄ£ý§Bë_›µúy_œ~,ÓNâmWLÆÞîdO÷7§ñ\þoú@à°xÔ¿š/ðkÿ n? |Çk‹Á·ü²_Š¡ÏÑEüÖA…Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@WAá=4ë&Ò´Ìen.áGÿ spÜÉ®Œ.xŠð¡Oâ“Iz·cN"4(Î¼öŠmú%sôÃvÙ^Ó4Ò0mlà‰‡ûH€Ö¶¨¢¿Ñl=Ñ¥0Ú)%è´?ëÖ•j²«=äÛ=BŠ(­Œ‚Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ‹NµÔ“Wª­Å¬cÛ?™«UË-ØQREPEPEPEPEP_-ü]“Ìñq_ùçkþ{›ú×Ô•òWÄù¼ßßÒ1
+Â%'õ5áñ­†KÍ~§¥•/ß?C€¢Š+âÏ¢
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€?ÿÖý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( º¯Mäx»I~™ºDÿ ¾Îßë\­ih×dÕìnºy70Éÿ |¸?Òµ¡.Z‘—fˆ©Á£î*(¢¿K>8(¢Š (¢Š (¢Š (¢Š (¢Š (¢Š ŠuÝ‹ê§ùW)]‡^+aµŠžÇµ. %Q[ QE QE QE QE QE QE QE QE QE QE QE QE QE WÅ?t¯ìÿ ½ê®Q·Š|öÞ£Êaõù?ZûZ¾zý¡to´èZ~¹å¬®#´sŽ§Ø2ÿ ¯Ëü`Ê¾»Ã5¥yRjkå£ÿ É[gèþæSâ*Q“Ò¢p=WþL‘òEQ_ÅgõèQE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE W³|
+Ò¿´<r—¬¹M:ÞYóÛ{)G×ç$}+ÆkëÙëFû6…¨k’.öáaB{Ç ê=‹9ðýÂÌ«ëüM†‹^ì;ÿ ·u_ù5‘ðž%fRáÜD“Ök‘ÛÚ?ü–çÐ´QEqÆÁEPEPEPEPEPEPEPEPEPEPEPEPEPEª70QÜâ€:¨l1¯¢åRÑÓŠ+€QE QE QE QE QE QE WÆ¾7›Ïñv¬ýqtéÿ |¿Ò¾Ê¯‡u›µê÷×]|ë™¤ÿ ¾œŸë_9ÄrýÜ#æzùD}ù36Š(¯’=Ð¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š(ÿ×ý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( º¬gûU•½×üö‰$ÿ ¾”µ\·‚n¾×á-*lç©úÄ6ìµÔ×é”gÏN2î‘ñÕ#Ë'ÁEV„Q@Q@Q@Q@Q@r÷K¶æAþÑ?Ÿ5ÔW?©.Ûœÿ yAþŸÒµ¤õ>Š(­À(¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š +—ñ®‡ÿ 	…u=Ò\[·”?éª|ñÿ ãê+¨¢¹±¸Jx¬=L5exÍ8¿F¬ÎŒ&*¦¼1¥šõNèüÄ ƒƒÁ•è_¼?ÿ ïµT]°\?ÚàôÙ6Xì­¹
+óÚÿ <ó\º®W[â§'òvüOîì³O„¥Œ¥ðÎ*Kæ®QEpÁEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEP€IÀäšýðV‡ÿ ç…tÍ²[Û¯š?é«üòãìkâß…¾ÿ „‹ÆÚ}«®è-ßísúl‡öfÚ¿}õ_Óän4±9¼Öö„}½/Ç—îgó¿ùÏ5L>Wµç/ž‘ü9¾ôQEF…Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Xµ]×1öü¹ªõ¡¦®ëœÿ uIþŸÖ”ž€tQEr QE QE QE QE QE QEVú²Ù\]ÏžOûåI¯…kì¿]}ÂZ¬ÙÆmž1õ”lÿ Ù«ãJù>#êB>Oñÿ †=Ü¢>ì¤QE|Ùë…Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@ÿÐý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ª~]}£ÁÑEœýšy¢üÏ™ÿ ³×¥×‡|¼Ýg©Øþ®X¦þº§ÿ @î5úWSŸ	åo»Cåq±å¯$QEwœ¡EPEPEPEPEPXúª«¨5±T5ÝlO÷H?ÓúÕÁûÀsÔQEt€QE QE QE QE QE QE QE QE QE QE QE QE QE QEóßíáÃy¢Úx–Ìš{ù3ÿ <f#ÿ ºøýã_#×éV±¥ÛkzUÞ‘x3Ü/ú€ãã¨÷¯Îm_LºÑuK­&õvÏi+Âþ„©ÆG±ê=«ù?Ç>x\Îµ%îÖVãŽŸŒm÷3úwÁœýbréå•½IÝ†Zþ¿ÞŒê(¢¿?g
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(­#LºÖµK]&ÉwOw*Bž€±ÆO°ê}«J4§Vq¥M^MÙ.íìgV¬)ÁÔ¨ì’»}’>§ýŸü8lô[¿Î¸“P&çŒ$ä÷Ÿ ÿ º+èJÍÑô»mJ´Ò,Æ!´…!ORc'Üõ>õ¥_ßÜ'‘G&Ê(eÑÞ×ÎOY?½»yÃÜQK6Í+cå´žžQZE}É|ÂŠ(¯¢< ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ­)?Ö?Ð
+Ç®‡NM¶Àÿ x“ý?¥EGî~Š(®`
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€<ÓâÍ×Ùü,YÇÚg†/ÈùŸû%|­_Aük¼Ûg¦Xþ²Yf#þ¹€£ÿ C5óå|F{S›×d—ëúŸI–FÔîQExÇ QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE ÿÑý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( [ø9yäø–{F86­êÈÊGéšúf¾9ðïØ<_¥ÎNN!?Iÿ f¯±«ìø~§6Ç³>{5…ª©wAEWºyEPEPEPEPEPQÌždNŸÞR*J(¢§¹O.wOF8ú•v 
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+ùOãÿ …¶Þ.´OÝÜâÚë¤ª?vÇýåà#Ö¾¬¬OhVž%Ðï4;Ñû»¨ÊnÆJ8å{« GÒ¾GŽ8j9îOWö÷ƒí%·ß³òlúžâd¹µ,oØÚ^q{ýÛ¯4Íê*þ«¦]èÚ•Î•~ž]Å¬‹î§ õ¸ªüV”éÍÓ¨­$ì×f·GöÅ*©R›ºz§Ý0¢Š+2ÂŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ¾øáC=íÏ‹®Ó÷vÙ¶µÈë+Þ0ÿ uNßøô¯Ÿ´­2ïYÔ­´«ó..¤X£_v8Éô©=…~‰xoB´ðÖ‡g¡ÙÝÚÆv0]Ï.çÝ˜’~µûG‚Ü*óÕæu—îèj¼æþüâò|½ÏÈ¼^âUË?³¨¿ÞVÑùAo÷íæ¯ØÛ¢Š+úðþX
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+ë!O.$Oî¨Í['™:'«ýZêk¯ QX€QE QE QE QE QE QEó7Æ;Ï;Ä°Z)È¶µ\FvbLW’W]ãËß·ø¿Tœ…œÂ>þË\~u©Ï‰œ¼Ùõ¸XrÒŒ|‚Š(®Cp¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š(ÿÒý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( 	­æ{iã¸ˆáâuu>êr+î{kˆîí¢ºˆå&E‘O³Ð×ÂUõÿ Ã»ÿ íéÒ–†3{yD¨ÿ Ç@¯¤áÊ¶©:}ÕþïøsÈÍ¡xÆgkEWÖQE QE QE QE QE QEƒ©¦Ù•ÿ ¼?QYµ¿©Gºßt9ü]4ÝâEU€QE QE QE QE QE QE QE QE QE QE QE QE QE QEó7Ç¿™?XGÊ‚ø(ê½#ý>áÿ €úùr¿L¯líµ9¬/cÁqE"7FF#ò¯ÏÏøNëÁž!¸Ò'ÜÐçÌ¶”ÿ ËHX§ê:7¸5ü§ã_¼1gxXþî«´ü§ßÒ_úR}Ñý5àÿ ¬Väø™~òš¼|áÛþÝü­Ùœ…Q_ƒŸµQ@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@W_ào	ÝxÏÄ6úD–ù—2ùg
+‘¸ýOE÷"ºðøÜL0˜hóNm$¼ÙËÆÑÂaçŠÄJÐŠm¿${§ÀO˜ÒO_ÇË†‚Ä0è½$}~àÿ zŠúfªÙYÛiÖpØYF"‚Þ5Š4^ŠŠ0åV«ûÓ„xnŽE•ÒË©jÖ²Í'»ý’Hþ&âž «fU1õtOH®Ñ[/óóm…Q_J|ðQE QE QE QE QE QE QE QE QE QE QE QE QE QE¥¦&é™ÿ º?S[Õ¦Ç¶ßw9ü£\ÕäET QE QE QE QE QE T7Ú[Ku)ÂB#e? ©ëŠø‰ýŸàýF@pÓF _4…?øé5•zžÎœ¦ú&Ë§y¨÷>Ežg¹žK‰N^WgcîÇ&¢¢ŠüÕ»êÏ±
+(¢Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@ÿÓý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ¾‰ø-¨yšn¡¥±æ	–eÒ®Ó¡OÖ¾v¯NøK¨ý‹Å‰lÇ{ûn_œè$~5ée5½ž*¾ŸyÉ§ÏBKæ}MEWß,QE QE QE QE QE QE G*	#hÏñ+” ƒƒÔW_\Ýô~]Ëz7Ì?þ½mIôQ[ QE QE QE QE QE QE QE QE QE QE QE QE QE QE W›|Nð4~5Ð;uR³Ý-£ž2qóFO£øzMçfÙ^2ÁÔÀâãxMYÿ šóOTú3¿+Ì±~.ž7+Nëü½ÏÈüÇ–)`•à™9#bŽŒ0ÊÊpA¡£¯§¾7ü;9èÑzhDƒðú?ýõêkæþâÞÄä9ŒðžšÅô”z5ú®ŽèþÔá~#Ãçy|1¸~ºIuŒº¯òî¬ÂŠ(¯™>„(¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š ’(¥žT‚i$‘‚"(Ë31À ¤šû¿á£ðV€±Ü(:•æÙnÜsƒ–0}Ä’kÊ¾|;9Oë1zÿ gÄãð3ú'âßÝ5ôõSø3Ào	Eg¸èþòk÷iý˜¿µë.ŸÝÿ ü×âß¬U_ì\½È?}®²_gÒ=½èQE~ú~QE QE QE QE QE QE QE QE QE QE QE QE QE QE  p:šJ¹c™r¾‹óÃÿ ¯I»+ÐD‚8Ö1ü 
+’Š+Š( Š( Š( Š( Š( Š( ¼SãN¡åéº~–§™æi˜{D»F~¥ÿ JöºùgâÖ£öß=²œ­”1Ãí¹¾sÿ ¡øW“ÖäÂµßC¿.§Í]>ÚžcEWÂŸJQE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE ÿÔý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ´´mA´­ZÏR\ÿ £O¤áX?ÅfÑU8µ$&“VgÞHë",ˆC+ A=)ÕÇxSþÕð–Ÿ;¼Qùë˜NÁŸr ?v5úUŠ¤×UsãêAÂN/ QE¡EPEPEPEPEPYZ¤yE”	ÁúÕ¨§ŒMFˆqõíUgp9J)H àÒWPQ@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@’8å¢•C£‚¬¬2#¸"¾#ø­ðæ_j_Ú:rÒ/ùG¯‘!äÄÇÓºãŽ£'íúÏÕt«oNŸJÔâYí®P¤ˆÝÇbb ŽAæ¾8+Äy{¡/v¬u„»>Ïû¯¯Éî²à®/¯c•hëJZN=×uæº}ÝOÍ:+½øà=CÀÚ±¶—tÖ3’Ö—8á×û­Ø:÷úŽpUüC™å¸œ¿<25 ìÓþ¶{§³ZŸØ¹~a‡Ça¡‹ÂËšWM[÷]QEÂv…Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@zïÂŸ‡2øÇRþÑÔP®‘fãÍ=<ù"%>Üöu9ÿ Ãÿ ê9Õ…´[¡±€†»¹Ç¿Ý^ÅÛ°íÔð+îý+J°Ñ4è4­2%‚ÚÙF‹Øw$÷$òIäžköŸ
+|9–o]f™„ÙàôOíµÿ ¶®½Þíù‰œ~²º/-ÀKý¢KV¾ÂûséÛ~×»qÅÅ„DUT`( `>Š+úé$•‘ü²ÝõaESQE QE QE QE QE QE QE QE QE QE QE QE QE QE VÞ—¥?Äp>‚±@$àWUb–1ü#Ÿ¯zÎ«ÒÀKEW8Q@Q@Q@Q@Q@Q@wXÑ¤rTIè ë_ë:ƒjºµæ¤Ùÿ IžI@=ƒ1 ~ŠúÇÇúŸöW„µ	ÔáåÈO\Ìv{€Iü+ãÊùN#­yB’õ=Ì¦ž’ŸÈ(¢Šù£Ø
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€?ÿÕý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( }ø-ªæ=CDs÷JÝF=Žÿ ’þuîõòÃÝWû'Å¶2±Äs¿ÙäúKòŒûÁü+ëúû|Š¿>•ïœÌérÖæîQE{'œQE QE QE QE QE QE s—ñyWŽóÇ¯ëT«R‹Ìƒxê‡?ëXÓtEU€QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE‰âi~(Ò¦Ñõx¼È%Ã£ŽŽ‡³ß‘à~ñ¿‚5_j¦Æø-ä%­®Ta%Aü˜ö÷'ô"±<Cáí+Å\ºF±–	9££ŽŽ‡³_Àä+óoü<ÃñÚS´q^ì»ÿ v^]žéüÓý€øò¾A_ÙÔ¼°ò~ô{z>}×_¹¯Íê+½ñçÃý[ÀÚ‡•rö31û5Ú•Ç]­ý×¨ïÔdW_ÆY–YŠËñ3Áã áR.Í?ëUÙ­Øþ¶Ëó6;VjP–©¯ë~ëtQEp¡EPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEP]§‚<ªøßU6 ÇosrÃ)æÇøW¿°É|ðÿ VñÎ¡å[Œ,>ÓvÃåA×jÿ yÈè;u8÷'‡¼=¥x_K‹HÑáA$õwsÕÜ÷cëø ~»á·†U³Ê‹ŽN8TýíÑyw—Ékv¿,ñÄZ957ƒÁ5,Kù¨y¿>ËæôÑžðö—á}*H‹Ë‚!É<»¹êî{±ïù nŠ+û‡¥‡¥"£«$´I.ˆþT¯^¥z’­ZNR“»ovßP¢Š+c¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š(í„^mÀ'¢|Çðéú×GYÚl^\ÏW9üJÑ®jŽìŠ(¨ ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š(Â>4ê¸OÑýâ×Ra”Oæß•xv¿µ_íoßJ§1Àÿ géÊqì['ñ®*¿>Ìëû\LåÓo¸ú¼.J1ˆQEÀt…Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@ÿÖý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Vd`êHe9uWÛ>ÕW[Ðìµ@A7«>:8ü_×ÑŸµ?L»ÑdožÖA4`ÿ Ï9zôa“þõ{Ù~Jî›ûKñ_Ó<ÌÒ—5%5ÐöŠ(¢¾Èùà¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š(C)Väƒ\¤±˜¤hÏðœWYXÚ¤<¬ãýÖþ•¥9YØŠ(¢º (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š ÏÕt­;[°—LÕ`K‹i×kÆãƒèAêêä•ñ‡Äo…:—ƒ¥}GNßy¤1â\fH3Ñe tôqÁïƒŒý¿L’8å¢•C£‚¬¬2<Aàƒ_Æ¼—ñ–ºå«†kuäûÇËîiŸeÂkŽÈ+óQ|ÔŸÅ³ó]ŸŸßsóŠú{â'Á™uŸ'\¼º~3	?úÿ €öZù–X¥‚W†thäŠº8*ÊÃ‚<‚+øç‰øK1Èq?VÇÂ×ÚKá’îŸæ·]QýcÃœQ—çx¬`§~ñ_šýv}Q_2}QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QEIRÏ*C4’HÁQfcÀ I4ÒmÙ	´•ÙzïÃŸ…:—ŒeMGQßg¤)æ\bIñÕbtõsÀí“œzÃ¿‚1k>5N˜x´üþFb?ôÿ îµôÜqÇkJUQ€ à  
+þ‚ðûÁÚ˜‡Ã>‹Œ7Töoü]—–ï­ºþÇ^,S ¥€É%Í=MÒÿ wç²é~”´­+NÑ,"Ó4¨ÞÚÚ‘ àz’z’z’y'­hQENÒ¥
+PTé¤¢´Ih’]?œªÕIº•äõmêÛó
+(¢´ (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š *H£2È±â8¨ë_K‡–œÿ º¿Ö¦NÊàl*…P«À–Š+”Š( Š( Š( Š( Š( Š( ±|Eª®‰¡Þê„€máfLô.xAø±¶«Åþ2êþF™i¢Æß=Ô†i ÿ žqtêÇ#ýÚåÇWö4%S²üzá©{J±ó£3;bK1É'©&’Š+ó“ëBŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ÿ×ý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( »‡šÇö7ŠìåvÛÉû4¾›eÀö´þÄR‚T‚äZÑªéÔHî™ §ÔûÎŠç|'¬ÃÖZžs$‘…—ÚTù_õÕÑWéæ§8ìÏœ\dâúQVHQE QE QE QE QE TSD&‰£?Ä?Z–Š äJ±VàƒƒøRVž§ÉÃ£ð~¢³+®.êàQE0
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+óoü1Ð<k\H¿cÔ€Â]Ä£'‹ÀqúŽÇµzMçf¹N2ÃK	Ž¦§Ñþkª}šÕùni‹ËñÅ`ª8Mu_¯uäôgç—‹|â]y:½¹òY±Ìyhdú7cþÉÁö®B¿L¯,¬õY,¯áŽâ	F×ŽUŒ=Áâ¾pñ§ÀTÉà¹XØÎß)öŽCÓèÿ ÷Ð¯æN2ðSƒrÅdÕ§üã^ŸÌ¾éy=Ïè¾ñƒ	ŠQÃg	S©üËà~¿Ëùy­—(«úž•©h×oaªÛIkqÞŽU*~£=AìG¨WáuiNœÝ:‰©-ÓÑ¯T~ÏN¬*AT¦îžÍj˜QE™aEPEPEPEPEPEPEPEPEPEPEPEPE_Ó4­KY»K*ÚK«‰>ìq)cõ8èrxô§‚þ¤f;ÿ HðÂÆùG´’¿Dÿ ¾}OðfmŸUöy}+Ç¬ž‘^¯ôW~GÍqå™->|uKK¤V²~‹õv^g…øKÀÞ!ñ×“¤[Ÿ%[ÜÉ•†?«w?ìŒŸjûÀßtF·¯Û5"0÷r¨ÈÏQò~§¹í]ý•žk•„1ÛÁÚ‘Ä¡QG°UªþªàŸ
+òÌ‹—W÷¸ækHÿ …tõzúl4q‡‰YŽu|=/ÝÐþTõâ}}ž»…Q_¨Ÿ›…Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@
+ªY‚¯$œÆº¸bÄ±¯ðÖ±´È7Èf=õ5»XU–¶ ¢Š+ 
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+ùâ±ý³â»ÉQ·El~Í¦Ø²=‹î?}7âÍdh½Ôó‰#Œ¬^ò¿ÊŸ©Éö¯‹‰,I'$òI¯™â,E”h/WúÎSKWQú	EWÊžØQE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QEÿÐý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( wø1­m’÷Ãò·>Ó>£
+ãòÚ^û_øwW“AÖìõhóû‰p?Š3ÃÅIö´RÇ<I4L$PÊÃ¡Vñö™'ÚPöoxþGÏf”yjó®¤”QE{‡˜QE QE QE QE QE QE Cqž&Œ÷éì{W,ARTðAÁ®¾°õ(68™GÁúÖ´¥Ðº(¢· ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š(]ðÞ‡âkO±k–qÝGÎÝã„÷Ge>àŠù»Å /mËÝøFçí1ò~ÉrBÊ=–N¿à[~¦¾¬¢¾G‰x'ÏcþßKßé5¤—Ï¯£ºò>§‡¸Ë6ÉeþÅWÜë¬_Ë§ª³ó?55=#TÑnšËVµ–Òuþ	©#Ôg¨÷Vu~•jš>•­Ú›=^Ò¸OðL€>£=¸æ¼7Ä³þ‹xZ]¾Ÿ!äA6f‡èß_©-_Ï¼Gàfg…n®S5Z=Ÿ»?ÇÝzô?tÈ<gË±)SÌàéKº÷£ø{Ëî~§ÈôW¡xƒáo¼;¹î´÷¸å½§ï“¤(Ü£ýåçÄpx"¿Ìr¬f¯±ÆÒ•9v’kóÜýg™á1Ôý®¬gñiþBQEÀwQ@Q@Q@Q@Q@Q@Q@R€IÀäš J+Ð¼?ð·ÆÞ"Úöº{ÛÀßòÞï÷)Pnaþêš÷o~Ïú-™YüKvú„ƒ“9†¡?}¾ ­}ÖAá¿fíKAÆíOÝ®º¿ûu3âóÏ2<®ñ¯]JkìÇÞ†‹æÑòÆ™¤jšÕÒÙi6²ÝÎßÁ
+ zœtçŠ÷ÿ 
+| ½¸)wâëŸ³GÁû%±)öi9Uÿ €îúŠúkKÑô­ÔYéÚB?‚
+	õ8ê}Ï5¥_½pÏùfªÙ¬ý´ûmúËæÒîÄø‹ÆLÇ,²>Æ÷Ÿù/’o³14/è~´û‡g¬|nØ2îGws–cîI­º(¯Ú°øjXzj¨Ål’²^‰×ÄU¯QÕ­')=ÛwoÕ°¢Š+c¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¥ ±
+9$àRV¦›÷30áxZRvWZÞ!Kí×Ü÷©¨¢¹ ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢ŠŽYc‚'šV
+‘©fcÐ*Œ“ø
+ ðoŒúÖé,¼?p£í3êr¨?-Çñáµâ-^M{[¼Õ¤Ïïä%þÇ? V-~wÄûzò©Ó§¡õ˜Z>Ê’€QEÆtQ@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@ÿÑý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ¾¦øS®ÿ jømlelÏ¦·’sÔÄyŒý1•ÿ €×Ë5Þü8×¿°¼MšÛmï?Ñ¥ÏA¼üø69ô&½<§ì1	½žŒãÇQö”š[­O­è¢ŠûÓåÂŠ( Š( Š( Š( Š( Š( £š%š6ºùT”P"èÑ¹Fà©Á¦ÖÎ§o.·ýcWTeup
+(¢¨Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ¹}sÁ^ñã¬é–÷7Yvì—þþ&õ®¢ŠæÅà°øªnŽ&šœ_I$×ÜÎŒ..¾¢«‡›Œ—TÚz>zÖg½
+çtš¡qdÇ“(ž1ì>ãõ-^]«|
+ñÎŸ–²K}EO"P­u”'>ÀšûZŠüã5ð†q·”i:R}`íø;ÇîGßåž+qÑ•UQvš¿â­/ÄüãÔ¼'âmŸí=*îÝGWx[gàØÚ:çëôò±oü7áíW'RÓ,î‰êe¿2¤×çøÿ £ò»x,gÊQýSÿ ÛOºÀøäöÆa>q—è×ê~nÑ_y^|!øy{’ÚJDÇ¼2Ë?m¿¥sW? |1&oíýL„ãñ±ýkäñ^q?áNœ×”šüâ¿3éðÞ4dU?‰‘õŠ”Ÿä|eE}g7ìí¡·ü{ê÷ié½ÿ Z ÿ ³Œý^¾ëþõ ?ûTWSÁÎ+ŽØtý'ÖHõiø±Ã2Þ»^°Ÿé|·E}=ÿ áÏüŒ<×—ÿ o©“öq€¬×Ý¿Ý´ÿ jšÍxAÅ|/þOOÿ “5~*pºÿ ˜Ÿü’§ÿ "|·E}gìí¡¯ü|j÷oë±?˜jÚ¶øàˆH3Kqêdÿ Oë]Ô<âzŸ8ÇÖkô¹Å[Åî‡Ã9KÒ/õ±ñ•÷•ŸÂ‡–X+¤¤¬;Í,²gðfÛúWaaá¿iX:n™gjGCù…¾‹ài?÷¬L#þ)~|§ƒ‹ñÃ-û¶rõqää~~é¾ñ6°Göf•wp§£¤-³ñlmz6“ð+Ç:†õ-ôä=|ùC6=– üû+íj+í²ß²z6–2´ê?+E}Ú¿ü˜øìÃÆÌÚ­ÖŒ)¯;Éþ‹ð>zÑ¿g½
+Ûlšæ¡qzÃ’¨‚3ì~ûô+^»¡ø+Â¾Útm2ÞÞEé.Ýòÿ ßÇËþµÔQ_¦dü‘åv–Éuµåÿ Jïñ?<Í¸¿9Ì®±˜‰I>—´ðeøQ_N|àQE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE äF‘Â/%ŽuPÄ°Æ±¯@?:ÌÓ-ðÃwá©­zÂ¤®ìEV@QE QE QE QE QE QE æ?µßì¯µŒM‰õ&òF:ˆ‡2¦0¿ð*ôêù#â>½ý»âiü¦Ýogþ:‡çoÅ³Ï åg¯c‡io-?ÌîËèûJ©½–§EWÂLQE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE ÿÒý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ±|¯xrÚñÛuÄCÈ¸õóOûÃø×__/|'ñöV¼t¹ÛúŒô/Ü?+îHô¯¨kïò¼_·Ã©=ÖŒùlmeU¥°QEèœEPEPEPEPEPEP2†R¬2Á®^â¦3Ó¨>¢ºš¥}oçÅ•ûéÈ÷ö«§+09Ê(¢º@(¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š *{xLòˆÇN¤ú
+‚º;",·ß~O·µDådÅPªF ´Q\ÀQE QE QE QE QE QE QE r9×Ç‡|9sx¶âQä[úùŽ#ýÑ–ü+ãªõ?‹!þÕ×†—fßM3Ž†fûçðá}ˆ>µå•ðÙÖ/ÛbVÑÓüÏ¥Ë¨{:W{°¢Š+È;ÂŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ÿÓý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Ç#Ã"Ët`ÊÃ‚äô¯³<#¯§‰4mLæ•Ù:á•8o¦zb+ã
+õ„Þ#þËÖ[G¹|[ê8	“ÂÎ¿wþú/¹Å{9&/Ø×ä–ÒÓçÐóóÒŸ2ÝNQEöçÍ…Q@Q@Q@Q@Q@Q@Q@:·–þr•Ï>Çÿ ¯YµÖÉÊ†7¹yáh$1·n‡ÔWE9]YQZ QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QEK-<‚5ïÔú
+ »§[yç8ùPñîúÕ½LŽ5‰h0>¹e+°
+(¢¤Š( Š( Š( Š( Š( Š( ¹¯kéá½çS$y¡v@§ø¥~ëŽ§Øékæ?‹>#þÔÖWG¶|ÛéÙƒÃNß{þù/±Íyùž/êôÖïEêu`è{Zª/n§•I#Í#K+wbÌÇ’Iä“õ¦QE~~}PQE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QEÿÔý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( žŽñ:Ét!•Ár¦Q@eø7Ä)âmßP$yê<«…¥N¼z7=u5ò¯Ãÿ ak‚Êåñi¨‰óÑ$þüÎ±Ïjúª¾ÿ +Æ}b‚“ø–ŒùlnÙUilö
+(¢½(¢Š (¢Š (¢Š (¢Š (¢Š (¢Š *í·Ú#ÊýõéïíW(¦ÀãÈ àÑZú¯[ˆÇûÃúÖEuFWW ¢Š)€QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE  IÀ®’ÊÛìñå¾ûuööªZu¯K‰û£úÖÍaR]QY QE QE QE QE QE QE QEËxËÄ)áãPyì<«u=å~œz/,}…|nîò»I#w%™‰É$òI¯GøâíÝpÙ[>m4òÑ&:<ŸÆß˜Àöï^k_œã=½~Xü1ÓüÏ¥ËðþÎÞì(¢Šòð¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š(ÿÕý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ¾¶øwâqâ=Ãî½³Ä3äòÜ|¯ÿ Ÿpkäšë<âI</®C|I6ïû«„ãcÉÇªžGÓëÓÊ±¿W¬›ø^üþG;íiéºØû"ŠdRÇ4i4,$PÊÊr
+‘Aô"Ÿ_z|¸QE QE QE QE QE QE QE „0zço-M»å~ãtöö®Ž£–4•n2\%f'EM<o!Fü¨¨k¥ QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE UÛ;Spùo¸½}ýª {‰/â}tÑF‘  ¬êNÚ   ¥¢Šç ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ®â'‰Ç‡4ï¶öó0ÁƒÊñó?ü=È®îYc†7šf‘©ff8@É$ú_xÓÄ’x£\šø-Ó÷Vè{F§ƒV<Ÿ®;W“›ã~¯FÑøž‹üÎìÚÔ»ÙQ_
+}0QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QEÿÖý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ¢þx¬]Ú^¿ï­{bŠ.ëõCÓýŸ¥{M|1§jZUô“ìžÝÃ¡÷¨#‚;Šû7ÃÚÝ¯ˆt‹}VÐáe_3Ê8ûÊ~‡ó×ÙdxïkOØÏxþ_ðžÌ°Ü“ö‘ÙþfÕQ^ñæQ@Q@Q@Q@Q@Q@Q@îmÒâ=§‚>éô5ÍIDå`ŠëjåªÜ&G:_jÒ¶ŒnŠVR¬U†àŠJè ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( §ÇJádšj©f
+£$ðtvv«n™<¹ê}=ªe+ $¶·KxöŽIûÇÔÕŠ(®VîEPEPEPEPEPEPEPE‹ân×ÃÚEÆ«vr±/È™åÜýÕSùjg5¹Kd8ÅÉ¨£Ì>-ø¬ZZY?ï®@{’?†.Ëõs×ýŸ­|éWuBëU¾ŸQ½}óÜ9w>ç°ô paT«óì~-âk:nž‡Õáh*4ÔPQEÄtQ@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@ÿ×ý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ½+á¯‹áÕ¾Ãxø°½`®Iâ9:+ûÍíÏjóZ+l=yQ¨ªCtgV”jAÂ]O½(¯'ø]âÿ í;ûùó{dƒacÌ°Ž÷+Ðû`ú×¬WèxlD+ÓU!³>Rµ)S›„‚Š(­Ì‚Š( Š( Š( Š( Š( Š( Š( ûÛ18ó#ÿ X?ZÀ ƒƒÁ×Öuí˜b8ê?½ÿ ×­iÎÚ00( ‚¸Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@(œI¤ “[öVB%”|ç þïÿ ^¦R²l¬ÄÌ“ýaý+BŠ+™¶ÝØQHŠ( Š( Š( Š( Š( Š( Š( ¾Uø•âßøHuo°Ù¾l,˜ªx’NŒþã²ûsÞ½Kâ‹ÿ ±´ïìKÅíêåO1Bx'Ø·Aí“é_1×ËgØûÿ ³Aúÿ ‘íå˜_ù}/QEó²QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE ÿÐý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ú^¥w£êjV/²{w§±õÔÁ•öO‡uëOi0ê–gA‡LäÇ ûÊ~½Fzøž»Ï ø¾Oj \16D-ÂõÛé «ßÔ{â½Œ£0ú½NIü/ðóÿ 3ƒ…ö°æÄ®(¦G"KËG•”äyCO¯¸>h(¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š Î½²,CÜ{ÿ ¯X$px"ºúÏ¼²2>$þu¬*[F?E++)*Ãu’· ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¥ “É4*³ª2O@+~ÎÈ@<É9“ùTÊI ÊÈB²Œ¿aýßþ½hÑEs6Û» ¢Š) QE QE QE QE QE QE QE VˆµëOé3j—‡"1„LàÉ!ûª>½ýOjÙ’DŠ6–Vˆ31À rI>‚¾Jñ÷‹äñNªE»ajJÛ¯MÞ²êÝ½¾kÎÌñËJëâ{˜<+­;=–ç%ªjWzÆ¡>¥|ûç¸rÌ{@= éT(¢¾Rr|ÏséÒIYQHaEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPÿÑý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( zøUãP6x[Súó‘ç?ªþ^‚½ê¾GxÝdŠ²ÊÀà‚:}kêÿ ‡¾3Oéßf»`5UQÓÌ^‚@=ÿ ‹Ðû_[’f<ëêõ«oò<,Ë	Êý¬6êzQ_FyEPEPEPEPEPEPEPEP;»4¸]Ã‡¯Ö¹é#x˜£Œ]mW¸¶Žá0ÜÑ»ŠÒ¶Œ^Ššx$·}²¡ìjè ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( §ÇÊÁdš|IpûcSØWEomºay'«w5š@Gif–ë¸òç©ôúUÊ(®vï« ¢Š) QE QE QE QE QE QE QE QEyçÄ/§†4ï³Z0:Ò‘ëå¯C!ßÃê}¬k×…n¤ÞˆÒ•9T’„w8Š¾5…´É?ëòE?”@þ­ùzŠðZs»Èí$ŒY˜–f'$“Ô“ëM¯Ïñ˜¹â*º’ÿ †GÔáèF”"QEr›…Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@ÿÒý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ´´Z÷DÔ!Ôô÷Ù4-‘èÃº°îàÖmQ“‹RŽâi5f}©áŸYxŸJR³;Iùeˆœ´rª˜=Åtñ·„<UwáMQo!Ì–òan!Ïžßí/P„××šv£gªÙC¨XH%‚uÜŒ?‘ô ðGc_u•æ+NÒø–ÿ æ|Î7èÊëáeÚ(¢½Cˆ(¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š ŽH’T) È5uföçpù“×Óë]! ŒA«ŒÚ¢µî´î²[ªÿ …dAÁ®ˆÉ=€(¢Š`QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE Q@œ
+ *í­›ÜÇåO__¥ZµÓºIp>‹þ5° €+)Ôè€dq$H1€*J(¬ (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢©j:ž•e6¡ Šs±þCÔ“ÀÍ&ÒWcI·dfx›ÄV^Ò¤Ô¯â>X¢$‡¢æOa_êúµî·¨M©ê¾i›'ÑGeQØÀ­ŸøªïÅz£^M˜íãÊÛÃž=ÿ Ún¤þ ®R¾5Ì^&|°øWãæ}.¨Æòø˜QEäÁEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPÿÓý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ½á÷äðÅïØïX¶›pß¼LNxóèC¸÷ç4VÔ+ÎER›ÕÕ¥‘p–ÇÞKñ$Ð°xäPÊÊrO ƒÜ’¾kømãßì‰SAÖ$ÿ A‘±¬Ô9ìØ'þù<ôÎ>”<Šûì6š|ñßªì|¾'*3åaEWaÎQE QE QE QE QE QE QE QE NæÊ;¸|¯ëëõ«”SM­€å&‚Hlƒ‡±¨«­’4•JH2b\éï^ºúwã[Æ¢{›EV€QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QZVÚ{É‡›(¾ÏøRm-À¥NÛcõ=…oÛYGn7™ý}>•f8Ò%	ÀúÂU ¢Š+0
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+( œrh9eŽži˜$q©ff8
+£’Iì|«ñÆòxž÷ìvLWM·oÝŽ†WyŒ?ôØ{šÚø“ãßíy_AÑäÿ A±4ª×¸ì?Øþú<ôÆ|~¾G9Í=£t)=:¾ÿ ð{/Ár~ö¦ýŠ(¯=`¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š(ÿÔý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ½Ûá¯Ä,ÅáÍrO“„µÏNÂ6>ŸÝ=ºtÆ<&ŠêÂbç‡¨ªCþÆ½Õ‡,½(¯øqñí"/kÒ~øa-®ýÿ Dsýïîžý=}Æ¾÷	Š§ˆ¦ªSÿ †>^½	R—,‚Š(®“¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š(•ÅŒSå‡Èþ£¿Ö°æ·–‰ˆèk©¤eVXcWÈQ[7`?5¹Çû'úÈtxÛk‚¤v5¼džÀ6Š(ª ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Šr#ÈÛP'° ÔðÛË9ÄcŽäô¥o¦ó\ÿ ²?©­eUP@ v”ª.€S·±Š1ùßÔöúUÚ(¬[op
+(¢Q@Q@Q@Q@Q@Q@Q@Q@Q@xÄ¯ˆ>a—ÃšŸ')u:½Œj}?¼{ôéœÝøñìÂ_h2~øå.nýÏTCýïïÝ=>|¯˜Î3]ðô_«ý?Ìö²üÕj|‚Š(¯–= ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š(ÿÕý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( §"¾‡øuñ^´~\\%½ÃŸõ¾ˆçûþ‡øºzüñEuà±•0Õ9áó]Ì1xÖ,½(¯øwñ\ùzˆeÄÜ%½ËŸ¿èŽ½èÝúy>ã_y„ÅÓÄSö”ßüæ+Ð•)rÈ(¢Šé1
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+ŽXc™vÈ åRQ@sé®Ÿ4xô=úõ˜AS†Ø×_PËoã.}ûÖ±ªúÊÑZsé’'0ãÐõ¬ÖVSµv5²’{ ”QE0
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¥Uf;TOa@	Jc…“ØV”dÌÇ`ôk^+x qïÞ³•D¶&5ßæœìƒ¯ÿ Z¶"†8Wlj þu%Œ¤ÞàQEHQ@Q@Q@Q@Q@Q@Q@Q@Q@Q@x—Ä_ˆ¢ÌK hæàå..ÿ ªõD?ßõ?ÃÐsÒ?ˆŸÅ·™ øz\ÍÊ\\¡ûž¨‡ûÞ­Û ç‘óå|Îm›Úô(=z¿ÑÎ{T«òA×“EWÊžØQE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QEÿÖý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ½Ûá÷Ä¯/ËÐüG.S„‚éÏÝôY	íèÝ»ú	¢º°˜º˜yóÓðLkÐ…XòÈûÐò(¯šüñ&]#ËÑõçi,xX¦<¼Ç¹OÕ{dp>ŠX§f…ÖHÜVS•`zGPkî°Xêx˜sC~«±ó8Œ4èË–D”QEváEPEPEPEPEPEPEPEPEPEPQKSH¡¿KE cM¥ž°7ü¿Æ³$ŠHŽ$R¿Zë)U†Ö ƒØÖ‘ªÖàrVüºlr™CíÈü«6[ˆ¹xõ^JÕM0)QA*À(¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š ( N]ŠÂâ^HØ=[Ò“in*’8¤”â5-ô­¸´Ø#åòçßùV‚ª¨Ú  ;
+ÍÕ] Ç‡K=goø
+ÿ jEPŒF¡KEdäÞàQEHQ@Q@Q@Q@Q@Q@Q@Q@Q@Q@TrË´Ó:ÇÌÌpªRIè HN95à?~%yžf‡áÉpœ¤÷H~÷ªÆGoVïÛÔäø÷âLº¿™£è.ÑØò²Ì8yý‡pŸ«wÀàøý|®kœÞôpïN¯ü¿Ì÷09}¿yWî
+(¢¾döŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ÿ×ý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ½Áo|1"Ù^n¸ÓXórñÕ£Ïê½±ëç4VÔ+Ô£5R›³3«J5#Ë5¡÷>Ÿ¨Ùj¶qßéó,ðJ2®¿È÷w‘Wkão
+ø¿Tð¥ßfÞe¼„yÖì~G¿ì·¡ŽGõO‡|M¥xžÈ^i²dŒy±7FÇ³äG¾Û.Í)âW+Ò]¿ÈùÌ^
+T]Ö±:
+(¢½Cˆ(¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š ŠHb”bEïßó¬ù4´<ÄÅ}"µhªRk`9¹,ncþÃÕyÿ ëÕB8<ëê7Š9$PßQZ*½Àäè­ù4Ûvû™CíÈýj“é“/Ü`ß¡«U"ÀÍ¢§{iãûèÃß˜¨*îEPEPEPEPEPEPEPEPEPEPEPEPEPEN–ÓÉ÷¾0?3VÓL™¾ûýMK’@fÒ€IÀäÖôzmºýü¹÷à~•u"Ž1ˆÔ/ÐT:« üv72ÑêÜõêüzZebÞÃZ´T:pÅÄjß¿çRÑEfEPEPEPEPEPEPEPEPEPEPEPEPEÏø‹ÄÚW†,æ¥&	Ï•ó$Œ;(þdð*'R0‹”Ý’*1r|±Zšz†£e¥YÉ¨L°AË;!Ü“ØM|½ãˆ7¾'‘¬¬÷[éªx8yHèÒcô^ƒÜôÄñW‹õOÝù×åÛÆO“n§äAëþÓz“ø`q\¥|vgœJ½éÒÒ?Ÿüè0xOßž²ü‚Š(¯ô‚Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ÿÐý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ´´_PÑ/SPÓ&hfNã£êÃ¡ÐÖmQ“‹æ‹ÔM&¬Ï¬|ñNñ:-¥ÆÛ]Db'å“Ldõÿ w¨÷×¡×Á¨ï¬‘±VR
+²œGB­{Ç‚þ*àG¦x¥ý;Ïä%û0ü{šú¼·;Sµ<F¿ùž/-q÷émØ÷ª)‘É¨²ÄÁÑÀee9„ÔSëèÏ (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š (¢Š *7†)>ú+}EIE P}:Ùº¿Cþ9ªÏ¥rOÌVÅjrŸm6åzmo¡ÿ Uvµ¹^±·à3ü«¨¢©U`rY~ð#ëI]‡Z‰ …¾ôjOÚùÊQ]1²µ=c†Gò¨Îjz>‡üj½ª¢·Ž—oÙœ~#ü)‡J³µÒ bQ['J^ÒÊ“û'þšÿ ã¿ýz~Ò cÑ[Ù?ô×ÿ ÿ ëÑý“ÿ Mñßþ½Ò cÑ[#J^òÊœ4¨û»Qí"%¼4»~ìçñáR:ÔuýOøRö±¢ºaej:F?ŸçR¬¯ÝGà){T*›î‚~•:ÚÜ·HÛñþuÔt¢¥ÕŸ]6åºí_©ÿ Õ„Ò¿¿'ä+bŠN¤€ šu²õ¾§ü1VÒ£ûˆ«ô%MîER ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢™$‘Ä,¬fc€ êI=xG>*äI¦xYýVKÏæ"û1ü;åÅã)aáÍQÿ ›7¡‡YrÁ¿Œþ!iÞF´·Ûu¨‘Ä@ü±ç¡ŽŸîõ>ÃšùƒVÕõnõõNfšgîz(ìª: =g»¼ŽÒHÅ™‰,ÌrI=I>´Úøœ~cW/{Hö>„…¦ýÂŠ(¯<ê
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€?ÿÑý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( óÂ>Õ|-"Û’n¬	ù­ØýÜõ1Ÿá>Ý×šúsAñ“âKAy¥Ì$ã<I=™{#Øšøž¯éº¦¡£Ý¥ö™;ÛÎOQèGBpx¯c/ÍêaýÉëËÓüŽV}èé#îZ+Éü!ñGNÖBXë{,¯N |âO±?tŸCÇ¡í^±_c‡ÄÓ¯zNèùú´gN\³AEVæAEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPEPXz÷ˆ´ŸÚÍRa9ÙæIì«ßùäWâÿ Š:vŒÇDÙ{z2ç0Ä}ÈûÄz=OjùËRÕ5bíïµ9ÞâwêÌz@: ;Åxy†uNáKY~ô°¹tª{Õ4G[âÿ j¾)‘­Á6¶ ü¶ê~ö:ñnƒëÍptQ_!Z¼êËž£»=útãòÁYQYQE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE ÿÒý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ½+Â?µ_l³¾Ý{`061ýäcý†=‡÷O˜¯5¢¶¡ˆ©F\ôÝ™ZP©Y«Ÿmhž!Ò<Ckö½*áeQéÑÐú2žGò=‰­ªøcOÔo´«¤½Ó§{yÓ£¡ÁúÄàðkß¼)ñnÒïe—‰@¶› ¹Aû¦ÿ xrPûò¿JúÌyN¯¹[Ý‡üÂÄå³‡½OUøžÓE2)cš5šYÀee ©¡pE>½ãÌ
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+)’Ë1´Ó:Æˆ31@I'€+Æ|WñnÒÓ}—†€¹›¡¹qû¥ÿ tp\ûð¿ZæÄâéaãÍUØÚ	Õv‚=?[ñ‘áë_µê·œìN®çÑTrîE|ßâï‰Z¯ˆwÙØî²°9þòAþÛÇû£\×¨j7Ú­ÓÞê3½ÄïÕÜäý``8J¾GœÕ¯îCÝâÏ{—Â—½-XQEã€QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QEÿÓý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ³Ã^4×</ 2ï·'/o.Z3ëÕO¸Ç¾kè¯|DÐ|G²Ü¿Øï["b>cþÃpéÁö¯’h¯OšÖÃû©Þ=ŸéØãÄ`iÕ×gÜûÒŠùWÃµÍeµé:… ãd­ûÄì¿'ð9˜¯ |=ã-ÄÈŸp|e­åù%¼gæÕIõ˜<Ò†#H»K³<,F
+¥-Zºîu4QEz' QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QErÞ!ñ–ƒá”#P¸>2¶ñ|òŸN3òƒêÄ
+Š•!N<ÓvEB›åŠ»:šà|OñAðæûpÿ l½^<ˆHùOûmÈ_§'Ú¼OÄÿ µÍw}µ‘:}¡ãdMûÇí?ð¹¯5¯›ÆçëáÃ/›ýõèzø|¯­o¸ë<KãMsÅ}.Ëpr–ñec™Xûœûb¹:(¯š©Vu%Ï7v{0„`¹b¬‚Š(¬Ê
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€
+(¢€?ÿÔý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ž’<N²FÅH*ÊpAÁíL¢€=cÃŸu/e¶°¿Ú6ãäâuïtoø'Ö½ßAñvƒâDL¹S.2Ð?É*ÿ ÀO\zŒzøÂŸ’Bë,LÈèr¬§ÜÒ½œ&u^»?yyï÷ž}|ºMc£>ñ¢¾^ð÷Å}{JÛ¨¥n8Ë³ìüçþ	>¢½Ë@ñÏ‡<D,îDWÿ .óá$Ï çÿ &¾›	šaëégÙž5|ZZµuÜëè¢ŠôN@¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Šä5ÿ øsÃ¡’òäKp¿òïLúp¿ð"+:µaN<ÓvEÂ›´UÎ¾¹­{ÅÚ†ÐNåD¸ÊÀŸ<­ÿ 3êp=ëÀüCñ_^ÕwA¥¦Ûž2‡tÄ{¿ÿ €€G©¯/’I&v–Vgw9fc’IîIë_?‹â/w¯æö=JTžµ]UñÅgTßm£¯öu¹ãx9‡ûÝþÈõ¯*yWi$bîÄ–f9$žä÷¦Q_7ˆÅU¯.j²¹ìR£
+jÐV
+(¢¹ÍBŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ÿÕý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ÷Aø‘âml^Û-×*ç/þËçpöçÒ½§Bø«á½WlWÌÚtç´ÜÅŸi÷ÐZùfŠôð¹¶"†‰Ývgl*šµgä}á±OË¬ˆã*ÊC)ÄpjJø—Hñ· ÉæiW’AÎJ˜Ûê‡*^»¢üf‘vÅâ0Ã¡šÛƒø£Á‡Ò¾‡ŸPž•=×øUl²¤u†¨÷Ú+Ñ¼Yáí|ìËØäÿ Ë&;%ðÁüGõÑW³
+‘šæƒº<éBQv’°QEd…Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Îë>,ðö€öìqÈ?å’òŸøäþ'zòMkã4º/Ù…×<ŸÁà~,~•ÅˆÌ0ô?‰-{u:ia*ÔøQï2Ë´³:Æˆ2ÌÄ*îO¼×]ø«á½+tV,ÚŒã´<EŸy÷ÈjùÏWñ·¯Iæj·’OÎBˆ×èƒ
+?Xµàbx†oJ·›ßúûÏRŽU­Gs½×¾$x›]ÝŸö;vãÊ¶Êd´ùÜ}ùÁô®
+Š+À­^¥YsTwg©Nœ`­`¢Š+"ÂŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ÿÖý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ©È"»mâŠôm©á¹‰å•ÏïWé’CÁ…qV´«T¦ù©É¦DéÆjÒW>ŒÒ>2ésíZ´’Õº!>lR8aøn¯NÒ¼E¡ëj—{Á#;°à{¡ÃÄWÄ´ªÌŒ	V Ž5ìÐÏëÃJ‰Kð×Èóêåt¥ðh}çE|¥|Bñn“µb¾yãòÎã÷£™o˜£
+ô+ãLg	­iå}dµlûáÈÿ Ð{43Ü4ô—ºüÏ>¦YZ?§»Ñ\v™ãÿ 	j¸X5âsüæŸL¾?Bk¯GI<lXdrú×«N´*+Á§èpÎœ í%aÔQEh@QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE5Ý#Rò0UQ’IÀë@¢¸íOÇþÒ²³êÊãø ÌÇ>™L€~¤Wœê¿cMO-é%Ó`ßOþ„+†¾e†¥ñÍ|µüŽšx:Óøb{½bê¾"ÐôE'T½†ÜŒÙr=eà+å­Wâ‹umË-óÁÿ –vÿ ºôÊüÄ}X×ÌÎÅœ–brIä“^E~"ŠÒŒ~ÿ ò=
+YKÞ¤¾ãè½_ã.—èô[I.› ’cåGõ–?ŽÚò­câŠõÉ-á¶‰¿å•·î—éKŸÅqW‰ˆÍ15´”¬»-F–
+=¤–$“’y$ÒQEyçPQE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QE QEÿ×ý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ´´ýgVÒ›v›y=·9")
+ƒõ àþ5›ETdâï&“Vg§iß¼Ye…¹xoTÏhö¶>©·õ»½?ãN›&TÓæ€÷hYe\6Â?ZùÚŠô(æØª{Nþºœµ0'¼~ãëûˆžÔ0#Ôc…ðÎXüXýk®·¹¶ºŒKk*L‡£FÁ‡æ	ð•MÄöÎ%·‘âqÑ‘ŠŸÌW¥Kˆª/âA?M?ÌãžSðHûºŠøæËÇž/Óð Õ'`;LDÃÿ "®¶Ïã‰aÂÝÁkrSµ‘âøíwÓâ4¾$ÑË<ªªøZgÓ4W‡Z|k³lý2XýL2‰?F	üë¦µø³àëŒy²ÏmŸùë	?úúî†i„žÓ_=?3šX*ñÞ'¥Ñ\µ¯¼%w'Uµí#ˆþ?¶·à¾²ºÿ [ˆ¦ÿ ®n­ü‰®¸V§?†I˜Jœ£ñ+¨¢ŠÐ€¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š«=õ•¯ü}\Eýtu_æE&ÒÕ+ìZ¢¹k¯xJÓ>v«jqÚ7Ÿüsus·_|oŸ*Yîqÿ <¡#ÿ CÙ\óÆááñM}æ±ÃÕ–ÑqétW‡]ük³\‹2Y=Òˆÿ Eüë—¼øÇâY²¶ZÛÐígaø–Çþ;\U3¼$v•ý:!—W—KLÔ6Ö±™n¥HPui(üÉ¾@½ñç‹õ‰õIÔÐ‘ÿ Èak—šâ{—2ÜHò¹êÎÅæk†§ÁúéþgT2‰}©\ßüDð~Ÿ‘&£Ì?† eÏâ ¯ë\N¡ñ§M+¥éóN{4Ì±®y?¥|íEyÕsìL¾/ëÌë†WEovzv£ñkÅ—¹[g†ÉOüñscêû¿@+ƒÔ5[UmÚ•ä÷<ä	d,ÐøVmæUÅÖ«üI6vS¡NlQEsš…Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@Q@ÿÐý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( +}gW´ÿ [ë˜qÿ <æuþDVÄ>7ñtÙ«]}Ëÿ èY®VŠÖ5êGá“_28=ÑßÃñ?Æ±poÄƒÑáˆþ¡A­þ.ø¹>ñµ“ýèþÊÂ¼¾ŠÞ9†%mQýæOEý”züüF?ÖÙÙ7Ñd_ý¨jÚ|jÕGßÓ­ÏÑÜx­ªÍ±kí²‡òžæ¿.¿IŒý'#ÿ d5 øÛ'}ð$ÿ ñºðŠ*¿¶qŸÏø/òö~ù3Þáwúä×ÿ j¦Ÿ²vÑ×ÿ Oÿ ¯¢ŸöÎ3ùÿ þBþÏÃÿ /âÿ Ì÷6øÙuüLcë9?û ªÏñ«U?sN·Wsþâ´T¼ßþßà†°åüÏ_“ã?ˆÏú«;%ú¬ÿ µP“âï‹Ÿî›Xÿ Ýˆÿ ìÌkËè¨yž)ïQ–°tÙG7Äÿ ËÀ¿D†!ú•&²¦ñ¿‹§ÎýZègûŽSÿ AÅr´V2ÆW—Å7÷²Ö’Ú+î4®5^ïþ>¯®fÏüô™Ûù“Y´QXJNZ¶j’[QR0¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š( ¢Š(ÿÑý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ÿÒý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ÿÓý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ÿÔý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ÿÕý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ÿÖý¢Š+òóíŠ( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( Š( ÿÙ{"count":247}
