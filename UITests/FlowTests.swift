@@ -591,6 +591,29 @@ final class FlowTests: XCTestCase {
         see(button("Today")); XCTAssertFalse(text("Save your spot").exists)
     }
 
+    /// A plan we gave them has nothing to manage in the App Store and nothing to buy.
+    func testAFreePlanHasNothingToManage() {
+        account("free")
+        see(text("Settings")); scroll(to: button("Delete account"))
+        let year = Calendar.current.component(.year, from: .now.addingTimeInterval(365 * 86400))
+        see(text("Free plan")); see(text("Ends")); XCTAssertTrue(text("Ends").label.contains("\(year)"), "A year from today reads as today"); snap("account-free")
+        XCTAssertFalse(button("Manage").exists); XCTAssertFalse(button("See plans").exists)
+    }
+
+    func testAnEmptyChatFitsWithTheKeyboardOpen() {
+        launch(demo: nil, ["-mode", "live", "-filled", "1", "-screen", "coach", "-net", "script"], store: "uitest-filled")
+        let screen = app.windows.firstMatch.frame, greeting = see(text("What's on your mind?")); sleep(1); snap("chat-new")
+        func check(from top: CGFloat, to bottom: CGFloat, line: UInt = #line) {
+            for e in [greeting, button("What should I do today?"), button("I'm wiped out"), button("Change something in my plan")] {
+                XCTAssertTrue(e.frame.minX >= 0 && e.frame.maxX <= screen.maxX && e.frame.minY >= top && e.frame.maxY <= bottom, "\(e.label) is cut off: \(e.frame)", line: line)
+            }
+        }
+        let box = see(app.descendants(matching: .any)["composer"].firstMatch), title = see(app.staticTexts["Coach"].firstMatch)
+        check(from: title.frame.maxY, to: box.frame.minY)
+        box.tap(); see(app.keyboards.firstMatch); sleep(1); snap("chat-new-keyboard")
+        check(from: title.frame.maxY, to: box.frame.minY)
+    }
+
     func testSignInAsksBeforeAnythingIsShared() {
         launch(demo: nil, ["-mode", "none", "-cloud", "new", "-devlogin", "Sam", "-net", "script"], store: "uitest-\(Int(Date.now.timeIntervalSince1970))")
         see(button("Meet your coach")).tap(); see(button("Makes sense")).tap()
@@ -1095,12 +1118,13 @@ final class FlowTests: XCTestCase {
         see(text("Save your spot")); sleep(1); walk("sign-in", to: ["Sign in for testing", "Look around with a demo coach"])
         for _ in 0..<6 where !button("Sign in for testing").isHittable { app.swipeDown(velocity: .slow) }
         button("Sign in for testing").tap()
-        see(text("What your coach sees")); sleep(1); walk("consent", to: ["I agree", "Not now"])
+        see(text("What your coach sees")); sleep(1)
+        XCTAssertGreaterThan(text("What your coach sees").frame.minY, 0, "It starts at the top"); walk("consent", to: ["I agree", "Not now"])
 
         let shop = try SKTestSession(configurationFileNamed: "Nines")
         shop.resetToDefaultState(); shop.clearTransactions()
         launch(demo: nil, ["-mode", "live", "-filled", "1", "-screen", "settings", "-cloud", "out"] + Self.largest, store: "uitest-filled")
-        see(text("Settings")); scroll(to: button("See plans")); snap("xxxl-account"); button("See plans").tap()
+        see(text("Settings")); for _ in 0..<3 { scroll(to: button("See plans")) }; snap("xxxl-account"); button("See plans").tap()
         see(text("Keep your coach")); see(button("Go yearly for $179.99")); walk("plans", to: ["Go yearly for $179.99", "Have a code?", "Restore purchases"])
     }
 

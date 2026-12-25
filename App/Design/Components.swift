@@ -92,6 +92,20 @@ struct ScreenTitle<Trailing: View>: View {
 }
 extension ScreenTitle where Trailing == EmptyView { init(_ title: String) { self.init(title: title) { EmptyView() } } }
 
+/// What a row says and what goes with it: at either end, or one above the other once the words are too big to share a line.
+struct Ends<First: View, Last: View>: View {
+    @ViewBuilder var first: First
+    @ViewBuilder var last: Last
+    @Environment(\.dynamicTypeSize) private var type
+    var body: some View {
+        if type.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: Space.xs) { first; last }.padding(.vertical, Space.s).frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            HStack { first; Spacer(); last }
+        }
+    }
+}
+
 /// Two buttons next to each other, or one above the other once the words are too big for half a row.
 struct Pair<Content: View>: View {
     @ViewBuilder var content: Content

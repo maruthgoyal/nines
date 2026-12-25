@@ -14,6 +14,8 @@ struct SignInView: View {
             }
             .padding(Space.xl).animation(.reveal, value: app.cloud.me?.id)
         }
+        // Each step starts at its top, however far down the last one was.
+        .id(app.cloud.me?.consented == false)
         .onCanvas()
     }
 
@@ -174,8 +176,10 @@ struct Note: View {
 }
 
 struct LegalLinks: View {
+    @Environment(\.dynamicTypeSize) private var type
     var body: some View {
-        HStack(spacing: Space.xl) {
+        let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: Space.m)) : AnyLayout(HStackLayout(spacing: Space.xl))
+        layout {
             Link("Privacy", destination: Server.home.appending(path: "privacy"))
             Link("Terms", destination: Server.home.appending(path: "terms"))
             Link("Help", destination: Server.home.appending(path: "support"))

@@ -4,6 +4,7 @@ import SwiftUI
 struct PlansView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var type
     @State private var picked = Shop.ids[1]
     @State private var busy = false
     @State private var problem: String?
@@ -71,16 +72,18 @@ struct PlansView: View {
     private func option(_ p: Product) -> some View {
         let on = p.id == picked
         return Button { picked = p.id; Haptics.tick() } label: {
-            HStack(spacing: Space.m) {
+            // Side by side, "Monthly" and its price would each be cut in two at the largest sizes.
+            let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.s)) : AnyLayout(HStackLayout(spacing: Space.m))
+            layout {
                 Swatch(cloth: isYearly(p) ? .navy : .sky, sewn: on ? .kept : .blank, size: 34)
                 VStack(alignment: .leading, spacing: Space.hair) {
                     Text(isYearly(p) ? "Yearly" : "Monthly").display(20)
                     Text(detail(p)).font(.ui(.footnote)).foregroundStyle(.inkSoft)
                 }
-                Spacer(minLength: Space.s)
+                if !type.isAccessibilitySize { Spacer(minLength: Space.s) }
                 Text(p.displayPrice).display(20).monospacedDigit()
             }
-            .padding(Space.l).frame(maxWidth: .infinity, minHeight: 76).background(Color.surface, in: .corner(.card))
+            .padding(Space.l).frame(maxWidth: .infinity, minHeight: 76, alignment: .leading).background(Color.surface, in: .corner(.card))
             .overlay { if on { RoundedRectangle(cornerRadius: Corner.card.rawValue).inset(by: 1).stroke(Color.ink, lineWidth: 2) } }
             .contentShape(.rect)
         }

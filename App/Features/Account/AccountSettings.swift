@@ -17,11 +17,11 @@ struct AccountSettings: View {
                 SectionTitle("Account")
                 Rows {
                     if app.cloud.isExpired {
-                        HStack { Text("You've been signed out"); Spacer(); small("Sign in") { app.sheet = .signIn } }
+                        Ends { Text("You've been signed out") } last: { small("Sign in") { app.sheet = .signIn } }
                     }
                     plan(me)
                     used(me)
-                    HStack { Text("Backup"); Spacer(); Text(backup).foregroundStyle(.inkSoft).multilineTextAlignment(.trailing) }.accessibilityElement(children: .combine)
+                    Ends { Text("Backup") } last: { Text(backup).foregroundStyle(.inkSoft) }.accessibilityElement(children: .combine)
                     if let export {
                         ShareLink(item: export) { row("Save or share your data", "square.and.arrow.up") }.buttonStyle(.plain)
                     } else {
@@ -49,12 +49,12 @@ struct AccountSettings: View {
     // MARK: Rows
 
     private func plan(_ me: Me) -> some View {
-        HStack {
+        Ends {
             VStack(alignment: .leading, spacing: Space.hair) {
                 Text(me.plan.isFree ? "Free plan" : me.plan.isPaid ? (me.plan.isYearly ? "Yearly plan" : "Monthly plan") : "Free trial")
-                if let d = me.plan.valid_until { Text("\(me.plan.renews ? "Renews" : "Ends") \(d.formatted(.dateTime.month(.wide).day()))").font(.ui(.footnote)).foregroundStyle(.inkSoft) }
+                if let d = me.plan.valid_until { Text("\(me.plan.renews ? "Renews" : "Ends") \(day(d))").font(.ui(.footnote)).foregroundStyle(.inkSoft) }
             }
-            Spacer()
+        } last: {
             if me.plan.isFree { EmptyView() } else if me.plan.isPaid { small("Manage") { managing = true } } else { small("See plans") { app.sheet = .plans } }
         }
     }
@@ -86,13 +86,19 @@ struct AccountSettings: View {
         HStack { Text(title); Spacer(); if busy { ProgressView() } else { Image(systemName: symbol).foregroundStyle(.inkSoft) } }.frame(minHeight: 44).contentShape(.rect)
     }
     private func row(_ title: String, _ detail: String?) -> some View {
-        HStack { Text(title); Spacer(); if let detail { Text(detail).font(.ui(.footnote)).foregroundStyle(.inkSoft).lineLimit(1).truncationMode(.middle) } }.frame(minHeight: 44).contentShape(.rect)
+        Ends { Text(title) } last: { if let detail { Text(detail).font(.ui(.footnote)).foregroundStyle(.inkSoft).lineLimit(1).truncationMode(.middle) } }.frame(minHeight: 44).contentShape(.rect)
     }
     private func small(_ title: String, _ run: @escaping () -> Void) -> some View {
         Button(action: run) { Text(title).font(.ui(.subheadline, .semibold)).foregroundStyle(.ink).padding(.horizontal, Space.m).frame(minHeight: 40).background(Color.raised, in: .corner(.button)).frame(minHeight: 44).contentShape(.rect) }.buttonStyle(.plain).disabled(busy)
     }
 
     // MARK: Words
+
+    /// With the year once it isn't this one: a year from today would read as today.
+    private func day(_ d: Date) -> String {
+        let style = Date.FormatStyle.dateTime.month(.wide).day()
+        return d.formatted(Calendar.current.isDate(d, equalTo: .now, toGranularity: .year) ? style : style.year())
+    }
 
     private var signOutNote: String {
         let n = app.store.records.waiting

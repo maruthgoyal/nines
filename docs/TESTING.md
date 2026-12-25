@@ -46,6 +46,9 @@ All food, body scans, photos, videos, Health readings and calendar events used i
 | Chat while a reply arrives | Scripted replies in uneven pieces: long, with a search, with cards, dropped partway, declined. In the Coach tab, setup and the workout sheet; keyboard opening and closing; typing several lines; largest-but-two text; dark; Reduce Motion. No text goes away, nothing jumps, no blank moments. Scrolled up, it stays put; sending goes back to the bottom | Position logged every frame, video, tap-through, logic |
 | Bad network | Offline, busy, reply cut off, bad key, no credit, refusal | Seen, logic |
 | Key and data | Change key, remove key, erase everything, using a fake key | Tap-through |
+| Accounts | Sign-in, what's shared before they agree, failed sign-in, signed out by the server, offline, signing out and back in, deleting. The free trial, paid and free plans in Settings | Tap-through with a made-up server, logic, seen in light, dark and the largest text |
+| Plans and codes | Both plans with prices, the end of the trial, Apple's own code sheet: opened, cancelled, and a code used | Tap-through and by script with a made-up App Store. Not yet with a real code or a real purchase |
+| The real server | Everything but the public pages is refused without signing in; the app says so when it can't be reached | Live. Not yet a real Sign in with Apple |
 | Sizes | iPhone 17e, 18 Pro, 18 Pro Max | Seen |
 | Dark mode | Every main screen on all three sizes | Seen |
 | Largest text | Every main screen on the smallest and largest phone | Seen |
