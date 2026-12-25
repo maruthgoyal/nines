@@ -32,11 +32,11 @@ final class CoachServerTests: XCTestCase {
     private var paths: [String] { Net.asked.map { $0.url!.host()! + $0.url!.path() }.filter { !$0.hasSuffix("/nines/token") } }
     private let ready = "mini.example.ts.net/ready", viaMac = "mini.example.ts.net/v1/messages", direct = "api.anthropic.com/v1/messages"
 
-    private func client(key: String?, pass: Keychain.Pass? = nil) -> ClaudeClient {
+    private func client(key: String?, pass: Keychain.Pass? = nil, host: String? = "mini.example.ts.net") -> ClaudeClient {
         Net.asked = []
         let c = URLSessionConfiguration.ephemeral
         c.protocolClasses = [Net.self]
-        return ClaudeClient(key: { key }, server: CoachServer(address: { URL(string: "https://mini.example.ts.net") }, loadPass: { pass }), session: URLSession(configuration: c))
+        return ClaudeClient(key: { key }, server: CoachServer(address: { host.flatMap { URL(string: "https://\($0)") } }, loadPass: { pass }), session: URLSession(configuration: c))
     }
 
     /// The Mac answers `/ready` and then a message like this; Claude itself always answers.
@@ -57,6 +57,17 @@ final class CoachServerTests: XCTestCase {
         XCTAssertEqual(paths, [ready, viaMac])
         XCTAssertTrue(Net.asked.allSatisfy { $0.value(forHTTPHeaderField: "x-api-key") == nil })
         XCTAssertEqual(c.server?.record, .init(answered: 1, tried: 1))
+    }
+
+    /// Someone who had the app before there was a server: a saved key, and no Mac set up.
+    func testASavedKeyWorksWithNoServer() async throws {
+        mac()
+        let c = client(key: "phone-key", host: nil)
+        let reply = try await c.send([:]) { _ in }
+        XCTAssertEqual(reply.content.first?["text"]?.string, "Hello")
+        XCTAssertEqual(Net.asked.map { $0.url!.host() }, ["api.anthropic.com"], "nothing else is asked, not even for a token")
+        XCTAssertEqual(Net.asked.first?.value(forHTTPHeaderField: "x-api-key"), "phone-key")
+        XCTAssertEqual(c.server?.record, .init(answered: 0, tried: 0))
     }
 
     func testUsesThePhonesKeyWhenTheMacIsOffAndThenLetsItRest() async throws {
