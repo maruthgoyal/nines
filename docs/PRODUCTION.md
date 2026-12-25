@@ -52,7 +52,7 @@ App Store ── webhooks ─────────────────> �
 |---|---|---|
 | Cloud Run | About 10¢ for each hour it's answering someone, with the first 50 hours a month free | $0 |
 | Neon, free plan | 100 compute hours (400 hours awake at the smallest size) and 1 GB. Can go back 6 hours | $0 |
-| Neon, Launch plan | 2.7¢ for each hour awake, 35¢ per GB a month. Can go back up to 7 days | $5 to $15 with the coach texting first |
+| Neon, Launch plan | 2.7¢ for each hour awake, 35¢ per GB a month. Can go back up to 7 days | $4 to $10, most of it for the coach texting first |
 | The same, awake all month | The most it costs at the smallest size | $20 |
 
 Move to the Launch plan before the first paying customer: six hours isn't enough to notice a mistake and undo it.
