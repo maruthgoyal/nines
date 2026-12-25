@@ -716,7 +716,8 @@ final class FlowTests: XCTestCase {
         button("move-out").tap()
         let files = see(app.cells["Save to Files"].firstMatch, 20); usleep(800_000); files.tap()
         see(button("Save"), 20); usleep(800_000); button("Save").tap()
-        if button("Replace").appears(within: 2) { button("Replace").tap() }
+        // An earlier run's file is still there. iOS ignores a tap while the question about it opens.
+        if button("Replace").appears(within: 2) { usleep(800_000); button("Replace").tap() }
         see(text("Stop reminders here?"), 20); snap("move-offer", after: 1)
         choose("Stop reminders here"); wait(off, value: "1"); see(text("No check-ins here")); snap("move-off")
         launch("settings", demo: nil, ["-mode", "live"], store: "uitest-filled")
