@@ -1,5 +1,5 @@
 """Runs the tests, shared out over a few simulators that stay on between runs. Started by Tools/test.sh."""
-import fcntl, json, os, re, shutil, subprocess, sys, time
+import atexit, fcntl, json, os, re, shutil, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -8,6 +8,7 @@ SIMULATORS = int(os.environ.get("SIMULATORS", 6))   # the most for one run
 IN_ALL = 7                                          # one more, so a few tests can run next to a full run
 SHARED = Path.home() / "Library/Caches/nines-tests"   # every checkout on this Mac takes turns on the same simulators
 RESULT = re.compile(r"Test Case '-\[(\w+)\.(\w+) (\w+)\]' (passed|failed|skipped) \(([\d.]+) seconds\)")
+MAY_SKIP = {"testAudits", "testLargestText"}   # They only make pictures for a person to look at, when SHOTS is set.
 began = time.time()
 
 
@@ -44,7 +45,7 @@ class Simulator:
         return self.start(bundles)
 
 
-def take_simulators(most):
+def take_simulators(most, meanwhile):
     """Whichever are free, once that's at least half of what it asks for. A full run on one or two would take longer than waiting."""
     SHARED.mkdir(parents=True, exist_ok=True)
     said = False
@@ -59,6 +60,7 @@ def take_simulators(most):
         if len(taken) >= most / 2: return taken
         for s in taken: s.lock.close()
         if not said: say("Other runs have too many of the simulators. Waiting for some."); said = True
+        meanwhile()
         time.sleep(1)
 
 
@@ -68,7 +70,7 @@ restarted = []   # The tests that were cut off by that, and ran again after a re
 
 
 def run(simulator, tests, xctestrun, name):
-    """Returns {test: (passed, seconds)} for what ran."""
+    """Returns {test: ("passed", "failed" or "skipped", seconds)} for what ran."""
     results, left = {}, list(tests)
     for part in range(1, 5):
         this = name if part == 1 else f"{name}-{part}"
@@ -83,7 +85,7 @@ def run(simulator, tests, xctestrun, name):
                 time.sleep(1)
                 if part < 4 and STUCK.search(log.read_text(errors="replace")): stuck = True; going.terminate(); going.wait(); break
         text = log.read_text(errors="replace")
-        done = {"/".join(m[:3]): (m[3] != "failed", float(m[4])) for m in RESULT.findall(text)}
+        done = {"/".join(m[:3]): (m[3], float(m[4])) for m in RESULT.findall(text)}
         results.update(done)
         left = [t for t in left if not any(d == t or d.startswith(t + "/") for d in done)]
         if not stuck or not left: break
@@ -96,35 +98,44 @@ def run(simulator, tests, xctestrun, name):
 
 
 def main(names):
-    tested = clean_commit()
     Path("build").mkdir(exist_ok=True)
+    only = open("build/tests.lock", "w")   # Two runs in one checkout would build over each other.
+    try: fcntl.flock(only, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError: say("Another run is going in this checkout. Waiting for it."); fcntl.flock(only, fcntl.LOCK_EX)
+    tested = clean_commit()
     for old in [*Path("build").glob("run-*.log"), Path("build/again.log")]: old.unlink(missing_ok=True)
     every = re.findall(r"func (test\w+)\(", Path("UITests/FlowTests.swift").read_text())
     unknown = [n for n in names if n != "logic" and n not in every]
     if unknown: sys.exit(f"There is no tap-through test called {', '.join(unknown)}.")
     taps = [f"CoachUITests/FlowTests/{t}" for t in every if not names or t in names]
 
+    # It builds while it waits for simulators and while they start.
+    bundles = set(re.findall(r"PRODUCT_BUNDLE_IDENTIFIER: (\S+)", Path("project.yml").read_text()))
+    products = Path("build/dd/Build/Products")
+    for old in products.glob("*.xctestrun"): old.unlink()
+    # Tools/release.sh builds from the same project at the same time, and has already made it.
+    if "GENERATED" not in os.environ: subprocess.run(["xcodegen", "generate", "--quiet"], check=True)
+    with open("build/build.log", "w") as f:
+        building = subprocess.Popen(["xcodebuild", "build-for-testing", "-project", "Coach.xcodeproj", "-scheme", "Coach", "-derivedDataPath", "build/dd",
+                                     "-destination", "generic/platform=iOS Simulator", "ARCHS=arm64"], stdout=f, stderr=subprocess.STDOUT)
+    atexit.register(lambda: building.poll() is None and building.terminate())
+
+    def check_build():
+        if not building.poll(): return   # Still going, or it worked.
+        lines = Path("build/build.log").read_text(errors="replace").splitlines()
+        print("\n".join([l for l in lines if "error:" in l] or lines[-60:]), flush=True); sys.exit("It doesn't build. See build/build.log.")
+
     # The longest first, each to whichever simulator has the least to do.
     known = SHARED / "seconds.json"
     seconds = json.loads(known.read_text()) if known.exists() else {}
     work = {"CoachTests": seconds.get("CoachTests", 60), **{t: seconds.get(t, 25) for t in taps}}
-    simulators = take_simulators(max(1, min(SIMULATORS, len(work), round(sum(work.values()) / 45))))
+    simulators = take_simulators(max(1, min(SIMULATORS, len(work), round(sum(work.values()) / 45))), check_build)
     shares = [[] for _ in simulators]
     for t in sorted(work, key=work.get, reverse=True): min(shares, key=lambda s: sum(work[x] for x in s)).append(t)
 
-    bundles = set(re.findall(r"PRODUCT_BUNDLE_IDENTIFIER: (\S+)", Path("project.yml").read_text()))
-    products = Path("build/dd/Build/Products")
-    for old in products.glob("*.xctestrun"): old.unlink()
     with ThreadPoolExecutor() as pool:
         starting = [pool.submit(s.start, bundles) for s in simulators]
-        # Tools/release.sh builds from the same project at the same time, and has already made it.
-        if "GENERATED" not in os.environ: subprocess.run(["xcodegen", "generate", "--quiet"], check=True)
-        with open("build/build.log", "w") as f:
-            built = subprocess.run(["xcodebuild", "build-for-testing", "-project", "Coach.xcodeproj", "-scheme", "Coach", "-derivedDataPath", "build/dd",
-                                    "-destination", "generic/platform=iOS Simulator", "ARCHS=arm64"], stdout=f, stderr=subprocess.STDOUT)
-        if built.returncode:
-            lines = Path("build/build.log").read_text(errors="replace").splitlines()
-            print("\n".join([l for l in lines if "error:" in l] or lines[-60:])); sys.exit("It doesn't build. See build/build.log.")
+        building.wait(); check_build()
         xctestrun = str(next(products.glob("*.xctestrun")))
         say("Built.")
         for s in starting: s.result()
@@ -134,30 +145,33 @@ def main(names):
             results.update(r); ran_on.update({t: s for t in r})
 
     logic = [t for t in results if t.startswith("CoachTests/")]
-    failed = [t for t, (ok, _) in results.items() if not ok] + [t for t in taps if t not in results] + ([] if logic else ["CoachTests"])
-    say(f"{len(results) - sum(not ok for ok, _ in results.values())} passed, {len(failed)} didn't.")
+    skipped = [t for t, (how, _) in results.items() if how == "skipped"]
+    unasked = [t for t in skipped if t.split("/")[-1] not in MAY_SKIP]
+    failed = [t for t, (how, _) in results.items() if how == "failed"] + [t for t in taps if t not in results] + ([] if logic else ["CoachTests"])
+    say(f"{len(results) - len(skipped) - sum(t in results for t in failed)} passed, {len(failed)} failed, {len(skipped)} skipped{': ' * bool(skipped)}{', '.join(t.split('/')[-1] for t in skipped)}.")
     # A busy Mac can trip a test that watches the clock, and a simulator can stop showing alerts until it's made again.
     # So a few failures get one more go, alone, on a new simulator. A real one fails again.
     if 0 < len(failed) <= 5:
         say(f"Once more, one at a time: {', '.join(t.split('/')[-1] for t in failed)}.")
         spare = ran_on.get(failed[0], simulators[0]).remake(bundles)
         again = run(spare, failed, xctestrun, "again")
-        shaky = [t for t in failed if again.get(t, (False,))[0]]
+        shaky = [t for t in failed if again.get(t, ("failed",))[0] == "passed"]
         if shaky: say(f"Passed the second time: {', '.join(t.split('/')[-1] for t in shaky)}. The first failures are in build/run-*.log.")
         results.update(again); failed = [t for t in failed if t not in shaky]
 
     # Another run may have written its own meanwhile. Halfway to the new time, so one slow run doesn't upset the next one's shares.
-    took = {t: s for t, (ok, s) in results.items() if ok and t in taps}
+    took = {t: s for t, (how, s) in results.items() if how == "passed" and t in taps}
     if logic: took["CoachTests"] = 5 + sum(results[t][1] for t in logic)
     seconds = json.loads(known.read_text()) if known.exists() else {}
     seconds.update({t: (seconds.get(t, s) + s) / 2 for t, s in took.items()})
     fresh = SHARED / f"seconds-{os.getpid()}.json"
     fresh.write_text(json.dumps(seconds, indent=1, sort_keys=True)); fresh.replace(known)
     if failed: sys.exit("Failed: " + ", ".join(failed) + ". See build/run-*.log and build/again.log.")
+    if unasked: sys.exit("These skipped themselves, which only the picture tests may: " + ", ".join(unasked) + ".")
     # What passed on which commit, for Tools/release.sh.
     if tested and tested == clean_commit():
-        with open("build/tested", "a") as f: f.write(f"{tested} {'every test' if not names else ' '.join(['logic'] + [n for n in names if n != 'logic'])}\n")
-    say("All of them passed.")
+        with open("build/tested", "a") as f: f.write(f"{tested} {'every test' if not names else ' '.join(['logic'] + [n for n in names if n != 'logic' and f'CoachUITests/FlowTests/{n}' not in skipped])}\n")
+    say("All the others passed." if skipped else "All of them passed.")
 
 
 main(sys.argv[1:])
