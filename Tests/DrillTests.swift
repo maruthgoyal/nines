@@ -87,7 +87,7 @@ final class DrillTests: XCTestCase {
         for d in all {
             let m = try XCTUnwrap(d.movement, d.name)
             XCTAssertNil(MovementLibrary.match(name: d.name), "\(d.name) is built in by now")
-            XCTAssertEqual(DrillCheck.problems(d, m), [], d.name)
+            XCTAssertEqual(DrillCheck.problems(d, m) + DrillCheck.looks(m), [], d.name)
             XCTAssertTrue((3...5).contains(d.steps.count), d.name)
             for m in d.primary + d.secondary { XCTAssertNotNil(Muscle(rawValue: m), "\(d.name): the coach's tool has no \(m)") }
         }
@@ -123,6 +123,48 @@ final class DrillTests: XCTestCase {
 
     func testBuiltInExercisesMatchTheirOwnSteps() {
         for m in MovementLibrary.all { XCTAssertEqual(DrillCheck.contact(m, DrillContact.claims(touching: [], clear: [], steps: m.steps)), [], m.id) }
+    }
+
+    func testPushUpsAreOneLineAndTheTwoEndsDiffer() throws {
+        for m in MovementLibrary.all { XCTAssertEqual(DrillCheck.looks(m), [], m.id) }
+        func looks(_ name: String, _ change: (inout Drill) -> Void) throws -> String {
+            var d = try XCTUnwrap(try fixtures().first { $0.name == name }); change(&d)
+            return DrillCheck.looks(try XCTUnwrap(d.movement)).joined()
+        }
+        // Bent 8° at the hips, and the same with a name that says the body bends.
+        XCTAssert(try looks("Counter push-up") { $0.keys![1].lean! += 8 }.contains("one straight line in key 2"))
+        XCTAssertEqual(try looks("Counter push-up") { $0.keys![1].lean! += 8; $0.name = "Kneeling push-up" }, "")
+        XCTAssert(try looks("Seated ball squeeze") { $0.keys![1].feet!.knee = [0.38, 1, 0.6] }.contains("look the same"))
+        XCTAssertEqual(try looks("Bear hold") { _ in }, "", "A hold only breathes")
+    }
+
+    /// A ball between the knees gives way, and a band around a foot goes all the way around it.
+    func testASqueezedBallAndALoopedFoot() throws {
+        let ball = try XCTUnwrap(try fixtures().first { $0.name == "Seated ball squeeze" })
+        guard case .sphere(let at, _, let to?)? = ball.gear?.last?.prop else { return XCTFail("It isn't held between the knees") }
+        XCTAssertEqual([at.part, to.part], [.leftKnee, .rightKnee])
+        XCTAssertEqual(Drill(try XCTUnwrap(ball.movement)).gear?.last?.path?.count, 2, "Kept when it's written back")
+        let m = try XCTUnwrap(try fixtures().first { $0.name == "Banded ankle push-out" }?.movement)
+        let band = try XCTUnwrap(m.props.lazy.compactMap { if case .band(let b) = $0 { b } else { nil } }.first)
+        var count: Int?
+        for i in 0..<40 {
+            let p = m.pose(at: Double(m.duration) * Double(i) / 40), s = p.solve(), run = band.run(p, s).points, foot = s[.footL]
+            XCTAssertEqual(run.count, count ?? run.count, "A piece comes or goes"); count = run.count
+            let round = run.dropFirst().map { foot.rotation.inverse.act($0 - foot.origin) }
+            XCTAssertLessThan(round.map(\.y).min()!, -0.07); XCTAssertGreaterThan(round.map(\.y).max()!, -0.02)
+            XCTAssertLessThan(round.map(\.x).min()!, -0.04); XCTAssertGreaterThan(round.map(\.x).max()!, 0.04)
+        }
+    }
+
+    /// The coach hears about it once. If it sends the same again, that's what they get.
+    func testAMissingLookIsSentBackOnlyOnce() async throws {
+        let s = try store()
+        let bent = try animation("push-up") { $0.keys![1].hips![1] += 0.05; $0.keys![1].hips![2] -= 0.01 }
+        let (m, script) = maker(s, [call("write_steps", steps), call("animate", bent), call("animate", bent), call("keep", [:])])
+        m.want(Exercise(name: "Jefferson push-up", sets: [WorkSet(reps: 8)])); await m.settle()
+        XCTAssertNotNil(s.drill("Jefferson push-up")?.movement)
+        let last = script.requests.last?.text ?? ""
+        XCTAssertEqual(last.components(separatedBy: "one straight line in key").count, 2)
     }
 
     /// Legs the steps call straight stay straight all the way.

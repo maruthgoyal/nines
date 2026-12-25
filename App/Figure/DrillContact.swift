@@ -59,8 +59,11 @@ struct DrillContact: Equatable {
 extension DrillCheck {
     /// The poses' own faults, and where they don't match what's said about the floor.
     static func problems(_ d: Drill, _ m: Movement) -> [String] {
-        (d.gear ?? []).compactMap(\.problem) + DrillCheck(m).problems + contact(m, DrillContact.claims(touching: d.touching ?? [], clear: d.clear ?? [], steps: m.steps)) + arms(m) + line(m) + ends(m)
+        (d.gear ?? []).compactMap(\.problem) + DrillCheck(m).problems + contact(m, DrillContact.claims(touching: d.touching ?? [], clear: d.clear ?? [], steps: m.steps)) + arms(m)
     }
+
+    /// What a good one also has. The name can't always tell what's meant, so the coach is sent back for these only once.
+    static func looks(_ m: Movement) -> [String] { line(m) + ends(m) }
 
     /// How far each side is from one straight line between the shoulders and the ankle: the leg from the trunk's line at the hip,
     /// and the thigh from the leg's own line at the knee. (The figure's straightest knee is 2.8° off, which looks straight.)

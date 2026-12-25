@@ -395,7 +395,8 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
         case .disc(let at, let axis, let r): follow(node(rod(CGFloat(r), 0.03), material(look.rubber, rough: 0.7)), at, simd_quatf(from: V3(0, 1, 0), to: simd_normalize(axis)))
         case .sphere(let at, let r, let to):
             let b = SCNSphere(radius: CGFloat(r))
-            b.segmentCount = 48
+            // The floats on a lane rope are tiny and there are dozens.
+            b.segmentCount = r < 0.05 ? 12 : 48
             let n = node(b, material(look.metal, rough: 0.8))
             guard let to else { return follow(n, at) }
             scene.rootNode.addChildNode(n)

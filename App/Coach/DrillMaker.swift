@@ -146,6 +146,7 @@ final class DrillMaker {
         var talk = talks[o.key]?.said ?? [["role": "user", "content": .array(opening(o))]]
         var passed = talks[o.key]?.passed, wrote = store.drill(o.name)?.steps.isEmpty == false && (o.again || talk.count > 1)
         var rounds = talk.filter { $0["role"]?.string == "assistant" }.count
+        var isNudged = false
         while rounds < Self.tries + 2 {
             talks[o.key] = (talk, passed)
             let reply = try await client.send(Self.request(talk)) { _ in }
@@ -176,8 +177,9 @@ final class DrillMaker {
                         var d = store.drill(o.name) ?? Drill(name: o.name, steps: [])
                         d.keys = a.keys; d.gear = a.gear; d.view = a.view; d.touching = a.touching; d.clear = a.clear
                         if o.again || d.version > 1 { d.version += 1 }
-                        let found: [String]
+                        var found: [String]
                         do { _ = try Drill.poses(a.keys); found = d.movement.map { DrillCheck.problems(d, $0) } ?? ["There are no keys."] } catch { found = [error.localizedDescription] }
+                        if found.isEmpty, !isNudged, let m = d.movement { found = DrillCheck.looks(m); isNudged = !found.isEmpty }
                         guard found.isEmpty, let m = d.movement else {
                             passed = nil
                             text("It didn't pass. Fix these and send the whole animation again:\n" + found.prefix(8).map { "- " + $0 }.joined(separator: "\n"))
