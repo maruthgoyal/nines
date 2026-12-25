@@ -1,6 +1,7 @@
 package nines
 
 import (
+	"cmp"
 	"context"
 	"embed"
 	"errors"
@@ -9,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -232,6 +234,7 @@ type adminPersonPage struct {
 	ReviewedAt       *time.Time
 	Trial            int64
 	AnthropicID      string
+	Limit            int64 // what Claude may cost them in a month
 	SameNetwork      []personRow
 	Why              []reason
 	Signals          []reason
@@ -261,6 +264,9 @@ func (s *Server) adminPerson(w http.ResponseWriter, r *http.Request, _ string) e
 	}
 	if p.account, err = s.account(ctx, id); err != nil {
 		return err
+	}
+	if p.Limit = p.Plan.limit; p.Limit == 0 {
+		p.Limit = s.cfg.Claude.MonthlyMicros
 	}
 	all, err := s.suspects(ctx)
 	if err != nil {
@@ -302,7 +308,7 @@ func collect[T any](into *[]T) func(pgx.Rows) error {
 	}
 }
 
-// adminAct closes an account, opens it again, gives it a plan for nothing, signs its phones out, or marks it as fine.
+// adminAct closes an account, opens it again, gives it a plan for nothing or another limit, signs its phones out, or marks it as fine.
 func (s *Server) adminAct(w http.ResponseWriter, r *http.Request, who string) error {
 	ctx, id := r.Context(), r.PathValue("id")
 	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
@@ -330,6 +336,13 @@ func (s *Server) adminAct(w http.ResponseWriter, r *http.Request, who string) er
 		sql = `update users set free_until = now() + interval '1 year' where id = $1`
 	case "unfree":
 		sql = `update users set free_until = null where id = $1`
+	case "limit":
+		// In whole dollars. Empty goes back to the usual.
+		usd, err := strconv.Atoi(cmp.Or(why, "0"))
+		if err != nil || usd < 0 || usd > 1000 || (why != "" && usd == 0) {
+			return fail(400, "invalid_request_error", "Type a whole number of dollars from 1 to 1000, or leave it empty for the usual limit.")
+		}
+		sql, args = `update users set monthly_micros = nullif($2::bigint, 0) where id = $1`, append(args, int64(usd)*1e6)
 	case "signout":
 		sql = `with gone as (delete from sessions where user_id = $1) select 1 from users where id = $1`
 	default:

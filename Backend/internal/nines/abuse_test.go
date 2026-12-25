@@ -290,6 +290,37 @@ func TestAFreePlan(t *testing.T) {
 	want(t, "stopped", p.ask(nil).status, 402)
 }
 
+func TestALimitOfTheirOwn(t *testing.T) {
+	w := newWorld(t)
+	a, p, other := w.admin(), w.person("ana"), w.person("ben")
+	set := func(usd string, status int) {
+		t.Helper()
+		code, _ := a.do("POST", "/person/"+p.id, url.Values{"do": {"limit"}, "why": {usd}}, nil)
+		want(t, "limit "+usd, code, status)
+	}
+	for _, x := range []phone{p, other} {
+		w.sql(`update users set free_until = now() + interval '1 year' where id = $1`, x.id)
+		w.sql(`insert into usage_months (user_id, month, cost_micros) values ($1, date_trunc('month', now() at time zone 'UTC')::date, 12000000)`, x.id)
+	}
+	want(t, "used up", p.ask(nil).kind(), "budget_reached")
+	set("24", 200)
+	want(t, "half used", p.account().Usage.Used, 0.5)
+	want(t, "works again", p.ask(nil).status, 200)
+	want(t, "only for them", other.ask(nil).kind(), "budget_reached")
+	_, page := a.do("GET", "/person/"+p.id, nil, nil)
+	has(t, "page", page, "$24.00 a month")
+	for _, bad := range []string{"0", "-5", "lots", "1001", "2.5"} {
+		set(bad, 400)
+	}
+	set("", 200)
+	want(t, "the usual again", p.ask(nil).kind(), "budget_reached")
+
+	// It's about plans: a trial stays a trial.
+	set("24", 200)
+	w.sql(`update users set free_until = null, trial_micros = 2000000 where id = $1`, p.id)
+	want(t, "trial", p.ask(nil).status, 402)
+}
+
 func TestAdminPageNeedsALogin(t *testing.T) {
 	w := newWorld(t, func(c *Config) { c.Env = "production" })
 	a := w.admin()

@@ -100,6 +100,7 @@ The admin page is on :8081. Then run the app in the simulator with `-server http
 
 **Any time**, for you or a few friends: once they've signed in, open them on the admin page (under "Newest accounts") and press
 "Give a free year". No code needed, and it works before launch. It costs up to `MONTHLY_BUDGET_USD` a month each.
+"Set limit" on the same page gives one person another monthly limit, up to $1000. It holds for a free or paid plan, not for a trial.
 
 Apple doesn't let an app unlock anything with codes of its own (3.1.1), so the codes are Apple's.
 

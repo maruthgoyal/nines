@@ -195,6 +195,8 @@ type plan struct {
 	sandbox    bool
 	// A test purchase while friends are trying the app before launch.
 	friend bool
+	// What Claude may cost them in a month, when it isn't the usual.
+	limit int64
 }
 
 type usage struct {
@@ -217,15 +219,13 @@ func (s *Server) plan(ctx context.Context, db rower, uid string) (plan, error) {
 	if err != nil && !none {
 		return p, err
 	}
+	var free *time.Time
+	if err := db.QueryRow(ctx, `select free_until, coalesce(monthly_micros, 0) from users where id = $1`, uid).Scan(&free, &p.limit); err != nil {
+		return p, err
+	}
 	// Someone who was given a plan has all of it, also while trying out Apple's test purchases.
-	if none || p.sandbox {
-		var free *time.Time
-		if err := db.QueryRow(ctx, `select free_until from users where id = $1`, uid).Scan(&free); err != nil {
-			return p, err
-		}
-		if free != nil && s.now().Before(*free) {
-			return plan{Source: "free", ValidUntil: free}, nil
-		}
+	if (none || p.sandbox) && free != nil && s.now().Before(*free) {
+		return plan{Source: "free", ValidUntil: free, limit: p.limit}, nil
 	}
 	if none {
 		return plan{Source: "trial"}, nil
@@ -242,6 +242,9 @@ func (s *Server) plan(ctx context.Context, db rower, uid string) (plan, error) {
 func (s *Server) budget(p plan) int64 {
 	if p.Source == "trial" || (p.sandbox && !p.friend) {
 		return s.cfg.Claude.TrialMicros
+	}
+	if p.limit > 0 {
+		return p.limit
 	}
 	return s.cfg.Claude.MonthlyMicros
 }

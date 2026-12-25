@@ -76,7 +76,7 @@ func (s *Server) suspects(ctx context.Context) ([]reason, error) {
 				) g using (network) where u.created_at > now() - interval '7 days' and (u.reviewed_at is null or g.newest > u.reviewed_at)
 			union all
 			select g.user_id, 'fast', count(*) from usage_days g join users u on u.id = g.user_id
-				where g.day > $1::date - 30 and g.cost_micros * 2 >= $2 and (u.reviewed_at is null or g.day > (u.reviewed_at at time zone 'UTC')::date)
+				where g.day > $1::date - 30 and g.cost_micros * 2 >= coalesce(u.monthly_micros, $2) and (u.reviewed_at is null or g.day > (u.reviewed_at at time zone 'UTC')::date)
 				group by 1, 2
 		)
 		select why.user_id, coalesce(u.email, ''), why.kind, why.n from why join users u on u.id = why.user_id
