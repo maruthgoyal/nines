@@ -39,7 +39,7 @@ An Anthropic key is never needed here. The tests use the scripted coach, and the
 
 ## Good to know
 
-- Builds are marked for internal testing only. Remove `testFlightInternalTestingOnly` from
-  `Config/ExportOptions.plist` before inviting outside testers or going to the App Store.
+- A build only reaches the internal group by itself. Outside testers get one after Apple's look at it and only if
+  someone adds it to their group. What to fill in is in `docs/FRIENDS.md`.
 - TestFlight builds stop opening after 90 days, so send a fresh one before then.
 - A new capability has to be added in `project.yml` and also turned on for the app ID at Apple.
