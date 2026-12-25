@@ -629,7 +629,7 @@ enum MovementLibrary {
         Movement(id: "childs-pose", name: "Child's pose", aliases: ["Childs pose"], primary: [.lats, .lowerBack], secondary: [.glutes],
                  steps: ["Sit your hips back onto your heels.", "Reach your arms long and let your chest sink.", "Slow breaths into your back."],
                  props: [.mat], keys: breathing(pose { p in
-                     p.pelvis = V3(0, 0.247, -0.461); p.pitch = 47; p.spine = 68; p.neck = -20
+                     p.pelvis = V3(0, 0.247, -0.461); p.pitch = 47; p.spine = 68; p.neck = -26
                      p.feet { s in Limb(at: V3(0.1 * s, 0.055, -0.5), bend: V3(0.35 * s, -0.25, 1), pitch: 166) }
                      p.hands { p, s in Limb(at: V3(0.17 * s, 0.035, 0.565), bend: V3(1 * s, 0.5, 0), aim: V3(0, -0.05, 1)) }
                  }), view: 70),
