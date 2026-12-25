@@ -12,14 +12,13 @@ struct PlanView: View {
                     if let p = app.store.plan {
                         week
                         VStack(alignment: .leading, spacing: Space.xxl) {
+                            FoodPlanCard()
                             VStack(alignment: .leading, spacing: Space.s) {
-                                Text(p.title).display(28).fixedSize(horizontal: false, vertical: true)
-                                Text(p.summary).foregroundStyle(.inkSoft)
+                                Text(p.title.label()).display(28).fixedSize(horizontal: false, vertical: true)
+                                Folded(p.summary, Limit.summary).foregroundStyle(.inkSoft)
                             }
                             if !p.workouts.isEmpty { workouts(p.workouts) }
-                            if let n = p.nutrition { nutrition(n) }
                             if !app.store.profile.goals.isEmpty { goals }
-                            if app.store.mealPlan == nil { NoMealPlan() }
                             history
                             Button("Change something") { app.ask("I'd like to change ") }.buttonStyle(.quiet)
                         }
@@ -40,7 +39,7 @@ struct PlanView: View {
             .navigationDestination(for: Workout.self) { WorkoutDetail(id: $0.id) }
             .confirmationDialog("Go back to this plan?", isPresented: Binding(get: { restoring != nil }, set: { if !$0 { restoring = nil } }), titleVisibility: .visible, presenting: restoring) { v in
                 Button("Use this plan") { try? app.store.restorePlan(v.id, byHand: true) }
-            } message: { v in Text("Before: \(v.reason). What you've logged stays as it is.") }
+            } message: { v in Text("Before: \(v.reason.glance(Limit.summary) ?? "a change your coach made"). What you've logged stays as it is.") }
         }
     }
 
@@ -49,15 +48,15 @@ struct PlanView: View {
         let recent = app.store.planVersions.last.flatMap { $0.date > .now.addingTimeInterval(-7 * 86400) ? $0.reason : nil }
         return VStack(alignment: .leading, spacing: Space.l) {
             ScreenTitle("Next seven days").padding(.horizontal, Space.page)
-            if let recent { CoachTexts(texts: [recent]).padding(.horizontal, Space.l) }
+            MealsRow().padding(.horizontal, Space.page)
+            if let recent = recent?.glance(Limit.summary) { CoachTexts(texts: [recent]).padding(.horizontal, Space.l) }
             VStack(spacing: 1) { ForEach(1..<8, id: \.self) { day(Day.today.adding($0)) } }
-            MealsRow()
         }
     }
 
     @ViewBuilder private func day(_ d: Day) -> some View {
         let p = app.store.pieces(on: d), w = p.lazy.compactMap { $0.commitment.workoutID }.compactMap(app.store.workout).first
-        let name = w?.title ?? (p.isEmpty ? "Nothing due" : p.first { $0.commitment.isWorkout }?.commitment.title ?? "Rest from training")
+        let name = w?.title.label() ?? (p.isEmpty ? "Nothing due" : p.first { $0.commitment.isWorkout }?.commitment.title.label() ?? "Rest from training")
         let detail = (p.isEmpty ? "A day off" : "\(p.count) promise\(p.count == 1 ? "" : "s")") + (app.store.isChanged(d) ? ", changed by coach" : "")
         let big = type >= .accessibility1
         let row = HStack(alignment: big ? .top : .center, spacing: Space.l) {
@@ -83,8 +82,8 @@ struct PlanView: View {
                     HStack(spacing: Space.m) {
                         SmallCabin(cabin: Session(workout: w).cabin).frame(width: 48, height: 48)
                         VStack(alignment: .leading, spacing: Space.xs) {
-                            Text(w.title).font(.ui(.headline))
-                            Text([w.minutes.map { "\($0) min" }, w.focus].compactMap { $0 }.joined(separator: ", ")).font(.ui(.subheadline)).foregroundStyle(.inkSoft)
+                            Text(w.title.label()).font(.ui(.headline))
+                            Text([w.minutes.map { "\($0) min" }, w.focus?.glance(Limit.line)].compactMap { $0 }.joined(separator: ", ")).font(.ui(.subheadline)).foregroundStyle(.inkSoft)
                         }
                         Spacer()
                         Image(systemName: "chevron.right").font(.ui(.subheadline, .semibold)).foregroundStyle(.inkFaint)
@@ -93,45 +92,6 @@ struct PlanView: View {
                 }
                 .buttonStyle(.plain)
             }
-        }
-    }
-
-    private func nutrition(_ n: NutritionPlan) -> some View {
-        VStack(alignment: .leading, spacing: Space.m) {
-            SectionTitle("Food")
-            VStack(alignment: .leading, spacing: Space.l) {
-                Text(n.summary)
-                if !n.targets.isEmpty {
-                    VStack(spacing: Space.s) {
-                        ForEach(n.targets) { t in
-                            HStack { Text(t.label).foregroundStyle(.inkSoft); Spacer(); Text(Self.target(t)).font(.ui(.headline)).monospacedDigit() }
-                        }
-                    }
-                }
-                if !n.guidelines.isEmpty {
-                    VStack(alignment: .leading, spacing: Space.s) {
-                        ForEach(n.guidelines, id: \.self) { g in
-                            HStack(alignment: .firstTextBaseline, spacing: Space.m) { Circle().fill(Color.inkSoft).frame(width: 5, height: 5).alignmentGuide(.firstTextBaseline) { $0[.bottom] + 3 }; Text(g) }
-                        }
-                    }
-                }
-                ForEach(n.meals) { m in
-                    VStack(alignment: .leading, spacing: Space.hair) {
-                        Text(m.title).font(.ui(.subheadline, .semibold))
-                        if let d = m.detail { Text(d).font(.ui(.subheadline)).foregroundStyle(.inkSoft) }
-                    }
-                }
-            }
-            .card()
-        }
-    }
-
-    static func target(_ t: NutritionPlan.Target) -> String {
-        switch (t.min, t.max) {
-        case (let a?, let b?): "\(Fmt.number(a))–\(Fmt.number(b)) \(t.unit)"
-        case (let a?, nil): "\(Fmt.number(a)) \(t.unit) or more"
-        case (nil, let b?): "up to \(Fmt.number(b)) \(t.unit)"
-        default: "–"
         }
     }
 
@@ -159,7 +119,7 @@ struct PlanView: View {
                     ForEach(Array(v)) { v in
                         HStack {
                             VStack(alignment: .leading, spacing: Space.hair) {
-                                Text(v.reason).font(.ui(.subheadline, .medium))
+                                Folded(v.reason, Limit.summary, instead: "Changed the plan").font(.ui(.subheadline, .medium))
                                 Text(v.date.formatted(.dateTime.day().month().hour().minute())).font(.ui(.footnote)).foregroundStyle(.inkSoft)
                             }
                             Spacer()
@@ -184,13 +144,13 @@ struct WorkoutDetail: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.xxl) {
                     VStack(alignment: .leading, spacing: Space.xs) {
-                        Text(w.title).display(30)
-                        Text([w.minutes.map { "\($0) min" }, w.focus].compactMap { $0 }.joined(separator: ", ")).foregroundStyle(.inkSoft)
+                        Text(w.title.label()).display(30)
+                        Text([w.minutes.map { "\($0) min" }, w.focus?.glance(Limit.line)].compactMap { $0 }.joined(separator: ", ")).foregroundStyle(.inkSoft)
                     }
                     .padding(.horizontal, Space.xs)
                     ForEach(w.blocks) { b in
                         VStack(alignment: .leading, spacing: Space.m) {
-                            SectionTitle(b.title, detail: b.alternate ? "Alternate sets" : nil)
+                            SectionTitle(b.title.label(), detail: b.alternate ? "Alternate sets" : nil)
                             VStack(spacing: 0) {
                                 ForEach(Array(b.exercises.enumerated()), id: \.element.id) { i, e in
                                     if i > 0 { Divider().padding(.leading, Space.l) }
@@ -205,7 +165,7 @@ struct WorkoutDetail: View {
             }
             .onCanvas()
             .safeAreaInset(edge: .bottom) { Button("Start workout") { app.start(w) }.buttonStyle(.cloth(app.store.commitments.first { $0.workoutID == w.id }?.cloth ?? .teal)).padding(.horizontal, Space.page).padding(.bottom, Space.s) }
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Change this workout", systemImage: "square.and.pencil") { app.ask("In \(w.title), I'd like to ") } } }
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Change this workout", systemImage: "square.and.pencil") { app.ask("In \(w.title.label()), I'd like to ") } } }
         }
     }
 
@@ -213,7 +173,7 @@ struct WorkoutDetail: View {
         Button { app.sheet = .movement(app.store.demo(e)?.id ?? e.name) } label: {
             HStack {
                 VStack(alignment: .leading, spacing: Space.hair) {
-                    Text(e.name).font(.ui(.headline))
+                    Text(e.name.label()).font(.ui(.headline))
                     Text(e.shape).font(.ui(.subheadline)).foregroundStyle(.inkSoft).monospacedDigit()
                 }
                 Spacer()

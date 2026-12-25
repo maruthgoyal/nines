@@ -107,7 +107,7 @@ struct MealPlanCard: View {
                 WeekCloth(plan: p, seam: 1.8, wobble: 4).frame(height: 132).background(Color.canvas)
                 VStack(alignment: .leading, spacing: Space.m) {
                     VStack(alignment: .leading, spacing: Space.hair) {
-                        Text(p.title).display(22)
+                        Text(p.title.label()).display(22)
                         Text(p.shape).font(.ui(.subheadline)).foregroundStyle(.inkSoft)
                         if !FoodNotes.isEmpty(check, p) {
                             Button { app.sheet = .meals(id) } label: { FoodNotes(plan: p, check: check).frame(minHeight: 32).contentShape(.rect) }.buttonStyle(.plain).padding(.top, Space.xs).accessibilityHint("Shows which").accessibilityIdentifier("plan-notes")
@@ -122,7 +122,8 @@ struct MealPlanCard: View {
                             else { Button("Use it") { do { try app.store.useMeals(id); Haptics.success(); app.coach.notify("They tapped Use it on \(p.title), so that's their meal plan now. If they cook ahead and it has no prep session yet, set one up. Then one short text.") } catch { problem = error.localizedDescription } }.buttonStyle(SolidButton(height: 50)).accessibilityIdentifier("use-meals") }
                             Button("Look first") { app.sheet = .meals(id) }.buttonStyle(QuietButton(height: 50))
                         }
-                    } else { Button(p.state == .active ? "See it" : "Look back") { app.sheet = .meals(id) }.buttonStyle(QuietButton(height: 50)) }
+                    } else if p.state == .active { Button("Open meals") { app.sheet = .meals(id) }.buttonStyle(SolidButton(height: 50)) }
+                    else { Button("Look back") { app.sheet = .meals(id) }.buttonStyle(QuietButton(height: 50)) }
                     if let problem { Text(problem).font(.ui(.footnote)).foregroundStyle(.inkSoft) }
                 }
                 .padding(Space.l)

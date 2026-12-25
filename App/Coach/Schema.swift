@@ -2,8 +2,8 @@ import Foundation
 
 /// Small builder for JSON Schema, in a fixed order so the cached prompt prefix never shifts.
 enum S {
-    static func string(_ d: String? = nil, oneOf: [String]? = nil) -> JSON {
-        .obj(["type": "string", "description": d.map(JSON.string), "enum": oneOf.map { .array($0.map(JSON.string)) }])
+    static func string(_ d: String? = nil, oneOf: [String]? = nil, limit: Int? = nil) -> JSON {
+        .obj(["type": "string", "description": d.map(JSON.string), "enum": oneOf.map { .array($0.map(JSON.string)) }, "maxLength": limit.map { .num($0) }])
     }
     static func number(_ d: String? = nil, min: Double? = nil, max: Double? = nil) -> JSON {
         .obj(["type": "number", "description": d.map(JSON.string), "minimum": min.map { .num($0) }, "maximum": max.map { .num($0) }])
@@ -12,8 +12,8 @@ enum S {
         .obj(["type": "integer", "description": d.map(JSON.string), "minimum": min.map { .num($0) }, "maximum": max.map { .num($0) }])
     }
     static func bool(_ d: String? = nil) -> JSON { .obj(["type": "boolean", "description": d.map(JSON.string)]) }
-    static func array(_ items: JSON, _ d: String? = nil, min: Int? = nil) -> JSON {
-        .obj(["type": "array", "description": d.map(JSON.string), "items": items, "minItems": min.map { .num($0) }])
+    static func array(_ items: JSON, _ d: String? = nil, min: Int? = nil, max: Int? = nil) -> JSON {
+        .obj(["type": "array", "description": d.map(JSON.string), "items": items, "minItems": min.map { .num($0) }, "maxItems": max.map { .num($0) }])
     }
     static func object(_ properties: KeyValuePairs<String, JSON>, required: [String] = [], _ d: String? = nil) -> JSON {
         .obj(["type": "object", "description": d.map(JSON.string),
@@ -21,6 +21,20 @@ enum S {
               "required": .array(required.map(JSON.string)), "additionalProperties": false])
     }
     static func map(_ d: String) -> JSON { ["type": "object", "description": .string(d), "additionalProperties": ["type": "number"]] }
+
+    /// Text that's too long for its place on screen, and lists with too many rows. Every one of them, so they can be fixed in one go.
+    static func tooLong(_ value: JSON, against schema: JSON, at path: String = "input", unless isOld: (String) -> Bool) -> [String] {
+        if let s = value.string, let max = schema["maxLength"]?.int {
+            return s.count > max && !isOld(s) ? ["\(path) is \(s.count) characters, and there's room for \(max)"] : []
+        }
+        if let a = value.array {
+            var out = a.enumerated().flatMap { tooLong($1, against: schema["items"] ?? [:], at: "\(path)[\($0)]", unless: isOld) }
+            if let max = schema["maxItems"]?.int, a.count > max { out.append("\(path) has \(a.count) items, and there's room for \(max)") }
+            return out
+        }
+        let props = schema["properties"]?.members ?? []
+        return (value.members ?? []).flatMap { m in props.first { $0.key == m.key }.map { tooLong(m.value, against: $0.value, at: "\(path).\(m.key)", unless: isOld) } ?? [] }
+    }
 
     /// Tool input streams in unvalidated, so everything is checked here before anything runs.
     static func problems(_ value: JSON, against schema: JSON, at path: String = "input") -> [String] {

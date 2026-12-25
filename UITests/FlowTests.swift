@@ -791,8 +791,54 @@ final class FlowTests: XCTestCase {
         // A label to read doesn't stand in the way, and shows which one.
         button("plan-notes").tap(); see(text("Whole wheat bread")); snap("meals-look-labels"); button("Close").tap()
         button("Look first").tap(); see(text("This week's food")); snap("meals-look"); button("Close").tap()
-        see(use).tap(); see(button("See it"), 20).tap()
+        see(use).tap(); see(button("Open meals"), 20); XCTAssertFalse(button("Look first").exists); snap("meals-accepted"); button("Open meals").tap()
         see(button("groceries")); snap("meals-week")
+    }
+
+    private var largeText: Bool { UIScreen.main.traitCollection.preferredContentSizeCategory.isAccessibilityCategory }
+    /// In the top half at ordinary text sizes. Cards grow with larger text, but all of it still has to be clear of the tab bar.
+    private func seenWithoutScrolling(_ e: XCUIElement, line: UInt = #line) {
+        let end = largeText ? button("tab-plan").frame.minY : app.windows.firstMatch.frame.height * 0.45
+        XCTAssertLessThan(e.frame.maxY, end, "Meals should be seen without scrolling", line: line)
+    }
+
+    /// The food plan on Plan is a glance, however much the coach once wrote.
+    func testALongFoodPlanStaysShortOnPlan() {
+        launch("plan", demo: "main", ["-long", "1"])
+        let meals = see(button("plan-meals"))
+        snap("plan-long-top"); seenWithoutScrolling(meals)
+        let card = app.descendants(matching: .any)["food-card"].firstMatch, details = button("food-details")
+        scroll(to: details); snap("plan-long-food")
+        if !largeText { XCTAssertLessThan(card.frame.height, 290, "The food card is meant to be a glance") }
+        XCTAssertFalse(app.descendants(matching: .any)["food-summary"].exists, "No sentence of it fits, so none is shown")
+        details.tap(); see(text("This is a high-protein")); snap("food-details-long")
+        let note = button("guideline-2"); scroll(to: note); XCTAssertEqual(note.label, "Note 3"); XCTAssertFalse(text("Plan the weekend before").exists); snap("food-details-folded")
+        note.tap(); see(text("Plan the weekend before")); app.swipeUp(velocity: .slow); snap("food-details-open")
+        scroll(to: button("change-food")); snap("food-details-end"); button("change-food").tap()
+        let field = see(app.descendants(matching: .any)["composer"].firstMatch); XCTAssertEqual(field.value as? String, "change my food plan: ")
+    }
+
+    func testTheFoodCardAndItsDetails() {
+        self.meals("active", "plan", ["-avoid", "nuts, kiwi"])
+        XCTAssertTrue(see(button("meals")).isHittable); snap("plan-meals-top")
+        scroll(to: button("food-details")); see(text("Protein first")); snap("plan-food"); button("food-details").tap()
+        see(text("Avoid")); XCTAssertTrue(text("Nuts").exists); snap("food-details")
+        XCTAssertFalse(text("Meals that fit").exists, "Meals has the real ones")
+        button("Back").tap(); see(button("food-details"))
+    }
+
+    /// Three ways to the week's food, each without looking for it.
+    func testMealsAreEasyToFind() {
+        self.meals("active", "plan")
+        let row = see(button("meals"))
+        XCTAssertTrue(row.isHittable); seenWithoutScrolling(row); XCTAssertEqual(row.frame.minX, 20, accuracy: 1)
+        row.tap(); see(button("groceries")); button("Back").tap()
+        button("tab-today").tap()
+        let link = button("today-meals"); scroll(to: link); snap("today-meals-link")
+        XCTAssertGreaterThanOrEqual(link.frame.height, 44); XCTAssertGreaterThanOrEqual(link.frame.width, 44)
+        link.tap(); see(button("groceries")); button("Close").tap()
+        // Without a plan the same place offers one.
+        launch("plan"); see(text("No plan yet")); snap("plan-no-meals"); button("plan-meals").tap(); see(text("allergies"), 30)
     }
 
     func testEatingAPlannedMeal() {

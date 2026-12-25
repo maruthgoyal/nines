@@ -711,6 +711,18 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(store.chat.map(\.text), ["you there?", "ok"])
     }
 
+    /// A tool turned the coach down and it went quiet. They asked for something, so they hear about it.
+    func testATurnedDownCoachNeverLeavesThemWithNothing() async throws {
+        let long = JSON.string(LongText.words(300)), refused = tool("set_nutrition", ["nutrition": ["summary": long]])
+        let (store, coach, _) = try make([.success(.init(content: [refused], stopReason: "tool_use")), .success(.init(content: [], stopReason: "end_turn"))])
+        coach.send("sort my food out"); await coach.settle()
+        XCTAssertEqual(store.chat.map(\.role), [.user, .notice])
+        // If it keeps trying, the third goes in and that's what they get.
+        let (other, second, _) = try make((1...3).map { _ in .success(.init(content: [refused], stopReason: "tool_use")) } + [.success(.init(content: [text("done")], stopReason: "end_turn"))])
+        second.send("sort my food out"); await second.settle()
+        XCTAssertEqual(other.plan?.nutrition?.summary, LongText.words(300)); XCTAssertEqual(other.chat.last?.text, "done")
+    }
+
     func testFailureCanBeRetriedWithoutLosingTheMessage() async throws {
         let (store, coach, script) = try make([.failure(URLError(.notConnectedToInternet)), .success(.init(content: [text("Back.")], stopReason: "end_turn"))])
         coach.send("hey")

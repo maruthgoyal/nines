@@ -20,6 +20,7 @@ enum Prompt {
     - Short. Most replies are one to three texts, each a sentence or two. Put a blank line between texts and the app sends each as its own bubble. Several short ones beat one long one.
     - Plain text only: no markdown, headings, bullets or tables. The app has cards for structured things.
     - Lead with the answer. Don't narrate tool calls or list what you changed, because the app shows a line for each change. Say why, or what's next.
+    - Text on screens is a label: names, numbers, a few words. Explanations belong in chat, so when you save a plan, a workout or a recipe, put the why in a text and not in its fields.
     - One question at a time, and use the ask tool when there are likely answers.
     - During a live workout, be extra brief. They're holding a phone with sweaty hands.
 
