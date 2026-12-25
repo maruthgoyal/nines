@@ -50,7 +50,7 @@ final class BadNetwork: URLProtocol {
             client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
         case "busy": fail(529, "overloaded_error", "Your coach is swamped right now. Try again in a minute.")
         case "signedout": fail(401, "authentication_error", "Sign in again.")
-        case "trialover": fail(402, "plan_needed", "That's the end of the free trial. Pick a plan to keep going.")
+        case "trialover": fail(402, "plan_needed", "The free trial on this phone is used up. Pick a plan to keep going.")
         case "monthover": fail(402, "budget_reached", "Your coach has done all it can this month. It's back on January 1.")
         case "refusal":
             head(200); body(start + event(#"{"type":"message_delta","delta":{"stop_reason":"refusal"},"usage":{"output_tokens":1}}"#) + event(#"{"type":"message_stop"}"#))

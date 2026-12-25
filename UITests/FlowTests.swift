@@ -610,7 +610,7 @@ final class FlowTests: XCTestCase {
         launch(demo: nil, ["-mode", "live", "-filled", "1", "-screen", "coach", "-cloud", "out", "-net", "trialover"], store: "uitest-filled")
         let box = see(app.descendants(matching: .any)["composer"].firstMatch)
         box.tap(); box.typeText("What now?"); send()
-        see(text("end of the free trial"), 20); snap("trial-over")
+        see(text("free trial on this phone is used up"), 20); snap("trial-over")
         see(button("See plans")).tap(); see(text("Keep your coach")); see(button("Go yearly for $179.99")); snap("plans")
         XCTAssertTrue(button("Restore purchases").exists); XCTAssertTrue(button("Have a code?").exists)
     }
