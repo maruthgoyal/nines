@@ -374,6 +374,7 @@ final class AppModel {
     func tick() {
         guard let t = store.activeSession?.timer, t.kind != .count, t.pausedRemaining == nil, t.endsAt <= .now else { return }
         let late = Date.now.timeIntervalSince(t.endsAt) > 2
+        if !isInFront { reminders.timerRang() }
         if (try? store.updateSession({ $0.settle() })) ?? nil != nil, !late {
             Haptics.success()
             if store.prefs.sounds { Sound.timer.play() }

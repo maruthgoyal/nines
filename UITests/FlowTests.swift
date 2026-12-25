@@ -465,6 +465,22 @@ final class FlowTests: XCTestCase {
         see(button("all-exercises")); snap("after-alert")
     }
 
+    /// Once they've gone on, the alert for the rest before has nothing left to say.
+    func testAnOldRestAlertLeavesTheLockScreen() {
+        turnOnNotifications()
+        launch("session-rest", ["-rest", "25"])
+        see(button("Skip rest"))
+        XCUIDevice.shared.press(.home)
+        // Its banner says what's next, and that's how to tell it from alerts other tests left behind.
+        let banner = see(home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@ AND NOT label CONTAINS[c] ' ago'", "Rest's up, ")).firstMatch, 150)
+        let words = "Rest's up, " + (banner.label.components(separatedBy: "Rest's up, ").last ?? "").prefix(12)
+        let alert = home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", words)).firstMatch
+        sleep(8); pullDownLockScreen()
+        see(alert); snap("rest-alert-kept")
+        press("Missed", then: "Bodyweight squat")
+        XCTAssertTrue(alert.goesAway(within: 5), "The old alert is still on the Lock Screen"); snap("rest-alert-gone")
+    }
+
     /// Pulls the Lock Screen down over whatever is showing.
     private func pullDownLockScreen() {
         home.coordinate(withNormalizedOffset: .init(dx: 0.2, dy: 0.001)).press(forDuration: 0.1, thenDragTo: home.coordinate(withNormalizedOffset: .init(dx: 0.2, dy: 0.8)))

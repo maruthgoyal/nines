@@ -223,7 +223,29 @@ struct PageButton: View {
 struct BackButton: View {
     var run: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
-    var body: some View { PageButton("Back", "chevron.left", edge: .leading) { if let run { run() } else { dismiss() } } }
+    var body: some View { PageButton("Back", "chevron.left", edge: .leading) { if let run { run() } else { dismiss() } }.background { SwipeBack().accessibilityHidden(true) } }
+}
+
+/// iOS drops the swipe back from the left edge on a page that hides its bar, as every page with its own chevron does. This keeps it.
+private struct SwipeBack: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> Finder { Finder() }
+    func updateUIViewController(_ c: Finder, context: Context) {}
+
+    final class Finder: UIViewController {
+        private static let edge = Edge()
+        override func viewDidLoad() { super.viewDidLoad(); view.isUserInteractionEnabled = false }
+        override func viewDidAppear(_ animated: Bool) { super.viewDidAppear(animated); navigationController?.interactivePopGestureRecognizer?.delegate = Self.edge }
+    }
+
+    final class Edge: NSObject, UIGestureRecognizerDelegate {
+        // On the first page there's nothing to go back to, and trying locks the stack up. The same goes for one that's still moving.
+        func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+            guard let nav = g.view?.next as? UINavigationController else { return false }
+            return nav.viewControllers.count > 1 && nav.transitionCoordinator == nil
+        }
+        // A list or a button under the finger waits for it.
+        func gestureRecognizer(_ g: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool { true }
+    }
 }
 
 /// Top right of anything that's laid over the app.

@@ -129,6 +129,8 @@ struct ChatView: View {
         }
         // It comes after the reply, and with the keyboard up the chat wouldn't move for it.
         .onChange(of: nearlyOut) { if nearlyOut, following { position.scrollTo(edge: .bottom) } }
+        // It takes the place of the answers they tapped, and "Try again" would stay behind the message box.
+        .onChange(of: app.coach.failure) { if app.coach.failure != nil, following { position.scrollTo(edge: .bottom) } }
         // Each reply uses some of the trial, and they should hear about it before it's gone.
         .onChange(of: app.coach.isWorking) { _, working in
             if !working, !app.store.isDemo, !app.cloud.isExpired, app.cloud.me?.plan.isPaid == false { Task { try? await app.cloud.refresh() } }

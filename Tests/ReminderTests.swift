@@ -93,6 +93,11 @@ final class ReminderTests: XCTestCase {
         stays = await left { $0.mark($0.current!.id, .done); $0.startRest(seconds: 60) }; XCTAssertFalse(stays, "The set is done and the next rest runs")
         XCTAssertNotNil(center.booked["timer"], "The new rest still rings")
         stays = await left { $0.mark($0.current!.id, .done); $0.timer = nil; $0.startHold() }; XCTAssertFalse(stays, "The next set has started")
+        // The app is still awake with the phone locked, and its own clock settles the rest a moment after the alert.
+        s = over
+        reminders.timerRang()
+        stays = await left { XCTAssertEqual($0.settle(), .rest) }; XCTAssertTrue(stays, "It rang this second, and they haven't seen it")
+        stays = await left { $0.mark($0.current!.id, .done) }; XCTAssertFalse(stays, "Now they've gone on")
         center.shown = ["timer"]; reminders.syncTimer(nil); await reminders.settle()
         XCTAssertEqual(center.shown, [], "The workout is over")
     }
