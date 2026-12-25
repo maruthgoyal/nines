@@ -818,6 +818,28 @@ final class FlowTests: XCTestCase {
         let field = see(app.descendants(matching: .any)["composer"].firstMatch); XCTAssertEqual(field.value as? String, "change my food plan: ")
     }
 
+    /// Every screen with the coach's words on it, with each of them at its limit and as long as they once got.
+    /// Buttons stay on the screen and can be tapped, and what makes food safe is there to the last word.
+    func testEveryScreenHoldsLongText() {
+        for w in ["limits", "old"] {
+            func open(_ screen: String, _ extra: [String] = []) { launch(screen, demo: "main", ["-wordy", w] + extra) }
+            let hot = "It's ready when the middle reads 165°F."
+            open("today", ["-meals", "active"]); see(button("start-workout")); snap("wordy-\(w)-today")
+            let ate = button("ate-it"); scroll(to: ate); XCTAssertTrue(ate.isHittable); snap("wordy-\(w)-today-meal")
+            button("tab-progress").tap(); sleep(1); snap("wordy-\(w)-quilt")
+            button("tab-plan").tap(); see(button("meals")); snap("wordy-\(w)-plan"); button("meals").tap(); see(button("groceries")); snap("wordy-\(w)-meals")
+            let recipe = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'recipe-'")).firstMatch
+            scroll(to: recipe); recipe.tap(); see(text("How")); scroll(to: text(hot)); snap("wordy-\(w)-recipe")
+            open("plan"); let details = button("food-details"); scroll(to: details); snap("wordy-\(w)-plan-food")
+            open("settings"); scroll(to: text("What your coach remembers")); snap("wordy-\(w)-settings")
+            open("session", ["-sets", "4"]); XCTAssertTrue(see(button("set-done")).isHittable); snap("wordy-\(w)-session")
+            button("all-exercises").tap(); sleep(1); snap("wordy-\(w)-exercises")
+            open("session-rest"); sleep(2); snap("wordy-\(w)-rest")
+            open("plan", ["-meals", "prep"]); see(button("meals")).tap(); scroll(to: button("prep")); button("prep").tap()
+            see(app.staticTexts["prep-step"].firstMatch); see(text(hot)); snap("wordy-\(w)-prep")
+        }
+    }
+
     func testTheFoodCardAndItsDetails() {
         self.meals("active", "plan", ["-avoid", "nuts, kiwi"])
         XCTAssertTrue(see(button("meals")).isHittable); snap("plan-meals-top")

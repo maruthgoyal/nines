@@ -110,4 +110,22 @@ final class ScreenTextTests: XCTestCase {
         XCTAssertEqual(t?["properties"]?["summary"]?["maxLength"]?.int, Limit.summary); XCTAssertEqual(t?["properties"]?["guidelines"]?["maxItems"]?.int, 3)
         XCTAssertTrue(Prompt.system.contains("Text on screens is a label"))
     }
+
+    /// iOS turns down a Lock Screen card over 4 KB, and a cut cooking step has to say there's more.
+    func testLongTextStillFitsTheLockScreen() async throws {
+        for atLimits in [true, false] {
+            for (n, j) in [("suggest_meals", DemoMeals.week(from: Day.today.adding(1)))] { _ = await call(n, j) }
+            await DemoMeals.fill(store, "prep"); LongText.fillAll(store, atLimits: atLimits)
+            let p = try XCTUnwrap(store.mealPlan), s = try XCTUnwrap(p.prep.first), card = PrepActivityController.state(s, in: p)
+            XCTAssertLessThan(try JSONEncoder().encode(card).count, 4000); XCTAssertLessThanOrEqual(card.title.count, Limit.line)
+            XCTAssertEqual(card.position.hasSuffix("more in the app"), !atLimits, card.position)
+            let w = Session(workout: store.plan!.workouts[0]), live = LiveActivityController.state(w)
+            XCTAssertLessThan(try JSONEncoder().encode(live).count, 4000); XCTAssertLessThanOrEqual(live.exercise.count, Limit.exercise)
+        }
+    }
+
+    func testTheOneTemperature() {
+        XCTAssertTrue("165°F in the middle.".isOnly165)
+        XCTAssertFalse("Chicken 165°F, salmon 145°F.".isOnly165); XCTAssertFalse("The salmon flakes.".isOnly165)
+    }
 }

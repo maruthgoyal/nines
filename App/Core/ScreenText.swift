@@ -24,6 +24,9 @@ extension String {
         return out
     }
 
+    /// 165 is the one temperature in it, so it can stand there by itself.
+    var isOnly165: Bool { Set(split { !$0.isNumber }.filter { $0.count > 2 }) == ["165"] }
+
     /// For a name, which has to say something: its first sentence or part of one, or as many whole words as fit.
     func label(_ limit: Int = Limit.exercise) -> String {
         if let s = glance(limit) { return s }

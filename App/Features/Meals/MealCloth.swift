@@ -156,7 +156,7 @@ struct RecipeSuggestion: View {
                 HStack(spacing: Space.m) {
                     RoundedRectangle(cornerRadius: 3).fill(Color.raised).frame(width: 56, height: 56)
                     Button { app.sheet = .meals(plan) } label: {
-                        VStack(alignment: .leading, spacing: Space.hair) { Text(r.title).display(19).multilineTextAlignment(.leading); Text(r.facts).font(.ui(.footnote)).foregroundStyle(.inkSoft) }.frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
+                        VStack(alignment: .leading, spacing: Space.hair) { Text(r.title.label()).display(19).multilineTextAlignment(.leading); Text(r.facts).font(.ui(.footnote)).foregroundStyle(.inkSoft) }.frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
                     }
                     .buttonStyle(.plain)
                     if no != nil { EmptyView() } else if p.state == .suggested { Button("Add it") { add(p, r) }.buttonStyle(SolidButton(height: 46)).fixedSize() } else { Text("Added").foregroundStyle(.inkSoft) }

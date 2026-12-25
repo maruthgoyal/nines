@@ -15,6 +15,7 @@ struct PlanView: View {
                             FoodPlanCard()
                             VStack(alignment: .leading, spacing: Space.s) {
                                 Text(p.title.label()).display(28).fixedSize(horizontal: false, vertical: true)
+                                WholeName(p.title)
                                 Folded(p.summary, Limit.summary).foregroundStyle(.inkSoft)
                             }
                             if !p.workouts.isEmpty { workouts(p.workouts) }
@@ -145,7 +146,9 @@ struct WorkoutDetail: View {
                 VStack(alignment: .leading, spacing: Space.xxl) {
                     VStack(alignment: .leading, spacing: Space.xs) {
                         Text(w.title.label()).display(30)
+                        WholeName(w.title)
                         Text([w.minutes.map { "\($0) min" }, w.focus?.glance(Limit.line)].compactMap { $0 }.joined(separator: ", ")).foregroundStyle(.inkSoft)
+                        if let f = w.focus, f.count > Limit.line { Folded(f, Limit.line).font(.ui(.subheadline)).foregroundStyle(.inkSoft) }
                     }
                     .padding(.horizontal, Space.xs)
                     ForEach(w.blocks) { b in

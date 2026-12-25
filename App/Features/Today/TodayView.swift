@@ -151,7 +151,7 @@ private struct FoodRow: View {
         HStack(spacing: Space.m) {
             if let a = food.attachmentID { AttachmentThumb(attachment: Attachment(id: a, kind: .image, name: food.title, mime: "image/jpeg"), size: 44) }
             VStack(alignment: .leading, spacing: Space.hair) {
-                Text(food.title).font(.ui(.subheadline, .medium))
+                Text(food.title.label()).font(.ui(.subheadline, .medium))
                 Text([food.nutrients["kcal"].map { "\(food.estimated ? "about " : "")\(Fmt.number($0.rounded())) kcal" }, food.nutrients["protein_g"].map { "\(Fmt.number($0.rounded())) g protein" }].compactMap { $0 }.joined(separator: ", "))
                     .font(.ui(.footnote)).foregroundStyle(.inkSoft).monospacedDigit()
             }

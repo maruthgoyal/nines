@@ -170,7 +170,7 @@ struct Toolbox {
         "title": S.string("e.g. Warm-up, Main lift, Finisher", limit: Limit.name),
         "role": S.string("warmup, main, cooldown, or your own word."),
         "alternate": S.bool("true rotates through the exercises set by set: supersets, circuits."),
-        "note": S.string(limit: Limit.step),
+        "note": S.string(limit: Limit.line),
         "exercises": S.array(exercise, min: 1),
     ], required: ["title", "role", "exercises"])
 
@@ -446,7 +446,7 @@ struct Toolbox {
                     "op": S.string(oneOf: ["replace_exercise", "add_exercise", "remove_exercise", "move_exercise", "set_sets", "add_block", "remove_block", "update_block", "replace_all"]),
                     "exercise_id": S.string(), "block_id": S.string(), "after_exercise_id": S.string(), "position": S.integer("From 0.", min: 0),
                     "exercise": Self.exercise, "block": Self.block, "blocks": S.array(Self.block, min: 1), "sets": S.array(Self.setSpec, min: 1),
-                    "title": S.string(limit: Limit.name), "note": S.string(limit: Limit.step), "alternate": S.bool(),
+                    "title": S.string(limit: Limit.name), "note": S.string(limit: Limit.line), "alternate": S.bool(),
                 ], required: ["op"]), "Applied in order, all or nothing.", min: 1),
             ], required: ["target", "summary", "edits"])) { (i: Edit) in
                 let edits = try i.edits.map { try $0.edit() }

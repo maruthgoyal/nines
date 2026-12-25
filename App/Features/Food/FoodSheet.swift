@@ -52,7 +52,7 @@ struct FoodSheet: View {
                                         let row = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
                                         HStack {
                                             row {
-                                                Text(f.title).multilineTextAlignment(.leading)
+                                                Text(f.title.label()).multilineTextAlignment(.leading)
                                                 if !type.isAccessibilitySize { Spacer() }
                                             if let k = f.nutrients["kcal"] { Text("\(Fmt.number(k.rounded())) kcal").font(.ui(.subheadline)).foregroundStyle(.inkSoft).monospacedDigit() }
                                             }

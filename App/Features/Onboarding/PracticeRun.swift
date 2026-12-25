@@ -43,7 +43,7 @@ struct PracticeRun: View {
 
     private var step: Step { steps[at] }
     private var workout: DayPiece? { pieces.first { $0.commitment.workoutID.flatMap(app.store.workout) != nil } }
-    private func title(_ p: DayPiece) -> String { p.commitment.workoutID.flatMap(app.store.workout)?.title ?? p.commitment.title }
+    private func title(_ p: DayPiece) -> String { p.commitment.workoutID.flatMap(app.store.workout)?.title.label() ?? p.commitment.title.label() }
 
     private var lines: [String] {
         switch step {

@@ -19,7 +19,7 @@ final class LiveActivityController {
         if let activity, activity.activityState == .active || activity.activityState == .stale {
             inOrder { await activity.update(content) }
         } else if ActivityAuthorizationInfo().areActivitiesEnabled {
-            activity = try? Activity.request(attributes: SessionActivityAttributes(title: session.title), content: content)
+            activity = try? Activity.request(attributes: SessionActivityAttributes(title: session.title.label()), content: content)
         }
     }
 
@@ -47,8 +47,8 @@ final class LiveActivityController {
         // During a rest the current set is the one coming up.
         let resting = s.timer.flatMap { s.step($0.setID)?.exercise.id }
         let set = step.map(s.shown)
-        let after = step.map { $0.exercise.id == resting ? "set \($0.number), \(set!.summary)" : "\($0.exercise.name), \(set!.summary)" }
-        return .init(mode: mode, setID: step?.id ?? "", exercise: step?.exercise.name ?? "All sets done",
+        let after = step.map { $0.exercise.id == resting ? "set \($0.number), \(set!.summary)" : "\($0.exercise.name.label()), \(set!.summary)" }
+        return .init(mode: mode, setID: step?.id ?? "", exercise: step?.exercise.name.label() ?? "All sets done",
                      position: step.map { "Set \($0.number) of \($0.exercise.sets.count)" } ?? "Open the app to finish",
                      target: set?.summary ?? "", plates: step.flatMap { profile.plates(set!, of: $0.exercise) }, plateChange: s.timer.flatMap { $0.kind == .rest ? profile.plateChange(in: s, after: $0.setID) : nil }, timerStart: s.timer?.startedAt, timerEnd: s.timer?.endsAt,
                      pausedText: s.timer?.pausedRemaining.map { Fmt.clock(Int($0.rounded(.up))) },

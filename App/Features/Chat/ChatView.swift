@@ -386,12 +386,12 @@ private struct LinkCard: View {
                 .buttonStyle(.plain)
             case .plan:
                 let next = Day.today.adding(1)
-                card { SmallDay(pieces: app.store.pieces(on: next), day: next, ahead: true) } title: { app.store.plan?.title ?? "Your plan" } detail: { nil } action: {
+                card { SmallDay(pieces: app.store.pieces(on: next), day: next, ahead: true) } title: { app.store.plan?.title.label() ?? "Your plan" } detail: { nil } action: {
                     Button("See it") { app.sheet = nil; app.showSession = false; app.tab = .plan }.buttonStyle(SolidButton(height: 46))
                 }
             case .workout(let id):
                 if let w = app.store.workout(id) {
-                    card { SmallCabin(cabin: Session(workout: w).cabin.unsewn) } title: { w.title } detail: { w.shape } action: {
+                    card { SmallCabin(cabin: Session(workout: w).cabin.unsewn) } title: { w.title.label() } detail: { w.shape } action: {
                         Button("Start") { app.start(w) }.buttonStyle(.cloth(app.store.commitments.first { $0.workoutID == id }?.cloth ?? .teal, height: 46))
                     }
                 }
@@ -505,10 +505,10 @@ private struct SwapCard: View {
             HStack(spacing: Space.l) {
                 piece(MovementLibrary.movement(swap.oldMovement) ?? app.store.demo(swap.old), cloth, .missed).accessibilityLabel(swap.old)
                 Image(systemName: "arrow.right").font(.icon(20, .bold)).accessibilityLabel("for")
-                piece(app.store.demo(swap.new), cloth, .kept).accessibilityLabel(swap.new.name)
+                piece(app.store.demo(swap.new), cloth, .kept).accessibilityLabel(swap.new.name.label())
             }
             VStack(alignment: .leading, spacing: Space.xs) {
-                Text(swap.new.name).display(22)
+                Text(swap.new.name.label()).display(22)
                 Text("\(left) set\(left == 1 ? "" : "s"), \(swap.new.sets.first?.summary ?? "")." + (old?.sets.contains { $0.status != .pending } == true ? " What you've finished still counts." : "")).font(.ui(.subheadline)).foregroundStyle(.inkSoft)
             }
             if let problem { Text(problem).font(.ui(.subheadline)) }

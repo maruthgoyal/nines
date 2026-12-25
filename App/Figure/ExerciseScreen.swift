@@ -107,11 +107,12 @@ struct ExerciseScreen: View {
                     }
                     VStack(alignment: .leading, spacing: Space.l) {
                         VStack(alignment: .leading, spacing: Space.xs) {
-                            Text(name).display(34).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                            Text(name.label()).display(34).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                             if making { Text(steps.isEmpty ? "Your coach is writing the steps first." : "You don't have to wait. Here's how it goes.").foregroundStyle(.inkSoft) }
                         }
                         NumberedSteps(steps: steps)
-                        if steps.isEmpty, !making, let cue = exercise?.cue { Text(cue) }
+                        WholeName(name)
+                        if steps.isEmpty, !making, let cue = exercise?.cue { Folded(cue, Limit.step) }
                     }
                     .padding(.horizontal, Space.page).padding(.vertical, Space.xl)
                     .animation(.quick, value: steps)

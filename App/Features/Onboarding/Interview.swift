@@ -46,8 +46,8 @@ struct PlanReveal: View {
                 if app.store.isDemo { DemoTag() }
                 VStack(alignment: .leading, spacing: Space.s) {
                     Text("Your plan").font(.ui(.subheadline, .semibold)).foregroundStyle(.inkSoft)
-                    Text(app.store.plan?.title ?? "").display(34).fixedSize(horizontal: false, vertical: true)
-                    Text(app.store.plan?.summary ?? "").font(.ui(.title3)).foregroundStyle(.inkSoft).fixedSize(horizontal: false, vertical: true)
+                    Text((app.store.plan?.title ?? "").label()).display(34).fixedSize(horizontal: false, vertical: true)
+                    Folded(app.store.plan?.summary ?? "", Limit.summary).font(.ui(.title3)).foregroundStyle(.inkSoft).fixedSize(horizontal: false, vertical: true)
                 }
                 VStack(alignment: .leading, spacing: Space.m) {
                     SectionTitle("What you're promising")
@@ -55,8 +55,8 @@ struct PlanReveal: View {
                         HStack(spacing: Space.l) {
                             Swatch(cloth: c.cloth ?? .teal, size: 40)
                             VStack(alignment: .leading, spacing: Space.hair) {
-                                Text(c.title).font(.ui(.headline))
-                                Text([c.phases.last { $0.schedule != nil }?.schedule?.label, c.detail].compactMap { $0 }.joined(separator: ". ")).font(.ui(.subheadline)).foregroundStyle(.inkSoft)
+                                Text(c.title.label()).font(.ui(.headline))
+                                Text([c.phases.last { $0.schedule != nil }?.schedule?.label, c.detail?.glance(Limit.line)].compactMap { $0 }.joined(separator: ". ")).font(.ui(.subheadline)).foregroundStyle(.inkSoft)
                             }
                         }
                         .card()

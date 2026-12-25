@@ -122,11 +122,11 @@ struct SettingsView: View {
                     Button { picking = .init(id: c.id) } label: {
                         ZStack(alignment: .bottomLeading) {
                             GeometryReader { g in ClothPiece(outline: .init(CGRect(x: 0, y: 0, width: 1, height: 1), in: g.size), cloth: cloth, sewn: .kept) }
-                            Text(c.title).display(17).foregroundStyle(cloth.ink).lineLimit(3).minimumScaleFactor(0.6).multilineTextAlignment(.leading).padding(14)
+                            Text(c.title.label()).display(17).foregroundStyle(cloth.ink).lineLimit(3).minimumScaleFactor(0.6).multilineTextAlignment(.leading).padding(14)
                         }
                         .frame(minHeight: 92).contentShape(.rect)
                     }
-                    .buttonStyle(.plain).accessibilityLabel(c.title).accessibilityValue(cloth.rawValue).accessibilityHint("Changes its cloth").accessibilityIdentifier("cloth-\(c.id)")
+                    .buttonStyle(.plain).accessibilityLabel(c.title.label()).accessibilityValue(cloth.rawValue).accessibilityHint("Changes its cloth").accessibilityIdentifier("cloth-\(c.id)")
                 }
             }
         }
@@ -320,9 +320,9 @@ private struct Memories: View {
                         } else {
                             SwipeAway { remove(r.fact) } content: {
                                 HStack {
-                                    Text(r.fact.text).fixedSize(horizontal: false, vertical: true)
+                                    Folded(r.fact.text, Limit.step, instead: r.fact.text.label())
                                     Spacer(minLength: Space.s)
-                                    Button { remove(r.fact) } label: { Image(systemName: "xmark").font(.icon(14, .bold)).foregroundStyle(.inkSoft).frame(width: 44, height: 44, alignment: .trailing).contentShape(.rect) }.buttonStyle(.plain).accessibilityLabel("Forget \(r.fact.text)")
+                                    Button { remove(r.fact) } label: { Image(systemName: "xmark").font(.icon(14, .bold)).foregroundStyle(.inkSoft).frame(width: 44, height: 44, alignment: .trailing).contentShape(.rect) }.buttonStyle(.plain).accessibilityLabel("Forget \(r.fact.text.label(Limit.step))")
                                 }
                             }
                         }

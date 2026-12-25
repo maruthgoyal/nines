@@ -32,7 +32,7 @@ struct GroceriesScreen: View {
             if !late.isEmpty { section("\(late.count) more thing\(late.count == 1 ? "" : "s")\(p.firstDay(late).map { " for \($0.date.formatted(.dateTime.weekday(.wide)))" } ?? "")", late, p, check) }
             ForEach(g.aisles) { a in
                 let items = a.items.filter { i in !late.contains { $0.id == i.id } }
-                if !items.isEmpty { section(a.name, items, p, check) }
+                if !items.isEmpty { section(a.name.label(), items, p, check) }
             }
             if !g.extras.isEmpty {
                 VStack(alignment: .leading, spacing: Space.s) {

@@ -113,6 +113,13 @@ struct FoodDetails: View {
     }
 }
 
+/// Under a name that was too long to show whole: the way to all of it. Nothing at all for a name that fits.
+struct WholeName: View {
+    let name: String
+    init(_ name: String) { self.name = name }
+    var body: some View { if name.label() != name { Folded(name, 0).font(.ui(.subheadline)).foregroundStyle(.inkSoft) } }
+}
+
 /// Text from the coach that may be from before there were limits. Too long, it shows its first sentence if that fits, and the rest with a tap.
 struct Folded: View {
     let text: String, limit: Int

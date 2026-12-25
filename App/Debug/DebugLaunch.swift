@@ -63,6 +63,8 @@ enum DebugLaunch {
         if let m = arg("meals") { await DemoMeals.fill(app.store, m) }
         // `-long 1`: a plan written before the coach's text had limits.
         if UserDefaults.standard.bool(forKey: "long") { LongText.fill(app.store) }
+        // `-wordy limits|old`: every text the coach writes, as long as it may be or as long as it once could.
+        if let w = arg("wordy") { LongText.fillAll(app.store, atLimits: w == "limits") }
         // `-changed 1`: the coach changed something this week, as long as its reason may be.
         if UserDefaults.standard.bool(forKey: "changed") { app.store.changePlan(reason: "Moved your legs to Friday since Thursday's your late one.") { $0.summary += " " } }
         // `-avoid "nuts, dairy"`: an allergy they only mention once there's a plan.

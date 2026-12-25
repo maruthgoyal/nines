@@ -99,9 +99,10 @@ extension Session {
 private extension Session.Step {
     /// "Set 3 of 4, each side, aim for 8 to 10. Knees out, chest tall."
     var line: String { place + (hint.map { " \($0)" } ?? "") }
-    var hint: String? { (exercise.cue ?? block.note).map { $0 + ($0.last?.isPunctuation == true ? "" : ".") } }
+    /// A note from before there were limits is all there under All exercises.
+    var hint: String? { (exercise.cue ?? block.note).map { $0.glance(Limit.line) ?? "There's a note in your exercises" }.map { $0 + ($0.last?.isPunctuation == true ? "" : ".") } }
     var place: String {
-        let place = ["Set \(number) of \(exercise.sets.count)", self.set.side, self.set.reps == nil && !self.set.isOpenEnded ? nil : self.set.label, self.set.aim, self.set.rpe.map { "RPE \(Fmt.number($0))" }].compactMap { $0 }.joined(separator: ", ")
+        let place = ["Set \(number) of \(exercise.sets.count)", self.set.side?.glance(Limit.name), self.set.reps == nil && !self.set.isOpenEnded ? nil : self.set.label?.glance(Limit.name), self.set.aim, self.set.rpe.map { "RPE \(Fmt.number($0))" }].compactMap { $0 }.joined(separator: ", ")
         return place + "."
     }
 }
@@ -210,12 +211,12 @@ private struct StepView: View {
     }
 
     @ViewBuilder private func name(_ n: Int) -> some View {
-        let text = Text(step.exercise.name).display(34)
+        let text = Text(step.exercise.name.label()).display(34)
         if n < 3 { text.fixedSize(horizontal: false, vertical: true) } else {
             let least = min(1, 28 / nameSize)
             ViewThatFits(in: .horizontal) {
-                ForEach([1, 0.9, 0.8, 0.7, 0.6, 0.5].filter { $0 > least } + [least], id: \.self) { k in Text(step.exercise.name).display(34 * k).lineLimit(1).fixedSize() }
-                Text(step.exercise.name).display(34 * least).fixedSize(horizontal: false, vertical: true)
+                ForEach([1, 0.9, 0.8, 0.7, 0.6, 0.5].filter { $0 > least } + [least], id: \.self) { k in Text(step.exercise.name.label()).display(34 * k).lineLimit(1).fixedSize() }
+                Text(step.exercise.name.label()).display(34 * least).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -237,7 +238,7 @@ private struct StepView: View {
     private var usualSize: some View {
         Staged { stage } details: {
             VStack(alignment: .leading, spacing: 0) {
-                Text(step.exercise.name).display(34).lineLimit(2).minimumScaleFactor(0.7).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                Text(step.exercise.name.label()).display(34).lineLimit(2).minimumScaleFactor(0.7).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                 Text(step.line).foregroundStyle(.inkSoft).lineLimit(3).padding(.top, Space.xs)
                 target.padding(.vertical, 22)
                 askHowLoaded
@@ -393,7 +394,7 @@ private struct RestView<MenuButton: View>: View {
             .padding(.horizontal, Space.page).padding(.top, Space.l)
             if let n = session.current {
                 let same = session.step(timer.setID)?.exercise.id == n.exercise.id
-                Text(same ? "Next: set \(n.number), \(session.shown(n).summary)" : "Next: \(n.exercise.name), \(session.shown(n).summary)").foregroundStyle(.inkSoft).monospacedDigit()
+                Text(same ? "Next: set \(n.number), \(session.shown(n).summary)" : "Next: \(n.exercise.name.label()), \(session.shown(n).summary)").foregroundStyle(.inkSoft).monospacedDigit()
                     .lineLimit(2).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Space.page).padding(.top, Space.m)
                 if let change = app.store.profile.plateChange(in: session, after: timer.setID) {
                     Text(change).display(22, .bold).monospacedDigit().lineLimit(2).minimumScaleFactor(0.7).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Space.page).padding(.top, Space.xs).accessibilityIdentifier("plate-change")
@@ -429,7 +430,7 @@ private struct HoldView: View {
         let ink = cloth.ink
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top) { Minimise(ink: ink, run: minimise); Spacer(); CabinTile(session: session, open: showAll) }.padding(.horizontal, -Space.m)
-            Text(step.exercise.name).display(34).lineLimit(2).minimumScaleFactor(0.7).accessibilityAddTraits(.isHeader).padding(.top, Space.m)
+            Text(step.exercise.name.label()).display(34).lineLimit(2).minimumScaleFactor(0.7).accessibilityAddTraits(.isHeader).padding(.top, Space.m)
             Text(step.line).lineLimit(2).padding(.top, Space.xs)
             Spacer(minLength: Space.m)
             TimelineView(.animation(minimumInterval: 0.05, paused: paused)) { t in
@@ -538,7 +539,7 @@ private struct SessionSummary: View {
                 if !texts.isEmpty { CoachTexts(texts: Array(texts)).padding(.horizontal, -Space.xs).padding(.bottom, Space.l).transition(.opacity) }
                 HStack(spacing: Space.m) {
                     if let picture {
-                        ShareLink(item: picture, preview: SharePreview(session.title, image: picture)) { Text("Share") }.buttonStyle(.quiet).containerRelativeFrame(.horizontal) { w, _ in w * 0.29 }
+                        ShareLink(item: picture, preview: SharePreview(session.title.label(), image: picture)) { Text("Share") }.buttonStyle(.quiet).containerRelativeFrame(.horizontal) { w, _ in w * 0.29 }
                     }
                     Button("Sew it into today", action: sew).buttonStyle(.cloth(cloth)).accessibilityIdentifier("sew-in")
                 }
@@ -547,7 +548,7 @@ private struct SessionSummary: View {
         }
         .animation(.standard, value: texts.count)
         .task {
-            let r = ImageRenderer(content: SharePicture(cabin: session.cabin, title: session.title, story: "\(session.doneCount) of \(session.totalCount) pieces"))
+            let r = ImageRenderer(content: SharePicture(cabin: session.cabin, title: session.title.label(), story: "\(session.doneCount) of \(session.totalCount) pieces"))
             r.scale = 3
             picture = r.uiImage.map(Image.init(uiImage:))
         }
@@ -587,10 +588,13 @@ private struct SessionList: View {
                         HStack { Text(s.spoken); Spacer(); Text(timerInterval: s.startedAt...Date.distantFuture, countsDown: false).multilineTextAlignment(.trailing) }.font(.ui(.subheadline)).foregroundStyle(.inkSoft).monospacedDigit()
                         ForEach(s.blocks) { b in
                             VStack(alignment: .leading, spacing: Space.l) {
-                                SectionTitle(b.title, detail: b.alternate ? "Alternate sets" : nil)
+                                SectionTitle(b.title.label(), detail: b.alternate ? "Alternate sets" : nil)
+                                if let n = b.note, n.count > Limit.line { Folded(n, Limit.line) }
                                 ForEach(b.exercises) { e in
                                     VStack(alignment: .leading, spacing: Space.s) {
-                                        HStack(spacing: Space.s) { Swatch(cloth: cloths[e.id] ?? .teal, size: 20); Text(e.name).font(.ui(.headline)) }
+                                        HStack(spacing: Space.s) { Swatch(cloth: cloths[e.id] ?? .teal, size: 20); Text(e.name.label()).font(.ui(.headline)) }
+                                        WholeName(e.name)
+                                        if let c = e.cue, c.count > Limit.line { Folded(c, Limit.line) }
                                         FlowLayout { ForEach(e.sets) { chip($0, cloths[e.id] ?? .teal, $0.id == now) } }
                                     }
                                 }

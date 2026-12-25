@@ -23,7 +23,7 @@ struct SlipPattern: Equatable {
             let days = Dictionary(grouping: missed, by: \.day.weekday)
             guard let worst = days.max(by: { ($0.value.count, $1.key) < ($1.value.count, $0.key) }), worst.value.count >= 2,
                   Double(worst.value.count) >= 0.6 * Double(missed.count) else { return nil }
-            return .init(commitmentID: c.id, title: c.title, weekday: worst.key, misses: worst.value.count, total: missed.count)
+            return .init(commitmentID: c.id, title: c.title.label(), weekday: worst.key, misses: worst.value.count, total: missed.count)
         }
         .max { ($0.misses, $1.title) < ($1.misses, $0.title) }
     }

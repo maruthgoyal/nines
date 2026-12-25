@@ -86,7 +86,7 @@ struct ProgressScreen: View {
                 NavigationLink(value: c.id) {
                     HStack(spacing: Space.m) {
                         Swatch(cloth: c.cloth ?? .teal)
-                        Text(c.title).multilineTextAlignment(.leading)
+                        Text(c.title.label()).multilineTextAlignment(.leading)
                         Spacer(minLength: Space.s)
                         Text("\(Fmt.number(r.kept)) of \(r.due)").font(.ui(.subheadline)).foregroundStyle(.inkSoft)
                         Text(Fmt.percent(r.rate!)).display(17).frame(minWidth: 52, alignment: .trailing)
@@ -147,7 +147,7 @@ struct ProgressScreen: View {
                             HStack(spacing: Space.m) {
                                 SmallCabin(cabin: s.cabin).frame(width: 44, height: 44)
                                 VStack(alignment: .leading, spacing: Space.hair) {
-                                    Text(s.title).font(.ui(.headline))
+                                    Text(s.title.label()).font(.ui(.headline))
                                     Text(s.day.friendly).font(.ui(.subheadline)).foregroundStyle(.inkSoft)
                                 }
                                 Spacer()
@@ -213,7 +213,7 @@ private struct QuiltGrid: View {
                 Menu { LogMenu(commitment: d.commitment, day: day) } label: {
                     HStack(spacing: Space.m) {
                         Swatch(cloth: d.cloth, sewn: Sewn(d.outcome))
-                        Text(d.commitment.title).foregroundStyle(.ink).multilineTextAlignment(.leading)
+                        Text(d.commitment.title.label()).foregroundStyle(.ink).multilineTextAlignment(.leading)
                         Spacer()
                         Text(d.outcome.spoken).font(.ui(.subheadline)).foregroundStyle(.inkSoft)
                     }
@@ -298,11 +298,13 @@ private struct PromiseDetail: View {
                     VStack(alignment: .leading, spacing: Space.s) {
                         NinesText(rate: r.rate ?? 0, size: 64)
                         Text("\(Fmt.number(r.kept)) of \(r.due) in the last 28 days").font(.ui(.title3))
-                        Text([c.schedule(on: .today)?.label ?? "Paused", c.detail].compactMap { $0 }.joined(separator: ". ")).foregroundStyle(.inkSoft)
+                        Text([c.schedule(on: .today)?.label ?? "Paused", c.detail.flatMap { $0.count <= Limit.line ? $0 : nil }].compactMap { $0 }.joined(separator: ". ")).foregroundStyle(.inkSoft)
+                        if let d = c.detail, d.count > Limit.line { Folded(d, Limit.line).foregroundStyle(.inkSoft) }
+                        WholeName(c.title)
                     }
                     .padding(.horizontal, Space.xs)
                     if (r.rate ?? 1) < app.store.profile.reliabilityTarget {
-                        Button("Make this easier to keep") { app.tab = .coach; app.coach.send("\"\(c.title)\" keeps slipping. How do we make it easier to keep?") }.buttonStyle(.quiet)
+                        Button("Make this easier to keep") { app.tab = .coach; app.coach.send("\"\(c.title.label())\" keeps slipping. How do we make it easier to keep?") }.buttonStyle(.quiet)
                     }
                     VStack(spacing: 0) {
                         ForEach(Array(past.enumerated()), id: \.element.id) { i, o in
@@ -324,7 +326,7 @@ private struct PromiseDetail: View {
                 .padding(Space.l)
             }
             .onCanvas()
-            .navigationTitle(c.title).navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(c.title.label()).navigationBarTitleDisplayMode(.inline)
         }
     }
 }
@@ -341,18 +343,20 @@ private struct SessionDetail: View {
             VStack(alignment: .leading, spacing: Space.xxl) {
                 SmallCabin(cabin: session.cabin, seam: 2).frame(width: 150, height: 150)
                 VStack(alignment: .leading, spacing: Space.xs) {
-                    Text(session.title).display(30)
+                    Text(session.title.label()).display(30)
+                    WholeName(session.title)
                     Text("\(session.day.friendly), \(Fmt.duration(Int((session.endedAt ?? session.startedAt).timeIntervalSince(session.startedAt)) / 60 * 60))").foregroundStyle(.inkSoft)
                     if let n = session.note { Text(n).padding(.top, Space.xs) }
                 }
                 .padding(.horizontal, Space.xs)
                 ForEach(session.blocks) { b in
                     VStack(alignment: .leading, spacing: Space.m) {
-                        SectionTitle(b.title)
+                        SectionTitle(b.title.label())
                         VStack(alignment: .leading, spacing: Space.l) {
                             ForEach(b.exercises) { e in
                                 VStack(alignment: .leading, spacing: Space.s) {
-                                    Text(e.name).font(.ui(.headline))
+                                    Text(e.name.label()).font(.ui(.headline))
+                                    WholeName(e.name)
                                     ForEach(e.sets) { s in
                                         HStack(spacing: Space.s) {
                                             Swatch(cloth: cloths[e.id] ?? .teal, sewn: Sewn(s.status), size: 16)
