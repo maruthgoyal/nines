@@ -7,9 +7,13 @@ import SwiftUI
 enum DebugLaunch {
     private static func arg(_ name: String) -> String? { UserDefaults.standard.string(forKey: name) }
 
+    /// `-motionless 1`: changes happen at once, so a test doesn't wait for them to finish.
+    static let motionless = Sandbox.name != nil && UserDefaults.standard.bool(forKey: "motionless")
+
     static func prepare() {
         guard Sandbox.name != nil else { return }
         ClaudeClient.onUsage = DebugPort.record
+        if motionless { UIView.setAnimationsEnabled(false) }
         // `-reopen 1`: when iOS starts the app by itself, for a button on the Lock Screen, it opens this same database.
         if let name = arg("store") {
             if UserDefaults.standard.bool(forKey: "reopen") {

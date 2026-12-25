@@ -1,5 +1,17 @@
 import XCTest
 
+/// XCTest's own waits take a second even for something that's already there.
+@MainActor
+private extension XCUIElement {
+    func appears(within seconds: Double) -> Bool { soon(seconds) { self.exists } }
+    func goesAway(within seconds: Double) -> Bool { soon(seconds) { !self.exists } }
+    private func soon(_ seconds: Double, _ done: () -> Bool) -> Bool {
+        let end = Date.now.addingTimeInterval(seconds)
+        while !done() { if Date.now > end { return false }; usleep(50_000) }
+        return true
+    }
+}
+
 /// Walks the main flows against the scripted coach and a database of its own.
 /// Real data, the real key and the saved mode are out of reach (see `Sandbox`).
 @MainActor
@@ -17,7 +29,8 @@ final class FlowTests: XCTestCase {
     private func launch(_ screen: String = "today", demo: String? = "main", _ extra: [String] = [], store: String = "uitest") {
         app = XCUIApplication()
         // The demo plan rests on some days. These tests need its workout and its walk whatever day they run on.
-        app.launchArguments = ["-store", store, "-fakekey", "1", "-duetoday", "1", "-quiet", "1"] + extra
+        // Nothing moves here, so a test never waits for it to stop. The tests of the chat, the drawn animations and hands-free leave everything moving.
+        app.launchArguments = ["-store", store, "-fakekey", "1", "-duetoday", "1", "-quiet", "1", "-motionless", "1"] + extra
         if let demo { app.launchArguments += ["-mode", "demo", "-demo", demo, "-screen", screen] }
         app.launch()
     }
@@ -27,7 +40,7 @@ final class FlowTests: XCTestCase {
 
     @discardableResult
     private func see(_ e: XCUIElement, _ seconds: Double = 12, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
-        XCTAssertTrue(e.waitForExistence(timeout: seconds), "\(e) never showed up", file: file, line: line)
+        XCTAssertTrue(e.appears(within: seconds), "\(e) never showed up", file: file, line: line)
         return e
     }
     private func wait(_ e: XCUIElement, value part: String, file: StaticString = #filePath, line: UInt = #line) {
@@ -168,7 +181,7 @@ final class FlowTests: XCTestCase {
         wait(food, value: "Open"); wait(walk, value: "Kept"); see(button("cooked"))
         // One left: its own Can't is enough.
         button("cant-train").tap(); button("cant-protein").tap()
-        XCTAssertTrue(button("cooked").waitForNonExistence(timeout: 3))
+        XCTAssertTrue(button("cooked").goesAway(within: 3))
     }
 
     func testARunningWorkoutIsLeftOutOfCooked() {
@@ -204,7 +217,7 @@ final class FlowTests: XCTestCase {
         button("tour-next").tap(); snap("tour-4", after: 1)
         button("tour-next").tap(); see(button("tour-done")); snap("tour-5", after: 1)
         button("tour-done").tap()
-        XCTAssertTrue(button("tour-done").waitForNonExistence(timeout: 5))
+        XCTAssertTrue(button("tour-done").goesAway(within: 5))
     }
 
     func testThePracticeRunChangesNothing() {
@@ -219,7 +232,7 @@ final class FlowTests: XCTestCase {
     func testTheCardForPeopleWhoHadTheAppBefore() {
         launch("today", ["-tour", "ask"])
         see(button("tour-yes")); button("tour-no").tap()
-        XCTAssertTrue(button("tour-yes").waitForNonExistence(timeout: 3))
+        XCTAssertTrue(button("tour-yes").goesAway(within: 3))
         app.terminate(); launch(demo: nil, ["-mode", "demo"])
         see(button("piece-walk")); XCTAssertFalse(button("tour-yes").exists)
         // Still there for whoever wants it later.
@@ -260,7 +273,7 @@ final class FlowTests: XCTestCase {
         for _ in 0..<2 where !button("Landmine press in 3D").exists {
             sleep(12)
             if button("Skip rest").exists { button("Skip rest").tap() } else { button("set-done").tap(); see(button("Skip rest")).tap() }
-            _ = button("Landmine press in 3D").waitForExistence(timeout: 4)
+            _ = button("Landmine press in 3D").appears(within: 4)
         }
         see(button("Landmine press in 3D")); snap("made-set")
         button("Landmine press in 3D").tap()
@@ -289,7 +302,7 @@ final class FlowTests: XCTestCase {
     private var bar: XCUIElement { button("hands-free-bar") }
     private func says(_ part: String, _ seconds: Double = 20, file: StaticString = #filePath, line: UInt = #line) {
         let e = app.buttons.matching(NSPredicate(format: "identifier == 'hands-free-bar' AND label CONTAINS %@", part)).firstMatch
-        XCTAssertTrue(e.waitForExistence(timeout: seconds), "The bar says \(bar.exists ? bar.label : "nothing"), not \(part)", file: file, line: line)
+        XCTAssertTrue(e.appears(within: seconds), "The bar says \(bar.exists ? bar.label : "nothing"), not \(part)", file: file, line: line)
     }
 
     func testHandsFreeLogsWhatItHears() {
@@ -364,7 +377,7 @@ final class FlowTests: XCTestCase {
         }
         see(button("finish-workout")); snap("last-piece")
         button("Undo").tap()
-        XCTAssertTrue(button("finish-workout").waitForNonExistence(timeout: 4))
+        XCTAssertTrue(button("finish-workout").goesAway(within: 4))
         for _ in 0..<6 where !button("finish-workout").exists {
             if button("Stop here").exists { sleep(4); button("Stop here").tap() } else if button("Skip rest").exists { button("Skip rest").tap() } else if button("hold-start").exists { button("hold-start").tap() } else if button("set-done").exists { button("set-done").tap() }
         }
@@ -394,7 +407,7 @@ final class FlowTests: XCTestCase {
         see(button("Skip rest")); snap("rest-after-kill")
         button("Add 30 seconds").tap()
         button("Skip rest").tap()
-        XCTAssertTrue(button("hold-start").waitForExistence(timeout: 5) || button("set-done").exists)
+        XCTAssertTrue(button("hold-start").appears(within: 5) || button("set-done").exists)
     }
 
     // MARK: Outside the app
@@ -416,9 +429,9 @@ final class FlowTests: XCTestCase {
         guard connect.exists else { return }
         connect.tap()
         // A new simulator on a busy Mac can take a long time over its first question.
-        let asked = home.buttons["Allow"].waitForExistence(timeout: 60)
+        let asked = home.buttons["Allow"].appears(within: 60)
         if asked { home.buttons["Allow"].tap() } else { snap("no-question") }
-        XCTAssertTrue(connect.waitForNonExistence(timeout: 30), "Notifications didn't turn on. iOS \(asked ? "asked" : "never asked"), and the app \(text("Notifications are off").exists ? "was told no" : "is still waiting").")
+        XCTAssertTrue(connect.goesAway(within: 30), "Notifications didn't turn on. iOS \(asked ? "asked" : "never asked"), and the app \(text("Notifications are off").exists ? "was told no" : "is still waiting").")
     }
 
     /// The app used to crash here, half a second after every tap on one of its notifications.
@@ -466,7 +479,7 @@ final class FlowTests: XCTestCase {
         press("Done", then: "Skip rest")
         // The card fades from one state to the next, and nothing of the old one may stay.
         snap("lock-card-rest", after: 3)
-        for old in ["Missed", "Set 2 of 3,"] { XCTAssertTrue(home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", old)).firstMatch.waitForNonExistence(timeout: 5), "The card still says \(old)") }
+        for old in ["Missed", "Set 2 of 3,"] { XCTAssertTrue(home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", old)).firstMatch.goesAway(within: 5), "The card still says \(old)") }
         press("Skip rest", then: "Set 3 of 3")
         checkWorkout("6 of 18 sets done, 2 missed"); snap("after-lock")
     }
@@ -526,7 +539,7 @@ final class FlowTests: XCTestCase {
         send()
         see(text("Sorted. Same muscles")); snap("mid-chat")
         app.swipeDown(velocity: .fast)
-        if !text("Glute bridge").waitForExistence(timeout: 3) { app.swipeDown(velocity: .fast) }
+        if !text("Glute bridge").appears(within: 3) { app.swipeDown(velocity: .fast) }
         see(text("Glute bridge")); snap("swapped")
     }
 
@@ -603,7 +616,7 @@ final class FlowTests: XCTestCase {
         see(text("Settings")); scroll(to: button("Erase everything"))
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'sk-ant'")).firstMatch.exists, "No part of the key may show")
         button("Change").tap(); see(button("Cancel")); snap("key-change"); button("Cancel").tap(); see(button("Change")).tap()
-        see(button("Remove")).tap(); XCTAssertTrue(button("Remove").waitForNonExistence(timeout: 4)); snap("key-removed")
+        see(button("Remove")).tap(); XCTAssertTrue(button("Remove").goesAway(within: 4)); snap("key-removed")
         scroll(to: button("Erase everything")); button("Erase everything").tap()
         see(text("This can't be undone")); snap("erase")
         app.buttons.matching(identifier: "Erase everything").allElementsBoundByIndex.last!.tap()
@@ -623,9 +636,9 @@ final class FlowTests: XCTestCase {
         see(button("Get stronger"), 20)
         XCTAssertFalse(button("Send").exists, "nothing to send before something is picked")
         button("Get stronger").tap()
-        XCTAssertTrue(button("Send").waitForExistence(timeout: 1), "Send appears on the first pick")
+        XCTAssertTrue(button("Send").appears(within: 1), "Send appears on the first pick")
         button("Get stronger").tap()
-        XCTAssertTrue(button("Send").waitForNonExistence(timeout: 2), "and goes when nothing is picked")
+        XCTAssertTrue(button("Send").goesAway(within: 2), "and goes when nothing is picked")
         button("Get stronger").tap(); send()
         see(button("3 days"), 20).tap()
         see(button("Full gym"), 20).tap()
@@ -889,10 +902,10 @@ final class FlowTests: XCTestCase {
     func testMealStatesOnToday() {
         meals("missed"); scroll(to: see(button("cook-tonight"))); snap("meals-missed")
         button("cook-tonight").tap(); see(text("Oven to")); button("Minimise").tap()
-        XCTAssertFalse(button("cook-tonight").waitForExistence(timeout: 2))
+        XCTAssertFalse(button("cook-tonight").appears(within: 2))
         meals("frozen", "today", ["-evening", "1"]); scroll(to: see(button("Moved it"))); snap("meals-frozen")
         button("Swap it").tap(); see(text("Have this instead")); button("Close").tap()
-        see(button("Moved it")).tap(); XCTAssertFalse(button("Moved it").waitForExistence(timeout: 2))
+        see(button("Moved it")).tap(); XCTAssertFalse(button("Moved it").appears(within: 2))
     }
 
     func testSwapARecipeAndTheGroceriesFollow() {
@@ -989,7 +1002,7 @@ final class FlowTests: XCTestCase {
         see(home.buttons["It's ready"].firstMatch, 150); snap("lock-prep-turned", after: 1)
         // Seen to from there, both alerts go away too.
         press("It's ready", then: "Thick, and hot all through"); press("It's ready", then: "Fill 4 oat jars")
-        XCTAssertTrue(home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS \"Time's up\"")).firstMatch.waitForNonExistence(timeout: 15), "an alert is left over")
+        XCTAssertTrue(home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS \"Time's up\"")).firstMatch.goesAway(within: 15), "an alert is left over")
     }
 
     /// Both rang while the phone lay there. Neither hides under the other once they look.
@@ -1003,7 +1016,7 @@ final class FlowTests: XCTestCase {
         let top = see(alert("Chili, simmer"))
         // iOS can open the Lock Screen with every app's alerts in one pile. Both names can be read on it, but a test only
         // finds the top one, so it swipes the pile open the way a person would. Both still have to be there.
-        if !alert("Chicken, oven").waitForExistence(timeout: 3) {
+        if !alert("Chicken, oven").appears(within: 3) {
             top.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.05, thenDragTo: top.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: -3)))
             snap("lock-prep-both-rang-open", after: 1)
         }
@@ -1181,7 +1194,7 @@ final class FlowTests: XCTestCase {
         XCTAssertTrue(app.windows.firstMatch.frame.contains(time.frame), "The time is off the screen: \(time.frame)")
         XCTAssertGreaterThanOrEqual(time.frame.minX, button("Minimise").frame.maxX); XCTAssertLessThanOrEqual(time.frame.maxX, button("More").frame.minX)
         button("skip-question").tap()
-        XCTAssertTrue(time.waitForNonExistence(timeout: 5), "It goes back under the block once nothing is asked")
+        XCTAssertTrue(time.goesAway(within: 5), "It goes back under the block once nothing is asked")
         onScreen(button("Skip rest")); snap("largest-question-gone")
     }
 

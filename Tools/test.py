@@ -37,6 +37,11 @@ class Simulator:
         for b in bundles: quiet("xcrun", "simctl", "uninstall", self.id, b)
         return self
 
+    def remake(self, bundles):
+        quiet("xcrun", "simctl", "shutdown", self.id); quiet("xcrun", "simctl", "delete", self.id)
+        self.id = None
+        return self.start(bundles)
+
 
 def take_simulators(most):
     """Whichever are free. If another run has them all, waits for one."""
@@ -98,16 +103,19 @@ def main(names):
         say("Built.")
         for s in starting: s.result()
         say(f"Running {len(taps)} tap-through tests and the logic tests on {len(simulators)} simulator{'s' * (len(simulators) > 1)}.")
-        results = {}
-        for r in pool.map(lambda n: run(simulators[n], shares[n], xctestrun, f"run-{n + 1}"), range(len(simulators))): results.update(r)
+        results, ran_on = {}, {}
+        for s, r in zip(simulators, pool.map(lambda n: run(simulators[n], shares[n], xctestrun, f"run-{n + 1}"), range(len(simulators)))):
+            results.update(r); ran_on.update({t: s for t in r})
 
     logic = [t for t in results if t.startswith("CoachTests/")]
     failed = [t for t, (ok, _) in results.items() if not ok] + [t for t in taps if t not in results] + ([] if logic else ["CoachTests"])
     say(f"{len(results) - sum(not ok for ok, _ in results.values())} passed, {len(failed)} didn't.")
-    # A busy Mac can trip a test that watches the clock, so a few failures get one more go, alone. A real one fails again.
+    # A busy Mac can trip a test that watches the clock, and a simulator can stop showing alerts until it's made again.
+    # So a few failures get one more go, alone, on a new simulator. A real one fails again.
     if 0 < len(failed) <= 5:
         say(f"Once more, one at a time: {', '.join(t.split('/')[-1] for t in failed)}.")
-        again = run(simulators[0], failed, xctestrun, "again")
+        spare = ran_on.get(failed[0], simulators[0]).remake(bundles)
+        again = run(spare, failed, xctestrun, "again")
         shaky = [t for t in failed if again.get(t, (False,))[0]]
         if shaky: say(f"Passed the second time: {', '.join(t.split('/')[-1] for t in shaky)}. The first failures are in build/run-*.log.")
         results.update(again); failed = [t for t in failed if t not in shaky]
