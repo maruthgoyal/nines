@@ -891,6 +891,24 @@ final class FlowTests: XCTestCase {
         see(button("Coach")).tap(); see(text("Good plate"))
     }
 
+    /// The personal app's own sample, picked in Settings. Put `Sample.ninesmove` in the simulator's Files (On My iPhone) and set TEST_RUNNER_MOVE_SAMPLE=1.
+    func testTheSampleComesInFromSettings() throws {
+        try XCTSkipIf(ProcessInfo.processInfo.environment["MOVE_SAMPLE"] == nil, "Only with the sample in Files")
+        launch(demo: nil, ["-mode", "live", "-filled", "1", "-screen", "settings", "-net", "script"], store: "uitest-filled")
+        let pick = button("Bring in your other Nines"); scroll(to: pick); snap("account-move", after: 1); see(pick).tap()
+        let file = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Sample'")).firstMatch
+        if !file.appears(within: 8) { button("Browse").tap(); if !file.appears(within: 5) { app.descendants(matching: .any).matching(NSPredicate(format: "label == 'On My iPhone'")).firstMatch.tap() } }
+        see(file); snap("move-picker", after: 1); file.tap()
+        if button("Open").appears(within: 3) { button("Open").tap() }
+        see(text("Bring in your other Nines?"), 20); snap("sample-ask", after: 1)
+        for part in ["169 check-offs", "20 workouts", "38 meals", "3 messages", "1 photo or file"] { see(text(part)) }
+        button("Replace what's here").tap()
+        see(text("Everything's here")); (button("Later").exists ? button("Later") : button("OK")).tap(); snap("sample-today", after: 2)
+        button("Plan").tap(); snap("sample-plan", after: 2)
+        button("Quilt").tap(); snap("sample-quilt", after: 2)
+        button("Coach").tap(); see(text("My lunch today")); snap("sample-chat", after: 2)
+    }
+
     func testAMoveFileWaitsForTheSignIn() throws {
         launch(demo: nil, ["-mode", "none", "-devlogin", "Sam", "-net", "script"], store: "uitest-\(Int(Date.now.timeIntervalSince1970))")
         see(button("Meet your coach"))

@@ -1,3 +1,4 @@
+import SwiftData
 import XCTest
 @testable import Coach
 
@@ -757,9 +758,10 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(script.requests.last?["messages"]?.array?.count, 3, "no break, so it carries on")
 
         // The same thread, but the last answer was a while ago.
-        var saved = try XCTUnwrap(store.records.one(.thread, as: JSON.self))
+        let context = store.records.container.mainContext, row = try XCTUnwrap(context.fetch(FetchDescriptor<Record>()).first { $0.kind == "thread" })
+        var saved = try JSON(parsing: row.payload)
         saved["tokens"] = 60_000; saved["last"] = nil
-        store.records.put(.thread, key: "current", saved)
+        row.payload = saved.data; try context.save()
         store.appendChat(ChatMessage(role: .coach, text: "Which day?", question: .init(options: ["Monday", "Friday"], answered: true)))
         let (later, next) = reopen(store)
         later.send("the second one"); await later.settle()
