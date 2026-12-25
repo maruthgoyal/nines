@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"regexp"
 	"strconv"
 
 	"github.com/jackc/pgx/v5"
@@ -14,6 +15,11 @@ var syncedKinds = map[string]bool{
 	"profile": true, "prefs": true, "plan": true, "planVersion": true, "entry": true, "honestDay": true, "session": true,
 	"food": true, "measurement": true, "checkIn": true, "chat": true, "drill": true, "mealPlan": true,
 }
+
+// A record that the phone locked with a key we don't have. Its key is a keyed hash, so not even that says what it is.
+const lockedKind = "locked"
+
+var lockShape = regexp.MustCompile(`^[0-9a-f]{16}$`)
 
 const (
 	mostChanges   = 500
@@ -55,12 +61,19 @@ func (s *Server) push(w http.ResponseWriter, r *http.Request, u user) error {
 		return err
 	}
 	defer done()
-	var in struct{ Changes []record }
+	var in struct {
+		// The fingerprint of the key these are locked with. The first one to arrive counts.
+		Lock    string
+		Changes []record
+	}
 	if err := readJSON(w, r, mostPush, &in); err != nil {
 		return err
 	}
 	if len(in.Changes) > mostChanges {
 		return fail(413, "too_large", "Send fewer changes at once.")
+	}
+	if in.Lock != "" && !lockShape.MatchString(in.Lock) {
+		return fail(400, "invalid_request_error", "That key's name can't be read.")
 	}
 	ctx := r.Context()
 	key, err := s.dataKey(ctx, u.id)
@@ -68,15 +81,27 @@ func (s *Server) push(w http.ResponseWriter, r *http.Request, u user) error {
 		return err
 	}
 	for _, c := range in.Changes {
-		if !syncedKinds[c.Kind] || c.Key == "" || len(c.Key) > 300 || len(c.Payload) > mostRecord {
+		if in.Lock != "" && c.Kind != lockedKind {
+			return fail(400, "invalid_request_error", "Everything has to be locked.")
+		}
+		if (!syncedKinds[c.Kind] && c.Kind != lockedKind) || c.Key == "" || len(c.Key) > 300 || len(c.Payload) > mostRecord {
 			return fail(400, "invalid_request_error", "One of the changes can't be saved.")
 		}
 	}
 	var rev int64
 	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		// The lock keeps numbers in order: nobody can see 8 and miss a 7 that's still on its way.
-		if err := tx.QueryRow(ctx, `update users set rev = rev + $2 where id = $1 returning rev`, u.id, len(in.Changes)).Scan(&rev); err != nil {
+		var lock string
+		if err := tx.QueryRow(ctx, `update users set rev = rev + $2, lock_id = coalesce(lock_id, nullif($3, '')) where id = $1 returning rev, coalesce(lock_id, '')`, u.id, len(in.Changes), in.Lock).Scan(&rev, &lock); err != nil {
 			return err
+		}
+		if in.Lock == "" && lock != "" {
+			// An old version of the app. Nothing readable is added next to what's locked.
+			return fail(400, "invalid_request_error", "Update Nines to keep your backup going.")
+		}
+		if in.Lock != "" && in.Lock != lock {
+			// Another phone made a key first. Mixing two would leave part of it unreadable to each.
+			return fail(409, "other_lock", "Your backup is locked with another key.")
 		}
 		b := &pgx.Batch{}
 		for i, c := range in.Changes {
@@ -166,4 +191,19 @@ func readRecords(rows pgx.Rows, key []byte, uid string, most int) ([]record, boo
 		out = append(out, c)
 	}
 	return out, false, rows.Err()
+}
+
+// startOver throws the backup away, for someone who lost the key to it. The next phone to save something brings a new one.
+func (s *Server) startOver(w http.ResponseWriter, r *http.Request, u user) error {
+	err := pgx.BeginFunc(r.Context(), s.db, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(r.Context(), `update users set lock_id = null where id = $1`, u.id); err != nil {
+			return err
+		}
+		_, err := tx.Exec(r.Context(), `delete from records where user_id = $1`, u.id)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	return s.getAccount(w, r, u)
 }

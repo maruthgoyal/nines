@@ -21,15 +21,14 @@ func TestContractWithTheApp(t *testing.T) {
 	kinds := slices.Sorted(maps.Keys(syncedKinds))
 	c := map[string]any{
 		"new":  signInResponse{"nines_x", account{ID: "3f6c1d1e-0000-4000-8000-000000000001", Plan: plan{Source: "trial"}}},
-		"paid": account{ID: "3f6c1d1e-0000-4000-8000-000000000001", Email: "sam@example.com", Plan: plan{Source: "apple", Product: "com.maruthgoyal.nines.monthly", ValidUntil: &until, Renews: true}, Usage: usage{Used: .25, ResetsAt: &resets}, Consented: true, Rev: 12},
+		"paid": account{ID: "3f6c1d1e-0000-4000-8000-000000000001", Email: "sam@example.com", Plan: plan{Source: "apple", Product: "com.maruthgoyal.nines.monthly", ValidUntil: &until, Renews: true}, Usage: usage{Used: .25, ResetsAt: &resets}, Consented: true, Rev: 12, Lock: "0123456789abcdef"},
 		"pull": map[string]any{"changes": []record{{Kind: "chat", Key: "a", Order: 1.5, Payload: json.RawMessage(`{"text":"hi <3"}`), Rev: 11}, {Kind: "food", Key: "b", Rev: 12}}, "rev": 12, "more": false},
 		"messages": map[string]any{
 			"fields": slices.Sorted(maps.Keys(allowedFields)), "betas": slices.Sorted(maps.Keys(allowedBetas)), "max_tokens": mostTokens, "models": []string{"claude-opus-5-6"},
 		},
-		"away": map[string]any{
-			"letter": letter{Used: resets, Zone: "Europe/Berlin", Wanted: true, Model: "claude-opus-5-6", Effort: "medium", Version: "2023-06-01", Betas: "x", System: "x", Context: "x", Push: &pushAddress{"ab", true, "message.caf"}, Have: []string{"away1"}},
-			"answer": map[string]any{"push": true, "texts": []awayText{{"away1", resets, "Hey", "Shorten it"}, {ID: "away2", At: resets, Text: "Hi"}}},
-		},
+		"start":        coachStart{"claude-opus-5-6", 1000, 32000},
+		"started":      coachStarted{"3f6c1d1e-0000-4000-8000-000000000002", "ab"},
+		"locked":       map[string]any{"kind": lockedKind, "lock": "0123456789abcdef"},
 		"synced_kinds": kinds, "most_changes": mostChanges, "most_record": mostRecord,
 		"products": []string{"com.maruthgoyal.nines.monthly"},
 	}

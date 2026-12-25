@@ -186,6 +186,8 @@ type account struct {
 	Consented bool `json:"consented"`
 	// The newest change this account has. Zero means nothing to restore.
 	Rev int64 `json:"rev"`
+	// The fingerprint of the key their backup is locked with. The key stays on their phones.
+	Lock string `json:"lock,omitempty"`
 }
 
 type plan struct {
@@ -254,9 +256,9 @@ func (s *Server) account(ctx context.Context, uid string) (account, error) {
 	a := account{ID: uid}
 	var consent int
 	var trial, month int64
-	if err := s.db.QueryRow(ctx, `select coalesce(email, ''), consent_version, rev, trial_micros,
+	if err := s.db.QueryRow(ctx, `select coalesce(email, ''), consent_version, rev, coalesce(lock_id, ''), trial_micros,
 		coalesce((select cost_micros from usage_months where user_id = $1 and month = $2), 0) from users where id = $1`, uid, s.month()).
-		Scan(&a.Email, &consent, &a.Rev, &trial, &month); err != nil {
+		Scan(&a.Email, &consent, &a.Rev, &a.Lock, &trial, &month); err != nil {
 		return a, err
 	}
 	a.Consented = consent >= consentVersion
@@ -325,12 +327,6 @@ func (s *Server) export(w http.ResponseWriter, r *http.Request, u user) error {
 	if err != nil {
 		return err
 	}
-	var away any
-	if x, err := s.awayRead(ctx, s.db, key, u.id, ""); err == nil {
-		away = map[string]any{"last_sent": x.l.Context, "texts": x.book.Sent}
-	} else if !errors.Is(err, pgx.ErrNoRows) {
-		return err
-	}
 	rows, err = s.db.Query(ctx, `select to_char(month, 'YYYY-MM') as month, requests, input_tokens, output_tokens, searches from usage_months where user_id = $1 order by month`, u.id)
 	if err != nil {
 		return err
@@ -340,7 +336,7 @@ func (s *Server) export(w http.ResponseWriter, r *http.Request, u user) error {
 		return err
 	}
 	w.Header().Set("content-disposition", `attachment; filename="nines-export.json"`)
-	return writeJSON(w, 200, map[string]any{"account": a, "records": recs, "coach_use": use, "while_closed": away, "exported_at": s.now().UTC()})
+	return writeJSON(w, 200, map[string]any{"account": a, "records": recs, "coach_use": use, "exported_at": s.now().UTC()})
 }
 
 // MARK: Deleting

@@ -305,7 +305,7 @@ func (s *Server) reserve(ctx context.Context, uid string, most int64) (hold stri
 		if open >= mostAtOnce || (open > 0 && spent+held+most > s.budget(p)) {
 			return &apiError{Status: 429, Type: "rate_limit_error", Message: "Your coach is already busy. Try again in a moment.", RetryAfter: 5 * time.Second}
 		}
-		return tx.QueryRow(ctx, `insert into usage_holds (user_id, micros, expires_at) values ($1, $2, $3) returning id`, uid, most, s.now().Add(longestReply+time.Minute)).Scan(&hold)
+		return tx.QueryRow(ctx, `insert into usage_holds (user_id, micros, expires_at, trial) values ($1, $2, $3, $4) returning id`, uid, most, s.now().Add(longestReply+time.Minute), trial).Scan(&hold)
 	})
 	return hold, trial, err
 }
@@ -324,6 +324,11 @@ func (s *Server) settle(uid, hold string, trial bool, t tokens, model string) (i
 		// A serverless host can stop the clock once someone hangs up, so the first try may have run out of time in its sleep.
 		err = save(true)
 	}
+	s.count(cost, trial, t)
+	return cost, err
+}
+
+func (s *Server) count(cost int64, trial bool, t tokens) {
 	s.m.claudeCost.Add(float64(cost) / 1e6)
 	if trial {
 		s.m.trialCost.Add(float64(cost) / 1e6)
@@ -331,7 +336,6 @@ func (s *Server) settle(uid, hold string, trial bool, t tokens, model string) (i
 	for kind, n := range t.split() {
 		s.m.claudeTokens.WithLabelValues(kind).Add(float64(n))
 	}
-	return cost, err
 }
 
 func (s *Server) settleOnce(ctx context.Context, uid, hold string, trial bool, t tokens, cost int64, again bool) error {
