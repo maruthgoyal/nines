@@ -57,7 +57,7 @@ struct SessionScreen: View {
         .confirmationDialog("End this workout?", isPresented: $confirmEnd, titleVisibility: .visible) {
             Button("Finish and log it") { finish() }
             Button("Discard it", role: .destructive) { app.store.discardSession(); app.showSession = false }
-        } message: { Text("\(s.doneCount) of \(s.totalCount) sets done.") }
+        } message: { Text(s.totalCount == 1 && s.doneCount == 1 ? "All done." : "\(s.doneCount) of \(s.totalCount) sets done.") }
     }
 
     private func minimise() { app.showSession = false }
@@ -113,16 +113,23 @@ struct CabinTile: View {
 }
 
 extension Session {
-    var spoken: String { "\(doneCount) of \(totalCount) sets done" + (missedCount > 0 ? ", \(missedCount) missed" : "") }
-    var minutes: Int { max(1, Int((endedAt ?? .now).timeIntervalSince(startedAt) / 60)) }
+    var spoken: String {
+        // One run or ride isn't "1 of 1 sets".
+        if totalCount == 1, doneCount == 1 { return "all done" }
+        return "\(doneCount) of \(totalCount) sets done" + (missedCount > 0 ? ", \(missedCount) missed" : "")
+    }
+    /// The same, for what's sewn into the block.
+    var pieces: String { totalCount == 1 && doneCount == 1 ? "One piece" : "\(doneCount) of \(totalCount) pieces" }
+    var minutes: Int { max(1, Int((stoppedAt ?? .now).timeIntervalSince(startedAt) / 60)) }
 }
 
 extension Session.Step {
     /// "Set 3 of 4, each side, aim for 8 to 10. Knees out, chest tall."
     var line: String { [place, hint].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ") }
-    var hint: String? { (exercise.when ?? exercise.cue ?? block.note).map { $0 + ($0.last?.isPunctuation == true ? "" : ".") } }
+    /// A note from before there were limits is all there under All exercises.
+    var hint: String? { (exercise.when ?? exercise.cue ?? block.note).map { $0.glance(Limit.line) ?? "There's a note in your exercises" }.map { $0 + ($0.last?.isPunctuation == true ? "" : ".") } }
     var place: String {
-        let place = [countsUp && exercise.sets.count == 1 ? nil : "Set \(number) of \(exercise.sets.count)", self.set.side, self.set.reps == nil && !self.set.isOpenEnded ? nil : self.set.label, self.set.aim, self.set.rpe.map { "RPE \(Fmt.number($0))" }].compactMap { $0 }.joined(separator: ", ")
+        let place = [countsUp && exercise.sets.count == 1 ? nil : "Set \(number) of \(exercise.sets.count)", self.set.side?.glance(Limit.name), self.set.reps == nil && !self.set.isOpenEnded ? nil : self.set.label?.glance(Limit.name), self.set.aim, self.set.rpe.map { "RPE \(Fmt.number($0))" }].compactMap { $0 }.joined(separator: ", ")
         return place.isEmpty ? "" : place.capitalizedFirst + "."
     }
 }
@@ -236,12 +243,12 @@ private struct StepView: View {
     }
 
     @ViewBuilder private func name(_ n: Int) -> some View {
-        let text = Text(step.exercise.name).display(34)
+        let text = Text(step.exercise.name.label()).display(34)
         if n < 3 { text.fixedSize(horizontal: false, vertical: true) } else {
             let least = min(1, 28 / nameSize)
             ViewThatFits(in: .horizontal) {
-                ForEach([1, 0.9, 0.8, 0.7, 0.6, 0.5].filter { $0 > least } + [least], id: \.self) { k in Text(step.exercise.name).display(34 * k).lineLimit(1).fixedSize() }
-                Text(step.exercise.name).display(34 * least).fixedSize(horizontal: false, vertical: true)
+                ForEach([1, 0.9, 0.8, 0.7, 0.6, 0.5].filter { $0 > least } + [least], id: \.self) { k in Text(step.exercise.name.label()).display(34 * k).lineLimit(1).fixedSize() }
+                Text(step.exercise.name.label()).display(34 * least).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -268,7 +275,7 @@ private struct StepView: View {
     private var usualSize: some View {
         Staged { stage } details: {
             VStack(alignment: .leading, spacing: 0) {
-                Text(step.exercise.name).display(34).lineLimit(2).minimumScaleFactor(0.7).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                Text(step.exercise.name.label()).display(34).lineLimit(2).minimumScaleFactor(0.7).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                 Text(line.tied).foregroundStyle(.inkSoft).lineLimit(3).padding(.top, Space.xs)
                 target.padding(.vertical, 22)
                 askHowLoaded
@@ -481,7 +488,7 @@ private struct RestView<MenuButton: View>: View {
     private var next: Session.Step? { session.current }
     private var scrolls: Bool { big && (!questions.isEmpty || last != nil || versions) }
     private var versions: Bool { next.map { VersionRow.isNeeded($0.exercise) } == true }
-    private func scrolling(@ViewBuilder _ content: () -> some View) -> some View { ScrollView { VStack(spacing: 0) { content() }.padding(.bottom, Space.xl) } }
+    private func scrolling(@ViewBuilder _ content: () -> some View) -> some View { ScrollView { VStack(spacing: 0) { content() }.padding(.bottom, Space.xl) }.fades() }
     /// The repeat they just did, with its real time.
     private var last: String? {
         guard let s = session.step(timer.setID), s.countsUp, s.set.status == .done, let t = s.set.actualSeconds else { return nil }
@@ -518,7 +525,7 @@ private struct RestView<MenuButton: View>: View {
             }
             if let n = session.current {
                 let was = session.step(timer.setID)?.exercise, same = was?.id == n.exercise.id || (was?.slot != nil && was?.slot == n.exercise.slot)
-                Text((same ? "Next: set \(n.number), \(session.shown(n).summary)" : "Next: \(n.exercise.name), \(session.shown(n).summary)").tied).foregroundStyle(.inkSoft).monospacedDigit()
+                Text((same ? "Next: set \(n.number), \(session.shown(n).summary)" : "Next: \(n.exercise.name.label()), \(session.shown(n).summary)").tied).foregroundStyle(.inkSoft).monospacedDigit()
                     .lineLimit(2).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Space.page).padding(.top, Space.m)
                 if let change = app.store.profile.plateChange(in: session, after: timer.setID) {
                     Text(change).display(22, .bold).monospacedDigit().lineLimit(2).minimumScaleFactor(0.7).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Space.page).padding(.top, Space.xs).accessibilityIdentifier("plate-change")
@@ -542,14 +549,14 @@ private struct HoldView: View {
         let ink = cloth.ink
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top) { Minimise(ink: ink, run: minimise); Spacer(); CabinTile(session: session, on: cloth, open: showAll) }.padding(.horizontal, -Space.m)
-            Text(step.exercise.name).display(34).lineLimit(2).minimumScaleFactor(0.7).accessibilityAddTraits(.isHeader).padding(.top, Space.m)
+            Text(step.exercise.name.label()).display(34).lineLimit(2).minimumScaleFactor(0.7).accessibilityAddTraits(.isHeader).padding(.top, Space.m)
             Text(step.line.tied).lineLimit(2).padding(.top, Space.xs)
             Spacer(minLength: Space.m)
             TimelineView(.animation(minimumInterval: 0.05, paused: paused)) { t in
                 let lead = paused ? 0 : max(0, timer.startedAt.timeIntervalSince(t.date))
                 let left = min(timer.remaining(at: t.date), timer.length), number = Int((lead > 0 ? lead : left).rounded(.up))
-                ZStack {
-                    StitchSquare(seconds: timer.length, passed: timer.length - left, color: ink)
+                // Laid over the square, not beside it, so large text shrinks to fit inside the stitches.
+                StitchSquare(seconds: timer.length, passed: timer.length - left, color: ink).overlay {
                     VStack(spacing: 0) {
                         if let m = app.store.demo(step.exercise) { FigureSilhouette(movement: m, color: ink).frame(maxWidth: 170, maxHeight: 78).opacity(lead > 0 ? 0.4 : 1) }
                         Text(number >= 100 ? Fmt.clock(number) : "\(number)").display(number >= 100 ? 84 : 132, .black, tracking: 0).monospacedDigit().lineLimit(1).minimumScaleFactor(0.4).contentTransition(.numericText(countsDown: true))
@@ -601,7 +608,7 @@ private struct AllDone<MenuButton: View>: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack { Minimise(run: minimise); Spacer(); menu }.padding(.horizontal, Space.s)
-            if big { ScrollView { middle.padding(.top, Space.m).padding(.bottom, Space.xl) }.scrollBounceBehavior(.basedOnSize) } else { middle.padding(.vertical, Space.m); Spacer(minLength: 0) }
+            if big { ScrollView { middle.padding(.top, Space.m).padding(.bottom, Space.xl) }.scrollBounceBehavior(.basedOnSize).fades() } else { middle.padding(.vertical, Space.m); Spacer(minLength: 0) }
             HStack(spacing: Space.m) {
                 Button("Undo") { try? app.store.updateSession { $0.undo() }; Haptics.soft() }.buttonStyle(.quiet).containerRelativeFrame(.horizontal) { w, _ in w * 0.29 }.accessibilityIdentifier("undo-last")
                 Button("Finish", action: finish).buttonStyle(.primary).accessibilityIdentifier("finish-workout")
@@ -641,7 +648,7 @@ private struct SessionSummary: View {
     /// What's in the block, including what was missed and where it went.
     private var story: String {
         let missed = session.steps.filter { $0.set.status == .missed }, names = Set(missed.map(\.exercise.name)), left = session.totalCount - session.doneCount - session.missedCount
-        var out = "\(session.doneCount) of \(session.totalCount) pieces, \(session.minutes) minute\(session.minutes == 1 ? "" : "s")."
+        var out = "\(session.pieces), \(session.minutes) minute\(session.minutes == 1 ? "" : "s")."
         if missed.count == 1 { out += " The \(names.first!.lowercased()) you missed is in there too, stitched in plain cloth." }
         else if missed.count > 1 { out += " The \(missed.count) you missed are in there too, stitched in plain cloth." }
         if left > 0 { out += " \(left) you didn't get to \(left == 1 ? "is" : "are") left open." }
@@ -666,7 +673,7 @@ private struct SessionSummary: View {
                 if !texts.isEmpty { CoachTexts(texts: Array(texts)).padding(.horizontal, -Space.xs).padding(.bottom, Space.l).transition(.opacity) }
                 HStack(spacing: Space.m) {
                     if let picture {
-                        ShareLink(item: picture, preview: SharePreview(session.title, image: picture)) { Text("Share") }.buttonStyle(.quiet).containerRelativeFrame(.horizontal) { w, _ in w * 0.29 }
+                        ShareLink(item: picture, preview: SharePreview(session.title.label(), image: picture)) { Text("Share") }.buttonStyle(.quiet).containerRelativeFrame(.horizontal) { w, _ in w * 0.29 }
                     }
                     Button("Sew it into today", action: sew).buttonStyle(.cloth(cloth)).accessibilityIdentifier("sew-in")
                 }
@@ -675,7 +682,7 @@ private struct SessionSummary: View {
         }
         .animation(.standard, value: texts.count)
         .task {
-            let r = ImageRenderer(content: SharePicture(cabin: session.cabin, title: session.title, story: "\(session.doneCount) of \(session.totalCount) pieces"))
+            let r = ImageRenderer(content: SharePicture(cabin: session.cabin, title: session.title.label(), story: session.pieces))
             r.scale = 3
             picture = r.uiImage.map(Image.init(uiImage:))
         }
@@ -715,10 +722,13 @@ private struct SessionList: View {
                         HStack { Text(s.spoken); Spacer(); Text(timerInterval: s.startedAt...Date.distantFuture, countsDown: false).multilineTextAlignment(.trailing) }.font(.ui(.subheadline)).foregroundStyle(.inkSoft).monospacedDigit()
                         ForEach(s.blocks) { b in
                             VStack(alignment: .leading, spacing: Space.l) {
-                                SectionTitle(b.title, detail: b.alternate ? "Alternate sets" : nil)
+                                SectionTitle(b.title.label(), detail: b.alternate ? "Alternate sets" : nil)
+                                if let n = b.note, n.count > Limit.line { Folded(n, Limit.line) }
                                 ForEach(b.exercises) { e in
                                     VStack(alignment: .leading, spacing: Space.s) {
-                                        HStack(spacing: Space.s) { Swatch(cloth: cloths[e.id] ?? .teal, size: 20); Text(e.name).font(.ui(.headline)) }
+                                        HStack(spacing: Space.s) { Swatch(cloth: cloths[e.id] ?? .teal, size: 20); Text(e.name.label()).font(.ui(.headline)) }
+                                        WholeName(e.name)
+                                        if let c = e.cue, c.count > Limit.line { Folded(c, Limit.line) }
                                         FlowLayout { ForEach(e.sets) { chip($0, cloths[e.id] ?? .teal, $0.id == now) } }
                                     }
                                 }

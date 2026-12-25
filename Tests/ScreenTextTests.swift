@@ -43,6 +43,22 @@ final class ScreenTextTests: XCTestCase {
         XCTAssertEqual(NutritionPlan.Target(key: "x", label: "X", unit: LongText.words(300), min: 130).amount, "130 or more")
     }
 
+    /// "no 17.5s at his gym" ended up on that person's own screen.
+    func testEveryReasonIsWrittenToThePerson() throws {
+        let box = Toolbox(store: Store(records: try RecordStore(name: nil)), services: ToolServices(open: { _ in }))
+        var found = 0
+        for t in box.tools {
+            for f in ["reason", "summary"] {
+                guard let field = t.schema["properties"]?[f], f == "reason" || t.name == "edit_workout" else { continue }
+                found += 1
+                XCTAssertEqual(field.text, Toolbox.reason.text, "\(t.name) \(f)")
+            }
+        }
+        XCTAssertGreaterThanOrEqual(found, 9, "every tool that changes the plan, a workout or the meals")
+        XCTAssertTrue(Toolbox.reason.text.contains("write it to them"))
+        XCTAssertTrue(box.tools.first { $0.name == "edit_workout" }?.description.contains("cue") == true)
+    }
+
     func testLongTextIsTurnedDownAllAtOnce() async {
         let before = store.plan
         let r = await call("set_nutrition", ["nutrition": ["summary": words(300), "targets": [["key": "protein_g", "label": words(60), "unit": "g", "min": 130]],
@@ -109,6 +125,24 @@ final class ScreenTextTests: XCTestCase {
         let t = box.tools.first { $0.name == "set_nutrition" }!.schema["properties"]?["nutrition"]
         XCTAssertEqual(t?["properties"]?["summary"]?["maxLength"]?.int, Limit.summary); XCTAssertEqual(t?["properties"]?["guidelines"]?["maxItems"]?.int, 3)
         XCTAssertTrue(Prompt.system.contains("Text on screens is a label"))
+    }
+
+    /// iOS turns down a Lock Screen card over 4 KB, and a cut cooking step has to say there's more.
+    func testLongTextStillFitsTheLockScreen() async throws {
+        for atLimits in [true, false] {
+            for (n, j) in [("suggest_meals", DemoMeals.week(from: Day.today.adding(1)))] { _ = await call(n, j) }
+            await DemoMeals.fill(store, "prep"); LongText.fillAll(store, atLimits: atLimits)
+            let p = try XCTUnwrap(store.mealPlan), s = try XCTUnwrap(p.prep.first), card = PrepActivityController.state(s, in: p)
+            XCTAssertLessThan(try JSONEncoder().encode(card).count, 4000); XCTAssertLessThanOrEqual(card.title.count, Limit.line)
+            XCTAssertEqual(card.position.hasSuffix("more in the app"), !atLimits, card.position)
+            let w = Session(workout: store.plan!.workouts[0]), live = LiveActivityController.state(w)
+            XCTAssertLessThan(try JSONEncoder().encode(live).count, 4000); XCTAssertLessThanOrEqual(live.exercise.count, Limit.exercise)
+        }
+    }
+
+    func testTheOneTemperature() {
+        XCTAssertTrue("165°F in the middle.".isOnly165)
+        XCTAssertFalse("Chicken 165°F, salmon 145°F.".isOnly165); XCTAssertFalse("The salmon flakes.".isOnly165)
     }
 
     /// The instructions name tools and what they return. One that was renamed would send the coach looking for nothing.

@@ -419,7 +419,8 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
         m.transparency = 0.2
         m.isDoubleSided = true
         m.writesToDepthBuffer = false
-        let sheet = rod(CGFloat(radius * 1.25), 0.002)
+        // Wide enough that the hand pulling deep below is still seen through it.
+        let sheet = rod(CGFloat(radius * 1.6), 0.002)
         sheet.radialSegmentCount = 120
         let n = node(sheet, m, at: V3(focus.x, y, focus.z))
         n.castsShadow = false

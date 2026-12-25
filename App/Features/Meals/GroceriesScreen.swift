@@ -12,7 +12,7 @@ struct GroceriesScreen: View {
             if let p = app.store.mealPlan { content(p, p.groceries).padding(.horizontal, Space.page).padding(.bottom, Space.xxl) }
             else { Text("No meal plan, so nothing to buy.").foregroundStyle(.inkSoft).padding(Space.page) }
         }
-        .scrollDismissesKeyboard(.interactively).onCanvas().toolbarVisibility(.hidden, for: .navigationBar)
+        .scrollDismissesKeyboard(.interactively).onCanvas().underBar().toolbarVisibility(.hidden, for: .navigationBar)
     }
 
     private func content(_ p: MealPlan, _ g: Groceries) -> some View {
@@ -32,7 +32,7 @@ struct GroceriesScreen: View {
             if !late.isEmpty { section("\(late.count) more thing\(late.count == 1 ? "" : "s")\(p.firstDay(late).map { " for \($0.date.formatted(.dateTime.weekday(.wide)))" } ?? "")", late, p, check) }
             ForEach(g.aisles) { a in
                 let items = a.items.filter { i in !late.contains { $0.id == i.id } }
-                if !items.isEmpty { section(a.name, items, p, check) }
+                if !items.isEmpty { section(a.name.label(), items, p, check) }
             }
             if !g.extras.isEmpty {
                 VStack(alignment: .leading, spacing: Space.s) {

@@ -26,6 +26,9 @@ extension String {
         return out
     }
 
+    /// 165 is the one temperature in it, so it can stand there by itself.
+    var isOnly165: Bool { Set(split { !$0.isNumber }.filter { $0.count > 2 }) == ["165"] }
+
     /// A title has no full stop, also when an old note ends in one. Three of them mean something else.
     var asTitle: String { hasSuffix(".") && !hasSuffix("..") ? String(dropLast()) : self }
 

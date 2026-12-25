@@ -114,7 +114,7 @@ extension Toolbox {
                     "action": S.string("eaten logs it as food. replaced is when they had something else, which you log with log_food.", oneOf: ["add", "move", "swap", "open", "skip", "remove", "eaten", "replaced", "undo"]),
                     "meal_id": S.string("For everything but add."), "day": S.string("For move: YYYY-MM-DD."), "meal": Self.mealSpec,
                 ], required: ["action"]), min: 1),
-                "reason": S.string("A few words.", limit: Limit.line),
+                "reason": Self.reason,
             ], required: ["changes"])) { (i: Change) in
                 try needAnswer()
                 // Checked before anything is touched, so it really is all or nothing.

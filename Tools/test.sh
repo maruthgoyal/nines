@@ -2,11 +2,10 @@
 # Runs the tests on a simulator made for this run, so nothing an earlier run allowed or saved can hide a problem.
 #   Tools/test.sh                  every test
 #   Tools/test.sh logic            just the logic tests
-#   Tools/test.sh testEndEarly     the logic tests and one tap-through test
+#   Tools/test.sh testA testB      the logic tests and the tap-through tests you name
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export DEVELOPER_DIR=${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}
-only=${1:-}
 # What this run tests, if it's all committed.
 tested=$([ -n "$(git status --porcelain)" ] || git rev-parse HEAD)
 
@@ -32,6 +31,11 @@ check() {
   grep -E "Executed .* tests?" "build/$name.log" | tail -1
 }
 check logic -only-testing:CoachTests
-[ "$only" = logic ] || check taps "-only-testing:CoachUITests${only:+/FlowTests/$only}"
-[ -n "$only" ] || [ -z "$tested" ] || [ "$(git rev-parse HEAD)" != "$tested" ] || [ -n "$(git status --porcelain)" ] || echo "$tested" > build/tested
+taps=()
+for name in "$@"; do [ "$name" = logic ] || taps+=("-only-testing:CoachUITests/FlowTests/$name"); done
+[ $# -gt 0 ] || taps=(-only-testing:CoachUITests)
+[ ${#taps[@]} = 0 ] || check taps "${taps[@]}"
+# What passed on which commit, for Tools/release.sh.
+what="logic"; for name in "$@"; do [ "$name" = logic ] || what+=" $name"; done; [ $# -gt 0 ] || what="every test"
+[ -z "$tested" ] || [ "$(git rev-parse HEAD)" != "$tested" ] || [ -n "$(git status --porcelain)" ] || echo "$tested $what" >> build/tested
 echo "All of them passed."

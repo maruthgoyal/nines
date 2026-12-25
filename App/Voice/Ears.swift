@@ -195,7 +195,10 @@ enum MicTrouble: Equatable {
         try? audio.setActive(true)
         let u = AVSpeechUtterance(string: text)
         u.voice = AVSpeechSynthesisVoice(language: "en-US")
+        // A phone call can stop it halfway without a word. Nobody should wait for the rest.
+        let limit = Task { [weak self] in try? await Task.sleep(for: .seconds(8 + Double(text.count) * 0.2)); if !Task.isCancelled { self?.hush() } }
         await withCheckedContinuation { waiting = $0; talker.speak(u) }
+        limit.cancel()
     }
 
     func hush() {

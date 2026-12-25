@@ -19,6 +19,57 @@ enum LongText {
             meals: (1...8).map { .init(title: "Example meal \($0): Greek yogurt with berries, oats and a scoop of whey", detail: why + "Swap the berries for whatever fruit is cheap that week, and use skyr if the shop is out of Greek yogurt.", nutrients: ["kcal": 480, "protein_g": 42]) })
     }
 
+    private static func fill(_ blocks: inout [Block], _ atLimits: Bool) {
+        func t(_ limit: Int) -> String { atLimits ? words(limit) : words(2000) }
+        for b in blocks.indices {
+            blocks[b].title = t(Limit.name); blocks[b].note = t(Limit.line)
+            for e in blocks[b].exercises.indices {
+                blocks[b].exercises[e].name = t(Limit.exercise); blocks[b].exercises[e].cue = t(Limit.line)
+                // Questions have had limits from the start.
+                for q in (blocks[b].exercises[e].ask ?? []).indices {
+                    let old = blocks[b].exercises[e].ask![q]
+                    blocks[b].exercises[e].ask![q].text = words(Limit.line); blocks[b].exercises[e].ask![q].options = old.options.map { $0.map { _ in words(Limit.answer) } }
+                    blocks[b].exercises[e].ask![q].low = old.low.map { _ in words(Limit.end) }; blocks[b].exercises[e].ask![q].high = old.high.map { _ in words(Limit.end) }
+                }
+                for s in blocks[b].exercises[e].sets.indices where blocks[b].exercises[e].sets[s].label != nil { blocks[b].exercises[e].sets[s].label = t(Limit.target) }
+                for o in (blocks[b].exercises[e].options ?? []).indices { blocks[b].exercises[e].options![o].label = t(Limit.version); blocks[b].exercises[e].options![o].when = t(Limit.line); blocks[b].exercises[e].options![o].exercise.name = t(Limit.exercise) }
+            }
+        }
+    }
+    /// The workout they're in the middle of. `-set versions -wordy old`
+    @MainActor static func fillSession(_ store: Store, atLimits: Bool) { try? store.updateSession { fill(&$0.blocks, atLimits) } }
+
+    /// Every text the coach can put on a screen, as long as it may be now or as long as it could once get. Steps keep their cooking temperature, at the very end.
+    @MainActor static func fillAll(_ store: Store, atLimits: Bool) {
+        func t(_ limit: Int) -> String { atLimits ? words(limit) : words(2000) }
+        let hot = " It's ready when the middle reads 165°F."
+        func step(_ limit: Int) -> String { let n = atLimits ? limit : 2000; return words(n - hot.count) + hot }
+        store.changePlan(reason: t(Limit.line)) { p in
+            p.title = t(Limit.exercise); p.summary = t(Limit.summary)
+            for i in p.commitments.indices { p.commitments[i].title = t(Limit.name); p.commitments[i].detail = t(Limit.line) }
+            for i in p.workouts.indices { p.workouts[i].title = t(Limit.name); p.workouts[i].focus = t(Limit.line); fill(&p.workouts[i].blocks, atLimits) }
+            p.nutrition?.summary = t(Limit.summary)
+            for i in (p.road?.events ?? []).indices { p.road!.events[i].title = t(Limit.name); p.road!.events[i].note = t(Limit.line) }
+            for i in (p.road?.stretches ?? []).indices { p.road!.stretches[i].title = t(Limit.name); p.road!.stretches[i].focus = t(Limit.line) }
+            for i in (p.sessions ?? []).indices { p.sessions![i].title = t(Limit.name); p.sessions![i].note = t(Limit.line); p.sessions![i].target = t(Limit.target) }
+            if let n = p.nutrition { for i in n.targets.indices { p.nutrition?.targets[i].label = t(Limit.name) } }
+        }
+        store.updateProfile { $0.facts = (0..<3).map { _ in .init(text: t(Limit.step)) } }
+        for f in store.foods { var f = f; f.title = t(Limit.name); f.detail = t(Limit.step); store.saveFood(f) }
+        for m in store.mealPlans {
+            _ = try? store.changeMeals(m.id) { p in
+                p.title = t(Limit.name)
+                for i in p.meals.indices { if p.meals[i].title != nil { p.meals[i].title = t(Limit.name) }; p.meals[i].label = p.meals[i].label.map { _ in t(Limit.name) } }
+                for i in p.recipes.indices { p.recipes[i].title = t(Limit.name); p.recipes[i].steps = p.recipes[i].steps.map { _ in step(Limit.step) } }
+                for i in p.prep.indices {
+                    p.prep[i].title = t(Limit.name)
+                    for s in p.prep[i].steps.indices { p.prep[i].steps[s].title = t(Limit.name); p.prep[i].steps[s].lines = [step(Limit.line)]; p.prep[i].steps[s].timer = t(Limit.name); p.prep[i].steps[s].check = step(Limit.line) }
+                    for s in p.prep[i].timers.indices { p.prep[i].timers[s].title = t(Limit.name) }
+                }
+            }
+        }
+    }
+
     @MainActor static func fill(_ store: Store) {
         store.changePlan(reason: words(2000), versioned: true) { p in
             p.title = words(2000); p.summary = words(2000); p.nutrition = nutrition

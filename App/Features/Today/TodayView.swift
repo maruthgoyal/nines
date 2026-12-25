@@ -24,12 +24,12 @@ struct TodayView: View {
     private func content(_ today: Day) -> some View {
         let due = app.store.pieces(on: today)
         return ScrollView {
-            VStack(alignment: .leading, spacing: Space.xl) {
+            VStack(alignment: .leading, spacing: due.isEmpty ? 20 : Space.xl) {
               VStack(alignment: .leading, spacing: Space.l) {
                 VStack(alignment: .leading, spacing: Space.s) {
                     if app.store.isDemo { DemoTag().padding(.horizontal, Space.page) }
                     header(today).padding(.horizontal, Space.page)
-                    if due.isEmpty { Rest().padding(.horizontal, Space.page) } else { DayBlockView(day: today) }
+                    if due.isEmpty { Rest(today: today).padding(.top, 2) } else { DayBlockView(day: today) }
                 }
                 CookedButton(day: today).padding(.horizontal, Space.page)
                 if app.store.profile.toured == nil, !due.isEmpty, app.store.activeSession == nil { TourCard().padding(.horizontal, Space.page) }
@@ -41,7 +41,7 @@ struct TodayView: View {
             }
             .padding(.top, Space.xs).padding(.bottom, Space.xl)
         }
-        .onCanvas()
+        .onCanvas().underBar()
     }
 
     private func header(_ today: Day) -> some View {
@@ -52,10 +52,21 @@ struct TodayView: View {
         }
     }
 
+    /// Asleep under everything they've kept. Its words stand in for the day line.
     private struct Rest: View {
+        @Environment(AppModel.self) private var app
+        let today: Day
+
         var body: some View {
-            Text("Nothing due today. Rest is part of it.").font(.ui(.body)).foregroundStyle(.inkSoft)
-                .frame(maxWidth: .infinity, minHeight: 120).background { Rectangle().fill(Color.restCloth.opacity(0.5)) }
+            VStack(alignment: .leading, spacing: 14) {
+                Sleeper(days: app.store.restCloths(today: today), isShown: app.tab == .today && !app.showSession && app.sheet == nil && app.openPrep == nil)
+                VStack(alignment: .leading, spacing: Space.xs) {
+                    Text("Nothing due today").display(26, .bold)
+                    Text(app.store.restLine(today: today)).font(.ui(.callout)).foregroundStyle(.inkSoft)
+                }
+                .fixedSize(horizontal: false, vertical: true).padding(.horizontal, Space.page)
+                .accessibilityElement(children: .combine).accessibilityIdentifier("rest-day")
+            }
         }
     }
 }
@@ -151,7 +162,7 @@ private struct FoodRow: View {
         HStack(spacing: Space.m) {
             if let a = food.attachmentID { AttachmentThumb(attachment: Attachment(id: a, kind: .image, name: food.title, mime: "image/jpeg"), size: 44) }
             VStack(alignment: .leading, spacing: Space.hair) {
-                Text(food.title).font(.ui(.subheadline, .medium))
+                Text(food.title.label()).font(.ui(.subheadline, .medium))
                 Text([food.nutrients["kcal"].map { "\(food.estimated ? "about " : "")\(Fmt.number($0.rounded())) kcal" }, food.nutrients["protein_g"].map { "\(Fmt.number($0.rounded())) g protein" }].compactMap { $0 }.joined(separator: ", ").tied)
                     .font(.ui(.footnote)).foregroundStyle(.inkSoft).monospacedDigit()
             }
