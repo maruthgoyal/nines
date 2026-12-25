@@ -922,6 +922,8 @@ final class FlowTests: XCTestCase {
         see(app.descendants(matching: .any)["composer"].firstMatch); app.terminate()
         see(alert, 40)
         for _ in 0..<2 { launch(demo: nil, start, store: "uitest-filled"); once("while it was closed") }
+        // Leaves nothing on the Lock Screen for the next test.
+        launch(demo: nil, start + ["-filled", "1"], store: "uitest-filled"); see(text("What's on your mind?")); XCTAssertFalse(text(said).exists)
     }
 
     func testBeingSignedOutKeepsTheLogAndSaysSo() {
