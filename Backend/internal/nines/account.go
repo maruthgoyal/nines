@@ -188,6 +188,8 @@ type account struct {
 	Rev int64 `json:"rev"`
 	// The fingerprint of the key their backup is locked with. The key stays on their phones.
 	Lock string `json:"lock,omitempty"`
+	// Whether the app should talk to Claude by itself.
+	Direct bool `json:"direct,omitempty"`
 }
 
 type plan struct {
@@ -253,7 +255,7 @@ func (s *Server) budget(p plan) int64 {
 }
 
 func (s *Server) account(ctx context.Context, uid string) (account, error) {
-	a := account{ID: uid}
+	a := account{ID: uid, Direct: s.cfg.Claude.Direct}
 	var consent int
 	var trial, month int64
 	if err := s.db.QueryRow(ctx, `select coalesce(email, ''), consent_version, rev, coalesce(lock_id, ''), trial_micros,

@@ -2,18 +2,24 @@ package nines
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/jackc/pgx/v5"
 )
 
 func want[T comparable](t *testing.T, what string, got, want T) {
@@ -209,6 +215,140 @@ func TestNothingIsSentWithoutConsent(t *testing.T) {
 	want(t, "coach", p.ask(nil).kind(), "consent_required")
 	want(t, "backup", w.send("POST", "/v1/sync/push", p.token, `{"changes":[]}`, nil).kind(), "consent_required")
 	want(t, "reached Claude", len(w.claudeIn), 0)
+}
+
+// The promise on the privacy page: what's said passes through and leaves nothing behind, also when something goes wrong.
+func TestNothingSaidIsKept(t *testing.T) {
+	w := newWorld(t)
+	p := w.person("sam")
+	const said, answered = "marked-knee-7731", "marked-reply-4402"
+	photo := base64.StdEncoding.EncodeToString([]byte(strings.Repeat("marked-photo-9058 ", 50)))
+	system := map[string]any{"system": "marked-plan-2216"}
+	marks := []string{said, answered, photo[:40], "marked-photo-9058", "marked-plan-2216", "marked-field-1180", "marked-"}
+	for _, m := range marks[:5] {
+		marks = append(marks, hex.EncodeToString([]byte(m)), base64.RawStdEncoding.EncodeToString([]byte(m))[:12])
+	}
+	everything := func() map[string]string {
+		rows, err := w.s.db.Query(context.Background(), `select table_name from information_schema.tables where table_schema = 'public'`)
+		must(t, err)
+		names, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		must(t, err)
+		all := map[string]string{}
+		for _, n := range names {
+			var v string
+			must(t, w.s.db.QueryRow(context.Background(), `select coalesce(string_agg(x::text, E'\n' order by x::text), '') from `+pgx.Identifier{n}.Sanitize()+` x`).Scan(&v))
+			all[n] = v
+		}
+		return all
+	}
+	before := everything()
+	ask := func(change map[string]any) answer {
+		b := map[string]any{"messages": []any{map[string]any{"role": "user", "content": []any{
+			map[string]any{"type": "text", "text": said},
+			map[string]any{"type": "image", "source": map[string]string{"type": "base64", "media_type": "image/jpeg", "data": photo}}}}}}
+		maps.Copy(b, system)
+		maps.Copy(b, change)
+		return p.ask(b)
+	}
+	speaks := func(end string) http.HandlerFunc {
+		return func(rw http.ResponseWriter, r *http.Request) {
+			event(rw, "message_start", `{"type":"message_start","message":{"model":"claude-opus-5-6","usage":{"input_tokens":10,"output_tokens":1}}}`)
+			event(rw, "content_block_delta", `{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"`+answered+`"}}`)
+			if end == "" {
+				rw.(http.Flusher).Flush()
+				panic(http.ErrAbortHandler)
+			}
+			event(rw, "message_delta", `{"type":"message_delta","delta":{"stop_reason":"`+end+`"},"usage":{"output_tokens":5}}`)
+			event(rw, "message_stop", `{"type":"message_stop"}`)
+		}
+	}
+	for _, end := range []string{"end_turn", "refusal", ""} {
+		w.setClaude(speaks(end))
+		if a := ask(nil); a.status != 200 || !strings.Contains(a.body, answered) {
+			t.Fatal(end, a.status, a.body)
+		}
+	}
+	sent, _ := json.Marshal(w.claudeIn)
+	if !strings.Contains(string(sent), said) || !strings.Contains(string(sent), photo) || !strings.Contains(string(sent), "marked-plan-2216") {
+		t.Fatal("Claude has to get all of it, or this shows nothing")
+	}
+	for _, status := range []int{400, 401, 403, 404, 413, 429, 500, 529} {
+		// Claude can quote what it was sent.
+		w.setClaude(func(rw http.ResponseWriter, r *http.Request) {
+			rw.WriteHeader(status)
+			fmt.Fprintf(rw, `{"type":"error","error":{"type":"some_error","message":"API usage limits? No: %s %s"}}`, said, photo)
+		})
+		ask(nil)
+		w.setClaude(func(rw http.ResponseWriter, r *http.Request) {
+			rw.WriteHeader(status)
+			fmt.Fprintf(rw, `{"type":"error","error":{"type":"some_error","message":"messages.0: %s %s"}}`, said, photo)
+		})
+		ask(nil)
+	}
+	w.setClaude(func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) }) // the line goes dead
+	ask(nil)
+	w.setClaude(speaks("end_turn"))
+	ask(map[string]any{"marked-field-1180": said})
+	ask(map[string]any{"model": said})
+	ask(map[string]any{"max_tokens": said})
+	ask(map[string]any{"tools": []any{map[string]any{"type": said}}})
+	ask(map[string]any{"tools": said})
+	ask(map[string]any{"messages": strings.Repeat(said+" ", 60_000)})
+	v := map[string]string{"anthropic-version": "2026-10-21"}
+	w.send("POST", "/v1/messages", p.token, `{"messages":"`+said, v)
+	w.send("POST", "/v1/messages", p.token, `{"messages":"`+said+`"}`+said, v)
+	w.send("POST", "/v1/messages", p.token, `{"messages":[`+strings.Repeat("0,", 3_000_000)+`"`+said+`"]}`, v)
+	w.send("POST", "/v1/messages", "", `{"messages":"`+said+`"}`, v)
+	must(t, w.s.Chores(context.Background()))
+
+	places := everything()
+	for name, v := range places {
+		// What a reply may leave: what it cost, and that something odd happened.
+		if v != before[name] && !slices.Contains([]string{"usage_days", "usage_months", "usage_holds", "trial_days", "users", "signals", "jobs", "sessions"}, name) {
+			t.Errorf("a reply changed %s: %s", name, v)
+		}
+	}
+	places["the log"] = w.logs.String()
+	rec := httptest.NewRecorder()
+	w.s.Metrics().ServeHTTP(rec, httptest.NewRequest("GET", "/metrics", nil))
+	places["the metrics"] = rec.Body.String()
+	places["their data"] = w.send("GET", "/v1/account/export", p.token, nil, nil).body
+	if strings.Count(places["the log"], `"/v1/messages"`) < 25 || places["usage_days"] == "" {
+		t.Fatal("nothing was looked at")
+	}
+	for name, v := range places {
+		for _, m := range marks {
+			if strings.Contains(v, m) {
+				t.Errorf("%q is in %s", m, name)
+			}
+		}
+	}
+}
+
+func TestAPanicOnlySaysWhatKindItWas(t *testing.T) {
+	w := newWorld(t)
+	for _, v := range []any{"marked-knee", errors.New("marked-knee"), map[string]string{"a": "marked-knee"}} {
+		rec := httptest.NewRecorder()
+		w.s.wrap("GET /x", func(http.ResponseWriter, *http.Request) error { panic(v) }).ServeHTTP(rec, httptest.NewRequest("GET", "/x", nil))
+		if rec.Code != 500 || strings.Contains(rec.Body.String()+w.logs.String(), "marked-knee") {
+			t.Fatal(rec.Code, rec.Body.String())
+		}
+	}
+	if !strings.Contains(w.logs.String(), "server_test.go") {
+		t.Fatal("it should still say where")
+	}
+}
+
+func TestTheServerSaysWhichWayChatsGo(t *testing.T) {
+	w := newWorld(t)
+	p := w.person("sam")
+	if p.account().Direct {
+		t.Fatal("through here, unless told otherwise")
+	}
+	w.s.cfg.Claude.Direct = true
+	if !p.account().Direct {
+		t.Fatal("COACH_DIRECT should reach the app")
+	}
 }
 
 func TestTrialEndsAndAPlanBringsTheCoachBack(t *testing.T) {

@@ -79,8 +79,7 @@ struct ClaudeClient: ModelClient {
 
     /// Who's asking, for our server.
     var token: @Sendable () -> String?
-    /// The way straight to Claude, so our server never sees what's said. A development copy goes through the server instead:
-    /// a simulator can't prove that it's a phone. A released copy has no other way.
+    /// The way straight to Claude, past our server. A development copy never has it: a simulator can't prove that it's a phone.
     var pass: ClaudePass? = {
         #if DEBUG
         nil
@@ -90,15 +89,9 @@ struct ClaudeClient: ModelClient {
     }()
     var time = CoachTime.shared
     var closed = Self.closed
-    /// Whether our server stays out of it whatever happens. Only the owner's copy (Tools/release.sh mine)
-    /// rather has the newest model through our server than an older one, or none.
-    var isPrivate: Bool = {
-        #if TRYOUT
-        false
-        #else
-        true
-        #endif
-    }()
+    /// Whether to go straight to Claude. The server decides for everyone, with COACH_DIRECT. Off, chats pass through it, and it keeps none of them.
+    /// On, they never do, whatever happens. Off since December 2026: Claude doesn't take the newest model from a phone yet.
+    var isDirect = false
     var server = Server.usual
     var session: URLSession = {
         let c = URLSessionConfiguration.ephemeral
@@ -114,21 +107,16 @@ struct ClaudeClient: ModelClient {
     func send(_ request: JSON, onUpdate: @escaping @Sendable (StreamUpdate) -> Void) async throws -> ModelReply {
         guard let token = token(), !token.isEmpty else { throw ClaudeError.signedOut }
         let ours = Server(token: token, session: server)
+        let pass = isDirect ? pass : nil
         var attempt = 0, isRenewed = false, isFinal = false, request = request
         while true {
-            let isClosed = pass != nil && closed.value > .now
-            if isClosed, isPrivate { request["model"] = .string(Self.spare) }
+            if pass != nil, closed.value > .now { request["model"] = .string(Self.spare) }
             do {
-                guard let pass, isPrivate || !isClosed else { return try await stream(Self.prepared(ours.request("POST", "/v1/messages", request.data)), onUpdate: onUpdate) }
+                guard let pass else { return try await stream(Self.prepared(ours.request("POST", "/v1/messages", request.data)), onUpdate: onUpdate) }
                 do { return try await direct(request, pass, ours, onUpdate: onUpdate) } catch let e as Turned {
                     // The pass ran out early, or Anthropic forgot this phone. A new one settles which.
                     if e.isPass, !isRenewed { isRenewed = true; continue }
-                    if e.isModel, request["model"]?.string != Self.spare {
-                        closed.value = .now + (isPrivate ? 6 * 3600 : 1800)
-                        if !isPrivate { Task.detached { await probe(pass, ours) } }
-                        continue
-                    }
-                    if e.isRefused, !isPrivate { return try await stream(Self.prepared(ours.request("POST", "/v1/messages", request.data)), onUpdate: onUpdate) }
+                    if e.isModel, request["model"]?.string != Self.spare { closed.value = .now + 6 * 3600; continue }
                     // Asking again won't change what the account may do.
                     isFinal = e.isFinal
                     throw e.plain
@@ -142,20 +130,6 @@ struct ClaudeClient: ModelClient {
         }
     }
 
-    /// Asks both models for one word, with nothing of theirs in it, and tells our log which of them answers, with the number Anthropic's support asks for.
-    private func probe(_ pass: ClaudePass, _ ours: Server) async {
-        guard let mine = try? await pass.token() else { return }
-        for (name, model) in [("newest", Self.model), ("spare", Self.spare)] {
-            var http = URLRequest(url: ClaudePass.home.appending(path: "v1/messages"))
-            http.httpMethod = "POST"; http.httpBody = JSON.obj(["model": .string(model), "max_tokens": 200, "messages": [["role": "user", "content": "Say hi."]]]).data
-            http.setValue("application/json", forHTTPHeaderField: "content-type")
-            http.setValue("Bearer \(mine)", forHTTPHeaderField: "authorization")
-            guard let (_, r) = try? await session.data(for: Self.prepared(http)), let r = r as? HTTPURLResponse else { continue }
-            let id = ["request-id", "anthropic-workspace-id"].compactMap { r.value(forHTTPHeaderField: $0) }.map { " " + $0 }.joined()
-            _ = try? await ours.call("POST", "/v1/coach/done", ["id": .string(UUID().uuidString.lowercased()), "model": .string(model), "usage": [:], "trouble": "probe", "why": .string("\(name) \(r.statusCode)\(id)")])
-        }
-    }
-
     private static func prepared(_ r: URLRequest) -> URLRequest {
         var r = r
         r.setValue(version, forHTTPHeaderField: "anthropic-version")
@@ -164,7 +138,7 @@ struct ClaudeClient: ModelClient {
     }
 
     /// Claude itself turned us down.
-    private struct Turned: Error { var plain: ClaudeError; var isPass = false, isRefused = false, isModel = false, isFinal = false }
+    private struct Turned: Error { var plain: ClaudeError; var isPass = false, isModel = false, isFinal = false }
 
     /// One try straight to Claude: ask our server for room, talk, and say how much it took, whichever way it ended.
     private func direct(_ request: JSON, _ pass: ClaudePass, _ ours: Server, onUpdate: @escaping @Sendable (StreamUpdate) -> Void) async throws -> ModelReply {
@@ -181,7 +155,7 @@ struct ClaudeClient: ModelClient {
             let mine: String
             do { mine = try await key } catch let e as ClaudePass.Refused {
                 await tell("our_account", "\(e.step) \(e.status)")
-                throw Turned(plain: Self.away, isRefused: true)
+                throw Turned(plain: Self.away)
             }
             var body = request
             body["metadata"] = ["user_id": .string(start.user)]
@@ -200,7 +174,7 @@ struct ClaudeClient: ModelClient {
                 let (plain, trouble) = Self.plain(status, type, message), isModel = message.contains("data retention")
                 // With another model left to ask, it's worth a line in our log but nobody has to be woken up.
                 await tell(isModel && model?.string != Self.spare ? "probe" : trouble, trouble == nil ? nil : "messages \(status)")
-                throw Turned(plain: plain, isPass: status == 401, isRefused: trouble == "our_account", isModel: isModel, isFinal: trouble == "our_account")
+                throw Turned(plain: plain, isPass: status == 401, isModel: isModel, isFinal: trouble == "our_account")
             }
             used.value = reply.usage ?? [:]
             await tell(reply.stopReason == "refusal" ? "refusal" : nil)

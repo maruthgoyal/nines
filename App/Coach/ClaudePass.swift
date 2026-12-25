@@ -2,7 +2,7 @@ import CryptoKit
 import DeviceCheck
 import Foundation
 
-/// What lets the app talk to Claude by itself, so nothing that's said passes through our server.
+/// What lets the app talk to Claude by itself, so nothing that's said passes through our server. Only used when the server says so, see `ClaudeClient.isDirect`.
 ///
 /// Apple vouches that this is the real app on a real phone, and Anthropic gives it a pass for an hour. There's no key in the app to steal.
 /// https://platform.claude.com/docs, "App Attest". The steps are those of Anthropic's own package, which needs a newer iOS than we do.

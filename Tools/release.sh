@@ -1,8 +1,6 @@
 #!/bin/bash
 # Signs the app and sends it to TestFlight, once its tests have passed. Uses only what's on GitHub, on the branch that's checked out here.
 #   Tools/release.sh            sign and send. Runs every test alongside if none have passed here on this code
-#   Tools/release.sh mine       the same, for its owner's phone only: if Claude turns the phone away, chats go through our server.
-#                               Never give this one to anybody else, or "we can't read your chats" isn't true
 #   Tools/release.sh check      sign without testing or sending, to check the Apple setup
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -10,9 +8,7 @@ export DEVELOPER_DIR=${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer
 stop() { echo "$1" >&2; exit 1; }
 
 mode=${1:-send}
-case "$mode" in send | mine | check) ;; *) stop "Use Tools/release.sh, Tools/release.sh mine, or Tools/release.sh check." ;; esac
-extra=() tag=production
-[ "$mode" != mine ] || { extra=(SWIFT_ACTIVE_COMPILATION_CONDITIONS=TRYOUT) tag=production-mine; }
+case "$mode" in send | check) ;; *) stop "Use Tools/release.sh, or Tools/release.sh check." ;; esac
 team=$(sed -nE 's/^ *DEVELOPMENT_TEAM *= *([A-Z0-9]{10}).*/\1/p' Config/Local.xcconfig 2> /dev/null || true)
 [ -n "$team" ] || stop "Config/Local.xcconfig needs a line DEVELOPMENT_TEAM = your 10-character team ID. See docs/RELEASING.md."
 
@@ -55,7 +51,7 @@ mkdir -p "$out"
 xcodegen generate --quiet
 
 testing=
-if [ "$mode" != check ] && [ -z "$passed" ]; then
+if [ "$mode" = send ] && [ -z "$passed" ]; then
   # In a process group of its own, so stopping early stops everything it started.
   set -m; GENERATED=1 Tools/test.sh & testing=$!; set +m
   trap '[ -z "$testing" ] || kill -- "-$testing" 2> /dev/null || true' EXIT
@@ -65,12 +61,7 @@ echo "Building $build for iPhone."
 # Signing only at export means no development certificate is needed. Apple keeps the distribution certificate.
 xcodebuild archive -project Coach.xcodeproj -scheme Coach -configuration Release \
   -destination 'generic/platform=iOS' -archivePath "$out/Coach.xcarchive" \
-  CURRENT_PROJECT_VERSION="$build" CODE_SIGNING_ALLOWED=NO ${extra[@]+"${extra[@]}"} > "$out/archive.log" 2>&1 || { tail -60 "$out/archive.log"; exit 1; }
-
-# What the compiler was really told, since a wrong one would send friends' chats through our server.
-found=; if grep -qE -e '-D ?TRYOUT' "$out/archive.log"; then found=mine; fi
-if [ "$mode" = mine ]; then [ -n "$found" ] || stop "This was meant to be the owner's copy, but it was built like everyone's."
-else [ -z "$found" ] || stop "This has the owner's way through our server in it, so it can't go to anyone else."; fi
+  CURRENT_PROJECT_VERSION="$build" CODE_SIGNING_ALLOWED=NO > "$out/archive.log" 2>&1 || { tail -60 "$out/archive.log"; exit 1; }
 
 # Export reads the entitlements from the existing signature, so give it one.
 app="$out/Coach.xcarchive/Products/Applications/Coach.app"
@@ -99,5 +90,5 @@ echo "Sending."
 plutil -replace destination -string upload "$out/export.plist"
 export_app upload
 # Stays on this Mac: the personal app's versions have the tags on GitHub.
-git tag "$tag-$build"
+git tag "production-$build"
 echo "Sent $build to TestFlight. Apple usually takes a few minutes to process it."

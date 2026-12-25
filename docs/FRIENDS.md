@@ -28,7 +28,8 @@ invited until Maruth says so.
 **Review notes**
 
 > The coach is an AI, Claude, made by Anthropic. Before anything is sent to it, the app shows what is sent and to whom, and asks.
-> Chats go straight from the phone to Anthropic. Backups are locked on the phone, and we can't read either.
+> Chats pass through our server on the way to Anthropic, which answers them. The server doesn't store or log them. Backups are
+> locked on the phone, with a key we don't have.
 > To look around without an account, tap "Look around with a demo coach" on the first screen.
 > To try the coach, use Sign in with Apple. A free trial starts by itself. Subscriptions run in Apple's sandbox.
 > Deleting the account: Settings > Delete account.
@@ -41,11 +42,7 @@ invited until Maruth says so.
 
 ## On the day
 
-1. `Tools/release.sh` makes the friends' copy. Its chats have no way through the server, which is what the privacy page and the
-   notes above promise. It asks Claude for the newest model a few times a day and uses the one before while that's turned down, so
-   it moves by itself once Claude allows it. `Tools/direct.sh chat claude-opus-5-5` has to pass on the mini first.
-   `Tools/release.sh mine` makes Maruth's copy, which may go through the server. It only ever goes to the group "Just me", and it's
-   sent last so it's the newest one there.
+1. `COACH_DIRECT` stays out of `Backend/cloudrun/env.yaml`, so chats go through the server with the newest model.
 2. Set `FRIENDS_UNTIL` in the mini's `Backend/cloudrun/env.yaml` and deploy, so a plan picked in TestFlight is a full one.
 3. The Claude Console has a spend limit of $50 a month for everyone together. Each friend can cost up to `MONTHLY_BUDGET_USD`.
 4. TestFlight > external group "Friends" > add the build > submit it for beta review.
