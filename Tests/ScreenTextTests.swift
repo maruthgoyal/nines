@@ -29,7 +29,7 @@ final class ScreenTextTests: XCTestCase {
         let new = Guideline(Guideline.saved(heading: "Protein at\nevery meal", text: "About a palm."))
         XCTAssertEqual(new.heading, "Protein at every meal"); XCTAssertEqual(new.text, "About a palm.")
         let old = Guideline("Protein first. Then the rest of the plate, whatever it is, as long as it's food you like.")
-        XCTAssertEqual(old.heading, "Protein first."); XCTAssertEqual(old.text, "Then the rest of the plate, whatever it is, as long as it's food you like.")
+        XCTAssertEqual(old.heading, "Protein first"); XCTAssertEqual(old.text, "Then the rest of the plate, whatever it is, as long as it's food you like.")
         // No heading in it: the screen numbers it, and nothing of it is lost.
         let long = Guideline(LongText.words(2000)); XCTAssertNil(long.heading); XCTAssertEqual(long.text, LongText.words(2000).trimmingCharacters(in: .whitespaces))
     }
@@ -109,5 +109,17 @@ final class ScreenTextTests: XCTestCase {
         let t = box.tools.first { $0.name == "set_nutrition" }!.schema["properties"]?["nutrition"]
         XCTAssertEqual(t?["properties"]?["summary"]?["maxLength"]?.int, Limit.summary); XCTAssertEqual(t?["properties"]?["guidelines"]?["maxItems"]?.int, 3)
         XCTAssertTrue(Prompt.system.contains("Text on screens is a label"))
+    }
+
+    func testTitlesHaveNoFullStopAndNumbersKeepTheirUnit() {
+        XCTAssertEqual("Protein first.".label(), "Protein first"); XCTAssertEqual(Guideline("Protein first.\nThen the rest.").heading, "Protein first")
+        XCTAssertEqual(Guideline("Protein first. Then the rest of it, whatever that may be.").heading, "Protein first")
+        XCTAssertEqual("Wait...".label(), "Wait..."); XCTAssertEqual("Ready?".label(), "Ready?")
+        XCTAssertEqual("About 51 g protein".tied, "About 51\u{A0}g protein"); XCTAssertEqual("2 h 46 min, 28.9 km".tied, "2\u{A0}h 46\u{A0}min, 28.9\u{A0}km")
+        XCTAssertEqual("½ cup oats, 2 gala apples, Set 3 of 6".tied, "½\u{A0}cup oats, 2 gala apples, Set 3 of 6")
+    }
+    @MainActor func testOnlyARealDistanceCounts() {
+        for s in ["", " ", ".", "abc", "-3", "0", "nan", "inf"] { XCTAssertEqual(HowFarView.number(s), 0, s) }
+        XCTAssertEqual(HowFarView.number("24.5"), 24.5); XCTAssertEqual(HowFarView.number("24,5"), 24.5)
     }
 }

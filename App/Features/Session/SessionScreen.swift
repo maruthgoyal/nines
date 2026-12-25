@@ -42,7 +42,7 @@ struct SessionScreen: View {
             if let id = late, let step = s.step(id), step.set.status == .pending { HowFarView(session: s, step: step, isLate: true) { late = nil } }
             else if let id = fixing ?? s.howFar, let step = s.step(id), step.set.status == .done { HowFarView(session: s, step: step) { fixing = nil }.id(id) }
             else if s.current == nil { AllDone(session: s, minimise: minimise, finish: finish) { menu(s) } }
-            else if let t = s.timer, t.kind == .rest { RestView(session: s, timer: t, minimise: minimise, change: { fixing = t.setID }) { menu(s) } }
+            else if let t = s.timer, t.kind == .rest { RestView(session: s, timer: t, minimise: minimise, change: { fixing = t.setID }) { menu(s) }.id(t.setID) }
             else if let t = s.timer, t.kind == .count, let step = s.step(t.setID) { CountUpView(session: s, step: step, timer: t, minimise: minimise) { showList = true } }
             else if let t = s.timer, let step = s.step(t.setID) { HoldView(session: s, step: step, timer: t, minimise: minimise) { showList = true } }
             else if let step = s.current { StepView(session: s, step: step, minimise: minimise, already: { late = step.id }, showAll: { showList = true }).id(step.exercise.slot ?? step.exercise.id) }
@@ -221,7 +221,7 @@ private struct StepView: View {
         VStack(alignment: .leading, spacing: 0) {
             Button { app.sheet = .movement(demo?.id ?? step.exercise.name) } label: { name(n).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect) }
                 .buttonStyle(.plain).accessibilityAddTraits(.isHeader).accessibilityHint("Shows how it's done").accessibilityIdentifier("exercise-name")
-            Text(n < 2 ? step.line : step.place).foregroundStyle(.inkSoft).fixedSize(horizontal: false, vertical: true).padding(.top, Space.xs)
+            Text((n < 2 ? step.line : step.place).tied).foregroundStyle(.inkSoft).fixedSize(horizontal: false, vertical: true).padding(.top, Space.xs)
             target.padding(.vertical, n < 2 ? 22 : Space.s)
             if n < 2 { askHowLoaded }
         }
@@ -242,7 +242,7 @@ private struct StepView: View {
     private func bottom(_ n: Int) -> some View {
         VStack(spacing: Space.s) {
             buttons
-            if n < 5 || app.handsFree.isOn { VoiceRow { if n < 5, step.asksHowFar { alreadyDid } else if n < 2, let last = lastTime { Text(last).font(.ui(.subheadline)).foregroundStyle(.inkSoft).monospacedDigit() } } }
+            if n < 5 || app.handsFree.isOn { VoiceRow { if n < 5, step.asksHowFar { alreadyDid } else if n < 2, let last = lastTime { Text(last.tied).font(.ui(.subheadline)).foregroundStyle(.inkSoft).monospacedDigit() } } }
         }
         .padding(.horizontal, Space.page).padding(.bottom, Space.s)
     }
@@ -261,7 +261,7 @@ private struct StepView: View {
         Staged { stage } details: {
             VStack(alignment: .leading, spacing: 0) {
                 Text(step.exercise.name).display(34).lineLimit(2).minimumScaleFactor(0.7).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
-                Text(step.line).foregroundStyle(.inkSoft).lineLimit(3).padding(.top, Space.xs)
+                Text(step.line.tied).foregroundStyle(.inkSoft).lineLimit(3).padding(.top, Space.xs)
                 target.padding(.vertical, 22)
                 askHowLoaded
             }
@@ -272,7 +272,7 @@ private struct StepView: View {
                 VoiceRow {
                     if step.asksHowFar { alreadyDid } else if demo == nil {
                         Button { app.sheet = .movement(step.exercise.name) } label: { Text("See the steps").underline().frame(minHeight: 44).contentShape(.rect) }.buttonStyle(.plain).font(.ui(.subheadline, .medium)).foregroundStyle(.inkSoft)
-                    } else if let last = lastTime { Text(last).font(.ui(.subheadline)).foregroundStyle(.inkSoft).monospacedDigit() }
+                    } else if let last = lastTime { Text(last.tied).font(.ui(.subheadline)).foregroundStyle(.inkSoft).monospacedDigit() }
                 }
             }
             .padding(.horizontal, Space.page).padding(.bottom, Space.s)
@@ -435,8 +435,12 @@ private struct RestView<MenuButton: View>: View {
             if abs(timer.startedAt.timeIntervalSinceNow) < 1.5 { Haptics.sew() }
             questions = session.questions(after: timer.setID).filter { session.asked?.contains($0.id) != true }
         }
-        // Skipping the rest skips them too.
-        .onDisappear { let ids = questions.map(\.id); if !ids.isEmpty, app.store.activeSession?.id == session.id, app.store.activeSession?.timer?.setID != timer.setID { try? app.store.updateSession { $0.close(ids) } } }
+        // Skipping the rest skips them too. Undoing the set doesn't: they come again when it's done.
+        .onDisappear {
+            let ids = questions.map(\.id)
+            guard !ids.isEmpty, let now = app.store.activeSession, now.id == session.id, now.timer?.setID != timer.setID, now.step(timer.setID)?.set.status == .done else { return }
+            try? app.store.updateSession { $0.close(ids) }
+        }
     }
 
     private var next: Session.Step? { session.current }
@@ -469,11 +473,11 @@ private struct RestView<MenuButton: View>: View {
             }
             .padding(.horizontal, Space.page).padding(.top, Space.l)
             if let last {
-                HStack(spacing: Space.m) { Text(last).monospacedDigit(); Button(action: change) { Text("Change").underline().frame(minHeight: 44).contentShape(.rect) }.buttonStyle(.plain).accessibilityIdentifier("change-last"); Spacer(minLength: 0) }.padding(.horizontal, Space.page).padding(.top, Space.xs)
+                HStack(spacing: Space.m) { Text(last.tied).monospacedDigit(); Button(action: change) { Text("Change").underline().frame(minHeight: 44).contentShape(.rect) }.buttonStyle(.plain).accessibilityIdentifier("change-last"); Spacer(minLength: 0) }.padding(.horizontal, Space.page).padding(.top, Space.xs)
             }
             if let n = session.current {
                 let was = session.step(timer.setID)?.exercise, same = was?.id == n.exercise.id || (was?.slot != nil && was?.slot == n.exercise.slot)
-                Text(same ? "Next: set \(n.number), \(session.shown(n).summary)" : "Next: \(n.exercise.name), \(session.shown(n).summary)").foregroundStyle(.inkSoft).monospacedDigit()
+                Text((same ? "Next: set \(n.number), \(session.shown(n).summary)" : "Next: \(n.exercise.name), \(session.shown(n).summary)").tied).foregroundStyle(.inkSoft).monospacedDigit()
                     .lineLimit(2).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Space.page).padding(.top, Space.m)
                 if let change = app.store.profile.plateChange(in: session, after: timer.setID) {
                     Text(change).display(22, .bold).monospacedDigit().lineLimit(2).minimumScaleFactor(0.7).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Space.page).padding(.top, Space.xs).accessibilityIdentifier("plate-change")
@@ -498,7 +502,7 @@ private struct HoldView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top) { Minimise(ink: ink, run: minimise); Spacer(); CabinTile(session: session, open: showAll) }.padding(.horizontal, -Space.m)
             Text(step.exercise.name).display(34).lineLimit(2).minimumScaleFactor(0.7).accessibilityAddTraits(.isHeader).padding(.top, Space.m)
-            Text(step.line).lineLimit(2).padding(.top, Space.xs)
+            Text(step.line.tied).lineLimit(2).padding(.top, Space.xs)
             Spacer(minLength: Space.m)
             TimelineView(.animation(minimumInterval: 0.05, paused: paused)) { t in
                 let lead = paused ? 0 : max(0, timer.startedAt.timeIntervalSince(t.date))
@@ -690,7 +694,7 @@ private struct SessionList: View {
             else { try? app.store.updateSession { $0.mark(set.id, .pending); $0.focus = set.id } }
             dismiss()
         } label: {
-            Text(set.summary).font(.ui(.subheadline, .semibold)).monospacedDigit()
+            Text(set.summary.tied).font(.ui(.subheadline, .semibold)).monospacedDigit()
                 .foregroundStyle(set.status == .done ? cloth.ink : .ink)
                 .padding(.horizontal, Space.m).frame(minHeight: 44)
                 .background(set.status == .done ? cloth.color : set.status == .missed ? .plainCloth : cloth.open, in: .rect)

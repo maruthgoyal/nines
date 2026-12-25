@@ -128,7 +128,7 @@ private struct FoodCard: View {
             HStack(alignment: .firstTextBaseline) {
                 SectionTitle("Food")
                 if let id = app.store.mealPlan?.id {
-                    Button { app.sheet = .meals(id) } label: { HStack(spacing: Space.xs) { Text("Meals"); Image(systemName: "chevron.right").font(.icon(12, .bold)) }.font(.ui(.subheadline, .semibold)).frame(minWidth: 44, minHeight: 44).contentShape(.rect) }
+                    Button { app.sheet = .meals(id) } label: { HStack(alignment: .firstTextBaseline, spacing: Space.xs) { Text("Meals"); Image(systemName: "chevron.right").font(.icon(12, .bold)) }.font(.ui(.subheadline, .semibold)).frame(minWidth: 44, minHeight: 44).contentShape(.rect) }
                         .buttonStyle(.plain).accessibilityLabel("Meals").accessibilityHint("Opens the whole week").accessibilityIdentifier("today-meals")
                 }
             }
@@ -152,7 +152,7 @@ private struct FoodRow: View {
             if let a = food.attachmentID { AttachmentThumb(attachment: Attachment(id: a, kind: .image, name: food.title, mime: "image/jpeg"), size: 44) }
             VStack(alignment: .leading, spacing: Space.hair) {
                 Text(food.title).font(.ui(.subheadline, .medium))
-                Text([food.nutrients["kcal"].map { "\(food.estimated ? "about " : "")\(Fmt.number($0.rounded())) kcal" }, food.nutrients["protein_g"].map { "\(Fmt.number($0.rounded())) g protein" }].compactMap { $0 }.joined(separator: ", "))
+                Text([food.nutrients["kcal"].map { "\(food.estimated ? "about " : "")\(Fmt.number($0.rounded())) kcal" }, food.nutrients["protein_g"].map { "\(Fmt.number($0.rounded())) g protein" }].compactMap { $0 }.joined(separator: ", ").tied)
                     .font(.ui(.footnote)).foregroundStyle(.inkSoft).monospacedDigit()
             }
             Spacer()
@@ -188,7 +188,7 @@ struct TargetBar: View {
             layout {
                 Text(target.label.label(Limit.name)).display(17, .bold)
                 if !type.isAccessibilitySize { Spacer() }
-                Text("\(Fmt.number(value.rounded())) of \(range)\(target.unit.count <= Limit.value ? " \(target.unit)" : "")").font(.ui(.footnote)).foregroundStyle(.inkSoft).monospacedDigit()
+                Text("\(Fmt.number(value.rounded())) of \(range)\(target.unit.count <= Limit.value ? " \(target.unit)" : "")".tied).font(.ui(.footnote)).foregroundStyle(.inkSoft).monospacedDigit()
             }
             GeometryReader { g in
                 Color.raised

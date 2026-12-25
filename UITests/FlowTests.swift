@@ -1159,6 +1159,35 @@ final class FlowTests: XCTestCase {
         button("Skip rest").tap(); see(text("Heel raise")); XCTAssertFalse(text("How's the left knee?").exists)
     }
 
+    /// The end of a workout scrolls, and the scale is in the middle of it.
+    func testScrollingOverTheScaleSaysNothing() {
+        launch("rest", ["-set", "ask", "-sets", "1"]); see(button("Skip rest"))
+        button("More").firstMatch.tap(); see(button("Say how it felt")).tap()
+        let scale = see(app.descendants(matching: .any)["felt-scale"].firstMatch); XCTAssertEqual(scale.value as? String, "Not answered")
+        func at(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate { scale.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.5)).withOffset(CGVector(dx: 0, dy: y)) }
+        at(0.6, 0).press(forDuration: 0.05, thenDragTo: at(0.62, -140)); sleep(1); snap("scale-scrolled")
+        XCTAssertEqual(scale.value as? String, "Not answered", "Scrolling set a score")
+        at(0.6, 0).press(forDuration: 0.05, thenDragTo: at(0.62, 140)); sleep(1)
+        XCTAssertEqual(scale.value as? String, "Not answered", "Scrolling set a score")
+        // Sideways it's a slider, and a tap works too.
+        at(0.1, 0).press(forDuration: 0.05, thenDragTo: at(0.68, 0)); wait(scale, value: "7")
+        at(0.23, 0).tap(); wait(scale, value: "2")
+    }
+    func testAnEmptyDistanceCannotBeSaved() {
+        launch("howfar", ["-set", "distance", "-so", "9300"])
+        let far = see(app.textFields["how-far"].firstMatch); XCTAssertTrue(button("save-effort").isEnabled)
+        far.tap(); see(app.keyboards.firstMatch); sleep(1); snap("how-far-typing"); far.typeText(XCUIKeyboardKey.delete.rawValue); snap("how-far-empty")
+        XCTAssertFalse(button("save-effort").isEnabled, "Save would log the old distance")
+        far.typeText("24.5"); XCTAssertTrue(button("save-effort").isEnabled); XCTAssertEqual(far.value as? String, "24.5")
+    }
+    /// The rest they come back to isn't the one they left.
+    func testARestSkippedOnTheLockScreenTakesItsQuestionAlong() {
+        launch("rest", ["-set", "ask", "-sets", "3"]); see(text("How's the left knee?"))
+        XCUIDevice.shared.press(.home); sleep(2); pullDownLockScreen()
+        press("Skip rest", then: "Heel raise"); press("Done", then: "Skip rest")
+        app.activate(); see(button("Skip rest")); sleep(1); snap("rest-after-lock")
+        XCTAssertFalse(text("How's the left knee?").exists, "The question of the rest before is still there")
+    }
     func testAnswersInWordsAndSkipping() {
         launch("rest", ["-set", "askoptions", "-sets", "3"])
         see(button("About right")); snap("felt-options"); button("About right").tap()

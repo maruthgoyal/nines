@@ -106,6 +106,25 @@ final class RoadTextTests: XCTestCase {
         XCTAssertEqual(s.lastQuestions.map(\.q.what), ["pain", "session"])
     }
 
+    func testUndoingTheLastSetBringsItsQuestionBack() throws {
+        // Answered.
+        var s = try start("ask").activeSession!
+        for _ in 0..<3 { s.mark(s.current!.id, .done) }
+        let last = s.timer!.setID, q = s.questions(after: last)
+        s.feel(Felt(what: "effort", score: 8), set: last)
+        s.feel(Felt(id: q[0].id, what: "pain", place: "left knee", score: 3), set: q[0].setID); s.close(q.map(\.id))
+        s.undo()
+        XCTAssertEqual(s.current?.id, last); XCTAssertEqual(s.asked ?? [], []); XCTAssertNil(s.answer(q[0]))
+        XCTAssertEqual(s.saidFelt.count, 1, "What they said without being asked stays")
+        s.mark(last, .done)
+        XCTAssertEqual(s.lastQuestions.map(\.id), q.map(\.id))
+        // Skipped, and an answer given in another version.
+        s.close(q.map(\.id)); XCTAssertTrue(s.lastQuestions.isEmpty)
+        s.mark(last, .pending); s.mark(last, .done); XCTAssertEqual(s.lastQuestions.count, 1)
+        // Another exercise's set leaves it alone.
+        s.close(q.map(\.id)); s.mark(s.current!.id, .done); s.undo(); XCTAssertEqual(s.asked, q.map(\.id))
+    }
+
     func testAnExerciseDoneInTwoVersionsAsksOnce() throws {
         var s = try start("ask").activeSession!
         s.mark(s.current!.id, .done)

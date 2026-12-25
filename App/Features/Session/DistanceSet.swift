@@ -58,7 +58,7 @@ struct CountUpView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top) { Minimise(ink: ink, run: minimise); Spacer(); CabinTile(session: session, open: showAll) }.padding(.horizontal, -Space.m)
             Text(step.exercise.name).display(34).lineLimit(2).minimumScaleFactor(0.7).accessibilityAddTraits(.isHeader).padding(.top, Space.m)
-            Text(line).lineLimit(3).padding(.top, Space.xs)
+            Text(line.tied).lineLimit(3).padding(.top, Space.xs)
             Spacer(minLength: Space.m)
             TimelineView(.periodic(from: timer.startedAt, by: timer.isPaused ? 3600 : 0.25)) { t in
                 let so = timer.elapsed(at: t.date), s = Int(so), lap = planned ?? 60
@@ -118,6 +118,7 @@ struct HowFarView: View {
     @State private var source: String?
     @State private var ready = false
     @State private var touched = false
+    @State private var selection: TextSelection?
     @FocusState private var typing: Bool
 
     private var cloth: Cloth { session.cloths[step.exercise.id] ?? .teal }
@@ -152,9 +153,11 @@ struct HowFarView: View {
                     VStack(spacing: Space.xs) {
                         HStack(spacing: Space.m) {
                             nudge("minus", "Less", -jump)
-                            TextField("", text: $typed).display(84, .black).monospacedDigit().multilineTextAlignment(.center).keyboardType(.decimalPad).focused($typing).minimumScaleFactor(0.4)
+                            TextField("", text: $typed, selection: $selection).display(84, .black).monospacedDigit().multilineTextAlignment(.center).keyboardType(.decimalPad).focused($typing).minimumScaleFactor(0.4)
                                 .accessibilityLabel("Distance in \(unit.rawValue)").accessibilityIdentifier("how-far")
-                                .onChange(of: typed) { _, t in if typing, let v = Double(t.replacingOccurrences(of: ",", with: ".")) { meters = v * unit.meters; touched = true } }
+                                // Typing replaces the number, wherever they tapped it.
+                                .onChange(of: typing) { _, now in if now, !typed.isEmpty { selection = .init(range: typed.startIndex..<typed.endIndex) } }
+                                .onChange(of: typed) { _, t in if typing { meters = Self.number(t) * unit.meters; touched = true; source = nil } }
                             nudge("plus", "More", jump)
                         }
                         Text(source.map { "\(unit.rawValue), from \($0)" } ?? "\(unit.rawValue), tap to type").font(.ui(.subheadline)).foregroundStyle(.inkSoft)
@@ -197,7 +200,12 @@ struct HowFarView: View {
             .buttonStyle(.plain).buttonRepeatBehavior(.enabled).accessibilityLabel(label)
     }
 
-    private func set(_ m: Double) { typing = false; meters = m; typed = Fmt.plain(m / unit.meters); touched = true }
+    private func set(_ m: Double) { typing = false; meters = m; typed = Fmt.plain(m / unit.meters); touched = true; source = nil }
+    /// Zero when it's empty or not a number, and then there's nothing to save.
+    static func number(_ typed: String) -> Double {
+        guard let v = Double(typed.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")), v.isFinite, v > 0 else { return 0 }
+        return v
+    }
 
     private func fill() async {
         guard !ready else { return }

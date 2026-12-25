@@ -8,7 +8,7 @@ struct CoachScreen: View {
     var body: some View {
         ChatView()
             .safeAreaInset(edge: .top, spacing: 0) {
-                ScreenTitle(title: "Coach") {
+                ScreenTitle(title: "Coach", beside: true) {
                     Button { app.sheet = .settings } label: { Image(systemName: "slider.horizontal.3").font(.icon(22, .medium)).frame(width: 44, height: 44, alignment: .trailing).contentShape(.rect) }
                         .buttonStyle(.plain).accessibilityLabel("Settings")
                 }
@@ -54,11 +54,11 @@ struct ChatView: View {
     @State private var position = ScrollPosition(edge: .bottom)
     @Environment(\.dynamicTypeSize) private var type
 
-    private func greeting(mark: Bool) -> some View {
+    private func greeting(mark: Bool, ideas: Int = 3) -> some View {
         VStack(spacing: Space.l) {
             if mark { CoachMark(size: 96) }
             Text("What's on your mind?").display(28).multilineTextAlignment(.center).padding(.bottom, Space.s)
-            ForEach(["What should I do today?", "I'm wiped out", "Change something in my plan"], id: \.self) { p in Chip(p) { app.coach.send(p) } }
+            ForEach(["What should I do today?", "I'm wiped out", "Change something in my plan"].prefix(ideas), id: \.self) { p in Chip(p) { app.coach.send(p) } }
         }
         .padding(.horizontal, Space.page).padding(.vertical, Space.s).frame(maxWidth: .infinity)
     }
@@ -121,7 +121,10 @@ struct ChatView: View {
                 ViewThatFits(in: .vertical) {
                     greeting(mark: true)
                     greeting(mark: false)
-                    ScrollView { greeting(mark: false) }
+                    // Room for one whole suggestion, so the others are a scroll away. Without it, a cut one is worse than none.
+                    greeting(mark: false, ideas: 1).hidden().frame(maxHeight: .infinity).overlay { ScrollView { greeting(mark: false) } }
+                    greeting(mark: false, ideas: 0).frame(maxHeight: .infinity)
+                    ScrollView { greeting(mark: false, ideas: 0) }
                 }
             }
         }

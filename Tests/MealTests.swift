@@ -111,7 +111,8 @@ final class MealTests: XCTestCase {
         XCTAssertEqual(PrepScreen.rows(["In each one", "½ cup oats", "1 tbsp chia", "Middle shelf", "2 cans kidney beans", "1 onion, chopped"]),
                        [.words("In each one"), .amounts([.init(amount: "½ cup", of: "oats"), .init(amount: "1 tbsp", of: "chia")]), .words("Middle shelf"), .amounts([.init(amount: "2 cans", of: "kidney beans"), .init(amount: "1", of: "onion, chopped")])])
         let p = plan([recipe("chili", [.init(name: "Beans")])], [.init(day: mon.adding(2), recipeID: "chili", cookOn: mon)])
-        XCTAssertEqual(p.standing(p.meals[0], today: mon), "To cook today"); XCTAssertEqual(p.standing(p.meals[0], today: mon.adding(1)), "Not cooked yet")
+        XCTAssertEqual(p.standing(p.meals[0], today: mon), "In today's prep"); XCTAssertEqual(p.standing(p.meals[0], today: mon.adding(1)), "Not cooked yet")
+        XCTAssertEqual(p.standing(p.meals[0], today: mon.adding(-1)), "In \(mon.date.formatted(.dateTime.weekday(.wide)))'s prep")
     }
 
     // MARK: The sample week

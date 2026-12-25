@@ -195,6 +195,7 @@ struct Session: Codable, Equatable, Identifiable {
                 if before.status == .pending { $0.finishedAt = now }
             }
         }
+        if status == .pending { reopen(step.exercise) }
         // Fixing a finished set's numbers leaves the rest timer alone.
         if before.status == .pending || status == .pending { timer = nil }
         if focus == setID { focus = nil }

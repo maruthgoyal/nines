@@ -85,7 +85,15 @@ struct FeltScale: View {
     /// They let go.
     var done: (Int) -> Void = { _ in }
 
+    /// Set while a finger slides along the scale, to what it showed before.
+    @State private var sliding: (from: Int?, done: Bool)?
+    /// iOS clears this when the finger lifts, and also when scrolling takes the touch away.
+    @GestureState private var isDown = false
+
     private var big: Bool { type >= .accessibility1 }
+
+    private func number(at x: CGFloat, of width: CGFloat) -> Int { min(10, max(0, Int(x / max(width, 1) * 11))) }
+    private func show(_ n: Int) { if n != score { score = n; Haptics.tick() } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.s) {
@@ -98,10 +106,21 @@ struct FeltScale: View {
                     GeometryReader { g in
                         HStack(spacing: 3) { ForEach(0...10, id: \.self) { piece($0) } }
                             .contentShape(.rect)
-                            .gesture(DragGesture(minimumDistance: 0).onChanged { d in
-                                let n = min(10, max(0, Int(d.location.x / g.size.width * 11)))
-                                if n != score { score = n; Haptics.tick() }
-                            }.onEnded { _ in if let score { done(score) } })
+                            .gesture(SpatialTapGesture().onEnded { t in let n = number(at: t.location.x, of: g.size.width); show(n); done(n) })
+                            // Only sideways. A scroll that starts here must not leave a number behind.
+                            .simultaneousGesture(DragGesture(minimumDistance: 10).updating($isDown) { _, d, _ in d = true }.onChanged { d in
+                                if sliding == nil { guard abs(d.translation.width) > abs(d.translation.height) else { return }; sliding = (score, false) }
+                                show(number(at: d.location.x, of: g.size.width))
+                            }.onEnded { _ in
+                                guard sliding != nil else { return }
+                                sliding?.done = true
+                                if let score { done(score) }
+                            })
+                            .onChange(of: isDown) { _, now in
+                                guard !now, let s = sliding else { return }
+                                if !s.done { score = s.from }
+                                sliding = nil
+                            }
                     }
                     .frame(height: 58)
                 }

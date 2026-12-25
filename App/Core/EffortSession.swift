@@ -61,6 +61,16 @@ extension Session {
     /// The answer, if there is one. It's kept under the question's own id, so changing it changes that one.
     func answer(_ q: Question) -> Felt? { (q.setID.map { step($0)?.set.felt } ?? felt)?.first { $0.id == q.id } }
 
+    /// A set was taken back, so the exercise isn't over: its questions come again with the last set. What they said unasked stays.
+    mutating func reopen(_ e: Exercise) {
+        let all = parts(of: e), ids = Set(all.flatMap { $0.ask ?? [] }.map(\.id))
+        guard !ids.isEmpty else { return }
+        asked?.removeAll { ids.contains($0) }
+        for s in all.flatMap(\.sets) where s.felt?.contains(where: { ids.contains($0.id) }) == true {
+            _ = edit(s.id) { $0.felt?.removeAll { ids.contains($0.id) }; if $0.felt?.isEmpty == true { $0.felt = nil } }
+        }
+    }
+
     /// Answered or skipped: it isn't asked again.
     mutating func close(_ ids: [String]) { asked = (asked ?? []) + ids.filter { asked?.contains($0) != true } }
 }

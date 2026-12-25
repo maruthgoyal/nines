@@ -50,7 +50,8 @@ struct PlanView: View {
             ScreenTitle("Next seven days").padding(.horizontal, Space.page)
             VStack(spacing: 10) { MealsRow(); RoadCard() }.padding(.horizontal, Space.page)
             if let recent = recent?.glance(Limit.summary) { CoachTexts(texts: [recent]).padding(.horizontal, Space.l) }
-            VStack(spacing: 1) { ForEach(1..<8, id: \.self) { day(Day.today.adding($0)) } }
+            // At the largest sizes a day is as tall as the screen, and needs to end somewhere.
+            VStack(spacing: type >= .accessibility1 ? 20 : 1) { ForEach(1..<8, id: \.self) { day(Day.today.adding($0)) } }
         }
     }
 
@@ -60,17 +61,20 @@ struct PlanView: View {
         let name = (planned?.title ?? w?.title)?.label() ?? (p.isEmpty ? "Nothing due" : p.first { $0.commitment.isWorkout }?.commitment.title.label() ?? "Rest from training")
         let detail = (p.isEmpty ? "A day off" : planned?.outline?.glance(Limit.line) ?? "\(p.count) promise\(p.count == 1 ? "" : "s")") + (app.store.isChanged(d) ? ", changed by coach" : "")
         let big = type >= .accessibility1
+        let cloth = SmallDay(pieces: p, day: d, seam: 1.8, ahead: true).background(p.isEmpty ? Color.restCloth.opacity(0.5) : .clear)
         let row = HStack(alignment: big ? .top : .center, spacing: Space.l) {
-            SmallDay(pieces: p, day: d, seam: 1.8, ahead: true).frame(width: 74, height: 72).background(p.isEmpty ? Color.restCloth.opacity(0.5) : .clear)
+            // As tall as the words, which decide the row's height.
+            if big { Color.clear.frame(width: 74, height: 72) } else { cloth.frame(width: 74, height: 72) }
             VStack(alignment: .leading, spacing: Space.hair) {
                 if big { Text(d.date.formatted(.dateTime.weekday(.wide))).font(.ui(.subheadline, .semibold)).foregroundStyle(.inkSoft) }
                 Text(name).display(20)
-                Text(detail).font(.ui(.subheadline)).foregroundStyle(.inkSoft)
+                Text(detail.tied).font(.ui(.subheadline)).foregroundStyle(.inkSoft)
             }
             .multilineTextAlignment(.leading)
             Spacer(minLength: 0)
             if !big { Text(d.date.formatted(.dateTime.weekday(.abbreviated))).font(.ui(.subheadline, .semibold)).foregroundStyle(.inkSoft) }
         }
+        .background(alignment: .leading) { if big { cloth.frame(width: 74) } }
         .padding(.trailing, Space.page).contentShape(.rect).accessibilityElement(children: .combine)
         if let w { NavigationLink(value: w) { row }.buttonStyle(.plain) } else { row }
     }
@@ -84,7 +88,7 @@ struct PlanView: View {
                         SmallCabin(cabin: Session(workout: w).cabin).frame(width: 48, height: 48)
                         VStack(alignment: .leading, spacing: Space.xs) {
                             Text(w.title.label()).font(.ui(.headline))
-                            Text([w.minutes.map { "\($0) min" }, w.focus?.glance(Limit.line)].compactMap { $0 }.joined(separator: ", ")).font(.ui(.subheadline)).foregroundStyle(.inkSoft)
+                            Text([w.minutes.map { "\($0) min" }, w.focus?.glance(Limit.line)].compactMap { $0 }.joined(separator: ", ").tied).font(.ui(.subheadline)).foregroundStyle(.inkSoft)
                         }
                         Spacer()
                         Image(systemName: "chevron.right").font(.ui(.subheadline, .semibold)).foregroundStyle(.inkFaint)
@@ -146,7 +150,7 @@ struct WorkoutDetail: View {
                 VStack(alignment: .leading, spacing: Space.xxl) {
                     VStack(alignment: .leading, spacing: Space.xs) {
                         Text(w.title.label()).display(30)
-                        Text([w.minutes.map { "\($0) min" }, w.focus?.glance(Limit.line)].compactMap { $0 }.joined(separator: ", ")).foregroundStyle(.inkSoft)
+                        Text([w.minutes.map { "\($0) min" }, w.focus?.glance(Limit.line)].compactMap { $0 }.joined(separator: ", ").tied).foregroundStyle(.inkSoft)
                     }
                     .padding(.horizontal, Space.xs)
                     ForEach(w.blocks) { b in
@@ -175,7 +179,7 @@ struct WorkoutDetail: View {
             HStack {
                 VStack(alignment: .leading, spacing: Space.hair) {
                     Text(e.name.label()).font(.ui(.headline))
-                    Text(e.shape).font(.ui(.subheadline)).foregroundStyle(.inkSoft).monospacedDigit()
+                    Text(e.shape.tied).font(.ui(.subheadline)).foregroundStyle(.inkSoft).monospacedDigit()
                 }
                 Spacer()
                 Image(systemName: "rotate.3d").foregroundStyle(.inkSoft)

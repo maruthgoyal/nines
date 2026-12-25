@@ -189,7 +189,7 @@ struct RoadCard: View {
                     HStack(spacing: Space.m) {
                         VStack(alignment: .leading, spacing: Space.hair) {
                             Text(words.name).display(20).fixedSize(horizontal: false, vertical: true)
-                            Text(words.line).font(.ui(.subheadline)).foregroundStyle(.inkSoft).monospacedDigit().fixedSize(horizontal: false, vertical: true)
+                            Text(words.line.tied).font(.ui(.subheadline)).foregroundStyle(.inkSoft).monospacedDigit().fixedSize(horizontal: false, vertical: true)
                         }
                         Spacer(minLength: 0)
                         Image(systemName: "chevron.right").font(.ui(.body, .semibold)).foregroundStyle(.inkSoft)
@@ -279,7 +279,7 @@ struct RoadScreen: View {
         } else {
             VStack(alignment: .leading, spacing: Space.xs) {
                 Text(words.name).display(36).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
-                Text(words.line).foregroundStyle(.inkSoft)
+                Text(words.line.tied).foregroundStyle(.inkSoft)
             }
         }
     }
@@ -352,7 +352,7 @@ private struct WeekCard: View {
     }
 
     private func sport(_ p: RoadWeeks.Part, _ w: RoadWeeks.Week) -> some View {
-        let name = Text(p.title.label()).font(.ui(.body)), amount = Text(all.amount(p, in: w)).display(17, .bold).monospacedDigit(), share = p.planned > 0 ? min(p.done / p.planned, 1) : p.done > 0 ? 1 : 0
+        let name = Text(p.title.label()).font(.ui(.body)), amount = Text(all.amount(p, in: w).tied).display(17, .bold).monospacedDigit(), share = p.planned > 0 ? min(p.done / p.planned, 1) : p.done > 0 ? 1 : 0
         return HStack(alignment: big ? .top : .center, spacing: Space.m) {
             ZStack(alignment: .bottom) { p.cloth.ahead; p.cloth.color.frame(height: 32 * share) }.frame(width: 32, height: 32).accessibilityHidden(true)
             if big { VStack(alignment: .leading, spacing: Space.hair) { name; amount } } else { name; Spacer(minLength: Space.s); amount.lineLimit(1).fixedSize() }
@@ -375,7 +375,7 @@ private struct WeekCard: View {
             VStack(alignment: .leading, spacing: Space.hair) {
                 if big { Text(day).font(.ui(.subheadline, .semibold)).foregroundStyle(.inkSoft) }
                 Text(r.title).font(.ui(.body, .semibold))
-                if let o = r.outline { Text(o).font(.ui(.subheadline)).foregroundStyle(.inkSoft).monospacedDigit() }
+                if let o = r.outline { Text(o.tied).font(.ui(.subheadline)).foregroundStyle(.inkSoft).monospacedDigit() }
             }
             .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)

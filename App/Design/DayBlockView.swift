@@ -233,7 +233,7 @@ struct PieceFace<Touch: ViewModifier>: View {
         VStack(alignment: .leading, spacing: big ? 3 : 2) {
             Text(title).display(big ? 32 : outline.bounds.height < 90 ? 16 : 19).lineLimit(lines).minimumScaleFactor(0.65).multilineTextAlignment(.leading)
             if more > 0, let detail {
-                Text(detail).font(.ui(big ? .subheadline : .footnote)).opacity(0.9).lineLimit(more).minimumScaleFactor(0.8).multilineTextAlignment(.leading).monospacedDigit()
+                Text(detail.tied).font(.ui(big ? .subheadline : .footnote)).opacity(0.9).lineLimit(more).minimumScaleFactor(0.8).multilineTextAlignment(.leading).monospacedDigit()
             }
         }
     }
@@ -339,7 +339,7 @@ private struct DayRow: View {
                     Swatch(cloth: piece.cloth, sewn: Sewn(piece.outcome), size: 44)
                     VStack(alignment: .leading, spacing: Space.hair) {
                         Text(act.workout?.title ?? piece.commitment.title).display(18, .bold)
-                        Text(app.said(piece, on: day)).font(.ui(.footnote)).foregroundStyle(.inkSoft)
+                        Text(app.said(piece, on: day).tied).font(.ui(.footnote)).foregroundStyle(.inkSoft)
                     }
                     .multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
