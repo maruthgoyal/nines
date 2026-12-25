@@ -79,7 +79,7 @@ targets:
   CoachUITests:
     type: bundle.ui-testing
     platform: iOS
-    sources: [UITests, { path: Tests/Fixtures/drills.json, buildPhase: resources }]
+    sources: [UITests, { path: Tests/Fixtures/drills.json, buildPhase: resources }, { path: Config/Nines.storekit, buildPhase: resources }]
     dependencies: [{ target: Coach }]
     settings:
       base: { GENERATE_INFOPLIST_FILE: YES, TEST_TARGET_NAME: Coach }

@@ -1,3 +1,4 @@
+import StoreKitTest
 import XCTest
 
 /// Walks the main flows against the scripted coach and a database of its own.
@@ -602,12 +603,15 @@ final class FlowTests: XCTestCase {
         see(app.navigationBars["Your coach"], 20); snap("signed-in")
     }
 
-    func testTheEndOfTheTrialOffersPlans() {
+    func testTheEndOfTheTrialOffersPlans() throws {
+        // A made-up App Store with our two plans.
+        let shop = try SKTestSession(configurationFileNamed: "Nines")
+        shop.resetToDefaultState(); shop.clearTransactions()
         launch(demo: nil, ["-mode", "live", "-filled", "1", "-screen", "coach", "-cloud", "out", "-net", "trialover"], store: "uitest-filled")
         let box = see(app.descendants(matching: .any)["composer"].firstMatch)
         box.tap(); box.typeText("What now?"); send()
         see(text("end of the free trial"), 20); snap("trial-over")
-        see(button("See plans")).tap(); see(text("Keep your coach")); sleep(3); snap("plans")
+        see(button("See plans")).tap(); see(text("Keep your coach")); see(button("Go yearly for $179.99")); snap("plans")
         XCTAssertTrue(button("Restore purchases").exists); XCTAssertFalse(button("Pay on the web instead").exists, "Only when the server says so")
     }
 

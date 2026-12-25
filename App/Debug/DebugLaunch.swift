@@ -7,7 +7,7 @@ import SwiftUI
 enum DebugLaunch {
     private static func arg(_ name: String) -> String? { UserDefaults.standard.string(forKey: name) }
 
-    static func prepare() {
+    @MainActor static func prepare() {
         guard Sandbox.name != nil else { return }
         ClaudeClient.onUsage = DebugPort.record
         // Someone made up is signed in before the app looks.

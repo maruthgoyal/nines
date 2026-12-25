@@ -82,7 +82,7 @@ final class UpdateTests: XCTestCase {
                 case .queue: new = try again([CoachEngine.Turn].self, d)
                 case .drill: new = try again(Drill.self, d)
                 case .thread: continue   // starts over by itself when the prompt or the tools change
-                case .unreadable, nil: XCTFail("\(s.name) has a \(r.kind)"); continue
+                case .unreadable, .outbox, .rev, nil: XCTFail("\(s.name) has a \(r.kind)"); continue
                 }
                 XCTAssertEqual(lost(try JSON(parsing: d), try JSON(parsing: new), "\(r.kind)/\(r.key)"), [], s.name)
             }

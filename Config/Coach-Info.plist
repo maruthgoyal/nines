@@ -4,7 +4,7 @@
 <dict>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
-		<string>com.maruthgoyal.coach.checkin</string>
+		<string>com.maruthgoyal.nines.checkin</string>
 	</array>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
@@ -22,6 +22,17 @@
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
 	<string>$(MARKETING_VERSION)</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.maruthgoyal.nines</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>nines</string>
+			</array>
+		</dict>
+	</array>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
@@ -40,6 +51,8 @@
 	<string>Turns what you say into a message to your coach, or a logged set or finished step when you train or cook hands-free.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
+	<key>NinesServer</key>
+	<string>$(NINES_SERVER)</string>
 	<key>UIAppFonts</key>
 	<array>
 		<string>Gabarito.ttf</string>
