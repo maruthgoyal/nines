@@ -286,7 +286,7 @@ Replace the grouped `Form` with a scroll view on canvas, same bindings and confi
 6. **Claude key.** Never show any part of the key. Change opens the existing secure field with Save and Remove. Keep the Anthropic note word for word.
 7. **Erase everything.** Dashed outline button, with the existing confirmation.
 
-In the demo, a white card at the top says it is sample data with "Leave the demo", and sections 6 and 7 are hidden. Toggles use the native switch tinted ink in light and #8A7A84 in dark, so the white knob stays visible.
+In the demo, a white card at the top says it is sample data with "Leave the demo", and sections 6 and 7 are hidden. Toggles: ink track with a white knob in light. In dark, on is a track in the text color with an ink knob, off is the native grey (changed 2026-12-25, on and off looked the same).
 
 The selected tab in dark mode is #4A3B44, since raised was too faint on the bar.
 
@@ -660,7 +660,7 @@ Screens: SetDistance, SetRepeats, CountUp, HowFar, each with a `Night` version. 
 
 - The hold screen's layout in the exercise's cloth: name, one line, stitched square, buttons. The time is at 74 pt with hours, 100 without.
 - With only a distance, one lap of the square is a minute and starts again. The app doesn't know how far someone is, so nothing may look like distance progress. With a planned time, one lap is the whole time, and past it the square stays full while the time keeps counting.
-- Pause (dashed) and Done. Done is the text color on dark cloths, ink on light ones. It keeps counting when the phone is locked or the app is closed, from a saved start time.
+- Pause (solid 2 pt white edge, changed 2026-12-25: dashed means missed) and Done. Done is the text color on dark cloths, ink on light ones. It keeps counting when the phone is locked or the app is closed, from a saved start time.
 - "Lock your phone if you like. It keeps counting." shows the first three times, then never again.
 
 ### The real distance (HowFar)
@@ -734,3 +734,13 @@ Maruth asked to tap any day in Plan, see that day's promises, and go on into the
 - **A block with one piece** carries its exercise's silhouette, white 92%, 45% of the block's height, on the end and summary screens.
 - **Can't be pressed yet:** fill raised, text inkSoft, full opacity.
 - **Time:** "2 h 01", "40 s", "1:30" over "hours". A number and its unit never split over two lines.
+
+## Lock Screen, island and largest text, additions (2026-12-25)
+
+- Every time in the island or on the Lock Screen that isn't for the thing named beside it carries its own name ("Chicken, oven" over 9:23). Times align right.
+- Open island with a set: "8 × 20 kg" top right at the size of the time, "Set 2 of 3" under it. Names 17 pt, always the same size.
+- Rest names the next exercise: "Next: Goblet squat, 8 × 20 kg". One set of a hold: "Hold for 40 s".
+- An alert leaves the Lock Screen once it no longer matters: next set started, rest skipped, workout over, timer answered.
+- Largest text: a swatch goes above its title in every list. One pinned button at most, except Missed and Done. Pinned buttons stand on solid canvas with a 12 pt fade. Chat bubbles run to the right margin with the coach's block above.
+- A list of days opens at today.
+- Text over four lines folds to four with "Read all of it", underlined.
