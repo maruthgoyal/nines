@@ -195,9 +195,10 @@ struct ClaudeClient: ModelClient {
                 }, onUpdate: onUpdate)
             } catch let ClaudeError.http(status, type, message) {
                 if status == 401 { await pass.reject(mine) }
-                let (plain, trouble) = Self.plain(status, type, message)
-                await tell(trouble, trouble == nil ? nil : "messages \(status)")
-                throw Turned(plain: plain, isPass: status == 401, isRefused: trouble == "our_account", isModel: message.contains("data retention"))
+                let (plain, trouble) = Self.plain(status, type, message), isModel = message.contains("data retention")
+                // With another model left to ask, it's worth a line in our log but nobody has to be woken up.
+                await tell(isModel && model?.string != Self.spare ? "probe" : trouble, trouble == nil ? nil : "messages \(status)")
+                throw Turned(plain: plain, isPass: status == 401, isRefused: trouble == "our_account", isModel: isModel)
             }
             used.value = reply.usage ?? [:]
             await tell(reply.stopReason == "refusal" ? "refusal" : nil)

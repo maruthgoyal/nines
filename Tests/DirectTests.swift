@@ -147,17 +147,27 @@ final class DirectTests: XCTestCase {
     }
 
     func testAPhoneThatCantProveItself() async throws {
-        let (c, _, _) = client { $0.path == "/v1/oauth/app-attest/register" ? (403, "{}") : nil }
-        #if TRYOUT
-        _ = try await c.send(Self.request) { _ in }
-        XCTAssertEqual(Wire.said.filter { $0.path == "/v1/messages" }.map(\.pass), ["Bearer " + Wire.me])
-        #else
+        var (c, _, _) = client { $0.path == "/v1/oauth/app-attest/register" ? (403, "{}") : nil }
+        c.isPrivate = true
         do { _ = try await c.send(Self.request) { _ in }; XCTFail() } catch let e as ClaudeError { XCTAssertEqual(e.localizedDescription, "Your coach is out for a moment. We're on it."); XCTAssertNil(e.fix) }
         XCTAssertFalse(Wire.paths().contains("/v1/messages"))
-        #endif
         let told = try await done(1)
         XCTAssertEqual(told[0]["trouble"]?.string, "our_account"); XCTAssertEqual(told[0]["why"]?.string, "register 403")
         XCTAssertEqual(Wire.paths().count { $0.hasSuffix("register") }, 1, "Apple and Anthropic count these, so it waits before the next")
+
+        // The trial copy asks our server instead.
+        (c, _, _) = client { $0.path == "/v1/oauth/app-attest/register" ? (403, "{}") : nil }
+        c.isPrivate = false
+        _ = try await c.send(Self.request) { _ in }
+        XCTAssertEqual(Wire.said.filter { $0.path == "/v1/messages" }.map(\.pass), ["Bearer " + Wire.me])
+    }
+
+    func testOnlyTheTrialCopyMayUseOurServer() {
+        #if TRYOUT
+        XCTAssertFalse(ClaudeClient(token: { nil }).isPrivate)
+        #else
+        XCTAssertTrue(ClaudeClient(token: { nil }).isPrivate)
+        #endif
     }
 
     /// It happened with standard retention switched on. The answer still comes straight from Claude, from the model before.
@@ -170,6 +180,8 @@ final class DirectTests: XCTestCase {
         let asked = Wire.said.filter { $0.path == "/v1/messages" }
         XCTAssertEqual(asked.map(\.pass), ["Bearer pass1", "Bearer pass1", "Bearer pass1"], "Nothing goes through our server")
         XCTAssertEqual(asked.map { $0.body.contains(ClaudeClient.spare) }, [false, true, true], "It doesn't ask again each time")
+        let heard = try await done(3).compactMap { $0["trouble"]?.string }
+        XCTAssertEqual(heard, ["probe"], "It's no alarm while the other one answers")
 
         // The trial copy keeps the newest model, through our server, and tries both with a word of its own.
         (c, _, _) = client { $0.host == Self.claude && $0.path == "/v1/messages" && $0.body.contains("opus-5-6") ? (400, no) : nil }
@@ -178,22 +190,23 @@ final class DirectTests: XCTestCase {
         _ = try await c.send(Self.request) { _ in }
         let told = try await done(3), real = Wire.said.filter { $0.path == "/v1/messages" && $0.body.contains("knee") }
         XCTAssertEqual(real.map(\.pass), ["Bearer pass1", "Bearer " + Wire.me, "Bearer " + Wire.me]); XCTAssertFalse(real.contains { $0.body.contains(ClaudeClient.spare) })
-        XCTAssertEqual(told.filter { $0["trouble"]?.string == "probe" }.compactMap { $0["why"]?.string }, ["newest 400", "spare 200"])
+        XCTAssertEqual(told.filter { $0["trouble"]?.string == "probe" }.compactMap { $0["why"]?.string }.filter { !$0.hasPrefix("messages") }, ["newest 400", "spare 200"])
     }
 
     /// The pass is fine but the account isn't: Claude turns down the message itself, whichever model is asked.
     func testAnAccountThatCantAnswer() async throws {
         let no = #"{"type":"error","error":{"type":"invalid_request_error","message":"This account can't do that."}}"#
-        let (c, _, _) = client { $0.host == Self.claude && $0.path == "/v1/messages" ? (400, no) : nil }
-        #if TRYOUT
-        let r = try await c.send(Self.request) { _ in }
-        XCTAssertEqual(r.stopReason, "end_turn")
-        XCTAssertEqual(Wire.said.filter { $0.path == "/v1/messages" }.map(\.pass), ["Bearer pass1", "Bearer " + Wire.me])
-        #else
+        var (c, _, _) = client { $0.host == Self.claude && $0.path == "/v1/messages" ? (400, no) : nil }
+        c.isPrivate = true
         do { _ = try await c.send(Self.request) { _ in }; XCTFail() } catch let e as ClaudeError { XCTAssertEqual(e.localizedDescription, "Your coach is out for a moment. We're on it.") }
-        #endif
+        XCTAssertEqual(Wire.said.filter { $0.path == "/v1/messages" }.map(\.pass), ["Bearer pass1"])
         let told = try await done(1)
         XCTAssertEqual(told[0]["trouble"]?.string, "our_account"); XCTAssertEqual(told[0]["why"]?.string, "messages 400")
+
+        (c, _, _) = client { $0.host == Self.claude && $0.path == "/v1/messages" ? (400, no) : nil }
+        c.isPrivate = false
+        _ = try await c.send(Self.request) { _ in }
+        XCTAssertEqual(Wire.said.filter { $0.path == "/v1/messages" }.map(\.pass), ["Bearer pass1", "Bearer " + Wire.me])
     }
 
     func testThePassIsKeptAndRenewedWithTheSameKey() async throws {
