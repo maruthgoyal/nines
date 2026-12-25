@@ -50,8 +50,9 @@ xcodegen generate --quiet
 
 testing=
 if [ "$mode" = send ] && [ -z "$passed" ]; then
-  GENERATED=1 Tools/test.sh & testing=$!
-  trap '[ -z "$testing" ] || kill "$testing" 2> /dev/null || true' EXIT
+  # In a process group of its own, so stopping early stops everything it started.
+  set -m; GENERATED=1 Tools/test.sh & testing=$!; set +m
+  trap '[ -z "$testing" ] || kill -- "-$testing" 2> /dev/null || true' EXIT
 fi
 
 echo "Building $build for iPhone."
