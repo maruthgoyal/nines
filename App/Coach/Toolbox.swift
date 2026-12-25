@@ -72,7 +72,7 @@ struct Toolbox {
         }
         tries.count[name] = nil
         let strange = Self.unknownSports(input)
-        guard strange.isEmpty else { return (.init(.string("Nothing was changed. No sport is called \(strange.sorted().joined(separator: ", ")). Leave it out, or use one of: \(Sport.names.joined(separator: ", "))."))), true) }
+        guard strange.isEmpty else { return (.init(.string("Nothing was changed. No sport is called \(strange.sorted().joined(separator: ", ")). Leave it out, or use one of: \(Sport.names.joined(separator: ", ")).")), true) }
         do {
             var out = try await tool.run(normalize(input))
             // Told straight away, while the plan is still in hand.
