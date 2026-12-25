@@ -164,7 +164,6 @@ func (s *Server) housekeeping(ctx context.Context) {
 		`delete from sessions where expires_at < now()`,
 		`delete from used_nonces where expires_at < now()`,
 		`delete from usage_holds where expires_at < now() - interval '7 days'`,
-		`delete from away`, // what the coach knew here before it moved to the phone
 		`delete from nudges where heard_at < now() - interval '30 days'`,
 		`delete from spent_trials where expires_at < now()`,
 		`update users set network = null where network is not null and created_at < now() - interval '30 days'`,

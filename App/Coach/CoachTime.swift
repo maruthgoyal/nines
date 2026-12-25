@@ -9,6 +9,7 @@ actor CoachTime {
 
     private let key: String, saved: UserDefaults
     private var sending: Task<Void, Never>?
+    private var over: Set<String> = []
 
     init(saved: UserDefaults = .standard) { self.saved = saved; key = "coachTime" + Sandbox.suffix }
 
@@ -30,8 +31,11 @@ actor CoachTime {
         } catch let e as ServerError { throw ClaudeError.http(status: e.status, type: e.type, message: e.message) }
     }
 
-    /// Written down first, so closing the app in the middle of a reply doesn't lose it. The newest word on a reply counts.
-    func note(_ s: Start, _ model: JSON?, _ usage: JSON, trouble: String? = nil, why: String? = nil) {
+    /// Written down first, so closing the app in the middle of a reply doesn't lose it. The newest word on a reply counts,
+    /// until the last one: a count from the middle of the reply can get here after it.
+    func note(_ s: Start, _ model: JSON?, _ usage: JSON, trouble: String? = nil, why: String? = nil, isLast: Bool = false) {
+        guard isLast || !over.contains(s.id) else { return }
+        if isLast { over.insert(s.id) }
         let report = JSON.obj(["id": .string(s.id), "model": model, "usage": usage, "trouble": trouble.map(JSON.string), "why": why.map(JSON.string)])
         waiting = waiting.filter { !$0.contains(s.id) } + [report.text]
     }
@@ -39,7 +43,10 @@ actor CoachTime {
     func send(_ server: Server) async {
         if let sending { return await sending.value }
         let t = Task {
-            for r in waiting {
+            // Looked up each time, so one written down meanwhile goes too.
+            var tried: Set<String> = []
+            while let r = waiting.first(where: { !tried.contains($0) }) {
+                tried.insert(r)
                 do { try await server.call("POST", "/v1/coach/done", raw: Data(r.utf8)) } catch {
                     // Our side has to be able to read these. One it never will mustn't hold up the rest.
                     guard let e = error as? ServerError, [400, 413].contains(e.status) else { return }

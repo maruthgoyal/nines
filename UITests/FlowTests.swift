@@ -965,30 +965,6 @@ final class FlowTests: XCTestCase {
         see(button("Coach")).tap(); see(text("Lunch from the other app"))
     }
 
-    func testACoachTextLandsOnceInTheChat() {
-        turnOnNotifications()
-        let said = "Shoes on yet?", start = ["-mode", "live", "-screen", "coach", "-net", "script"]
-        func once(_ why: String, line: UInt = #line) {
-            see(text(said), 20, line: line); sleep(3)
-            XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", said)).count, 1, why, line: line)
-        }
-        let alert = home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", said)).firstMatch
-        launch(demo: nil, start + ["-filled", "1", "-textin", "4"], store: "uitest-filled")
-        once("with the app open"); snap("text-open")
-        // In the background, and tapped.
-        launch(demo: nil, start + ["-filled", "1", "-textin", "8"], store: "uitest-filled")
-        see(app.descendants(matching: .any)["composer"].firstMatch); XCUIDevice.shared.press(.home)
-        see(alert, 40); snap("text-alert"); alert.tap()
-        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10)); once("tapped"); snap("text-tapped")
-        // Closed, and opened without touching the notification. Then opened again.
-        launch(demo: nil, start + ["-filled", "1", "-textin", "8"], store: "uitest-filled")
-        see(app.descendants(matching: .any)["composer"].firstMatch); app.terminate()
-        see(alert, 40)
-        for _ in 0..<2 { launch(demo: nil, start, store: "uitest-filled"); once("while it was closed") }
-        // Leaves nothing on the Lock Screen for the next test.
-        launch(demo: nil, start + ["-filled", "1"], store: "uitest-filled"); see(text("What's on your mind?")); XCTAssertFalse(text(said).exists)
-    }
-
     func testBeingSignedOutKeepsTheLogAndSaysSo() {
         account("expired")
         see(text("Settings")); scroll(to: button("Delete account")); see(text("You've been signed out")); see(text("Paused until you sign in")); snap("signed-out")

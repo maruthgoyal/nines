@@ -7,6 +7,8 @@ final class DirectTests: XCTestCase {
     private final class Wire: URLProtocol {
         struct Said { var host: String, path: String, body: String, pass: String? }
         nonisolated(unsafe) static var said: [Said] = [], answer: (Said) -> (Int, String) = { _ in (500, "") }
+        /// Who this test is to our server. Reports go out by themselves, so one from the test before can still turn up.
+        nonisolated(unsafe) static var me = ""
         static let lock = NSLock()
         static var session: URLSession { let c = URLSessionConfiguration.ephemeral; c.protocolClasses = [Wire.self]; return URLSession(configuration: c) }
         static func paths(_ host: String? = nil) -> [String] { lock.withLock { said.filter { host == nil || $0.host == host }.map(\.path) } }
@@ -16,10 +18,16 @@ final class DirectTests: XCTestCase {
         override func stopLoading() {}
         override func startLoading() {
             let s = Said(host: request.url!.host()!, path: request.url!.path(), body: String(decoding: request.sentBody, as: UTF8.self), pass: request.value(forHTTPHeaderField: "authorization"))
-            let (status, body) = Self.lock.withLock { Self.said.append(s); return Self.answer(s) }
-            client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
+            let (status, body) = Self.lock.withLock {
+                if s.host != DirectTests.claude, s.pass != "Bearer " + Self.me { return (204, "") }
+                Self.said.append(s)
+                return Self.answer(s)
+            }
+            client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: ["content-type": s.path == "/v1/messages" ? "text/event-stream" : "application/json"])!, cacheStoragePolicy: .notAllowed)
             client?.urlProtocol(self, didLoad: Data(body.utf8))
-            if body.hasSuffix("CUT") { client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost)) } else { client?.urlProtocolDidFinishLoading(self) }
+            // What arrived before the line went dead has to be read first, or the error overtakes it. Without a content type,
+            // the first 512 bytes would be held back to guess one.
+            if body.hasSuffix("CUT") { Thread.sleep(forTimeInterval: 0.3); client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost)) } else { client?.urlProtocolDidFinishLoading(self) }
         }
     }
 
@@ -43,8 +51,9 @@ final class DirectTests: XCTestCase {
     /// Everything goes well, unless `odd` has another answer.
     private func client(_ odd: @escaping (Wire.Said) -> (Int, String)? = { _ in nil }) -> (ClaudeClient, CoachTime, UserDefaults) {
         var n = 0
+        let me = "nines_" + UUID().uuidString
         Wire.lock.withLock {
-            Wire.said = []
+            Wire.said = []; Wire.me = me
             Wire.answer = { s in
                 if let o = odd(s) { return o }
                 switch s.path {
@@ -57,10 +66,10 @@ final class DirectTests: XCTestCase {
                 }
             }
         }
-        let name = "direct-test", d = UserDefaults(suiteName: name)!
-        d.removePersistentDomain(forName: name)
+        let name = "direct-test-" + UUID().uuidString, d = UserDefaults(suiteName: name)!
+        addTeardownBlock { UserDefaults.standard.removePersistentDomain(forName: name) }
         let time = CoachTime(saved: d)
-        return (ClaudeClient(token: { "nines_x" }, pass: pass(), time: time, server: Wire.session, session: Wire.session), time, d)
+        return (ClaudeClient(token: { me }, pass: pass(), time: time, server: Wire.session, session: Wire.session), time, d)
     }
     private func pass(_ kept: Locked<ClaudePass.Saved?> = Locked(nil)) -> ClaudePass {
         let key = Data(repeating: 7, count: 32).base64EncodedString()
@@ -77,7 +86,7 @@ final class DirectTests: XCTestCase {
         XCTAssertEqual(StreamAccumulator.text(of: r.content), "hey there you")
         let told = try await done(1)
         XCTAssertEqual(told.count, 1); XCTAssertEqual(told[0]["usage"]?["output_tokens"]?.int, 9); XCTAssertEqual(told[0]["usage"]?["cache_read_input_tokens"]?.int, 5000); XCTAssertNil(told[0]["trouble"])
-        for s in Wire.said where s.host != Self.claude { XCTAssertFalse(s.body.contains("knee")); XCTAssertFalse(s.body.contains("hey")); XCTAssertEqual(s.pass, "Bearer nines_x") }
+        for s in Wire.said where s.host != Self.claude { XCTAssertFalse(s.body.contains("knee")); XCTAssertFalse(s.body.contains("hey")); XCTAssertEqual(s.pass, "Bearer " + Wire.me) }
         let asked = try XCTUnwrap(Wire.said.first { $0.path == "/v1/messages" })
         XCTAssertEqual(asked.host, Self.claude); XCTAssertEqual(asked.pass, "Bearer pass1", "And Claude never hears who they are to us")
         XCTAssertEqual(try JSON(parsing: asked.body)["metadata"]?["user_id"]?.string, "ab")
@@ -113,7 +122,7 @@ final class DirectTests: XCTestCase {
         let (c, _, _) = client { s in
             guard s.path == "/v1/messages", first else { return nil }
             first = false
-            return (200, Self.reply + "\nCUT")
+            return (200, Self.reply + String(repeating: "\ndata: {\"type\":\"ping\"}\n", count: 40) + "\nCUT")
         }
         _ = try await c.send(Self.request) { _ in }
         let told = try await done(2)
@@ -128,9 +137,10 @@ final class DirectTests: XCTestCase {
         _ = try await done(1)
         // The app was closed and opened in between.
         isDown.value = false
-        await time.send(Server(token: "nines_x", session: Wire.session))
+        // Until it's heard, since the first tries may only wait for the one that failed.
+        for _ in 0..<100 where Wire.paths().count(where: { $0 == "/v1/coach/done" }) < 2 { await time.send(Server(token: Wire.me, session: Wire.session)); try await Task.sleep(for: .milliseconds(5)) }
         let again = CoachTime(saved: saved), before = Wire.paths().count
-        await again.send(Server(token: "nines_x", session: Wire.session))
+        await again.send(Server(token: Wire.me, session: Wire.session))
         XCTAssertEqual(Wire.paths().count, before, "Once it's heard, it isn't said again")
         let told = try await done(2)
         XCTAssertEqual(Set(told.map { $0["id"]!.string! }).count, 1)
@@ -138,10 +148,16 @@ final class DirectTests: XCTestCase {
 
     func testAPhoneThatCantProveItself() async throws {
         let (c, _, _) = client { $0.path == "/v1/oauth/app-attest/register" ? (403, "{}") : nil }
+        #if TRYOUT
+        _ = try await c.send(Self.request) { _ in }
+        XCTAssertEqual(Wire.said.filter { $0.path == "/v1/messages" }.map(\.pass), ["Bearer " + Wire.me])
+        #else
         do { _ = try await c.send(Self.request) { _ in }; XCTFail() } catch let e as ClaudeError { XCTAssertEqual(e.localizedDescription, "Your coach is out for a moment. We're on it."); XCTAssertNil(e.fix) }
+        XCTAssertFalse(Wire.paths().contains("/v1/messages"))
+        #endif
         let told = try await done(1)
         XCTAssertEqual(told[0]["trouble"]?.string, "our_account"); XCTAssertEqual(told[0]["why"]?.string, "register 403")
-        XCTAssertFalse(Wire.paths().contains("/v1/messages")); XCTAssertEqual(Wire.paths().count { $0.hasSuffix("register") }, 1, "Apple and Anthropic count these, so it waits before the next")
+        XCTAssertEqual(Wire.paths().count { $0.hasSuffix("register") }, 1, "Apple and Anthropic count these, so it waits before the next")
     }
 
     func testThePassIsKeptAndRenewedWithTheSameKey() async throws {
