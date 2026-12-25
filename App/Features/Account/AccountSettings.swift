@@ -52,7 +52,7 @@ struct AccountSettings: View {
     private func plan(_ me: Me) -> some View {
         Ends {
             VStack(alignment: .leading, spacing: Space.hair) {
-                Text(me.plan.isFree ? "Free plan" : me.plan.isPaid ? (me.plan.isYearly ? "Yearly plan" : "Monthly plan") : "Free trial")
+                Text(me.plan.isFree ? "Free plan" : me.plan.isPaid ? "Monthly plan" : "Free trial")
                 if let d = me.plan.valid_until { Text("\(me.plan.renews ? "Renews" : "Ends") \(day(d))").font(.ui(.footnote)).foregroundStyle(.inkSoft) }
             }
         } last: {

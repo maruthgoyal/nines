@@ -48,7 +48,7 @@ All food, body scans, photos, videos, Health readings and calendar events used i
 | Bad network | Offline, busy, reply cut off, bad key, no credit, refusal | Seen, logic |
 | Key and data | Change key, remove key, erase everything, using a fake key | Tap-through |
 | Accounts | Sign-in, what's shared before they agree, what's free and what it costs before it starts, picking a plan there, a phone that's had its trial, failed sign-in, signed out by the server, offline, signing out and back in, deleting. The free trial, paid and free plans in Settings | Tap-through with a made-up server, logic, seen in light, dark and the largest text |
-| Plans and codes | Both plans with prices, the end of the trial, Apple's own code sheet: opened, cancelled, and a code used | Tap-through and by script with a made-up App Store. Not yet with a real code or a real purchase |
+| Plans and codes | The plan with its price, the end of the trial, Apple's own code sheet: opened, cancelled, and a code used | Tap-through and by script with a made-up App Store. Not yet with a real code or a real purchase |
 | The real server | Everything but the public pages is refused without signing in; the app says so when it can't be reached | Live. Not yet a real Sign in with Apple |
 | Sizes | iPhone 17e, 18 Pro, 18 Pro Max | Seen |
 | Dark mode | Every main screen on all three sizes | Seen |

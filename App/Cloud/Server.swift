@@ -72,7 +72,6 @@ struct Me: Codable, Equatable {
         /// Has a full plan, bought or given.
         var isPaid: Bool { source != "trial" }
         var isFree: Bool { source == "free" }
-        var isYearly: Bool { product?.hasSuffix("yearly") == true }
     }
     struct Usage: Codable, Equatable {
         /// From 0 to 1.

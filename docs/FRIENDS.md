@@ -14,7 +14,7 @@ invited until Maruth says so.
 **What to test**
 
 > Set up with the coach, then use it for a few days like you mean it: do a workout, log a meal with a photo, tell it when a day
-> goes wrong. Pick either plan when it asks. Apple charges nothing in TestFlight.
+> goes wrong. Pick the plan if you run out of trial. Apple charges nothing in TestFlight.
 > Tell me where it was confusing, slow or wrong. A screenshot in TestFlight reaches me directly.
 
 **Feedback email:** maruthgoyal+nines@gmail.com

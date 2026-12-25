@@ -34,14 +34,15 @@ App Store ── webhooks ─────────────────> �
 
 ## Money
 
-| | Monthly | Yearly |
-|---|---|---|
-| Suggested price | $19.99 | $179.99 |
-| Left per month after Apple's 15% (Small Business Program) | $16.99 | $12.75 |
-| Most Claude can cost per month | $12.00 | $12.00 |
+One plan, by the month, so nobody is tied down.
 
-- So nobody can cost more than they pay, before tax and hosting. **At Apple's standard 30%, the yearly plan would lose
-  money for someone who uses all of it**, so join the Small Business Program first, or lower `MONTHLY_BUDGET_USD`.
+| | A month |
+|---|---|
+| Price | $19.99 |
+| Left after Apple's 30%, or its 15% (Small Business Program) | $13.99 or $16.99 |
+| Most Claude can cost | $12.00 |
+
+- So nobody can cost more than they pay, before tax and hosting.
 - A trial costs at most about $2 per Apple Account, and deleting the account starts neither the trial nor the month again.
   The last reply can go slightly over a limit, since its cost is only known at the end.
 - What a normal person uses isn't known yet. The admin page shows it. Check it before a big launch.
@@ -83,7 +84,7 @@ The admin page is on :8081. Then run the app in the simulator with `-server http
 2. **App Store Connect**
    - Paid Apps agreement, tax and bank details, then the Small Business Program.
    - A new app record. The name has to differ from the personal app's.
-   - Subscriptions `com.maruthgoyal.nines.monthly` and `.yearly` in one group.
+   - One subscription, `com.maruthgoyal.nines.monthly`.
    - An In-App Purchase key: `APPLE_STORE_KEY`, `APPLE_STORE_KEY_ID`, `APPLE_STORE_ISSUER_ID`.
    - Server notifications, version 2, for production and sandbox: `https://<domain>/webhooks/appstore`.
 3. **Claude Console**: a workspace and key only for this, with a monthly spend limit.

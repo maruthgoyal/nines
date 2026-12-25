@@ -1,7 +1,7 @@
 import StoreKit
 import SwiftUI
 
-/// The plans. While they're signing up it's also where the free trial is one of the choices, and picking it is always possible.
+/// The plan. While they're signing up it's also where the free trial is one of the choices, and picking it is always possible.
 struct PlansView: View {
     /// Takes someone who's signing up on to their coach. nil when it opened over the app.
     var start: (() async throws -> Void)?
@@ -20,7 +20,7 @@ struct PlansView: View {
 
     private static let free = "free"
     private var isOut: Bool { app.cloud.me?.isOut == true }
-    private var picked: String { choice ?? (start != nil && !isOut ? Self.free : Shop.ids[1]) }
+    private var picked: String { choice ?? (start != nil && !isOut ? Self.free : Shop.ids[0]) }
     private var plan: Product? { app.shop.plans.first { $0.id == picked } }
 
     var body: some View {
@@ -29,7 +29,7 @@ struct PlansView: View {
                 if start == nil { reasons } else { welcome }
                 VStack(spacing: Space.s) {
                     if start != nil, !isOut { option(Self.free, .teal, "Free trial", "No card, no end date", "Free") }
-                    ForEach(app.shop.plans.reversed()) { option($0.id, isYearly($0) ? .navy : .sky, isYearly($0) ? "Yearly" : "Monthly", detail($0), $0.displayPrice) }
+                    ForEach(app.shop.plans) { option($0.id, .navy, "Monthly", "Stop any time", $0.displayPrice) }
                 }
                 if app.shop.plans.isEmpty {
                     if asked, let p = app.shop.problem { VStack(alignment: .leading, spacing: Space.m) { Text(p); Button("Try again") { Task { await app.shop.load() } }.buttonStyle(QuietButton(height: 50)) }.card() } else { ProgressView().frame(maxWidth: .infinity, minHeight: 120) }
@@ -45,7 +45,7 @@ struct PlansView: View {
                     Text("You won't be charged unless you pick a plan, now or any time in Settings. Everything you've sewn in stays yours either way.")
                         .font(.ui(.footnote)).foregroundStyle(.inkSoft)
                 } else if let p = plan {
-                    Text("\(p.displayPrice) every \(isYearly(p) ? "year" : "month"), charged to your Apple Account, until you cancel. Cancel at least a day before it renews, in Settings here or in the App Store. Each month comes with a set amount of coach time, and Settings shows how much you've used.")
+                    Text("\(p.displayPrice) every month, charged to your Apple Account, until you cancel. Cancel at least a day before it renews, in Settings here or in the App Store. Each month comes with a set amount of coach time, and Settings shows how much you've used.")
                         .font(.ui(.footnote)).foregroundStyle(.inkSoft)
                 }
                 LegalLinks()
@@ -96,16 +96,6 @@ struct PlansView: View {
         HStack(spacing: Space.m) { Swatch(cloth: c, size: 30); Text(text).font(.ui(.headline)).fixedSize(horizontal: false, vertical: true) }
     }
 
-    private func isYearly(_ p: Product) -> Bool { p.id == Shop.ids[1] }
-
-    /// What a year costs next to twelve months, when that's less.
-    private func detail(_ p: Product) -> String {
-        guard isYearly(p), let m = app.shop.plans.first(where: { !isYearly($0) }) else { return "Stop any time" }
-        let saved = NSDecimalNumber(decimal: 1 - p.price / (m.price * 12)).doubleValue
-        let each = (p.price / 12).formatted(p.priceFormatStyle)
-        return saved > 0.01 ? "\(each) a month, \(Int((saved * 100).rounded(.down)))% less" : "\(each) a month"
-    }
-
     private func option(_ id: String, _ cloth: Cloth, _ title: String, _ detail: String, _ price: String) -> some View {
         let on = id == picked
         return Button { choice = id; Haptics.tick() } label: {
@@ -134,7 +124,7 @@ struct PlansView: View {
     private var label: String {
         if app.cloud.me?.plan.isPaid == true, start != nil { return "Continue" }
         if isFree { return "Start my free trial" }
-        return plan.map { "Go \(isYearly($0) ? "yearly" : "monthly") for \($0.displayPrice)" } ?? "Pick a plan"
+        return plan.map { "Go monthly for \($0.displayPrice)" } ?? "Pick a plan"
     }
 
     private func go() {

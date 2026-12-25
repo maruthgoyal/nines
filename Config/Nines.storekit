@@ -14,28 +14,6 @@
       "subscriptions": [
         {
           "adHocOffers": [],
-          "codeOffers": [],
-          "displayPrice": "179.99",
-          "familyShareable": false,
-          "groupNumber": 1,
-          "internalID": "6500000002",
-          "introductoryOffer": null,
-          "localizations": [
-            {
-              "description": "Your coach, plans and backup",
-              "displayName": "Nines Yearly",
-              "locale": "en_US"
-            }
-          ],
-          "productID": "com.maruthgoyal.nines.yearly",
-          "recurringSubscriptionPeriod": "P1Y",
-          "referenceName": "Nines Yearly",
-          "subscriptionGroupID": "21500001",
-          "type": "RecurringSubscription",
-          "winbackOffers": []
-        },
-        {
-          "adHocOffers": [],
           "codeOffers": [
             {
               "displayPrice": "0.00",

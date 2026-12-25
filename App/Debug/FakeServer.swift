@@ -16,7 +16,7 @@ final class FakeServer: URLProtocol {
         case "low": me.usage.used = 0.85
         case "out", "newout", "given": me.usage.used = 1
         case "apple":
-            me.plan = .init(source: "apple", product: "com.maruthgoyal.nines.yearly", valid_until: .now.addingTimeInterval(200 * 86400), renews: true)
+            me.plan = .init(source: "apple", product: "com.maruthgoyal.nines.monthly", valid_until: .now.addingTimeInterval(20 * 86400), renews: true)
             me.usage = .init(used: 0.35, resets_at: .now.addingTimeInterval(9 * 86400))
         case "free": give(&me)
         default: break
@@ -62,7 +62,7 @@ final class FakeServer: URLProtocol {
         case ("POST", "/v1/account/consent"): me.consented = true; return account()
         case ("GET", "/v1/account/export"): return (200, Data(#"{"account":{},"records":[]}"#.utf8))
         case ("POST", "/v1/billing/apple"):
-            me.plan = .init(source: "apple", product: "com.maruthgoyal.nines.yearly", valid_until: .now.addingTimeInterval(365 * 86400), renews: true)
+            me.plan = .init(source: "apple", product: "com.maruthgoyal.nines.monthly", valid_until: .now.addingTimeInterval(30 * 86400), renews: true)
             me.usage = .init(used: 0, resets_at: .now.addingTimeInterval(9 * 86400))
             return account()
         case ("POST", "/v1/sync/push"): me.rev += body["changes"]?.array?.count ?? 0; return (200, JSON.obj(["rev": .num(me.rev)]).data)

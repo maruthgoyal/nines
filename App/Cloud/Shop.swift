@@ -5,7 +5,7 @@ import StoreKit
 /// The App Store's side of the plans. The server checks every purchase itself, so nothing here unlocks anything.
 @MainActor @Observable
 final class Shop {
-    static let ids = ["com.maruthgoyal.nines.monthly", "com.maruthgoyal.nines.yearly"]
+    static let ids = ["com.maruthgoyal.nines.monthly"]
 
     private(set) var plans: [Product] = []
     private(set) var problem: String?

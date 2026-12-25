@@ -724,7 +724,7 @@ final class FlowTests: XCTestCase {
     func testSigningOutKeepsEverythingForNextTime() {
         account("apple")
         see(text("Settings")); scroll(to: button("Delete account"))
-        see(text("Yearly plan")); see(text("Renews")); snap("account-paid")
+        see(text("Monthly plan")); see(text("Renews")); snap("account-paid")
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Sign out'")).firstMatch.tap()
         see(text("stays here for when you sign in again")); snap("account-sign-out")
         app.buttons.matching(identifier: "Sign out").allElementsBoundByIndex.last!.tap()
@@ -785,7 +785,7 @@ final class FlowTests: XCTestCase {
         scroll(to: button("Not now")); button("Not now").tap(); see(button("Sign in for testing")).tap()
         scroll(to: button("I agree")); button("I agree").tap()
         // The free trial can be started anyway.
-        see(text("Start free")); see(text("You won't be charged")); see(text("Couldn't reach the App Store")); XCTAssertFalse(option("Yearly").exists); snap("start-free-no-plans")
+        see(text("Start free")); see(text("You won't be charged")); see(text("Couldn't reach the App Store")); XCTAssertFalse(option("Monthly").exists); snap("start-free-no-plans")
         XCTAssertFalse(app.navigationBars["Your coach"].exists, "They hear what's free before it starts")
         scroll(to: button("Start my free trial")); button("Start my free trial").tap()
         see(app.navigationBars["Your coach"], 20); snap("signed-in")
@@ -803,7 +803,7 @@ final class FlowTests: XCTestCase {
 
     func testPickingAPlanWhileSigningUp() throws {
         try signUp("new")
-        see(text("Start free")); see(button("Start my free trial")); XCTAssertTrue(see(option("Yearly")).label.contains("$179.99")); XCTAssertTrue(see(option("Monthly")).label.contains("$19.99")); snap("start-free")
+        see(text("Start free")); see(button("Start my free trial")); XCTAssertTrue(see(option("Monthly")).label.contains("$19.99")); snap("start-free")
         option("Monthly").tap()
         see(button("Go monthly for $19.99")); see(text("charged to your Apple Account")); snap("start-monthly")
         button("Go monthly for $19.99").tap()
@@ -813,7 +813,7 @@ final class FlowTests: XCTestCase {
     /// A phone that already had its trial isn't promised another one, and they can still look inside.
     func testSigningUpWithoutATrial() throws {
         try signUp("newout")
-        see(text("already had its free trial")); see(button("Go yearly for $179.99")); XCTAssertFalse(option("Free trial").exists); snap("start-no-trial")
+        see(text("already had its free trial")); see(button("Go monthly for $19.99")); XCTAssertFalse(option("Free trial").exists); snap("start-no-trial")
         scroll(to: button("Not now")); button("Not now").tap()
         see(app.navigationBars["Your coach"], 20)
     }
@@ -829,17 +829,17 @@ final class FlowTests: XCTestCase {
     }
 
     func testTheEndOfTheTrialOffersPlans() throws {
-        // A made-up App Store with our two plans.
+        // A made-up App Store with our plan.
         let shop = try SKTestSession(configurationFileNamed: "Nines")
         shop.resetToDefaultState(); shop.clearTransactions(); shop.disableDialogs = true
         launch(demo: nil, ["-mode", "live", "-filled", "1", "-screen", "coach", "-cloud", "out", "-net", "script", "-fail", "trialover@1"], store: "uitest-filled")
         let box = see(app.descendants(matching: .any)["composer"].firstMatch)
         box.tap(); box.typeText("What now?"); send()
         see(text("free trial on this phone is used up"), 20); snap("trial-over")
-        see(button("See plans")).tap(); see(text("Keep your coach")); see(button("Go yearly for $179.99")); snap("plans")
+        see(button("See plans")).tap(); see(text("Keep your coach")); see(button("Go monthly for $19.99")); snap("plans")
         XCTAssertTrue(button("Restore purchases").exists); XCTAssertTrue(button("Have a code?").exists)
         // Once they've bought one, their message gets its answer without being sent again.
-        button("Go yearly for $179.99").tap()
+        button("Go monthly for $19.99").tap()
         XCTAssertTrue(text("Keep your coach").goesAway(within: 30)); XCTAssertTrue(button("See plans").goesAway(within: 20))
         see(text("What now?")); sleep(3); XCTAssertFalse(button("Try again").exists); snap("trial-bought")
     }
@@ -1474,7 +1474,7 @@ final class FlowTests: XCTestCase {
         shop.resetToDefaultState(); shop.clearTransactions()
         launch(demo: nil, ["-mode", "live", "-filled", "1", "-screen", "settings", "-cloud", "out"] + Self.largest, store: "uitest-filled")
         see(text("Settings")); for _ in 0..<3 { scroll(to: button("See plans")) }; snap("xxxl-account"); button("See plans").tap()
-        see(text("Keep your coach")); see(button("Go yearly for $179.99")); walk("plans", to: ["Go yearly for $179.99", "Have a code?", "Restore purchases"])
+        see(text("Keep your coach")); see(button("Go monthly for $19.99")); walk("plans", to: ["Go monthly for $19.99", "Have a code?", "Restore purchases"])
     }
 
     /// Pictures for a person to look at.

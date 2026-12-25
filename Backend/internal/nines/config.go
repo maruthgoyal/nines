@@ -155,7 +155,7 @@ func LoadConfig(command string, getenv func(string) string) (Config, error) {
 			StoreKeyID:       e.str("APPLE_STORE_KEY_ID", ""),
 			StoreIssuer:      e.str("APPLE_STORE_ISSUER_ID", ""),
 			StoreKey:         e.key("APPLE_STORE_KEY"),
-			Products:         strings.Split(e.str("APPLE_PRODUCTS", "com.maruthgoyal.nines.monthly,com.maruthgoyal.nines.yearly"), ","),
+			Products:         strings.Split(e.str("APPLE_PRODUCTS", "com.maruthgoyal.nines.monthly"), ","),
 			PushKeyID:        e.str("APPLE_PUSH_KEY_ID", ""),
 			PushKey:          e.key("APPLE_PUSH_KEY"),
 			PushURL:          "https://api.push.apple.com",

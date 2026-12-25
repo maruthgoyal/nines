@@ -125,7 +125,7 @@ final class CloudTests: XCTestCase {
         let c = try contract()
         let new = try XCTUnwrap(c["new"]).decode(SignedIn.self), paid = try XCTUnwrap(c["paid"]).decode(Me.self)
         XCTAssertFalse(new.account.consented); XCTAssertFalse(new.account.plan.isPaid); XCTAssertNil(new.account.email)
-        XCTAssertTrue(paid.plan.isYearly); XCTAssertEqual(paid.usage.used, 0.25); XCTAssertEqual(paid.rev, 12); XCTAssertNotNil(paid.plan.valid_until); XCTAssertNotNil(paid.usage.resets_at)
+        XCTAssertTrue(paid.plan.isPaid); XCTAssertEqual(paid.usage.used, 0.25); XCTAssertEqual(paid.rev, 12); XCTAssertNotNil(paid.plan.valid_until); XCTAssertNotNil(paid.usage.resets_at)
         let pulled = (c["pull"]?["changes"]?.array ?? []).compactMap(RecordStore.Change.init)
         XCTAssertEqual(pulled.map(\.key), ["a", "b"]); XCTAssertNil(pulled[1].payload); XCTAssertEqual(pulled[0].order, 1.5)
         XCTAssertEqual(Set(RecordStore.Kind.allCases.filter(\.isSynced).map(\.rawValue)), Set(c["synced_kinds"]!.array!.compactMap(\.string)))

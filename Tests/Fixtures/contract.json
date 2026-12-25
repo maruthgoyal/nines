@@ -81,7 +81,7 @@
     "email": "sam@example.com",
     "plan": {
       "source": "apple",
-      "product": "com.maruthgoyal.nines.yearly",
+      "product": "com.maruthgoyal.nines.monthly",
       "valid_until": "2027-01-24T05:48:43Z",
       "renews": true
     },
@@ -93,8 +93,7 @@
     "rev": 12
   },
   "products": [
-    "com.maruthgoyal.nines.monthly",
-    "com.maruthgoyal.nines.yearly"
+    "com.maruthgoyal.nines.monthly"
   ],
   "pull": {
     "changes": [
