@@ -82,7 +82,9 @@ final class AwayTests: XCTestCase {
         _ = await Toolbox(store: store, services: ToolServices(open: { _ in })).call("set_plan", DemoData.plan)
         store.appendChat(ChatMessage(role: .user, text: "Knee's sore", at: noon - 5 * 3600))
         store.saveCheckIn(CheckIn(at: .now + 90000, message: "Shoes on"))
-        mind.answer = #"{"text":"Walk before it rains?\n\nTen minutes **counts**.","look_again_at":"","note_for_the_app":"Shorten Friday"}"#
+        // Tomorrow, so it's still ahead whatever time the test runs.
+        let next = noon + 23 * 3600
+        mind.answer = #"{"text":"Walk before it rains?\n\nTen minutes **counts**.","look_again_at":"\#(next.formatted(Date.ISO8601FormatStyle(timeZone: .current)))","note_for_the_app":"Shorten Friday"}"#
         await a.look(now: noon)
         XCTAssertEqual(shown, ["Walk before it rains?\n\nTen minutes counts."])
         XCTAssertEqual(store.chat.filter { $0.fromMac == true }.map(\.text), ["Walk before it rains?", "Ten minutes counts."])
@@ -93,7 +95,7 @@ final class AwayTests: XCTestCase {
         XCTAssertNil(r["tools"]); XCTAssertEqual(r["output_config"]?["format"]?["type"]?.string, "json_schema")
         // And the server hears when to knock next, which is all it hears.
         await a.send()
-        XCTAssertNotNil(ear.asked.last?.body?["next"]?.string.flatMap(Dates.parse))
+        XCTAssertEqual(ear.asked.last?.body?["next"]?.string.flatMap(Dates.parse), next)
 
         await a.look(now: noon + 3600); XCTAssertEqual(mind.heard.count, 1, "Too soon after the last text")
         mind.answer = #"{"text":"","look_again_at":"","note_for_the_app":""}"#
