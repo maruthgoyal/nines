@@ -493,15 +493,20 @@ final class ToolTests: XCTestCase {
     }
 
     func testLeavingTheDemoKeepsRealPhotos() throws {
+        // Each account and the demo have their own folder, and the app changes folders with them.
+        defer { AttachmentFiles.use(String(Sandbox.suffix.dropFirst())) }
+        AttachmentFiles.use("unit-account")
         let real = try AttachmentFiles.save(Data([1]), kind: .image, name: "real", mime: "image/jpeg")
+        AttachmentFiles.use("unit-demo")
         let fake = try AttachmentFiles.save(Data([2]), kind: .image, name: "demo", mime: "image/jpeg")
-        defer { AttachmentFiles.delete([real.id, fake.id]) }
         let demo = Store(records: try RecordStore(name: nil), isDemo: true)
         demo.appendChat(ChatMessage(role: .user, text: "", attachments: [fake]))
         demo.wipe()
-        XCTAssertNotNil(AttachmentFiles.data(real.id))
         XCTAssertNil(AttachmentFiles.data(fake.id))
         XCTAssertTrue(demo.chat.isEmpty)
+        AttachmentFiles.use("unit-account")
+        XCTAssertNotNil(AttachmentFiles.data(real.id))
+        AttachmentFiles.delete([real.id])
     }
 
     /// The tap-through tests lean on this, so they pass on rest days and weekends too.

@@ -594,7 +594,7 @@ final class FlowTests: XCTestCase {
     func testSignInAsksBeforeAnythingIsShared() {
         launch(demo: nil, ["-mode", "none", "-cloud", "new", "-devlogin", "Sam", "-net", "script"], store: "uitest-\(Int(Date.now.timeIntervalSince1970))")
         see(button("Meet your coach")).tap(); see(button("Makes sense")).tap()
-        see(text("Save your spot")); XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Apple'")).firstMatch.exists); snap("sign-in")
+        see(text("Save your spot")); see(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Apple'")).firstMatch); snap("sign-in")
         button("Sign in for testing").tap()
         see(text("What your coach sees")); see(text("made by Anthropic")); snap("consent")
         XCTAssertFalse(app.navigationBars["Your coach"].exists, "Nothing starts before they agree")
@@ -617,7 +617,7 @@ final class FlowTests: XCTestCase {
 
     func testBeingSignedOutKeepsTheLogAndSaysSo() {
         account("expired")
-        see(text("Settings")); scroll(to: button("Delete account")); see(text("You've been signed out")); snap("signed-out")
+        see(text("Settings")); scroll(to: button("Delete account")); see(text("You've been signed out")); see(text("Paused until you sign in")); snap("signed-out")
         button("Sign in").tap(); see(text("Everything you've logged is still on this phone")); snap("sign-in-again")
     }
 
@@ -1077,6 +1077,31 @@ final class FlowTests: XCTestCase {
             button("exercise-name").tap()
             see(button("Reset view")); app.terminate()
         }
+    }
+
+    /// Signing in, agreeing and paying: every button can be reached and nothing runs off the side.
+    func testTheAccountScreensAtTheLargestText() throws {
+        func walk(_ name: String, to buttons: [String]) {
+            let screen = app.windows.firstMatch.frame
+            snap("xxxl-\(name)-0")
+            for (i, b) in buttons.enumerated() {
+                scroll(to: button(b)); snap("xxxl-\(name)-\(i + 1)")
+                let f = button(b).frame
+                XCTAssertTrue(button(b).isHittable && f.minX >= screen.minX && f.maxX <= screen.maxX, "\(b) can't be reached: \(f)")
+            }
+        }
+        launch(demo: nil, ["-mode", "none", "-cloud", "new", "-devlogin", "Sam", "-net", "script"] + Self.largest, store: "uitest-\(Int(Date.now.timeIntervalSince1970))")
+        see(button("Meet your coach")).tap(); see(app.buttons["Makes sense"].firstMatch); scroll(to: button("Makes sense")); button("Makes sense").tap()
+        see(text("Save your spot")); sleep(1); walk("sign-in", to: ["Sign in for testing", "Look around with a demo coach"])
+        for _ in 0..<6 where !button("Sign in for testing").isHittable { app.swipeDown(velocity: .slow) }
+        button("Sign in for testing").tap()
+        see(text("What your coach sees")); sleep(1); walk("consent", to: ["I agree", "Not now"])
+
+        let shop = try SKTestSession(configurationFileNamed: "Nines")
+        shop.resetToDefaultState(); shop.clearTransactions()
+        launch(demo: nil, ["-mode", "live", "-filled", "1", "-screen", "settings", "-cloud", "out"] + Self.largest, store: "uitest-filled")
+        see(text("Settings")); scroll(to: button("See plans")); snap("xxxl-account"); button("See plans").tap()
+        see(text("Keep your coach")); see(button("Go yearly for $179.99")); walk("plans", to: ["Go yearly for $179.99", "Restore purchases"])
     }
 
     func testLargestText() {

@@ -29,6 +29,8 @@ enum DebugLaunch {
         // `-fakekey 1 -filled 1`: a set-up person in live mode with a made-up account.
         if Sandbox.name != nil, FakeServer.isOn, UserDefaults.standard.bool(forKey: "filled"), !app.store.isDemo {
             app.store.wipe()
+            // Erasing turns the backup off, because it normally comes with leaving.
+            app.store.records.isBackedUp = true
             app.store.updatePrefs { $0.proactive = false }
             app.store.updateProfile { $0.name = "Sam"; $0.facts = ["Trains at home", "Bad left knee", "Hates mornings"].map { .init(text: $0) }; $0.onboarded = true; $0.committed = true; $0.toured = true }
             _ = await Toolbox(store: app.store, services: ToolServices(open: { _ in })).call("set_plan", DemoData.plan)
