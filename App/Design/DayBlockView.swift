@@ -399,7 +399,7 @@ extension Workout {
     }
     var setCount: Int { blocks.reduce(0) { $0 + $1.exercises.reduce(0) { $0 + $1.sets.count } } }
     /// "52 min, 13 sets"
-    var shape: String { [minutes.map { "\($0) min" }, "\(setCount) set\(setCount == 1 ? "" : "s")"].compactMap { $0 }.joined(separator: ", ") }
+    var shape: String { [minutes.map(Fmt.minutes), "\(setCount) set\(setCount == 1 ? "" : "s")"].compactMap { $0 }.joined(separator: ", ") }
 }
 
 extension AppModel {
@@ -441,7 +441,7 @@ extension AppModel {
     }
 
     private func amount(_ v: Double, _ metric: String?) -> String {
-        if metric == "sleep_hours" { let m = Int((v * 60).rounded()); return m % 60 == 0 ? "\(m / 60) h" : "\(m / 60) h \(m % 60) min" }
+        if metric == "sleep_hours" { let m = Int((v * 60).rounded()); return Fmt.minutes(m) }
         return "\(Fmt.number(v)) \(metric.map(unit) ?? "")".trimmingCharacters(in: .whitespaces)
     }
 

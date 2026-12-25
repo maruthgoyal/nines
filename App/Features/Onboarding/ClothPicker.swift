@@ -51,7 +51,7 @@ struct ClothPicker: View {
                 Button("Sew it in") { sew(cloth) }.buttonStyle(.cloth(cloth)).accessibilityIdentifier("sew-cloth")
                 if ids.count > 1 { Button("Keep your picks", action: done).font(.ui(.headline)).foregroundStyle(.inkSoft).frame(minHeight: 44) }
             }
-            .padding(.horizontal, Space.page).padding(.vertical, Space.s).background(Color.canvas)
+            .padding(.horizontal, Space.page).padding(.vertical, Space.s).pinned()
         }
     }
 

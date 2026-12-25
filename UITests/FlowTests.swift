@@ -1160,6 +1160,47 @@ final class FlowTests: XCTestCase {
         button("Save").tap(); see(button("finish-workout"), 6); snap("run-done")
     }
 
+    /// Whatever has to be tapped is all on the screen, not under an edge.
+    private func onScreen(_ e: XCUIElement, line: UInt = #line) {
+        see(e, line: line)
+        XCTAssertTrue(app.windows.firstMatch.frame.contains(e.frame.insetBy(dx: 0, dy: 1)) && e.isHittable, "\(e) is off the screen: \(e.frame)", line: line)
+    }
+
+    /// For a session they did before opening the app. A ride's distance is extra.
+    func testAlreadyDidItIsThereForEveryLongSet() {
+        for size in [[], Self.largest] {
+            for set in ["distance", "repeats", "time"] {
+                launch("set", ["-set", set] + size); see(button("already-did-it")); sleep(1); snap("already-\(set)\(size.isEmpty ? "" : "-largest")")
+                onScreen(button("already-did-it")); onScreen(button("Missed")); onScreen(button("hold-start"))
+            }
+            button("already-did-it").tap()
+            XCTAssertTrue(see(text("How long was it?")).frame.minY < see(app.textFields["how-far"].firstMatch).frame.minY, "The time comes first"); snap("time-late\(size.isEmpty ? "" : "-largest")")
+            onScreen(button("save-effort")); XCTAssertTrue(button("save-effort").isEnabled, "Nobody has to know how far it was")
+            button("save-effort").tap(); see(button("finish-workout")); wait(app.descendants(matching: .any)["Your block"].firstMatch, value: "1 of 1")
+        }
+    }
+
+    func testTheEndFitsTheScreenAtTheLargestText() {
+        for (set, sets) in [("distance", "1"), ("end", "3")] {
+            launch("set", ["-set", set, "-sets", sets] + Self.largest); see(button("finish-workout")); sleep(1); snap("largest-end-\(set)")
+            for e in [button("Minimise"), button("More"), button("undo-last"), button("finish-workout")] { onScreen(e) }
+        }
+        button("finish-workout").tap(); see(button("sew-in"))
+    }
+
+    /// A question may take the whole screen, but not the time that's left.
+    func testTheTimeStaysWhileAQuestionIsOpenAtTheLargestText() {
+        launch("rest", ["-set", "ask", "-sets", "3"] + Self.largest)
+        see(text("How's the left knee?")); sleep(1); snap("largest-question")
+        let time = app.descendants(matching: .any)["rest-time"].firstMatch
+        for e in [button("Minimise"), button("More"), button("Skip rest")] { onScreen(e) }
+        XCTAssertTrue(app.windows.firstMatch.frame.contains(time.frame), "The time is off the screen: \(time.frame)")
+        XCTAssertGreaterThanOrEqual(time.frame.minX, button("Minimise").frame.maxX); XCTAssertLessThanOrEqual(time.frame.maxX, button("More").frame.minX)
+        button("skip-question").tap()
+        XCTAssertTrue(time.waitForNonExistence(timeout: 5), "It goes back under the block once nothing is asked")
+        onScreen(button("Skip rest")); snap("largest-question-gone")
+    }
+
     func testNotSureKeepsTheTime() {
         launch("howfar", ["-set", "distance", "-so", "9100"])
         see(button("not-sure")).tap(); see(button("finish-workout"), 6)

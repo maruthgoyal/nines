@@ -74,7 +74,7 @@ struct FoodSheet: View {
             .onCanvas()
             .toolbarVisibility(.hidden, for: .navigationBar)
             .safeAreaInset(edge: .bottom) {
-                if photo != nil || !text.isEmpty { Button("Log it") { send() }.buttonStyle(.cloth(app.foodCloth)).padding(.horizontal, Space.page).padding(.vertical, Space.s).background(Color.canvas).disabled(app.coach.isWorking) }
+                if photo != nil || !text.isEmpty { Button("Log it") { send() }.buttonStyle(.cloth(app.foodCloth)).padding(.horizontal, Space.page).padding(.vertical, Space.s).pinned().disabled(app.coach.isWorking) }
             }
             .onChange(of: picked) { _, p in
                 guard let p else { return }

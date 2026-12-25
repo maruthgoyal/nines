@@ -196,7 +196,7 @@ struct PracticeRun: View {
                 TabBar(tab: .constant(.today), lit: .coach).allowsHitTesting(false).accessibilityHidden(true)
             }
         }
-        .padding(.bottom, step == .start ? 0 : Space.m).background(Color.canvas)
+        .padding(.bottom, step == .start ? 0 : Space.m).pinned()
     }
 
     // MARK: Moving on

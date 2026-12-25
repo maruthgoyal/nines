@@ -181,5 +181,5 @@ struct RecipeSuggestion: View {
 
 extension Recipe {
     /// "25 min, about 45 g protein"
-    var facts: String { [minutes.map { "\($0) min" }, nutrients["protein_g"].map { "about \(Fmt.number($0.rounded())) g protein" }].compactMap { $0 }.joined(separator: ", ").capitalizedFirst.tied }
+    var facts: String { [minutes.map(Fmt.minutes), nutrients["protein_g"].map { "about \(Fmt.number($0.rounded())) g protein" }].compactMap { $0 }.joined(separator: ", ").capitalizedFirst.tied }
 }

@@ -86,8 +86,34 @@ final class RoadTextTests: XCTestCase {
         XCTAssertNil(s.howFar); XCTAssertEqual(s.timer?.kind, .rest, "rest starts at once")
         let state = LiveActivityController.state(s)
         XCTAssertEqual(state.last, "800 m in 3:27"); XCTAssertEqual(state.countsUp, true)
+        // While one runs: which one, and how fast.
+        s.timer = nil; s.startTimer(now: t)
+        let runs = LiveActivityController.state(s)
+        XCTAssertEqual(runs.mode, .count); XCTAssertEqual(runs.position, "Set 2 of 6"); XCTAssertEqual(runs.target, "4:20 /km")
         // A pose or a plank still counts down.
         XCTAssertFalse(Session.Step(block: Block(title: "", role: "main", exercises: []), exercise: Exercise(name: "Low lunge", sets: [WorkSet(seconds: 30)], sport: "yoga"), set: WorkSet(seconds: 30), number: 1).countsUp)
+    }
+
+    /// Their watch may know how far a ride went, even if the plan only said how long.
+    func testADistanceIsExtraWhereOnlyATimeWasPlanned() throws {
+        var s = try start("time").activeSession!
+        let id = s.current!.id
+        XCTAssertTrue(s.current!.countsUp); XCTAssertTrue(Sport.goesFar("cycling")); XCTAssertFalse(Sport.goesFar("yoga")); XCTAssertFalse(Sport.goesFar(nil))
+        s.mark(id, .done, seconds: 5000); s.setEffort(id, meters: nil, unit: .km, seconds: 5000)
+        XCTAssertEqual(s.step(id)?.set.status, .done); XCTAssertNil(s.step(id)?.set.distanceUnknown, "Nobody asked for one"); XCTAssertEqual(s.step(id)?.set.distanceUnit, nil)
+        s.setEffort(id, meters: 40233.6, unit: .mi, seconds: 5400)
+        XCTAssertEqual(s.step(id)?.set.summary, "25 mi, 1 h 30, zone 2, legs light")
+        s.setEffort(id, meters: nil, unit: .mi, seconds: 5400)
+        XCTAssertEqual(s.step(id)?.set.summary, "1 h 30, zone 2, legs light")
+    }
+
+    /// The star of a short race week stands between tall weeks.
+    func testAStarClearsTheTallestClothItReachesOver() throws {
+        var l = RoadLayout(RoadWeeks(Store(records: try RecordStore(name: nil))), in: .zero, small: true)
+        l.baseline = 60; l.width = 40
+        l.frames = [CGRect(x: 0, y: 20, width: 9, height: 40), CGRect(x: 10, y: 50, width: 8, height: 10), CGRect(x: 20, y: 30, width: 8, height: 30), CGRect(x: 30, y: 16, width: 8, height: 44)]
+        XCTAssertEqual(l.star(over: 1, r: 6, gap: 3).y, 11, "20, less the gap and its half")
+        XCTAssertEqual(l.star(over: 2, r: 2, gap: 3).y, 25, "a small one only looks at its own week")
     }
 
     func testQuestionsComeOnceAndNeverTwice() throws {

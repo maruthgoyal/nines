@@ -528,9 +528,11 @@ enum Fmt {
     static func plain(_ d: Double) -> String { d.formatted(.number.precision(.fractionLength(0...1)).grouping(.never)) }
     static func duration(_ s: Int) -> String {
         if s < 90 { return "\(s)s" }
-        if s >= 3600 { return s % 60 != 0 ? clock(s) : s % 3600 == 0 ? "\(s / 3600) h" : "\(s / 3600) h \(s / 60 % 60) min" }
+        if s >= 3600 { return s % 60 != 0 ? clock(s) : minutes(s / 60) }
         return s % 60 == 0 ? "\(s / 60) min" : String(format: "%d:%02d", s / 60, s % 60)
     }
+    /// "45 min", "2 h", "2 h 46".
+    static func minutes(_ m: Int) -> String { m < 60 ? "\(m) min" : m % 60 == 0 ? "\(m / 60) h" : "\(m / 60) h \(m % 60)" }
     static func clock(_ s: Int) -> String { s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String(format: "%d:%02d", max(s, 0) / 60, max(s, 0) % 60) }
     /// Chat timestamps. Fixed, so they stay true however long the screen is open.
     static func when(_ d: Date, now: Date = .now) -> String {

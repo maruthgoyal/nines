@@ -16,7 +16,7 @@ enum DemoRoad {
         func add(_ p: String, _ n: Int, _ d: Int, _ title: String, _ sport: String?, km: Double? = nil, min: Int, _ target: String? = nil) {
             sessions.append(PlannedSession(id: "\(p)-\(n)-\(d)", promiseID: p, day: week(n, d), title: title, sport: sport, meters: km.map { $0 * 1000 }, distanceUnit: km == nil ? nil : .km, seconds: min * 60, target: target))
         }
-        func bands(_ id: String, _ title: String, _ minutes: Int) -> Workout { Workout(id: id, title: title, minutes: minutes, blocks: [Block(title: "Main", role: "main", exercises: [Exercise(name: "Goblet squat", movement: "goblet-squat", sets: (0..<3).map { _ in WorkSet(reps: 10, load: "red band", rest: 60) })])]) }
+        func bands(_ id: String, _ title: String, _ minutes: Int) -> Workout { Workout(id: id, title: title, minutes: minutes, blocks: [Block(title: "Main", role: "main", exercises: [Exercise(name: "Band squat", movement: "band-squat", sets: (0..<3).map { _ in WorkSet(reps: 10, load: "red band", rest: 60) })])]) }
         var skip = Set<String>(), silent = Set<String>()
 
         switch kind {
@@ -83,10 +83,10 @@ enum DemoRoad {
         func one(_ e: Exercise, _ title: String) -> Workout { Workout(title: title, blocks: [Block(title: title, role: "main", exercises: [e])]) }
         let knee = FeltQuestion(text: "How's the left knee?", what: "pain", place: "left knee", low: "no pain", high: "worst it gets"), effort = FeltQuestion(text: "How was that one?", what: "effort", options: ["Too easy", "About right", "Tough", "Had to stop"])
         func sets(_ n: Int, _ reps: Int, _ load: String?) -> [WorkSet] { (0..<n).map { _ in WorkSet(reps: reps, load: load, rest: 90) } }
-        var squat = Exercise(name: "Band squat", movement: "goblet-squat", cue: "Knees push out into the band.", sets: sets(3, 10, "red band"))
-        squat.options = [.init(id: "easy", label: "Easier", when: "For days you're tired.", exercise: Exercise(name: "Half squat", movement: "goblet-squat", sets: sets(3, 8, "yellow band"))),
-                         .init(id: "chair", label: "With a chair", when: "For days the knee is sore.", exercise: Exercise(name: "Sit to stand", sets: sets(3, 8, "no band"))),
-                         .init(id: "hard", label: "Harder", when: "When ten feels easy.", exercise: Exercise(name: "Slow squat", movement: "goblet-squat", sets: sets(3, 12, "blue band")))]
+        var squat = Exercise(name: "Band squat", movement: "band-squat", cue: "Knees push out into the band.", sets: sets(3, 10, "red band"))
+        squat.options = [.init(id: "easy", label: "Easier", when: "For days you're tired.", exercise: Exercise(name: "Half squat", movement: "band-half-squat", sets: sets(3, 8, "yellow band"))),
+                         .init(id: "chair", label: "With a chair", when: "For days the knee is sore.", exercise: Exercise(name: "Sit to stand", sets: sets(3, 8, nil))),
+                         .init(id: "hard", label: "Harder", when: "When ten feels easy.", exercise: Exercise(name: "Slow squat", movement: "band-squat", sets: sets(3, 12, "blue band")))]
         let w: Workout = switch kind {
         case "distance": one(Exercise(name: "Long run", cue: "Slow enough to talk the whole way.", sets: [WorkSet(meters: 26000, distanceUnit: .km, label: "zone 2")], sport: "running"), "Long run")
         case "repeats": one(Exercise(name: "800 m repeats", cue: "Same effort every time.", sets: (0..<6).map { _ in WorkSet(seconds: 208, meters: 800, label: "4:20 /km", rest: 90) }, sport: "running"), "Intervals")

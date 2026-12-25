@@ -146,7 +146,7 @@ extension Prop {
         case .chair, .block:
             return solids.flatMap { s in [s.low, s.high].flatMap { a in [s.low.y, s.high.y].flatMap { y in [s.low.z, s.high.z].map { z in s.middle + simd_quatf(angle: s.turn * .pi / 180, axis: V3(0, 1, 0)).act(V3(a.x, y, z) - s.middle) } } } }
         case .rod(let from, let to, _): return [from, to].filter { $0.part == nil }.map(\.at)
-        case .disc(let at, let axis, let r) where at.part == nil:
+        case .disc(let at, let axis, let r) where at.part == nil, .ring(let at, let axis, let r) where at.part == nil:
             let n = simd_normalize(axis), x = simd_normalize(simd_cross(n, abs(n.y) < 0.9 ? V3(0, 1, 0) : V3(1, 0, 0))) * r, y = simd_cross(n, x)
             return [at.at + x, at.at - x, at.at + y, at.at - y]
         case .sphere(let at, let r) where at.part == nil: return [V3(r, 0, 0), V3(0, r, 0), V3(0, 0, r)].flatMap { [at.at + $0, at.at - $0] }

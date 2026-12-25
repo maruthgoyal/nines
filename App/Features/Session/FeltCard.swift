@@ -8,6 +8,8 @@ struct FeltCard: View {
     let questions: [Session.Question]
     /// Everything's answered or skipped.
     let finished: () -> Void
+    /// Whether one is waiting for an answer, or all of them are folded.
+    var isOpen: Binding<Bool> = .constant(true)
     @State private var at = 0
     @State private var changing = false
     @State private var score: Int?
@@ -20,6 +22,7 @@ struct FeltCard: View {
             if questions.indices.contains(at) { card(questions[at]).id(questions[at].id).transition(.opacity) }
         }
         .animation(.quick, value: at)
+        .onChange(of: at, initial: true) { withAnimation(.quick) { isOpen.wrappedValue = at < questions.count } }
         .task(id: "\(at) \(session.asked?.count ?? 0)") {
             guard at >= questions.count else { return }
             try? await Task.sleep(for: .seconds(1.5))

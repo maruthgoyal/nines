@@ -39,8 +39,8 @@ extension MovementLibrary {
 
     /// Forward, up and toes down, from one landing to the next. On the ground it goes back at one speed, as the road does.
     private static let runStep: [(Float, V3)] = [
-        (0, V3(0.19, 0.088, -4)), (0.1, V3(0.03, 0.08, 0)), (0.2, V3(-0.13, 0.08, 4)), (0.3, V3(-0.29, 0.11, 28)), (0.38, V3(-0.41, 0.2, 54)),
-        (0.5, V3(-0.47, 0.41, 78)), (0.62, V3(-0.24, 0.47, 66)), (0.75, V3(0.1, 0.35, 32)), (0.88, V3(0.29, 0.19, 2)),
+        (0, V3(0.06, 0.085, -2)), (0.1, V3(-0.09, 0.08, 0)), (0.2, V3(-0.24, 0.085, 8)), (0.3, V3(-0.38, 0.135, 34)), (0.38, V3(-0.46, 0.24, 58)),
+        (0.5, V3(-0.45, 0.43, 78)), (0.62, V3(-0.21, 0.48, 66)), (0.75, V3(0.09, 0.38, 34)), (0.88, V3(0.19, 0.21, 6)),
     ]
     private static let walkStep: [(Float, V3)] = [
         (0, V3(0.32, 0.095, -18)), (0.08, V3(0.22, 0.08, 0)), (0.24, V3(0.02, 0.08, 0)), (0.4, V3(-0.18, 0.085, 6)), (0.52, V3(-0.32, 0.125, 30)), (0.62, V3(-0.4, 0.19, 52)),
@@ -90,8 +90,7 @@ extension MovementLibrary {
         func tube(_ a: V3, _ b: V3, _ r: Float = 0.016) -> Prop { .rod(from: Spot(at: a), to: Spot(at: b), radius: r) }
         /// Rims and spokes, so the legs can be seen through them.
         func wheel(_ c: V3) -> [Prop] {
-            let n = 24, rim = (0...n).map { i -> V3 in let a = Float(i) / Float(n) * 2 * .pi; return c + V3(0, cos(a), sin(a)) * 0.33 }
-            return zip(rim, rim.dropFirst()).map { tube($0, $1, 0.013) } + stride(from: 0, to: n, by: 3).map { tube(c, rim[$0], 0.003) }
+            [.ring(at: Spot(at: c), axis: V3(1, 0, 0), radius: 0.33)] + (0..<8).map { let a = Float($0) / 4 * .pi; return tube(c, c + V3(0, cos(a), sin(a)) * 0.33, 0.003) }
         }
         return wheel(back) + wheel(front) + [tube(hub, seat), tube(seat, head), tube(hub, head), tube(hub, back, 0.011), tube(back, seat, 0.011), tube(head, front, 0.013),
             tube(head, V3(0, 0.99, 0.46)), tube(V3(-0.23, 1.0, 0.5), V3(0.23, 1.0, 0.5), 0.014), .block(at: .room(0, 0.92, -0.25), size: V3(0.13, 0.045, 0.24), turn: 0)]
@@ -123,9 +122,9 @@ extension MovementLibrary {
             }
         }
     }
-    /// A rope on each side shows where the water is.
-    private static let lane: [Prop] = [Float(1), -1].flatMap { s -> [Prop] in
-        [.rod(from: .room(0.62 * s, water, -1.0), to: .room(0.62 * s, water, 1.25), radius: 0.006)] + (0..<9).map { .sphere(at: .room(0.62 * s, water, -0.95 + Float($0) * 0.27), radius: 0.035) }
+    /// The surface runs along the back, and a rope lies on it to each side, out of the reach of the arms.
+    private static let lane: [Prop] = [.water(y: water + 0.04)] + [Float(1), -1].flatMap { s -> [Prop] in
+        [.rod(from: .room(0.95 * s, water + 0.04, -1.05), to: .room(0.95 * s, water + 0.04, 1.3), radius: 0.006)] + (0..<9).map { .sphere(at: .room(0.95 * s, water + 0.04, -0.98 + Float($0) * 0.275), radius: 0.032) }
     }
 
     // MARK: Rower

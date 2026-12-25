@@ -30,8 +30,8 @@ extension RoadWeeks {
         let ahead = w.start > today, about = p.isAbout ? "about " : ""
         guard measure == .time else { return ahead ? "\(Fmt.number(p.planned))" : "\(Fmt.number(p.done)) of \(Fmt.number(p.planned))" }
         let done = Self.minutes(p.done), planned = Self.minutes(p.planned)
-        if ahead { return about + Self.long(planned) }
-        return planned <= 90 && done <= 90 ? "\(about)\(done) of \(planned) min" : "\(about)\(Self.long(done)) of \(Self.long(planned))"
+        if ahead { return about + Fmt.minutes(planned) }
+        return planned <= 90 && done <= 90 ? "\(about)\(done) of \(planned) min" : "\(about)\(Fmt.minutes(done)) of \(Fmt.minutes(planned))"
     }
     /// The same for VoiceOver, in whole words.
     func spoken(_ p: Part, in w: Week) -> String {
@@ -56,7 +56,6 @@ extension RoadWeeks {
         return "\(w.start.date.formatted(f)) to \(same ? w.end.date.formatted(.dateTime.day()) : w.end.date.formatted(f))"
     }
     private static func minutes(_ s: Double) -> Int { Int((s / 60).rounded()) }
-    private static func long(_ m: Int) -> String { m < 60 ? "\(m) min" : m % 60 == 0 ? "\(m / 60) h" : "\(m / 60) h \(m % 60)" }
 
     /// The training in a week, day by day.
     struct Item: Identifiable, Equatable {

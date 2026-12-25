@@ -17,9 +17,11 @@ extension Session {
     }
 
     /// The real distance of a set that's done. Nil means they don't know, which is never less.
-    mutating func setEffort(_ setID: String, meters: Double?, seconds: Int?) {
+    /// Where only a time was planned a distance is extra, and leaving it out says nothing.
+    mutating func setEffort(_ setID: String, meters: Double?, unit: DistanceUnit? = nil, seconds: Int?) {
         _ = edit(setID) { s in
-            s.actualMeters = meters; s.distanceUnknown = meters == nil ? true : nil
+            s.actualMeters = meters; s.distanceUnknown = meters == nil && s.meters != nil ? true : nil
+            if s.meters == nil, meters != nil, let unit { s.distanceUnit = unit }
             if let seconds { s.actualSeconds = seconds }
         }
         if howFar == setID { howFar = nil }

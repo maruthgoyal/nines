@@ -56,7 +56,7 @@ struct CountUpView: View {
     var body: some View {
         let ink = cloth.ink, planned = step.set.seconds.map(Double.init)
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top) { Minimise(ink: ink, run: minimise); Spacer(); CabinTile(session: session, open: showAll) }.padding(.horizontal, -Space.m)
+            HStack(alignment: .top) { Minimise(ink: ink, run: minimise); Spacer(); CabinTile(session: session, on: cloth, open: showAll) }.padding(.horizontal, -Space.m)
             Text(step.exercise.name.label()).display(34).lineLimit(2).minimumScaleFactor(0.7).accessibilityAddTraits(.isHeader).padding(.top, Space.m)
             Text(line.tied).lineLimit(3).padding(.top, Space.xs)
             Spacer(minLength: Space.m)
@@ -68,7 +68,7 @@ struct CountUpView: View {
                     VStack(spacing: Space.s) {
                         Text(Fmt.clock(s)).display(s >= 3600 ? 74 : 100, .black, tracking: 0).monospacedDigit().lineLimit(1).minimumScaleFactor(0.4)
                         if timer.isPaused { Text("Paused").dynamicTypeSize(...DynamicTypeSize.accessibility1) }
-                        else if let l = step.set.label, !l.isEmpty, type < .accessibility1 { TargetTag(text: l, color: ink) }
+                        else if let l = step.set.label, !l.isEmpty { TargetTag(text: l, color: ink) }
                     }
                     .padding(type < .accessibility1 ? Space.xl : 0)
                 }
@@ -94,7 +94,8 @@ struct CountUpView: View {
     private var line: String {
         let amount = [step.set.meters.map { Fmt.distance($0, step.set.distanceUnit) }, step.set.seconds.map(Fmt.duration)].compactMap { $0 }.joined(separator: ", ")
         let place = step.exercise.sets.count > 1 ? "Set \(step.number) of \(step.exercise.sets.count), \(amount)" : amount
-        return [place, step.hint.map { place.isEmpty ? $0 : $0.lowercasedFirst }].compactMap { $0 }.joined(separator: ", ")
+        // At the largest sizes the target needs the room more than the cue does.
+        return [place, type >= .accessibility1 ? nil : step.hint.map { place.isEmpty ? $0 : $0.lowercasedFirst }].compactMap { $0 }.joined(separator: ", ")
     }
     private func spoken(_ s: Int) -> String {
         let units: Set<Duration.UnitsFormatStyle.Unit> = s < 3600 ? [.minutes, .seconds] : [.hours, .minutes]
@@ -103,6 +104,13 @@ struct CountUpView: View {
 }
 
 // MARK: - How far it really was
+
+/// Plus or minus on a filled square, easy to see and to hit.
+struct NudgeMark: View {
+    let symbol: String
+    var size: CGFloat = 52
+    var body: some View { Image(systemName: symbol).font(.icon(20, .bold)).foregroundStyle(.ink).frame(width: size, height: size).background(Color.raised, in: .corner(.button)) }
+}
 
 struct HowFarView: View {
     @Environment(AppModel.self) private var app
@@ -122,9 +130,22 @@ struct HowFarView: View {
     @FocusState private var typing: Bool
 
     private var cloth: Cloth { session.cloths[step.exercise.id] ?? .teal }
-    private var unit: DistanceUnit { step.set.distanceUnit ?? ((step.set.meters ?? 0) >= 1000 ? .km : .m) }
-    private var jump: Double { switch unit { case .km, .mi: 0.1 * unit.meters; case .m: 50; case .yd: 25 * unit.meters } }
+    private var unit: DistanceUnit {
+        if let u = step.set.distanceUnit { return u }
+        if let m = step.set.meters { return m >= 1000 ? .km : .m }
+        return ["swimming", "rowing"].contains { Sport.same($0, step.exercise.sport ?? "") } ? .m : app.store.profile.distance
+    }
+    private var jump: Double { switch unit { case .km, .mi: (hasDistance ? 0.1 : 1) * unit.meters; case .m: 50; case .yd: 25 * unit.meters } }
     private var hasDistance: Bool { step.set.meters != nil }
+    /// Only a time was planned. Their watch often knows the distance too, so there's room for it, but nobody has to fill it in.
+    private var mayAdd: Bool { !hasDistance && Sport.goesFar(step.exercise.sport) }
+    /// Until Save, the piece they're asked about is still open.
+    private var cabin: LogCabin {
+        guard !isLate, session.howFar == step.id else { return session.cabin }
+        var s = session
+        s.mark(step.id, .pending)
+        return s.cabin
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -135,7 +156,7 @@ struct HowFarView: View {
                     if !isLate, let t = step.set.actualSeconds { Text("Done in \(Fmt.clock(t))") }
                 }
                 Spacer(minLength: Space.m)
-                SmallCabin(cabin: session.cabin).frame(width: 52, height: 52).padding(Space.xs).background(Color.surface, in: .corner(.button)).accessibilityHidden(true)
+                SmallCabin(cabin: cabin, on: cloth).frame(width: 52, height: 52).padding(Space.xs).background(Color.surface, in: .corner(.button)).accessibilityHidden(true)
             }
             .foregroundStyle(cloth.ink).padding(.horizontal, Space.page).padding(.bottom, Space.l)
             sheet
@@ -149,44 +170,52 @@ struct HowFarView: View {
         ScrollView {
             VStack(spacing: Space.xl) {
                 Text(hasDistance ? "How far did you go?" : "How long was it?").display(28).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader)
-                if hasDistance {
+                if !hasDistance { time }
+                if hasDistance || mayAdd {
+                    if mayAdd { Text("How far?").display(28).frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader) }
                     VStack(spacing: Space.xs) {
                         HStack(spacing: Space.m) {
                             nudge("minus", "Less", -jump)
-                            TextField("", text: $typed, selection: $selection).display(84, .black).monospacedDigit().multilineTextAlignment(.center).keyboardType(.decimalPad).focused($typing).minimumScaleFactor(0.4)
+                            TextField("", text: $typed, selection: $selection, prompt: Text("0").foregroundStyle(.inkSoft.opacity(0.6))).display(84, .black).monospacedDigit().multilineTextAlignment(.center).keyboardType(.decimalPad).focused($typing).minimumScaleFactor(0.4)
                                 .accessibilityLabel("Distance in \(unit.rawValue)").accessibilityIdentifier("how-far")
                                 // Typing replaces the number, wherever they tapped it.
                                 .onChange(of: typing) { _, now in if now, !typed.isEmpty { selection = .init(range: typed.startIndex..<typed.endIndex) } }
                                 .onChange(of: typed) { _, t in if typing { meters = Self.number(t) * unit.meters; touched = true; source = nil } }
                             nudge("plus", "More", jump)
                         }
-                        Text(source.map { "\(unit.rawValue), from \($0)" } ?? "\(unit.rawValue), tap to type").font(.ui(.subheadline)).foregroundStyle(.inkSoft)
+                        Text(source.map { "\(unit.rawValue), from \($0)" } ?? (mayAdd && meters <= 0 ? "\(unit.rawValue), if you know it" : "\(unit.rawValue), tap to type")).font(.ui(.subheadline)).foregroundStyle(.inkSoft)
                     }
-                    FlowLayout {
-                        if let m = step.set.meters { Button("All \(Fmt.distance(m, unit))") { set(m) }.buttonStyle(Chip()) }
-                        Button("Not sure") { save(nil) }.buttonStyle(Chip()).accessibilityIdentifier("not-sure")
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
-                }
-                VStack(spacing: Space.m) {
-                    Button { typing = false; withAnimation(.quick) { editsTime.toggle() } } label: { LabelRow("Time") { Text(seconds > 0 ? Fmt.clock(seconds) : "Add it").display(19, .bold).monospacedDigit() }.contentShape(.rect) }.buttonStyle(.plain).frame(minHeight: 32).accessibilityIdentifier("effort-time")
-                    if editsTime { TimeWheels(seconds: $seconds).onChange(of: seconds) { touched = true } }
-                    if hasDistance, let p = Pace.text(step.exercise.sport, meters: meters, seconds: Double(seconds), home: app.store.profile.distance, unit: unit) {
-                        Divider()
-                        LabelRow(Sport.same(step.exercise.sport ?? "", "cycling") ? "Speed" : "Pace") { Text(p).display(19, .bold).monospacedDigit().foregroundStyle(.inkSoft) }.accessibilityElement(children: .combine)
+                    if let m = step.set.meters {
+                        FlowLayout {
+                            Button("All \(Fmt.distance(m, unit))") { set(m) }.buttonStyle(Chip())
+                            Button("Not sure") { save(nil) }.buttonStyle(Chip()).accessibilityIdentifier("not-sure")
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                .padding(Space.l).background(Color.surface, in: .corner(.card))
+                if hasDistance { time }
             }
             .padding(.horizontal, Space.page).padding(.vertical, Space.xl)
         }
         .scrollBounceBehavior(.basedOnSize).scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom) {
-            Button("Save") { save(hasDistance ? meters : nil) }.buttonStyle(.cloth(cloth)).disabled(hasDistance && meters <= 0 || !hasDistance && seconds <= 0).padding(.horizontal, Space.page).padding(.vertical, Space.s).background(Color.canvas).accessibilityIdentifier("save-effort")
+            Button("Save") { save(meters > 0 ? meters : nil) }.buttonStyle(.cloth(cloth)).disabled(hasDistance ? meters <= 0 : seconds <= 0).padding(.horizontal, Space.page).padding(.vertical, Space.s).pinned().accessibilityIdentifier("save-effort")
         }
         .foregroundStyle(Color.ink)
         .background(Color.canvas, in: UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28, style: .continuous))
         .ignoresSafeArea(.container, edges: .bottom)
+    }
+
+    private var time: some View {
+                VStack(spacing: Space.m) {
+                    Button { typing = false; withAnimation(.quick) { editsTime.toggle() } } label: { LabelRow("Time") { Text(seconds > 0 ? Fmt.clock(seconds) : "Add it").display(19, .bold).monospacedDigit() }.contentShape(.rect) }.buttonStyle(.plain).frame(minHeight: 32).accessibilityIdentifier("effort-time")
+                    if editsTime { TimeWheels(seconds: $seconds).onChange(of: seconds) { touched = true } }
+                    if let p = Pace.text(step.exercise.sport, meters: meters, seconds: Double(seconds), home: app.store.profile.distance, unit: unit) {
+                        Divider()
+                        LabelRow(Sport.same(step.exercise.sport ?? "", "cycling") ? "Speed" : "Pace") { Text(p).display(19, .bold).monospacedDigit().foregroundStyle(.inkSoft) }.accessibilityElement(children: .combine)
+                    }
+                }
+                .padding(Space.l).background(Color.surface, in: .corner(.card))
     }
 
     private struct Chip: ButtonStyle {
@@ -196,11 +225,11 @@ struct HowFarView: View {
     }
 
     private func nudge(_ symbol: String, _ label: String, _ by: Double) -> some View {
-        Button { Haptics.tick(); set(max(0, ((meters + by) / jump).rounded() * jump)) } label: { Image(systemName: symbol).font(.icon(20, .bold)).frame(width: 64, height: 64).background(Color.raised, in: .corner(.button)) }
+        Button { Haptics.tick(); set(max(0, ((meters + by) / jump).rounded() * jump)) } label: { NudgeMark(symbol: symbol, size: 64) }
             .buttonStyle(.plain).buttonRepeatBehavior(.enabled).accessibilityLabel(label)
     }
 
-    private func set(_ m: Double) { typing = false; meters = m; typed = Fmt.plain(m / unit.meters); touched = true; source = nil }
+    private func set(_ m: Double) { typing = false; meters = m; typed = m > 0 || hasDistance ? Fmt.plain(m / unit.meters) : ""; touched = true; source = nil }
     /// Zero when it's empty or not a number, and then there's nothing to save.
     static func number(_ typed: String) -> Double {
         guard let v = Double(typed.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")), v.isFinite, v > 0 else { return 0 }
@@ -211,11 +240,11 @@ struct HowFarView: View {
         guard !ready else { return }
         ready = true
         let known = step.set.actualMeters ?? step.set.meters ?? 0
-        meters = known; typed = Fmt.plain(known / unit.meters)
+        meters = known; typed = known > 0 || hasDistance ? Fmt.plain(known / unit.meters) : ""
         seconds = step.set.actualSeconds ?? step.set.seconds ?? 0
         // Their watch may know better.
         guard let sport = step.exercise.sport, let e = await app.recorded(sport, for: session, late: isLate), !touched else { return }
-        if hasDistance, let m = e.meters { meters = m; typed = Fmt.plain(m / unit.meters); source = e.source }
+        if hasDistance || mayAdd, let m = e.meters { meters = m; typed = Fmt.plain(m / unit.meters); source = e.source }
         seconds = Int(e.seconds.rounded())
     }
 
@@ -223,7 +252,7 @@ struct HowFarView: View {
         let took = seconds > 0 ? seconds : nil
         try? app.store.updateSession { s in
             if isLate { s.mark(step.id, .done, seconds: took) }
-            if hasDistance { s.setEffort(step.id, meters: m, seconds: took) } else if let took { _ = s.edit(step.id) { $0.actualSeconds = took } }
+            s.setEffort(step.id, meters: m, unit: unit, seconds: took)
         }
         Haptics.success()
         close()

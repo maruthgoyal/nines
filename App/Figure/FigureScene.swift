@@ -56,7 +56,7 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
         for p in movement.props where detail == .full || p != .mat { add(p, look) }
         addLights(look)
         if detail == .full {
-            if shot == .orbit { addFloor(look) }
+            if let y = framing.water { addWater(y, look) } else if shot == .orbit { addFloor(look) }
             joints = Joints(movement: movement, scale: radius, stage: shot == .stage, in: scene.rootNode)
         } else {
             scene.rootNode.enumerateHierarchy { n, _ in n.geometry?.materials = [Self.flat(.white)] }
@@ -206,10 +206,10 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
     /// One node for each straight piece of a band, thinner the further it's pulled.
     private func band(_ b: Band, _ look: FigureLook) {
         let m = material(look.band, rough: 0.8), rest = movement.keys.map { b.length($0.pose) }.min() ?? 1, first = movement.keys[0].pose, flat = b.run(first, first.solve()).across != nil
-        let parts = zip(b.run(first, first.solve()).points, b.run(first, first.solve()).points.dropFirst()).map { _ in node(flat ? SCNBox(width: 0.045, height: 1, length: 0.005, chamferRadius: 0.002) : rod(0.0085, 1), m) }
+        let parts = zip(b.run(first, first.solve()).points, b.run(first, first.solve()).points.dropFirst()).map { _ in node(flat ? SCNBox(width: 0.045, height: 1, length: 0.005, chamferRadius: 0.002) : rod(0.012, 1), m) }
         parts.forEach(scene.rootNode.addChildNode)
         pulled.append { p, s in
-            let r = b.run(p, s), long = zip(r.points, r.points.dropFirst()).reduce(Float(0)) { $0 + simd_distance($1.0, $1.1) }, thin = simd_clamp((rest / max(long, 1e-3)).squareRoot(), 0.6, 1)
+            let r = b.run(p, s), long = zip(r.points, r.points.dropFirst()).reduce(Float(0)) { $0 + simd_distance($1.0, $1.1) }, thin = simd_clamp((rest / max(long, 1e-3)).squareRoot(), 0.8, 1)
             for (n, (x, y)) in zip(parts, zip(r.points, r.points.dropFirst())) {
                 let d = y - x, l = max(simd_length(d), 1e-4), up = d / l
                 n.simdPosition = (x + y) / 2
@@ -345,15 +345,19 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
         case .rod(let from, let to, let r):
             let n = node(rod(CGFloat(r), 1), material(look.metal, rough: 0.3, metal: 0.75))
             scene.rootNode.addChildNode(n)
-            pulled.append { p, s in
-                let a = from.point(p, s), d = to.point(p, s) - a, l = max(simd_length(d), 1e-4)
-                n.simdPosition = a + d / 2; n.simdOrientation = simd_quatf(from: V3(0, 1, 0), to: d / l); n.simdScale = V3(1, l, 1)
-            }
+            func lay(_ a: V3, _ b: V3) { let d = b - a, l = max(simd_length(d), 1e-4); n.simdPosition = a + d / 2; n.simdOrientation = simd_quatf(from: V3(0, 1, 0), to: d / l); n.simdScale = V3(1, l, 1) }
+            // One that stands in the room only has to be put there once.
+            if from.part == nil, to.part == nil { lay(from.at, to.at) } else { pulled.append { p, s in lay(from.point(p, s), to.point(p, s)) } }
         case .disc(let at, let axis, let r): follow(node(rod(CGFloat(r), 0.03), material(look.rubber, rough: 0.7)), at, simd_quatf(from: V3(0, 1, 0), to: simd_normalize(axis)))
         case .sphere(let at, let r):
             let b = SCNSphere(radius: CGFloat(r))
             b.segmentCount = 48
             follow(node(b, material(look.metal, rough: 0.8)), at)
+        case .ring(let at, let axis, let r):
+            let t = SCNTorus(ringRadius: CGFloat(r), pipeRadius: 0.013)
+            t.ringSegmentCount = 96
+            follow(node(t, material(look.metal, rough: 0.3, metal: 0.75)), at, simd_quatf(from: V3(0, 1, 0), to: simd_normalize(axis)))
+        case .water: break
         case .block(let at, let size, let turn):
             follow(node(SCNBox(width: CGFloat(size.x), height: CGFloat(size.y), length: CGFloat(size.z), chamferRadius: CGFloat(size.min()) * 0.25), material(look.pad, rough: 0.8)), at, simd_quatf(angle: turn * .pi / 180, axis: V3(0, 1, 0)))
         }
@@ -409,6 +413,20 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
         scene.rootNode.addChildNode(shade)
     }
 
+    /// A see-through sheet at the height of the body, which is drawn first and shows under it.
+    private func addWater(_ y: Float, _ look: FigureLook) {
+        let c = SceneColor(red: CGFloat(look.band.x), green: CGFloat(look.band.y), blue: CGFloat(look.band.z), alpha: 1), m = Self.flat(c)
+        m.transparency = 0.2
+        m.isDoubleSided = true
+        m.writesToDepthBuffer = false
+        let sheet = rod(CGFloat(radius * 1.25), 0.002)
+        sheet.radialSegmentCount = 120
+        let n = node(sheet, m, at: V3(focus.x, y, focus.z))
+        n.castsShadow = false
+        n.renderingOrder = 10
+        scene.rootNode.addChildNode(n)
+    }
+
     private func addCamera() {
         let c = SCNCamera()
         c.fieldOfView = 28
@@ -426,10 +444,10 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
         let c = framing.camera(size), t = c.tan
         joints?.dash(point: c.point)
         camera.simdTransform = c.node
-        let v = camera.simdTransform.inverse * SIMD4(focus.x, 0, focus.z, 1)
+        let v = camera.simdTransform.inverse * SIMD4(focus.x, framing.water ?? 0, focus.z, 1)
         floorLine = CGFloat(0.5 - v.y / -v.z / t / 2)
     }
-    /// Where the floor meets the figure's feet, down from the top of the view, 0 to 1.
+    /// Where the floor meets the figure's feet, or the surface of the water, down from the top of the view, 0 to 1.
     private(set) var floorLine: CGFloat = 0.9
 }
 
