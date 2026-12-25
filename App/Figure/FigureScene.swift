@@ -206,10 +206,10 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
     /// One node for each straight piece of a band, thinner the further it's pulled.
     private func band(_ b: Band, _ look: FigureLook) {
         let m = material(look.band, rough: 0.8), rest = movement.keys.map { b.length($0.pose) }.min() ?? 1, first = movement.keys[0].pose, flat = b.run(first, first.solve()).across != nil
-        let parts = zip(b.run(first, first.solve()).points, b.run(first, first.solve()).points.dropFirst()).map { _ in node(flat ? SCNBox(width: 0.045, height: 1, length: 0.005, chamferRadius: 0.002) : rod(0.0085, 1), m) }
+        let parts = zip(b.run(first, first.solve()).points, b.run(first, first.solve()).points.dropFirst()).map { _ in node(flat ? SCNBox(width: 0.045, height: 1, length: 0.005, chamferRadius: 0.002) : rod(0.012, 1), m) }
         parts.forEach(scene.rootNode.addChildNode)
         pulled.append { p, s in
-            let r = b.run(p, s), long = zip(r.points, r.points.dropFirst()).reduce(Float(0)) { $0 + simd_distance($1.0, $1.1) }, thin = simd_clamp((rest / max(long, 1e-3)).squareRoot(), 0.6, 1)
+            let r = b.run(p, s), long = zip(r.points, r.points.dropFirst()).reduce(Float(0)) { $0 + simd_distance($1.0, $1.1) }, thin = simd_clamp((rest / max(long, 1e-3)).squareRoot(), 0.8, 1)
             for (n, (x, y)) in zip(parts, zip(r.points, r.points.dropFirst())) {
                 let d = y - x, l = max(simd_length(d), 1e-4), up = d / l
                 n.simdPosition = (x + y) / 2
