@@ -11,6 +11,6 @@ form.find{display:flex;gap:.5rem}input,button{font:inherit;color:inherit;border-
 <form class="find" action="/find"><input name="q" type="search" aria-label="Find someone" placeholder="Email or any ID" autocapitalize="off" autocomplete="off" spellcheck="false"><button>Find</button></form>{{end}}
 {{define "foot"}}</main></html>{{end}}
 {{define "name"}}<a class="who" href="/person/{{.ID}}">{{or .Email .ID}}</a>{{if .Banned}} <span class="stop">Closed</span>{{end}}{{end}}
-{{define "action"}}{{if eq . "ban"}}closed{{else if eq . "unban"}}opened again{{else if eq . "fine"}}marked as fine{{else if eq . "signout"}}signed out everywhere{{else}}{{.}}{{end}}{{end}}
+{{define "action"}}{{if eq . "ban"}}closed{{else if eq . "unban"}}opened again{{else if eq . "fine"}}marked as fine{{else if eq . "free"}}made free for a year{{else if eq . "unfree"}}no longer free{{else if eq . "signout"}}signed out everywhere{{else}}{{.}}{{end}}{{end}}
 {{define "message"}}{{template "head"}}<h1>{{.}}</h1>{{template "foot"}}{{end}}
 {{define "found"}}{{template "head"}}<h1>More than one account</h1>{{range .}}<div class="card">{{template "name" .}}</div>{{end}}{{template "foot"}}{{end}}

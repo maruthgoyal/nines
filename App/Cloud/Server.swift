@@ -63,13 +63,15 @@ struct ServerError: LocalizedError, Equatable {
 /// The account as the server last described it.
 struct Me: Codable, Equatable {
     struct Plan: Codable, Equatable {
-        /// "apple" or "trial".
+        /// "apple", "trial", or "free" when we gave it to them.
         var source: String
         var product: String?
         var valid_until: Date?
         var renews: Bool
 
+        /// Has a full plan, bought or given.
         var isPaid: Bool { source != "trial" }
+        var isFree: Bool { source == "free" }
         var isYearly: Bool { product?.hasSuffix("yearly") == true }
     }
     struct Usage: Codable, Equatable {
