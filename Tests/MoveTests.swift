@@ -54,6 +54,17 @@ final class MoveTests: XCTestCase {
         XCTAssertTrue(try r.outgoing().contains { $0.key == "gone" && $0.payload == nil })
     }
 
+    /// The days they already had are part of their quilt, on a phone that only got the app today.
+    func testTheQuiltStartsWhereItDidBeforeTheMove() async throws {
+        let first = Day.today.adding(-10), old = try await someone()
+        old.changePlan(reason: "test") { $0.commitments = [Commitment(id: "walk", title: "Walk", kind: "habit", phases: [.init(from: first, schedule: .weekdays(Set(1...7)))])]; $0.sessions = nil }
+        old.log("walk", on: first, .kept)
+        let r = try RecordStore(name: nil)
+        XCTAssertNil(Store(records: r).quiltStart(), "nothing here yet")
+        try r.replaceAll(with: Move.read(file(old), into: dir.appending(path: "to")).rows)
+        XCTAssertEqual(Store(records: r).quiltStart(), first)
+    }
+
     func testABrokenFileChangesNothing() async throws {
         let url = try file(await someone(), ["photo-1": Data(repeating: 1, count: 5000)]), whole = try Data(contentsOf: url)
         func refuses(_ d: Data, _ why: String, line: UInt = #line) throws {

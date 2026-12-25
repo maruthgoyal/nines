@@ -81,6 +81,19 @@ final class CloudTests: XCTestCase {
         XCTAssertEqual(r.rev, shelf.rev)
     }
 
+    /// The days they already had are part of their quilt, on a phone that only got the app today.
+    func testTheQuiltStartsWhereItDidBeforeTheRestore() async throws {
+        let shelf = Shelf(), (old, backup) = try phone(shelf), first = Day.today.adding(-10)
+        old.changePlan(reason: "test") { $0.commitments = [Commitment(id: "walk", title: "Walk", kind: "habit", phases: [.init(from: first, schedule: .weekdays(Set(1...7)))])] }
+        old.log("walk", on: first, .kept)
+        await backup.send()
+        let r = try RecordStore(name: nil), b = Backup(records: r, call: shelf.call)
+        XCTAssertNil(Store(records: r).quiltStart(), "nothing here yet")
+        b.use(try XCTUnwrap(Lock(code: Self.lock.code)), isNew: false)
+        _ = try await b.fetch(upTo: shelf.rev)
+        XCTAssertEqual(Store(records: r).quiltStart(), first)
+    }
+
     func testOfflineChangesWaitAndSurviveARestart() async throws {
         let shelf = Shelf(), name = "cloud-\(newID())"
         defer { for e in ["", "-wal", "-shm"] { try? FileManager.default.removeItem(at: URL.applicationSupportDirectory.appending(path: "\(name).store\(e)")) } }

@@ -155,6 +155,18 @@ enum DebugLaunch {
             for f in app.store.foods where f.day < first { app.store.deleteFood(f.id) }
             for m in app.store.chat where Day(containing: m.at) < first { app.store.removeChat(m.id) }
         }
+        // `-quilt 1`: the first promise came due ten days ago. Weekends are off, and one day was missed.
+        if UserDefaults.standard.bool(forKey: "quilt") {
+            let first = Day.today.adding(-10)
+            app.store.changePlan(reason: "Quilt", versioned: false) { p in
+                p.sessions = nil
+                for i in p.commitments.indices { p.commitments[i].plannedFrom = nil; p.commitments[i].phases = [.init(from: first, schedule: .weekdays(Set(1...5)))] }
+            }
+            for c in app.store.commitments { for n in 0..<90 { app.store.clearLog(c.id, on: Day.today.adding(-n)) } }
+            for f in app.store.foods { app.store.deleteFood(f.id) }
+            let due = (1...10).map { Day.today.adding(-$0) }.filter { $0.weekday <= 5 }
+            for (i, d) in due.enumerated() { for c in app.store.commitments { app.store.log(c.id, on: d, i == 2 ? .missed : .kept) } }
+        }
         // `-log walk:kept,protein:missed`: how today went so far.
         for l in (arg("log") ?? "").split(separator: ",").map({ $0.split(separator: ":").map(String.init) }) where l.count == 2 {
             if let s = LogEntry.Status(rawValue: l[1]) { app.store.log(l[0], on: .today, s, fraction: s == .partial ? 0.5 : nil) }
