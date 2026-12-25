@@ -77,7 +77,7 @@ final class DrillMaker {
     /// Whatever kept the coach from making these is sorted out.
     func forgiveAll() { problems = problems.filter { $0.value != .noCoach } }
 
-    func stop() { task?.cancel(); task = nil; orders = []; monitor?.cancel(); monitor = nil }
+    func stop() { task?.cancel(); task = nil; orders = []; waiting = [:]; monitor?.cancel(); monitor = nil }
     func settle() async { await task?.value }
 
     private func run() {

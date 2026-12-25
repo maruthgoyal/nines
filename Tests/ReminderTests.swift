@@ -53,6 +53,17 @@ final class ReminderTests: XCTestCase {
         XCTAssertEqual(center.adds, 3, "the ones in between needn't run")
     }
 
+    /// Signed out, or back from the demo: texts meant for whoever was here don't turn up on this phone any more.
+    func testLeavingTakesTheTextsToCome() async {
+        let app = AppModel(reminders: reminders)
+        app.start(.live)
+        app.coach.stop()
+        app.store.saveCheckIn(CheckIn(at: .now.addingTimeInterval(86400), message: "How's the knee?")); await reminders.settle()
+        XCTAssertEqual(center.booked.keys.filter { $0.hasPrefix("checkin-") }.count, 1)
+        app.leave(); await reminders.settle()
+        XCTAssertTrue(center.booked.isEmpty)
+    }
+
     func testTwoTimersAreNeverStacked() async {
         reminders.syncPrep(prep([timer("a"), timer("b")])); await reminders.settle()
         XCTAssertEqual(Set(center.booked.values.map(\.content.threadIdentifier)).count, 2)

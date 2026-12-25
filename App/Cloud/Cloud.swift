@@ -29,8 +29,11 @@ final class Cloud {
         token.value = s?.token
         isExpired = false
     }
-    private func take(_ d: Data) throws {
+    /// An answer about the account that asked. By the time a slow one is here, someone else may have signed in.
+    private func take(_ method: String, _ path: String, _ body: JSON? = nil) async throws {
+        let asked = signedIn?.token, d = try await call(method, path, body)
         guard let t = signedIn?.token else { return }
+        guard t == asked else { throw CancellationError() }
         try take(SignedIn(token: t, account: JSON.decoder.decode(Me.self, from: d)))
     }
 
@@ -68,8 +71,8 @@ final class Cloud {
         try take(JSON.decoder.decode(SignedIn.self, from: await Server().call("POST", path, body)))
     }
 
-    func agree() async throws { try take(await call("POST", "/v1/account/consent")) }
-    func refresh() async throws { try take(await call("GET", "/v1/account")) }
+    func agree() async throws { try await take("POST", "/v1/account/consent") }
+    func refresh() async throws { try await take("GET", "/v1/account") }
 
     func signOut() {
         // If this doesn't get through, the session runs out by itself.
@@ -84,12 +87,12 @@ final class Cloud {
 
     // MARK: Plans
 
-    func bought(_ transaction: String) async throws { try take(await call("POST", "/v1/billing/apple", ["signed_transaction": .string(transaction)])) }
+    func bought(_ transaction: String) async throws { try await take("POST", "/v1/billing/apple", ["signed_transaction": .string(transaction)]) }
 
     // MARK: The backup
 
     /// Throws the backup away, for someone who lost the key to it.
-    func dropBackup() async throws { try take(await call("DELETE", "/v1/sync")) }
+    func dropBackup() async throws { try await take("DELETE", "/v1/sync") }
 
     /// Everything about them, as a file to save or share: the account as the server knows it, and what's in the backup from this phone,
     /// which is the only one of the two that can read it.

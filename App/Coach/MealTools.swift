@@ -125,7 +125,8 @@ extension Toolbox {
                     Self.merge(i.recipes, into: &p)
                     for c in i.changes where !["eaten", "undo"].contains(c.action) {
                         if c.action == "add" { guard let m = c.meal else { throw StoreError("add needs a meal.") }; p.meals.append(try m.meal()); continue }
-                        let at = p.meals.firstIndex { $0.id == c.meal_id }!
+                        // An earlier change in the same call may have taken it out.
+                        guard let at = p.meals.firstIndex(where: { $0.id == c.meal_id }) else { throw StoreError("\(c.action) comes after that meal was removed. Name each meal once.") }
                         switch c.action {
                         case "move": guard let d = c.day else { throw StoreError("move needs a day.") }; if p.meals[at].place == .toCook, let k = p.meals[at].cookOn, k > d { p.meals[at].cookOn = nil }; p.meals[at].day = d
                         case "swap": guard let m = c.meal else { throw StoreError("swap needs a meal.") }; var n = try m.meal(); n.id = p.meals[at].id; n.label = n.label ?? p.meals[at].label; p.meals[at] = n
@@ -178,6 +179,7 @@ extension Toolbox {
             CoachTool("mark_cooked", "They cooked a recipe, so its portions are in the fridge. Ones that would be too old by their day go in the freezer.", S.object([
                 "recipe_id": S.string(), "day": S.string("YYYY-MM-DD. Defaults to today."), "portions": S.integer("Only if it wasn't all of them.", min: 1, max: 40),
             ], required: ["recipe_id"])) { (i: Cooked) in
+                guard store.mealPlan != nil else { throw StoreError("They aren't following a meal plan yet. If there's a suggestion, they have to say yes to it first.") }
                 try store.cooked(i.recipe_id, on: day(i.day), portions: i.portions)
                 return .init(result(store.mealPlan!), activity: ("fork.knife", "\(store.mealPlan!.recipe(i.recipe_id)!.title) is cooked"))
             },

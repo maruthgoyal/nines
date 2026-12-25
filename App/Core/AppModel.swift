@@ -39,7 +39,7 @@ final class AppModel {
 
     @ObservationIgnored let health = HealthService()
     @ObservationIgnored let calendar = CalendarService()
-    @ObservationIgnored let reminders = Reminders()
+    @ObservationIgnored let reminders: Reminders
     @ObservationIgnored let activity = LiveActivityController()
     @ObservationIgnored let prepActivity = PrepActivityController()
     let handsFree: HandsFree
@@ -49,11 +49,14 @@ final class AppModel {
     @ObservationIgnored var prepChat = false
     /// A recipe brings its own buttons, where the tabs would be.
     var onRecipe = false
+    /// What was connected where their things just came from. iOS asks again on each phone and for each app.
+    var again: Again?
     /// A file opened with this app, until it's been read.
     var incoming: URL?
 
-    init(handsFree: HandsFree? = nil) {
+    init(handsFree: HandsFree? = nil, reminders: Reminders? = nil) {
         self.handsFree = handsFree ?? .make()
+        self.reminders = reminders ?? Reminders()
         let cloud = Cloud()
         self.cloud = cloud
         shop = Shop(cloud: cloud)
@@ -87,7 +90,7 @@ final class AppModel {
         if cloud.me?.consented == true { try? await cloud.refresh() }
         guard let me = cloud.me else { return }
         backup?.stop()
-        let opened = Self.open(.live, me)
+        let opened = Self.open(.live, me), isNewHere = opened.0.rev == 0
         if opened.1 == nil {
             let b = Backup(records: opened.0, call: { [cloud] in try await cloud.call($0, $1, raw: $2) })
             defer { b.stop() }
@@ -102,6 +105,7 @@ final class AppModel {
             }
         }
         start(.live, opened)
+        if isNewHere, opened.0.rev > 0 { connectAgain() }
         Task { [shop] in await shop.collect() }
     }
 
@@ -177,6 +181,8 @@ final class AppModel {
         handsFree.stop()
         if store.isDemo { store.wipe() }
         reminders.clear()
+        // Nor the ones that were still to come, on a phone that nobody is signed in on.
+        reminders.sync([])
         activity.sync(nil)
         prepActivity.sync(nil, in: nil)
         openPrep = nil; replacing = nil
@@ -489,7 +495,7 @@ final class AppModel {
     struct Again: Equatable { var health = false, calendar = false, notifications = false; var any: Bool { health || calendar || notifications } }
 
     /// Puts everything from the other app in place of what's in this account, here and in the backup.
-    func moveIn(_ c: Move.Contents) throws -> Again {
+    func moveIn(_ c: Move.Contents) throws {
         guard mode == .live, storageProblem == nil else { throw StoreError("Sign in first, then open the file again.") }
         coach.stop()
         handsFree.stop()
@@ -505,9 +511,14 @@ final class AppModel {
         AttachmentFiles.delete(((try? fm.contentsOfDirectory(atPath: folder.path)) ?? []).filter { !kept.contains($0) })
         sheet = nil; showSession = false; tour = nil; openPrep = nil; replacing = nil; tab = .today
         start(.live, (store.records, nil))
-        let had = store.prefs
-        store.updatePrefs { $0.healthConnected = false; $0.calendarConnected = false; $0.notifications = false }
-        return Again(health: had.healthConnected, calendar: had.calendarConnected, notifications: had.notifications)
+        connectAgain()
+    }
+
+    /// Their settings say what's connected, but this phone or app hasn't been asked yet. Left as they are, nothing would come in and nothing would say so.
+    private func connectAgain() {
+        let had = store.prefs, a = Again(health: had.healthConnected, calendar: had.calendarConnected, notifications: had.notifications)
+        if a.any { store.updatePrefs { $0.healthConnected = false; $0.calendarConnected = false; $0.notifications = false } }
+        again = a
     }
 
     func connect(_ a: Again) async {
@@ -582,9 +593,13 @@ final class AppModel {
         if let older { backup.records.resendAll(from: older) }
         // Never underneath a workout, or while the coach is changing things.
         if let me = cloud.me, me.consented, me.rev > store.records.rev, store.activeSession == nil, store.activePrep == nil, !coach.isWorking,
-           (try? await backup.fetch(upTo: me.rev)) == true, backup === self.backup {
-            store = Store(records: store.records)
-            connect()
+           (try? await backup.fetch(upTo: me.rev)) == true {
+            // They may have written to the coach in the meantime. It finishes first.
+            await coach.settle()
+            if backup === self.backup {
+                store = Store(records: store.records)
+                connect()
+            }
         }
         // The first key comes last, so what another phone changed isn't covered with what's here.
         if isFresh, let me = cloud.me, me.lock == nil, let b = self.backup { unlock(b, me) }

@@ -336,6 +336,29 @@ final class ToolTests: XCTestCase {
         app.leave()
     }
 
+    /// Each of these used to close the app, or to say that nothing was changed when some of it was.
+    func testMixedUpCallsChangeNothing() async {
+        await ok("set_foods_to_avoid", ["foods": []])
+        var week = DemoMeals.week(from: Day.today.adding(1))
+        week["title"] = "Week"
+        await ok("suggest_meals", week)
+        let recipe = store.suggestedMeals!.recipes[0].id, meal = store.suggestedMeals!.meals[0].id, before = store.suggestedMeals
+        let no1 = await fails("mark_cooked", ["recipe_id": .string(recipe)])
+        XCTAssertTrue(no1.contains("yes to it first"), no1)
+        let no2 = await fails("change_meals", ["changes": [["action": "remove", "meal_id": .string(meal)], ["action": "skip", "meal_id": .string(meal)]]])
+        XCTAssertTrue(no2.contains("once"), no2)
+        XCTAssertEqual(store.suggestedMeals, before)
+
+        let no3 = await fails("save_measurements", ["measurements": [["name": "waist", "value": 80, "unit": "cm"], ["name": "waist", "value": 81, "unit": "cm", "date": .string(Day.today.adding(9).key)]]])
+        XCTAssertTrue(no3.contains("future"), no3)
+        XCTAssertTrue(store.measurements.isEmpty, "all or nothing")
+
+        await ok("set_plan", ["title": "A", "summary": "S", "promises": [["id": "walk", "title": "Walk", "kind": "habit", "schedule": ["type": "every_days", "every_days": 1]]]])
+        await ok("set_plan", ["title": "B", "summary": "S", "promises": [["title": "Walk", "kind": "habit", "schedule": ["type": "every_days", "every_days": 1]],
+                                                                          ["id": "walk", "title": "Stretch", "kind": "habit", "schedule": ["type": "every_days", "every_days": 1]]]])
+        XCTAssertEqual(Set(store.commitments.map(\.id)).count, store.commitments.count, "two promises never share an id")
+    }
+
     func testCookedNeverOverwritesAKeptPromise() async {
         await ok("set_plan", DemoData.plan)
         store.log("protein", .kept)
@@ -769,6 +792,55 @@ final class EngineTests: XCTestCase {
         XCTAssertNil(coach.failure)
         XCTAssertEqual(store.chat.map(\.text), ["hey", "Back."])
         XCTAssertEqual(script.requests[0]["messages"], script.requests[1]["messages"])
+    }
+
+    /// Everything sent goes along with each message after it. One bad file must not take the whole chat with it.
+    func testAFileThatIsTurnedDownDoesntEndTheChat() async throws {
+        func files(_ r: JSON) -> Int { r["messages"]?.array?.flatMap { $0["content"]?.array ?? [] }.count { $0["source"] != nil } ?? 0 }
+        let bad = ClaudeError.http(status: 400, type: "invalid_request_error", message: "Could not process PDF"), big = ClaudeError.http(status: 413, type: "request_too_large", message: "That's too much for one message. Try fewer photos.")
+        let pdf = try AttachmentFiles.save(Data("not a pdf".utf8), kind: .pdf, name: "Blood test.pdf", mime: "application/pdf")
+        defer { AttachmentFiles.delete([pdf.id]) }
+
+        // A damaged one: the coach hears that it's missing and answers.
+        var (store, coach, script) = try make([.failure(bad), .success(.init(content: [text("That file didn't open.")], stopReason: "end_turn")), .success(.init(content: [text("Yes.")], stopReason: "end_turn"))])
+        coach.send("what do you think?", attachments: [pdf]); await coach.settle()
+        XCTAssertNil(coach.failure); XCTAssertEqual(store.chat.last?.text, "That file didn't open.")
+        XCTAssertEqual(script.requests.map(files), [1, 0]); XCTAssertTrue(script.requests[1].text.contains("couldn't be opened")); XCTAssertTrue(script.requests[1].text.contains("what do you think?"))
+        coach.send("still there?"); await coach.settle()
+        XCTAssertEqual(store.chat.last?.text, "Yes."); XCTAssertEqual(files(script.requests[2]), 0)
+
+        // Too much together with an earlier one: a fresh thread leaves that behind, and keeps the new one.
+        (store, coach, script) = try make([.success(.init(content: [text("Got it.")], stopReason: "end_turn")), .failure(big), .success(.init(content: [text("Got both.")], stopReason: "end_turn"))])
+        coach.send("one", attachments: [pdf]); await coach.settle()
+        coach.send("two", attachments: [pdf]); await coach.settle()
+        XCTAssertEqual(store.chat.last?.text, "Got both."); XCTAssertEqual(script.requests.map(files), [1, 2, 1])
+
+        // Too much by itself, whatever is tried: it stops, says why, and the next message works.
+        (store, coach, script) = try make([.failure(big), .failure(big), .success(.init(content: [text("Too big for me.")], stopReason: "end_turn"))])
+        coach.send("all of it", attachments: [pdf]); await coach.settle()
+        XCTAssertEqual(store.chat.last?.text, "Too big for me."); XCTAssertEqual(script.requests.map(files), [1, 1, 0])
+
+        // Without a file there's nothing to leave out, so it isn't tried over and over.
+        (store, coach, script) = try make([.failure(bad)])
+        coach.send("hey"); await coach.settle()
+        XCTAssertNotNil(coach.failure); XCTAssertEqual(script.requests.count, 1)
+    }
+
+    /// Stopped in the middle of something slow, like reading Health. What was on its way must not land in the next conversation.
+    func testStoppingLeavesNothingBehind() async throws {
+        let store = Store(records: try RecordStore(name: nil))
+        store.updatePrefs { $0.healthConnected = true }
+        let script = Script([.success(.init(content: [tool("read_health", ["metrics": ["steps"], "days": 7])], stopReason: "tool_use")), .success(.init(content: [text("Hi again.")], stopReason: "end_turn"))])
+        let (reached, reach) = AsyncStream.makeStream(of: Void.self), (gate, open) = AsyncStream.makeStream(of: Void.self)
+        let coach = CoachEngine(store: store, client: ScriptedClient(script: script), services: ToolServices(readHealth: { _, _ in reach.finish(); for await _ in gate {}; return [:] }))
+        coach.send("how did I sleep?")
+        for await _ in reached {}
+        coach.startOver(); XCTAssertFalse(coach.isWorking)
+        coach.send("hello"); await coach.settle()
+        open.finish(); try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(store.chat.map(\.text), ["hello", "Hi again."])
+        XCTAssertEqual(store.records.all(.wire, as: CoachEngine.WireRow.self).count, 2, "Only the new conversation")
+        XCTAssertFalse(coach.isWorking); XCTAssertNil(coach.failure)
     }
 
     func testALongThreadStartsFreshAfterABreakAndKeepsWhatMatters() async throws {

@@ -37,6 +37,21 @@ final class FakeServer: URLProtocol {
     }()
     private static let lock = NSLock()
 
+    /// What the phone that's gone had saved.
+    private static let kept: [JSON] = {
+        let l = Lock(secret: Data(count: 16))
+        var them = Profile(), wants = Prefs()
+        them.name = "Sam"; them.onboarded = true; them.committed = true; them.toured = true
+        wants.proactive = false; wants.calendarConnected = true
+        func box(_ kind: RecordStore.Kind, _ key: String, _ d: Data?) -> JSON? {
+            guard let d else { return nil }
+            let c = RecordStore.Change(kind: kind, key: key, order: 0, payload: d, stamp: 0)
+            return (try? l.seal(c)).map { ["kind": .string(Lock.kind), "key": .string(l.name(c)), "order": 0, "payload": .string($0.base64EncodedString())] }
+        }
+        return [box(.profile, "me", try? JSON.encoder.encode(them)), box(.prefs, "me", try? JSON.encoder.encode(wants)),
+                box(.chat, "hello", try? JSON.encoder.encode(ChatMessage(id: "hello", role: .coach, text: "Good session today")))].compactMap { $0 }
+    }()
+
     override class func canInit(with request: URLRequest) -> Bool { isOn }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func stopLoading() {}
@@ -68,6 +83,7 @@ final class FakeServer: URLProtocol {
             me.usage = .init(used: 0, resets_at: .now.addingTimeInterval(9 * 86400))
             return account()
         case ("POST", "/v1/sync/push"): me.rev += body["changes"]?.array?.count ?? 0; me.lock = me.lock ?? body["lock"]?.string; return (200, JSON.obj(["rev": .num(me.rev)]).data)
+        case ("GET", "/v1/sync/pull") where state == "locked": return (200, JSON.obj(["changes": .array(Self.kept), "rev": .num(me.rev), "more": false]).data)
         case ("GET", "/v1/sync/pull"): return (200, JSON.obj(["changes": [], "rev": .num(me.rev), "more": false]).data)
         case ("DELETE", "/v1/sync"): me.lock = nil; return account()
         case ("PUT", "/v1/nudge"): return (200, JSON.obj(["push": true]).data)

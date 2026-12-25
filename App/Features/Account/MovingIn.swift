@@ -10,8 +10,9 @@ private struct MovingIn: ViewModifier {
     /// Read and waiting for a yes. Someone who isn't signed in yet does that first.
     @State private var waiting: Move.Contents?
     @State private var isAsking = false
-    @State private var again: AppModel.Again?
     @State private var note: String?
+    /// Where the photos of the latest one are.
+    @State private var opened: URL?
 
     func body(content: Content) -> some View {
         content
@@ -28,13 +29,13 @@ private struct MovingIn: ViewModifier {
             } message: { c in
                 Text("It has \(Self.list(c)). It takes the place of everything in this account, here and in your backup. Your other app keeps its own copy.")
             }
-            .alert("Everything's here", isPresented: .init(get: { again != nil }, set: { if !$0 { again = nil } }), presenting: again) { a in
+            .alert("Everything's here", isPresented: .init(get: { app.again != nil }, set: { if !$0 { app.again = nil } }), presenting: app.again) { a in
                 if a.any {
                     Button("Connect again") { Task { await app.connect(a) } }
                     Button("Later", role: .cancel) {}
                 } else { Button("OK") {} }
             } message: { a in
-                Text(a.any ? "iPhone asks once more for what your other app could use, like \(a.health ? "Apple Health" : a.notifications ? "notifications" : "your calendar")." : "Pick up right where you left off.")
+                Text(a.any ? "iPhone asks once more for what your coach could use, like \(a.health ? "Apple Health" : a.notifications ? "notifications" : "your calendar")." : "Pick up right where you left off.")
             }
             .alert(note ?? "", isPresented: .init(get: { note != nil }, set: { if !$0 { note = nil } })) {}
     }
@@ -42,12 +43,17 @@ private struct MovingIn: ViewModifier {
     private func open(_ url: URL) async {
         guard url.isFileURL else { return }
         app.sheet = nil
-        let folder = URL.temporaryDirectory.appending(path: "moving-in")
+        // A file opened earlier and not brought in yet makes room, also when this one turns out to be broken.
+        waiting = nil; isAsking = false
+        let all = URL.temporaryDirectory.appending(path: "moving-in"), folder = all.appending(path: UUID().uuidString)
+        opened = folder
         let read = await Task.detached { () -> Result<Move.Contents, any Error> in
-            try? FileManager.default.removeItem(at: folder)
+            try? FileManager.default.removeItem(at: all)
             defer { try? FileManager.default.removeItem(at: url) }
             return Result { try Move.read(url, into: folder) }
         }.value
+        // Another one was opened while this was being read.
+        guard opened == folder else { return }
         switch read {
         case .success(let c) where c.count("profile") == 0: note = Move.Problem().errorDescription
         case .success(let c):
@@ -59,7 +65,7 @@ private struct MovingIn: ViewModifier {
 
     private func bring(_ c: Move.Contents) {
         waiting = nil
-        do { again = try app.moveIn(c) } catch { note = error.spoken }
+        do { try app.moveIn(c) } catch { note = error.spoken }
     }
 
     /// "214 check-offs, 30 workouts and 12 photos and files"

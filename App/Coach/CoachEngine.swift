@@ -131,9 +131,14 @@ final class CoachEngine {
     }
     private func isEvent(_ m: JSON) -> Bool { m["content"]?.array?.last?["text"]?.string?.hasPrefix("<app_event>") ?? false }
 
+    /// Whatever was on its way notices at its next step, and changes nothing here any more.
     func stop() {
         task?.cancel()
+        task = nil
         queue.removeAll()
+        stopWriting()
+        status = nil
+        isWorking = false
     }
 
     /// Waits for everything queued to finish. Used by background check-ins and tests.
@@ -160,11 +165,14 @@ final class CoachEngine {
                 } catch let e as URLError where e.code == .cancelled {
                     break
                 } catch {
+                    if Task.isCancelled { break }
                     fix = (error as? ClaudeError)?.fix
                     failure = Self.describe(error)
                     break
                 }
             }
+            // Stopped, and maybe started again since.
+            guard !Task.isCancelled else { return }
             stopWriting()
             status = nil
             isWorking = false
@@ -188,6 +196,11 @@ final class CoachEngine {
     private func append(_ message: JSON) {
         store.records.put(.wire, key: "\(thread.id)-\(wire.count)", order: Double(wire.count), WireRow(thread: thread.id, index: wire.count, message: message))
         wire.append(message)
+    }
+
+    private func replace(_ i: Int, with message: JSON) {
+        store.records.put(.wire, key: "\(thread.id)-\(i)", order: Double(i), WireRow(thread: thread.id, index: i, message: message))
+        wire[i] = message
     }
 
     private func truncate(to count: Int) {
@@ -318,10 +331,18 @@ final class CoachEngine {
             defer { feed.finish(); watching.cancel() }
             do {
                 reply = try await client.send(await request()) { feed.yield($0) }
-            } catch let ClaudeError.http(400, _, message) where !restarted && Self.needsFreshThread(message) {
-                // The transcript can't be continued. Start clean: state, memory and a recap carry over.
+            } catch let e as ClaudeError where Self.isAboutTheRequest(e) {
+                try Task.checkCancellation()
+                // Everything sent stays in the thread, so what's turned down now is turned down with every message after it.
+                // What has to go is a transcript that can't be continued, or else a file.
+                let last = wire[turnStart], isKnown = if case .http(let s, _, let m) = e { s == 413 || Self.needsFreshThread(m) } else { false }
+                guard !restarted, isKnown || (!Self.hasFiles(last) && wire.contains(where: Self.hasFiles)) else {
+                    guard Self.hasFiles(last) else { throw e }
+                    replace(turnStart, with: Self.withoutFiles(last))
+                    continue
+                }
+                // Start clean: state, memory and a recap carry over.
                 restarted = true
-                let last = wire[turnStart]
                 newThread()
                 turnStart = 0
                 let blocks = last["content"]?.array?.filter { !($0["text"]?.string?.hasPrefix("<app_snapshot>") ?? false) } ?? []
@@ -354,6 +375,8 @@ final class CoachEngine {
                 rounds += 1
                 post(reply.content)
                 let results = await runTools(reply)
+                // Stopped in the meantime: this isn't its transcript any more.
+                try Task.checkCancellation()
                 stuck = results.last?["is_error"]?.bool == true
                 status = nil   // that's done, whatever comes next
                 append(["role": "assistant", "content": .array(reply.content)])
@@ -373,6 +396,22 @@ final class CoachEngine {
         }
     }
 
+    /// Turned down for what's in it, so sending the same again won't help.
+    private static func isAboutTheRequest(_ e: ClaudeError) -> Bool { if case .http(let s, _, _) = e { s == 400 || s == 413 } else { false } }
+
+    private static func isFile(_ block: JSON) -> Bool { block["source"]?["data"]?.string?.hasPrefix("@") ?? false }
+    private static func hasFiles(_ m: JSON) -> Bool { m["content"]?.array?.contains(where: isFile) ?? false }
+    /// The coach says so itself, so they know to send it another way.
+    private static func withoutFiles(_ m: JSON) -> JSON {
+        var m = m
+        m["content"] = .array((m["content"]?.array ?? []).map { b in
+            guard isFile(b) else { return b }
+            let what = b["type"]?.string == "image" ? "photo" : b["title"]?.string.map { "file \"\($0)\"" } ?? "file"
+            return ["type": "text", "text": .string("(They sent a \(what) here, but it couldn't be opened or was too much at once. You can't see it. Tell them, and ask for another copy or fewer at a time.)")]
+        })
+        return m
+    }
+
     nonisolated static func needsFreshThread(_ m: String) -> Bool {
         let m = m.lowercased()
         return ["thinking", "too long", "container", "tool_result", "tool_use", "exceed"].contains { m.contains($0) }
@@ -388,6 +427,8 @@ final class CoachEngine {
             }
             status = Self.label(for: name)
             let (o, isError) = await toolbox.call(name, block["input"] ?? [:])
+            // Stopped while it was reading something. The chat may be someone else's by now, and nothing more is done for this one.
+            if Task.isCancelled { return results }
             if let a = o.activity, !isError { store.appendChat(ChatMessage(role: .activity, text: a.text, symbol: a.symbol, commitmentID: o.about)) }
             if let m = o.message { store.appendChat(m) }
             let text = o.result.string ?? o.result.text

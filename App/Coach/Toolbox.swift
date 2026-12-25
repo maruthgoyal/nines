@@ -457,7 +457,10 @@ struct Toolbox {
                 store.changePlan(reason: i.reason ?? "New plan") { plan in
                     var remaining = plan.commitments
                     var next: [Commitment] = i.promises.map { p in
-                        let match = remaining.firstIndex { $0.id == p.id } ?? remaining.firstIndex { $0.title.caseInsensitiveCompare(p.title) == .orderedSame }
+                        let match = remaining.firstIndex { $0.id == p.id } ?? remaining.firstIndex { c in
+                            // One that another promise asks for by its id isn't free, whatever it's called. Two would end up with the same id.
+                            !ids.contains(c.id) && c.title.caseInsensitiveCompare(p.title) == .orderedSame
+                        }
                         return p.commitment(updating: match.map { remaining.remove(at: $0) }, from: start)
                     }
                     for (n, p) in i.promises.enumerated() where p.cloth != nil { next[n].cloth = p.cloth }
@@ -781,8 +784,8 @@ struct Toolbox {
                 ], required: ["name", "value", "unit"]), min: 1),
             ], required: ["measurements"])) { (i: Measures) in
                 for m in i.measurements where m.id != nil && !store.measurements.contains(where: { $0.id == m.id }) { throw StoreError("No measurement with id \(m.id!).") }
-                for m in i.measurements {
-                    let d = try day(m.date)
+                // All the days first, so one that's wrong can't leave half of them saved.
+                for (m, d) in zip(i.measurements, try i.measurements.map { try day($0.date) }) {
                     store.saveMeasurement(Measurement(id: m.id ?? newID(), name: m.name.lowercased(), value: m.value, unit: m.unit, at: d == today() ? .now : d.date, source: m.source ?? "coach", note: m.note))
                 }
                 return .init(activity: ("ruler", i.measurements.count == 1 ? "Saved \(i.measurements[0].name)" : "Saved \(i.measurements.count) measurements"))

@@ -844,7 +844,9 @@ final class FlowTests: XCTestCase {
         let field = see(app.descendants(matching: .any)["recovery-field"].firstMatch)
         field.tap(); field.typeText("0000-0000-0000-0000-0000-0000-00VN"); scroll(to: button("Unlock")); button("Unlock").tap(); see(text("That isn't a recovery code"))
         field.tap(); field.typeText(XCUIKeyboardKey.delete.rawValue + "M"); scroll(to: button("Unlock")); button("Unlock").tap()
-        see(app.staticTexts["Your coach"].firstMatch, 20)
+        // It's all back, and what the old phone could use is asked for again, because iOS asks on each phone.
+        see(text("Everything's here"), 20); see(button("Connect again")); snap("restored"); button("Later").tap()
+        see(button("Coach")).tap(); see(text("Good session today"))
         // Settings has the code for next time.
         account("trial")
         scroll(to: button("Recovery code")); button("Recovery code").tap()

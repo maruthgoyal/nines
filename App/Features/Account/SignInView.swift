@@ -106,7 +106,10 @@ struct SignInAgain: View {
                 if let me = app.cloud.me, me.consented {
                     dismiss()
                     // Someone else gets their own things, not these.
-                    if me.id != was { try await app.enter() } else { app.resumeCoach(); await app.sync() }
+                    if me.id != was {
+                        // Without the key to their backup, or a connection, they carry on from the welcome screen. Never in this person's log.
+                        do { try await app.enter() } catch { app.leave() }
+                    } else { app.resumeCoach(); await app.sync() }
                 }
             } catch { problem = error.spoken }
             busy = false
