@@ -12,9 +12,11 @@ extension View {
 struct SolidButton: ButtonStyle {
     var cloth: Cloth?
     var height: CGFloat = 60
+    /// The largest its words get. With a limit they stay on one line.
+    var most: CGFloat = .infinity
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.display(19, .bold).foregroundStyle(cloth?.ink ?? .canvas).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.5)
+        configuration.label.display(19, .bold, most: most).foregroundStyle(cloth?.ink ?? .canvas).multilineTextAlignment(.center).lineLimit(most.isFinite ? 1 : 2).minimumScaleFactor(0.5)
             .padding(.horizontal, Space.m).frame(maxWidth: .infinity, minHeight: height)
             .background(cloth?.color ?? .ink, in: .corner(.button)).opacity(enabled ? 1 : 0.35).pressed(configuration)
     }

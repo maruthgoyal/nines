@@ -84,9 +84,12 @@ struct DayPlanScreen: View {
     private func row(_ r: DayPlan.Row) -> some View {
         // Once a day has begun, what happened says more than what was planned.
         let line = r.piece.outcome == .pending ? r.line : app.said(r.piece, on: day)
-        return HStack(alignment: big ? .firstTextBaseline : .center, spacing: Space.m) {
-            Swatch(cloth: r.piece.cloth, sewn: plan(r) ? .kept : Sewn(r.piece.outcome), size: big ? 26 : 32).alignmentGuide(.firstTextBaseline) { $0[.bottom] }
+        let swatch = Swatch(cloth: r.piece.cloth, sewn: plan(r) ? .kept : Sewn(r.piece.outcome), size: 32)
+        return HStack(spacing: Space.m) {
+            if !big { swatch }
             VStack(alignment: .leading, spacing: Space.hair) {
+                // Above large text, so the words get the width.
+                if big { swatch.padding(.bottom, Space.xs) }
                 Text(r.title).font(.ui(.headline))
                 if let line { Text(line.tied).font(.ui(.subheadline)).foregroundStyle(.inkSoft).monospacedDigit() }
             }

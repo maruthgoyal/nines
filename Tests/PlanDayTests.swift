@@ -174,6 +174,30 @@ final class PlanDayTests: XCTestCase {
         XCTAssertEqual(store.dayPlan(at(2)).rows[0].page, .workout("short", promise: "train", day: at(2)))
     }
 
+    /// The quilt starts where the first promise came due. Days before it aren't gaps.
+    func testWhereTheQuiltStarts() async throws {
+        XCTAssertNil(store.quiltStart(today: monday), "no plan yet")
+        // The plan began on a Wednesday, and nothing was due before Friday.
+        let wednesday = day(-5), friday = day(-3)
+        var walk = promise("walk", "habit", .weekdays([5])); walk.phases = [.init(from: wednesday, schedule: .weekdays([5]))]
+        try await plan([walk])
+        XCTAssertNil(store.quiltStart(today: day(-4)), "nothing has come due")
+        XCTAssertEqual(store.quiltStart(today: friday), friday, "due today counts")
+        XCTAssertEqual(store.quiltStart(today: monday), friday)
+        // A new plan retires it. Their quilt still starts where it did.
+        store.changePlan(reason: "New plan") { p in
+            p.commitments[0].setSchedule(nil, from: self.monday)
+            var run = self.promise("run", "workout", .weekdays([1])); run.phases = [.init(from: self.monday, schedule: .weekdays([1]))]
+            p.commitments.append(run)
+        }
+        XCTAssertEqual(store.quiltStart(today: day(1)), friday)
+    }
+
+    func testAPercentSignStandsAgainstItsNumber() {
+        XCTAssertEqual(Fmt.amount(20.9, "%"), "20.9%"); XCTAssertEqual(Fmt.amount(82, "kg"), "82 kg"); XCTAssertEqual(Fmt.amount(3, ""), "3")
+        XCTAssertEqual("Down 0.9 % since May".tied, "Down 0.9% since May")
+    }
+
     func testACommaTakesOnlyOrdinaryCapitals() {
         XCTAssertEqual(["Squat, push, pull", "RDL and rows", "Romanian deadlifts", "I pick", "Full-body", "5 rounds", ""].map(\.midSentence), ["squat, push, pull", "RDL and rows", "Romanian deadlifts", "I pick", "full-body", "5 rounds", ""])
         XCTAssertEqual(Workout(title: "A", focus: "Legs", minutes: 40, blocks: []).outline, "40 min, legs"); XCTAssertEqual(Workout(title: "A", focus: "Legs", blocks: []).outline, "Legs")
@@ -253,11 +277,12 @@ final class PlanDayTests: XCTestCase {
         // From rest, up and back. Stopped, it stays where it is, however long that takes.
         let t = Date(timeIntervalSinceReferenceDate: 12_345.6); var c = Breath()
         XCTAssertEqual(c.height(t), 0); c.run(true, now: t)
-        for (s, h) in [(0.0, 0.0), (1, 1.25), (2, 2.5), (4, 0)] { XCTAssertEqual(c.height(t + s), h, accuracy: 0.001) }
-        c.run(false, now: t + 1); XCTAssertEqual(c.height(t + 60), 1.25, accuracy: 0.001)
-        c.run(true, now: t + 90); XCTAssertEqual(c.height(t + 90), 1.25, accuracy: 0.001); XCTAssertEqual(c.height(t + 91), 2.5, accuracy: 0.001)
+        for (s, h) in [(0.0, 0.0), (1.25, 3), (2.5, 6), (5, 0)] { XCTAssertEqual(c.height(t + s), h, accuracy: 0.001) }
+        c.run(false, now: t + 1.25); XCTAssertEqual(c.height(t + 60), 3, accuracy: 0.001)
+        c.run(true, now: t + 90); XCTAssertEqual(c.height(t + 90), 3, accuracy: 0.001); XCTAssertEqual(c.height(t + 91.25), 6, accuracy: 0.001)
         // Only the chest: the knees and the feet stay where they are.
-        XCTAssertGreaterThan(SleeperArt.at(0.17, 0, 0).y - SleeperArt.at(0.17, 0, 2.5).y, 2)
-        XCTAssertEqual(SleeperArt.at(0.8, 0, 0).y, SleeperArt.at(0.8, 0, 2.5).y, accuracy: 0.05)
+        XCTAssertGreaterThan(SleeperArt.at(0.17, 0, 0).y - SleeperArt.at(0.17, 0, 6).y, 5)
+        XCTAssertGreaterThan((0...20).map { SleeperArt.at(Double($0) / 20, 0, 6).y }.min()!, SleeperArt.air, "cut off in the low drawing")
+        XCTAssertEqual(SleeperArt.at(0.8, 0, 0).y, SleeperArt.at(0.8, 0, 6).y, accuracy: 0.05)
     }
 }
