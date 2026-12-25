@@ -75,6 +75,9 @@ cd Backend && docker compose up --build   # server :8080, Grafana :3000, Prometh
 ```
 
 The admin page is on :8081. Then run the app in the simulator with `-server http://localhost:8080 -devlogin Sam`, and tap "Sign in for testing".
+
+A simulator can't prove to Apple that it's a real phone, so its chats go through the server and never straight to Claude. `Tools/direct.sh`
+tries the direct way for real, from a Mac with macOS 27 that's registered as a device in the Apple account.
 `Tools/server-test.sh` tests the server against a real Postgres. `Tools/test.sh` tests the app.
 
 ## Going live, once
