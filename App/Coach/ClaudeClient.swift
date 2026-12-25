@@ -114,7 +114,7 @@ struct ClaudeClient: ModelClient {
     func send(_ request: JSON, onUpdate: @escaping @Sendable (StreamUpdate) -> Void) async throws -> ModelReply {
         guard let token = token(), !token.isEmpty else { throw ClaudeError.signedOut }
         let ours = Server(token: token, session: server)
-        var attempt = 0, isRenewed = false, request = request
+        var attempt = 0, isRenewed = false, isFinal = false, request = request
         while true {
             let isClosed = pass != nil && closed.value > .now
             if isClosed, isPrivate { request["model"] = .string(Self.spare) }
@@ -129,9 +129,11 @@ struct ClaudeClient: ModelClient {
                         continue
                     }
                     if e.isRefused, !isPrivate { return try await stream(Self.prepared(ours.request("POST", "/v1/messages", request.data)), onUpdate: onUpdate) }
+                    // Asking again won't change what the account may do.
+                    isFinal = e.isFinal
                     throw e.plain
                 }
-            } catch let e as ClaudeError where e.isRetryable && attempt < 2 {
+            } catch let e as ClaudeError where e.isRetryable && !isFinal && attempt < 2 {
                 attempt += 1
             } catch let e as URLError where [.networkConnectionLost, .timedOut, .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed, .secureConnectionFailed].contains(e.code) && attempt < 2 {
                 attempt += 1
@@ -162,7 +164,7 @@ struct ClaudeClient: ModelClient {
     }
 
     /// Claude itself turned us down.
-    private struct Turned: Error { var plain: ClaudeError; var isPass = false, isRefused = false, isModel = false }
+    private struct Turned: Error { var plain: ClaudeError; var isPass = false, isRefused = false, isModel = false, isFinal = false }
 
     /// One try straight to Claude: ask our server for room, talk, and say how much it took, whichever way it ended.
     private func direct(_ request: JSON, _ pass: ClaudePass, _ ours: Server, onUpdate: @escaping @Sendable (StreamUpdate) -> Void) async throws -> ModelReply {
@@ -198,7 +200,7 @@ struct ClaudeClient: ModelClient {
                 let (plain, trouble) = Self.plain(status, type, message), isModel = message.contains("data retention")
                 // With another model left to ask, it's worth a line in our log but nobody has to be woken up.
                 await tell(isModel && model?.string != Self.spare ? "probe" : trouble, trouble == nil ? nil : "messages \(status)")
-                throw Turned(plain: plain, isPass: status == 401, isRefused: trouble == "our_account", isModel: isModel)
+                throw Turned(plain: plain, isPass: status == 401, isRefused: trouble == "our_account", isModel: isModel, isFinal: trouble == "our_account")
             }
             used.value = reply.usage ?? [:]
             await tell(reply.stopReason == "refusal" ? "refusal" : nil)
