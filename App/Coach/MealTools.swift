@@ -4,15 +4,15 @@ import Foundation
 extension Toolbox {
     private static let recipeSpec = S.object([
         "id": S.string("Short and readable, e.g. turkey-chili. Meals and prep steps point to it. Keep it to change a recipe."),
-        "title": S.string(), "minutes": S.integer("Start to finish.", min: 1, max: 1440),
+        "title": S.string(limit: Limit.name), "minutes": S.integer("Start to finish.", min: 1, max: 1440),
         "portions": S.integer("How many the amounts below make.", min: 1, max: 40),
         "ingredients": S.array(S.object([
-            "name": S.string("The plain food, named the same way in every recipe so amounts add up: chicken thighs, not 'juicy thighs, trimmed'."),
-            "amount": S.number(min: 0), "unit": S.string("g, kg, ml, l, oz, lb, cup, tbsp, tsp, can, bunch… Leave out for things you count, like eggs."),
-            "aisle": S.string("Where a shop keeps it: Produce, Meat, Fish, Dairy, Frozen, Pantry, Bakery."),
+            "name": S.string("The plain food, named the same way in every recipe so amounts add up: chicken thighs, not 'juicy thighs, trimmed'.", limit: Limit.exercise),
+            "amount": S.number(min: 0), "unit": S.string("g, kg, ml, l, oz, lb, cup, tbsp, tsp, can, bunch… Leave out for things you count, like eggs.", limit: Limit.value),
+            "aisle": S.string("Where a shop keeps it: Produce, Meat, Fish, Dairy, Frozen, Pantry, Bakery.", limit: Limit.name),
             "at_home": S.bool("true for salt, pepper, oil and other things they probably have."),
         ], required: ["name"]), "Every ingredient, including sauces and garnish: allergies are checked against these, and against the steps.", min: 1),
-        "steps": S.array(S.string(), "Three to eight. A step that cooks poultry ends with \"165°F in the middle\", never with time alone.", min: 1),
+        "steps": S.array(S.string(limit: Limit.step), "Three to eight. A step that cooks poultry ends with \"165°F in the middle\", never with time alone.", min: 1),
         "nutrients": S.map("For one portion, your best estimate: the same keys as log_food, always with kcal and protein_g."),
         "keeps_days": S.integer("In the fridge once cooked. 4 at most; 2 for fish.", min: 0, max: 4), "freezes": S.bool("false when it doesn't freeze well."),
         "source": S.string("The page's address, when it came from the web."),
@@ -20,8 +20,8 @@ extension Toolbox {
     ], required: ["id", "title", "portions", "ingredients", "steps", "nutrients"])
 
     private static let mealSpec = S.object([
-        "day": S.string("YYYY-MM-DD."), "label": S.string("Free text such as Lunch or After training. Leave it out if they don't think that way."),
-        "recipe_id": S.string("A recipe in this plan."), "title": S.string("For a meal without a recipe, such as eating out."),
+        "day": S.string("YYYY-MM-DD."), "label": S.string("Free text such as Lunch or After training. Leave it out if they don't think that way.", limit: Limit.name),
+        "recipe_id": S.string("A recipe in this plan."), "title": S.string("For a meal without a recipe, such as eating out.", limit: Limit.name),
         "portions": S.integer("How many of the recipe's portions this meal uses. More than 1 when others eat too.", min: 1, max: 20),
         "cook_on": S.string("YYYY-MM-DD, when it's cooked ahead. At most 4 days before it's eaten unless freeze is true."),
         "freeze": S.bool("This portion waits in the freezer."), "open": S.bool("Left open on purpose, nothing planned."),
@@ -87,7 +87,7 @@ extension Toolbox {
                 return .init(.obj(["ok": true, "in_their_current_meals": now.isEmpty ? nil : .array(now.map(JSON.string)), "tell_them": sum.map { .string("\($0) The app marks them. Offer to swap them now.") }, "only_checked_by_name": c.flatMap { $0.onlyWords.isEmpty ? nil : .array($0.onlyWords.map(JSON.string)) } ?? nil]), activity: ("leaf", foods.isEmpty ? "No foods to avoid" : "Avoiding \(foods.map(\.name).formatted(.list(type: .and).locale(Locale(identifier: "en_US"))))"))
             },
             CoachTool("suggest_meals", "Suggest a meal plan. They get a card with Use it and Look first, and nothing changes until they say yes. Any number of days and meals: one dinner, ten days, only lunches. Meals aren't promises. For a long plan, call it several times with a few days each: more_coming true until the last, and add true from the second on, so days appear as you go. The app works out the groceries.", S.object([
-                "title": S.string("Short, e.g. A week from one Sunday."), "recipes": S.array(Self.recipeSpec), "meals": S.array(Self.mealSpec, min: 1),
+                "title": S.string("Short, e.g. A week from one Sunday.", limit: Limit.name), "recipes": S.array(Self.recipeSpec), "meals": S.array(Self.mealSpec, min: 1),
                 "more_coming": S.bool("You'll call again with more days."), "add": S.bool("Adds to the suggestion you're working on, instead of starting again."),
             ], required: ["title", "recipes", "meals"])) { (i: Suggest) in
                 try needAnswer()
@@ -114,7 +114,7 @@ extension Toolbox {
                     "action": S.string("eaten logs it as food. replaced is when they had something else, which you log with log_food.", oneOf: ["add", "move", "swap", "open", "skip", "remove", "eaten", "replaced", "undo"]),
                     "meal_id": S.string("For everything but add."), "day": S.string("For move: YYYY-MM-DD."), "meal": Self.mealSpec,
                 ], required: ["action"]), min: 1),
-                "reason": S.string("A few words."),
+                "reason": S.string("A few words.", limit: Limit.line),
             ], required: ["changes"])) { (i: Change) in
                 try needAnswer()
                 // Checked before anything is touched, so it really is all or nothing.
@@ -155,10 +155,10 @@ extension Toolbox {
                 return .init(result(p), message: m)
             },
             CoachTool("set_prep", "Set up one cooking session for the plan they follow, or for the one you've just suggested, worked out across its recipes so the oven and the hob overlap: start what takes longest first, and use the wait. The app shows a step at a time and runs the timers.", S.object([
-                "title": S.string("e.g. Sunday prep."), "day": S.string("YYYY-MM-DD."),
+                "title": S.string("e.g. Sunday prep.", limit: Limit.name), "day": S.string("YYYY-MM-DD."),
                 "steps": S.array(S.object([
-                    "recipe_id": S.string("Leave out for setting up and clearing away."), "title": S.string("Two to five words, read from across a kitchen."), "lines": S.array(S.string(), "Amounts and what to do, a short line each."),
-                    "minutes": S.integer("A timer that starts when they finish this step.", min: 1, max: 1440), "timer": S.string("What the timer is called, two or three words: Chicken, oven."), "check": S.string("What to look at when it rings. For poultry: 165°F in the middle."),
+                    "recipe_id": S.string("Leave out for setting up and clearing away."), "title": S.string("Two to five words, read from across a kitchen.", limit: Limit.name), "lines": S.array(S.string(limit: Limit.line), "Amounts and what to do, a short line each."),
+                    "minutes": S.integer("A timer that starts when they finish this step.", min: 1, max: 1440), "timer": S.string("What the timer is called, two or three words: Chicken, oven.", limit: Limit.name), "check": S.string("What to look at when it rings. For poultry: 165°F in the middle.", limit: Limit.line),
                 ], required: ["title"]), min: 1),
             ], required: ["title", "day", "steps"])) { (i: Prep) in
                 // Its recipes say which plan it's for.

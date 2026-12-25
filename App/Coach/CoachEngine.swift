@@ -112,9 +112,9 @@ final class CoachEngine {
     private var isHalfDone: Bool {
         guard wire.last?["role"]?.string == "user", store.openQuestion == nil else { return false }
         let began = wire.last { m in m["role"]?.string == "user" && !(m["content"]?.array?.contains { $0["type"]?.string == "tool_result" } ?? false) }
-        let isEvent = began?["content"]?.array?.last?["text"]?.string?.hasPrefix("<app_event>") ?? false
-        return !isEvent || !store.profile.onboarded
+        return !(began.map(isEvent) ?? false) || !store.profile.onboarded
     }
+    private func isEvent(_ m: JSON) -> Bool { m["content"]?.array?.last?["text"]?.string?.hasPrefix("<app_event>") ?? false }
 
     func stop() {
         task?.cancel()
@@ -280,6 +280,8 @@ final class CoachEngine {
         // A retry can resume after tool results, so find where this turn really began.
         var turnStart = wire.lastIndex { m in m["role"]?.string == "user" && !(m["content"]?.array?.contains { $0["type"]?.string == "tool_result" } ?? false) } ?? 0
         var rounds = 0, pauses = 0, restarted = false
+        /// The last thing a tool did was turn the coach down.
+        var stuck = false
 
         while true {
             try Task.checkCancellation()
@@ -328,6 +330,7 @@ final class CoachEngine {
                 rounds += 1
                 post(reply.content)
                 let results = await runTools(reply)
+                stuck = results.last?["is_error"]?.bool == true
                 status = nil   // that's done, whatever comes next
                 append(["role": "assistant", "content": .array(reply.content)])
                 append(["role": "user", "content": .array(results)])
@@ -339,6 +342,8 @@ final class CoachEngine {
                 // Having nothing to add after using tools is a normal ending: keep the turn.
                 if reply.content.isEmpty { if rounds == 0, pauses == 0 { truncate(to: min(turnStart, wire.count)) } } else { append(["role": "assistant", "content": .array(reply.content)]) }
                 post(reply.content)
+                // Turned down by a tool and then silent, they'd be left with nothing at all.
+                if stuck, !isEvent(wire[min(turnStart, wire.count - 1)]), Self.bubbles(StreamAccumulator.text(of: reply.content)).isEmpty { notice("That didn't go through. Ask me again?") }
                 return
             }
         }

@@ -1,0 +1,85 @@
+import UserNotifications
+import XCTest
+@testable import Coach
+
+/// Alerts end up as the newest state says, however late iOS answers.
+@MainActor
+final class ReminderTests: XCTestCase {
+    final class Center: AlertCenter {
+        var booked: [String: UNNotificationRequest] = [:], shown: Set<String> = [], held: [CheckedContinuation<Void, Never>] = [], isSlow = false, adds = 0
+        /// Answers with what was there when it was asked, like iOS does.
+        private func answer(_ ids: [String]) async -> [String] { if isSlow { await withCheckedContinuation { held.append($0) } }; return ids }
+        func pending() async -> [String] { await answer(Array(booked.keys)) }
+        func delivered() async -> [String] { await answer(Array(shown)) }
+        func add(_ r: UNNotificationRequest) async throws { adds += 1; booked[r.identifier] = r }
+        func removePending(_ ids: [String]) { ids.forEach { booked[$0] = nil } }
+        func removeDelivered(_ ids: [String]) { shown.subtract(ids) }
+        func letGo() { isSlow = false; held.forEach { $0.resume() }; held = [] }
+    }
+    private let center = Center()
+    private lazy var reminders = Reminders(alerts: center)
+    private func pause() async { for _ in 0..<50 { await Task.yield() } }
+    private func prep(_ timers: [PrepSession.Timer]) -> PrepSession { var s = PrepSession(title: "Prep", day: .today, steps: [.init(id: "a", title: "Chicken in"), .init(id: "b", title: "Chili on")]); s.timers = timers; return s }
+    private func timer(_ id: String, _ left: Double = 600, seen: Bool? = nil) -> PrepSession.Timer { var t = PrepSession.Timer(id: id, title: "Timer \(id)", startedAt: .now, endsAt: .now.addingTimeInterval(left)); t.seen = seen; return t }
+
+    /// This one failed before: the older answer took the new alert away.
+    func testALateAnswerKeepsANewTimer() async {
+        center.isSlow = true
+        reminders.syncPrep(prep([])); await pause()
+        XCTAssertFalse(center.held.isEmpty, "the first run should be waiting for its answer")
+        reminders.syncPrep(prep([timer("a")])); await pause()
+        center.letGo(); await reminders.settle()
+        XCTAssertEqual(Set(center.booked.keys), ["prep-a"])
+    }
+
+    func testALateAnswerKeepsAnAlertThatRangAgain() async {
+        center.shown = ["prep-a"]; center.isSlow = true
+        reminders.syncPrep(prep([timer("a", -5, seen: true)])); await pause()
+        reminders.syncPrep(prep([timer("a", -5)])); await pause()
+        // The answers come one after the other.
+        center.letGo(); await reminders.settle()
+        center.shown = ["prep-a"]; reminders.syncPrep(prep([timer("a", -5)])); await reminders.settle()
+        XCTAssertEqual(center.shown, ["prep-a"])
+        reminders.syncPrep(prep([timer("a", -5, seen: true)])); await reminders.settle()
+        XCTAssertEqual(center.shown, [])
+    }
+
+    func testTheNewestStateWins() async {
+        center.isSlow = true
+        reminders.syncPrep(prep([timer("a"), timer("b")])); await pause()
+        reminders.syncPrep(prep([timer("b")])); reminders.syncPrep(prep([])); reminders.syncPrep(prep([timer("a")]))
+        center.letGo(); await reminders.settle()
+        XCTAssertEqual(Set(center.booked.keys), ["prep-a"])
+        XCTAssertEqual(center.adds, 3, "the ones in between needn't run")
+    }
+
+    func testTwoTimersAreNeverStacked() async {
+        reminders.syncPrep(prep([timer("a"), timer("b")])); await reminders.settle()
+        XCTAssertEqual(Set(center.booked.values.map(\.content.threadIdentifier)).count, 2)
+    }
+
+    /// Closing the app before iOS answers anything: the alert is already with it.
+    func testATimerIsBookedBeforeWaitingForAnything() async {
+        center.isSlow = true
+        reminders.syncPrep(prep([timer("a")])); await pause()
+        XCTAssertNotNil(center.booked["prep-a"]); center.letGo(); await reminders.settle()
+    }
+
+    func testCheckInsStayBookedWhileOthersChange() async {
+        let a = CheckIn(at: .now.addingTimeInterval(3600), message: "How was it?"), b = CheckIn(at: .now.addingTimeInterval(7200), message: "Slept?")
+        reminders.sync([a, b]); await reminders.settle(); XCTAssertEqual(center.booked.count, 2)
+        center.isSlow = true; reminders.sync([b]); await pause()
+        XCTAssertEqual(center.booked.count, 2, "nothing is taken out before it's known what goes")
+        center.letGo(); await reminders.settle()
+        XCTAssertEqual(center.booked.values.map(\.content.body), ["Slept?"])
+        reminders.sync([]); await reminders.settle(); XCTAssertTrue(center.booked.isEmpty)
+    }
+
+    func testRestTimersComeAndGoInOrder() async {
+        var s = Session(workout: Workout(id: "w", title: "W", blocks: [Block(title: "Main", role: "main", exercises: [Exercise(name: "Squat", sets: [WorkSet(reps: 5), WorkSet(reps: 5)])])]))
+        s.startRest(seconds: 90); reminders.syncTimer(s); s.timer = nil; reminders.syncTimer(s); await reminders.settle()
+        XCTAssertNil(center.booked["timer"])
+        reminders.syncTimer(s); s.startRest(seconds: 90); reminders.syncTimer(s); await reminders.settle()
+        XCTAssertNotNil(center.booked["timer"])
+    }
+}

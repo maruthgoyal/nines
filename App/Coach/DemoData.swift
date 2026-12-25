@@ -26,7 +26,7 @@ enum DemoData {
 
     private static let usual: JSON = [
         "title": "Strong, on your worst week",
-        "summary": "Three short full-body sessions and a few daily basics. Small enough to survive a busy week, solid enough to build on.",
+        "summary": "Three short full-body sessions and a few daily basics that fit a busy week.",
         "promises": [
             ["id": "train", "title": "Train", "detail": "About 40 minutes. A short one still counts.", "kind": "workout", "symbol": "dumbbell.fill", "workout_id": "full-a", "schedule": ["type": "weekdays", "weekdays": [1, 3, 5]]],
             ["id": "protein", "title": "Hit your protein", "detail": "130 g or more", "kind": "nutrition", "symbol": "fork.knife", "schedule": ["type": "every_days", "every_days": 1], "check": ["source": "food", "metric": "protein_g", "min": 130]],
@@ -67,9 +67,9 @@ enum DemoData {
             ]],
         ],
         "nutrition": [
-            "summary": "No banned foods and no tracking for life. Protein first, plants most meals, the rest takes care of itself.",
+            "summary": "Protein first, plants at most meals, and nothing is banned.",
             "targets": [["key": "protein_g", "label": "Protein", "unit": "g", "min": 130], ["key": "kcal", "label": "Energy", "unit": "kcal", "min": 2100, "max": 2500]],
-            "guidelines": ["Protein at every meal, about a palm and a half", "Two fists of veg by dinner", "Drinks count, but nobody's judging"],
+            "guidelines": [["heading": "Protein at every meal", "text": "About a palm and a half each time. Spread over the day it's easier to hit than one huge dinner."], ["heading": "Two fists of veg by dinner"], ["heading": "Drinks count too", "text": "Nobody's judging, but a couple of juices or beers can be a whole meal's worth of energy."]],
             "meals": [["title": "Greek yogurt, berries, oats", "detail": "Two minutes, eaten standing up", "nutrients": ["kcal": 430, "protein_g": 34]], ["title": "Chicken burrito bowl", "nutrients": ["kcal": 690, "protein_g": 48]]],
         ],
     ]
