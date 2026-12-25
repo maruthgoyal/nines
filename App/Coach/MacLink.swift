@@ -23,6 +23,8 @@ final class MacLink {
     @ObservationIgnored private var lastSent: JSON?
     /// The app is in front right now.
     @ObservationIgnored var isOpen: () -> Bool = { false }
+    /// This phone wants no texts any more.
+    @ObservationIgnored var isOff: () -> Bool = { false }
     @ObservationIgnored private let delay: Double
 
     private static let reachKey = "macReach" + Sandbox.suffix, tokenKey = "pushToken" + Sandbox.suffix, seenKey = "macTexts" + Sandbox.suffix, usedKey = "lastUsed" + Sandbox.suffix, doneKey = "macDone" + Sandbox.suffix
@@ -93,7 +95,7 @@ final class MacLink {
         guard let address = server.address(), let store = store(), !store.isDemo, store.profile.onboarded else { return true }
         // Or the Mac would think the app had been closed since it was opened.
         if isOpen() { used() }
-        let body = Self.letter(store, used: saved.object(forKey: Self.usedKey) as? Date ?? .distantPast, token: pushToken, have: done)
+        let body = Self.letter(store, used: saved.object(forKey: Self.usedKey) as? Date ?? .distantPast, token: pushToken, have: done, off: isOff())
         guard body != lastSent || (reach?.at ?? .distantPast).timeIntervalSinceNow < -600 else { return true }
         var r = URLRequest(url: address.appending(path: "nines/phone"))
         r.httpMethod = "PUT"
@@ -135,10 +137,10 @@ final class MacLink {
     }
 
     /// Everything the coach on the Mac gets to know.
-    static func letter(_ store: Store, used: Date, token: String?, have: [String], zone: TimeZone = .current) -> JSON {
+    static func letter(_ store: Store, used: Date, token: String?, have: [String], off: Bool = false, zone: TimeZone = .current) -> JSON {
         let p = store.prefs
         return .obj([
-            "used": .string(used.formatted(.iso8601)), "zone": .string(zone.identifier), "wanted": .bool(p.proactive && p.notifications),
+            "used": .string(used.formatted(.iso8601)), "zone": .string(zone.identifier), "wanted": .bool(p.proactive && p.notifications && !off),
             "model": .string(ClaudeClient.model), "effort": .string(p.effort), "version": .string(ClaudeClient.version), "betas": .string(ClaudeClient.betas),
             "system": .string(Prompt.system), "context": .string(Snapshot(store: store).away), "busy": .bool(store.activeSession != nil || store.activePrep != nil),
             "push": token.map { JSON.obj(["token": .string($0), "topic": .string(Bundle.main.bundleIdentifier ?? ""), "sandbox": .bool(isTestService)]).with("sound", p.playsMessageSound ? "message.caf" : nil) },

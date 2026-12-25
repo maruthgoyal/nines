@@ -51,6 +51,8 @@ final class FlowTests: XCTestCase {
     }
     /// Taps something in a menu. iOS ignores taps on one that's still opening.
     private func choose(_ name: String, file: StaticString = #filePath, line: UInt = #line) { see(button(name), file: file, line: line); usleep(400_000); button(name).tap() }
+    /// A switch's own control is at the end of its row.
+    private func flip(_ e: XCUIElement) { e.coordinate(withNormalizedOffset: .init(dx: 1, dy: 0.5)).withOffset(.init(dx: -30, dy: 0)).tap() }
     private func scroll(to e: XCUIElement) { for _ in 0..<8 where !e.exists || !e.isHittable { app.swipeUp(velocity: .slow) } }
 
     /// iOS hides the keyboard for a moment when a test types, which moves Send. A tap on its old place would hit the delete key.
@@ -699,6 +701,33 @@ final class FlowTests: XCTestCase {
         XCTAssertLessThan(button(a).frame.minY, button(b).frame.minY); XCTAssertLessThan(button(b).frame.minY, button("Forget Hates mornings").frame.minY)
         button(b).tap(); sleep(7)
         XCTAssertFalse(button("Undo").exists); XCTAssertFalse(button(b).exists)
+    }
+
+    func testMovingOutAndStoppingReminders() {
+        launch("settings", demo: nil, ["-mode", "live", "-filled", "1", "-screen", "settings"], store: "uitest-filled")
+        let off = app.switches["Stop reminders here"].firstMatch
+        // Past more than the usual page of settings, and further with large text.
+        func down() { for _ in 0..<20 where !off.exists || !off.isHittable { app.swipeUp() }; if off.frame.maxY > app.frame.height * 0.7, off.frame.height < 100 { app.swipeUp(velocity: .slow) } }
+        see(text("Settings")); down(); snap("move"); see(button("move-out")).tap()
+        // The system's share sheet, with the file in it.
+        let share = app.otherElements["ActivityListView"].firstMatch
+        see(share, 20); XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Nines'")).firstMatch.appears(within: 10)); snap("move-share", after: 2)
+        // It only has a button to close it when it fills the screen. Else a tap above it does.
+        let x = app.buttons["header.closeButton"].firstMatch
+        if x.exists { x.tap() } else { app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.1)).tap() }
+        XCTAssertTrue(share.goesAway(within: 6))
+        XCTAssertFalse(text("Stop reminders here?").exists, "Nothing was shared")
+        usleep(600_000)   // iOS ignores taps while it slides away
+        button("move-out").tap()
+        let files = see(app.cells["Save to Files"].firstMatch, 20); usleep(800_000); files.tap()
+        see(button("Save"), 20); usleep(800_000); button("Save").tap()
+        if button("Replace").appears(within: 2) { button("Replace").tap() }
+        see(text("Stop reminders here?"), 20); snap("move-offer", after: 1)
+        choose("Stop reminders here"); wait(off, value: "1"); see(text("No check-ins here")); snap("move-off")
+        launch("settings", demo: nil, ["-mode", "live"], store: "uitest-filled")
+        see(button("tab-coach")).tap(); see(button("Settings")).tap()
+        see(text("Settings")); down(); wait(off, value: "1")
+        flip(off); wait(off, value: "0"); XCTAssertTrue(text("No check-ins here").goesAway(within: 4))
     }
 
     func testKeyChangeRemoveAndErase() {
