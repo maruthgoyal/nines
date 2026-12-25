@@ -45,6 +45,15 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         ITSAppUsesNonExemptEncryption: false
         NSSupportsLiveActivities: true
+        # The file the personal app makes to move everything here. Tapping it opens this app.
+        LSSupportsOpeningDocumentsInPlace: false
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: com.maruthgoyal.nines.move
+            UTTypeDescription: Nines move
+            UTTypeConformsTo: [public.data]
+            UTTypeTagSpecification: { public.filename-extension: [ninesmove] }
+        CFBundleDocumentTypes:
+          - { CFBundleTypeName: Nines move, LSHandlerRank: Owner, LSItemContentTypes: [com.maruthgoyal.nines.move] }
         UIBackgroundModes: [fetch, processing, audio]
         BGTaskSchedulerPermittedIdentifiers: [com.maruthgoyal.nines.checkin]
         NSHealthShareUsageDescription: Your coach reads steps, sleep, heart rate, distance, body and workout data to shape your plan and check off things you've done.

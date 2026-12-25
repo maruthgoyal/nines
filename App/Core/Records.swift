@@ -152,6 +152,23 @@ final class RecordStore {
         rev = newest
     }
 
+    /// Puts what came from another app in place of everything here, all or nothing. The backup hears about each change.
+    func replaceAll(with rows: [Move.Row]) throws {
+        let new = Dictionary(rows.filter { Kind(rawValue: $0.kind)?.isSynced == true }.map { ("\($0.kind)/\($0.key)", $0) }, uniquingKeysWith: { $1 })
+        do {
+            for r in try context.fetch(FetchDescriptor<Record>()) where r.kind != Kind.outbox.rawValue && r.kind != Kind.rev.rawValue && new["\(r.kind)/\(r.key)"] == nil {
+                try note(r.kind, r.key)
+                context.delete(r)
+            }
+            for n in new.values {
+                if let r = try fetch(Kind(rawValue: n.kind)!, key: n.key) { r.payload = n.payload; r.order = n.order } else { context.insert(Record(kind: n.kind, key: n.key, order: n.order, payload: n.payload)) }
+                try note(n.kind, n.key)
+            }
+            try context.save()
+        } catch { context.rollback(); throw error }
+        unreadable = []; unread = []; unfetched = []; aside = []
+    }
+
     /// How much of the account's changes this phone has seen.
     var rev: Int {
         get { (try? fetch(.rev, key: "me")).map { Int($0.order) } ?? 0 }

@@ -47,6 +47,8 @@ final class AppModel {
     @ObservationIgnored var prepChat = false
     /// A recipe brings its own buttons, where the tabs would be.
     var onRecipe = false
+    /// A file opened with this app, until it's been read.
+    var incoming: URL?
 
     init(handsFree: HandsFree? = nil) {
         self.handsFree = handsFree ?? .make()
@@ -417,6 +419,39 @@ final class AppModel {
         said.append(open.isEmpty ? "Nothing else is open today." : "Still open today: \(open).")
         said.append("One or two short, kind texts at most. Don't ask why, and don't ask about food.\(cooked ? " You may point out one easy promise they could still take back tonight, such as bedtime." : "")")
         coach.notify(said.joined(separator: " "))
+    }
+
+    // MARK: Moving in from the personal app
+
+    /// Connections that were on in the other app. iOS asks again for each app.
+    struct Again: Equatable { var health = false, calendar = false, notifications = false; var any: Bool { health || calendar || notifications } }
+
+    /// Puts everything from the other app in place of what's in this account, here and in the backup.
+    func moveIn(_ c: Move.Contents) throws -> Again {
+        guard mode == .live, storageProblem == nil else { throw StoreError("Sign in first, then open the file again.") }
+        coach.stop()
+        handsFree.stop()
+        let fm = FileManager.default, folder = AttachmentFiles.directory
+        // Files first: nothing points at them until the rest is in.
+        for f in c.files {
+            let to = folder.appending(path: f.lastPathComponent)
+            try? fm.removeItem(at: to)
+            try fm.moveItem(at: f, to: to)
+        }
+        try store.records.replaceAll(with: c.rows)
+        let kept = Set(c.files.map(\.lastPathComponent))
+        AttachmentFiles.delete(((try? fm.contentsOfDirectory(atPath: folder.path)) ?? []).filter { !kept.contains($0) })
+        sheet = nil; showSession = false; tour = nil; openPrep = nil; replacing = nil; tab = .today
+        start(.live, (store.records, nil))
+        let had = store.prefs
+        store.updatePrefs { $0.healthConnected = false; $0.calendarConnected = false; $0.notifications = false }
+        return Again(health: had.healthConnected, calendar: had.calendarConnected, notifications: had.notifications)
+    }
+
+    func connect(_ a: Again) async {
+        if a.notifications { _ = await connectNotifications() }
+        if a.health { _ = await connectHealth() }
+        if a.calendar { _ = await connectCalendar() }
     }
 
     // MARK: Connections

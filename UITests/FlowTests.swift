@@ -837,6 +837,19 @@ final class FlowTests: XCTestCase {
         see(text("What now?")); sleep(3); XCTAssertFalse(button("Try again").exists); snap("trial-bought")
     }
 
+    func testMovingInFromTheOtherApp() {
+        launch(demo: nil, ["-mode", "live", "-filled", "1", "-screen", "coach", "-net", "script", "-movein", "1"], store: "uitest-filled")
+        see(text("Bring in your other Nines?")); see(text("1 message")); snap("move-in")
+        button("Not now").tap(); XCTAssertFalse(text("Moved along with you").exists)
+        launch(demo: nil, ["-mode", "live", "-filled", "1", "-screen", "coach", "-net", "script", "-movein", "1"], store: "uitest-filled")
+        see(button("Replace what's here")).tap()
+        see(text("Everything's here")); snap("moved-in"); see(button("Later")).tap()
+        see(button("Coach")).tap(); see(text("Moved along with you")); snap("moved-in-chat")
+        // Still there after a restart.
+        launch(demo: nil, ["-mode", "live"], store: "uitest-filled")
+        see(button("Coach")).tap(); see(text("Moved along with you"))
+    }
+
     func testBeingSignedOutKeepsTheLogAndSaysSo() {
         account("expired")
         see(text("Settings")); scroll(to: button("Delete account")); see(text("You've been signed out")); see(text("Paused until you sign in")); snap("signed-out")

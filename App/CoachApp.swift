@@ -56,6 +56,7 @@ struct RootView: View {
                 .padding(.horizontal, Space.page).padding(.top, Space.xs).padding(.bottom, Space.m).background(Color.raised).accessibilityIdentifier("read-problem")
             }
         }
+        .movingIn()
         .animation(.reveal, value: app.mode)
         .animation(.reveal, value: app.store.profile.onboarded)
         .animation(.reveal, value: app.store.isRevealing)

@@ -44,6 +44,15 @@ enum DebugLaunch {
             for i in 0..<UserDefaults.standard.integer(forKey: "chatfill") { app.store.appendChat(ChatMessage(role: i % 3 == 0 ? .user : .coach, text: i % 3 == 0 ? "Old question \(i)" : "Old answer \(i), long enough that it wraps onto a second line")) }
             // `-exercise name`: a workout of just that one, for what happens while its animation is made.
             if let name = arg("exercise") { app.start(Workout(id: "one", title: "One exercise", blocks: [Block(title: "Main", role: "main", exercises: [Exercise(name: name, sets: (0..<3).map { _ in WorkSet(reps: 8, rest: 90) })])])) }
+            // `-movein 1`: a file from the personal app is opened, from someone called Robin with one message.
+            if UserDefaults.standard.bool(forKey: "movein"), let r = try? RecordStore(name: nil) {
+                let old = Store(records: r), file = URL.temporaryDirectory.appending(path: "Nines.\(Move.ending)")
+                old.updateProfile { $0.name = "Robin"; $0.onboarded = true; $0.committed = true; $0.toured = true }
+                old.updatePrefs { $0.proactive = false; $0.calendarConnected = true }
+                old.appendChat(ChatMessage(role: .coach, text: "Moved along with you"))
+                try? Move.write(r.toMove(), files: [], to: file)
+                app.incoming = file
+            }
             if let s = arg("screen"), s.hasPrefix("movement:") { app.sheet = .movement(String(s.dropFirst(9))) }
             if let s = arg("screen"), let v = Screen(rawValue: s) { app.open(v) }
             return
