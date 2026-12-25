@@ -19,7 +19,8 @@ final class Shop {
 
     /// Renewals, approvals by a parent, and purchases that never reached the server turn up here.
     func listen(then changed: @escaping @MainActor () -> Void) {
-        guard listening == nil else { return }
+        // Logic tests start their own App Store, which has to come before the first question to it.
+        guard listening == nil, Sandbox.name != "unit" else { return }
         listening = Task { [weak self] in
             if await self?.collect() == true { changed() }
             for await t in Transaction.updates { if await self?.hand(over: t) == true { changed() } }

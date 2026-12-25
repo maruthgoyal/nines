@@ -36,7 +36,21 @@
         },
         {
           "adHocOffers": [],
-          "codeOffers": [],
+          "codeOffers": [
+            {
+              "displayPrice": "0.00",
+              "eligibility": [
+                "existing",
+                "expired",
+                "new"
+              ],
+              "internalID": "6500000003",
+              "isStackable": true,
+              "paymentMode": "free",
+              "referenceName": "Friends",
+              "subscriptionPeriod": "P1M"
+            }
+          ],
           "displayPrice": "19.99",
           "familyShareable": false,
           "groupNumber": 1,

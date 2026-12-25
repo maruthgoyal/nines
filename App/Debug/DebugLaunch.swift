@@ -12,6 +12,8 @@ enum DebugLaunch {
         ClaudeClient.onUsage = DebugPort.record
         // Someone made up is signed in before the app looks.
         if FakeServer.isOn, Sandbox.mode == "live", UserDefaults.standard.bool(forKey: "filled") || UserDefaults.standard.bool(forKey: "fresh") { Cloud.pretend() }
+        // Nobody's signed in at the start of `-mode none`, whoever the test before this one left.
+        if FakeServer.isOn, Sandbox.mode == "none" { Keychain.set(nil) }
         // `-reopen 1`: when iOS starts the app by itself, for a button on the Lock Screen, it opens this same database.
         if let name = arg("store") {
             if UserDefaults.standard.bool(forKey: "reopen") {

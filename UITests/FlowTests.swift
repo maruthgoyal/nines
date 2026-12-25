@@ -1101,7 +1101,7 @@ final class FlowTests: XCTestCase {
         shop.resetToDefaultState(); shop.clearTransactions()
         launch(demo: nil, ["-mode", "live", "-filled", "1", "-screen", "settings", "-cloud", "out"] + Self.largest, store: "uitest-filled")
         see(text("Settings")); scroll(to: button("See plans")); snap("xxxl-account"); button("See plans").tap()
-        see(text("Keep your coach")); see(button("Go yearly for $179.99")); walk("plans", to: ["Go yearly for $179.99", "Restore purchases"])
+        see(text("Keep your coach")); see(button("Go yearly for $179.99")); walk("plans", to: ["Go yearly for $179.99", "Have a code?", "Restore purchases"])
     }
 
     func testLargestText() {
