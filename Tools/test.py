@@ -146,9 +146,13 @@ def main(names):
         if shaky: say(f"Passed the second time: {', '.join(t.split('/')[-1] for t in shaky)}. The first failures are in build/run-*.log.")
         results.update(again); failed = [t for t in failed if t not in shaky]
 
-    seconds.update({t: s for t, (ok, s) in results.items() if ok and t in taps})
-    if logic: seconds["CoachTests"] = 5 + sum(results[t][1] for t in logic)
-    known.write_text(json.dumps(seconds, indent=1, sort_keys=True))
+    # Another run may have written its own meanwhile. Halfway to the new time, so one slow run doesn't upset the next one's shares.
+    took = {t: s for t, (ok, s) in results.items() if ok and t in taps}
+    if logic: took["CoachTests"] = 5 + sum(results[t][1] for t in logic)
+    seconds = json.loads(known.read_text()) if known.exists() else {}
+    seconds.update({t: (seconds.get(t, s) + s) / 2 for t, s in took.items()})
+    fresh = SHARED / f"seconds-{os.getpid()}.json"
+    fresh.write_text(json.dumps(seconds, indent=1, sort_keys=True)); fresh.replace(known)
     if failed: sys.exit("Failed: " + ", ".join(failed) + ". See build/run-*.log and build/again.log.")
     # What passed on which commit, for Tools/release.sh.
     if tested and tested == clean_commit():
