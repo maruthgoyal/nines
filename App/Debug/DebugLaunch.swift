@@ -86,7 +86,8 @@ enum DebugLaunch {
             app.start(app.store.workout(arg("workout") ?? "full-a")!)
             let n = Int(arg("sets") ?? "0") ?? 0
             for i in 0..<n { if let c = app.store.activeSession?.current { try? app.store.updateSession { $0.mark(c.id, i == 2 ? .missed : .done); $0.timer = nil } } }
-            if s == "session-rest" { try? app.store.updateSession { $0.startRest(seconds: 90) } }
+            // `-rest 25`: a shorter rest than usual.
+            if s == "session-rest" { try? app.store.updateSession { $0.startRest(seconds: Int(arg("rest") ?? "") ?? 90) } }
             if s == "session-hold" { try? app.store.updateSession { $0.startHold() } }
             if s == "session-chat" { try? await Task.sleep(for: .seconds(1)); app.sheet = .sessionChat }
             if s == "session-min" { app.showSession = false }

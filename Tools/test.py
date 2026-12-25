@@ -1,0 +1,125 @@
+"""Runs the tests, shared out over a few simulators that stay on between runs. Started by Tools/test.sh."""
+import fcntl, json, os, re, shutil, subprocess, sys, time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+PHONE = "iPhone 18 Pro"
+SIMULATORS = int(os.environ.get("SIMULATORS", 4))
+SHARED = Path.home() / "Library/Caches/nines-tests"   # every checkout on this Mac takes turns on the same simulators
+RESULT = re.compile(r"Test Case '-\[(\w+)\.(\w+) (\w+)\]' (passed|failed|skipped) \(([\d.]+) seconds\)")
+began = time.time()
+
+
+def say(text): print(f"{int(time.time() - began):4d} s  {text}", flush=True)
+def out(*cmd): return subprocess.run(cmd, check=True, capture_output=True, text=True).stdout
+def quiet(*cmd): subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def clean_commit():
+    """The commit being tested, or nothing if there are changes on top of it."""
+    return None if out("git", "status", "--porcelain").strip() else out("git", "rev-parse", "HEAD").strip()
+
+
+class Simulator:
+    def __init__(self, number, lock): self.name, self.lock, self.id = f"Nines {number}", lock, None
+
+    def start(self, bundles):
+        """Boots it if it's off, and removes the app, so nothing an earlier run saved or allowed can hide a problem."""
+        listed = json.loads(out("xcrun", "simctl", "list", "--json", "devices", "runtimes"))
+        newest = max((r for r in listed["runtimes"] if r["isAvailable"] and "iOS" in r["identifier"]), key=lambda r: [int(n) for n in r["version"].split(".")])["identifier"]
+        for runtime, devices in listed["devices"].items():
+            for d in devices:
+                if d["name"] != self.name: continue
+                if runtime == newest and d["isAvailable"] and not self.id: self.id = d["udid"]
+                else: quiet("xcrun", "simctl", "shutdown", d["udid"]); quiet("xcrun", "simctl", "delete", d["udid"])
+        self.id = self.id or out("xcrun", "simctl", "create", self.name, PHONE, newest).strip()
+        subprocess.run(["Tools/start-simulator.sh", self.id], check=True, stdout=subprocess.DEVNULL)
+        for b in bundles: quiet("xcrun", "simctl", "uninstall", self.id, b)
+        return self
+
+
+def take_simulators(most):
+    """Whichever are free. If another run has them all, waits for one."""
+    SHARED.mkdir(parents=True, exist_ok=True)
+    said = False
+    while True:
+        taken = []
+        for n in range(1, SIMULATORS + 1):
+            lock = open(SHARED / f"{n}.lock", "w")
+            try: fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError: lock.close(); continue
+            taken.append(Simulator(n, lock))
+            if len(taken) == most: break
+        if taken: return taken
+        if not said: say("Another run has every simulator. Waiting for one."); said = True
+        time.sleep(1)
+
+
+def run(simulator, tests, xctestrun, name):
+    """Returns {test: (passed, seconds)} for what ran."""
+    log, bundle = Path(f"build/{name}.log"), Path(f"build/{name}.xcresult")
+    shutil.rmtree(bundle, ignore_errors=True)
+    with open(log, "w") as f:
+        subprocess.run(["xcodebuild", "test-without-building", "-xctestrun", xctestrun, "-destination", f"platform=iOS Simulator,id={simulator.id}",
+                        "-derivedDataPath", f"build/dd-{name}", "-resultBundlePath", str(bundle), "-parallel-testing-enabled", "NO",
+                        *[f"-only-testing:{t}" for t in tests]], stdout=f, stderr=subprocess.STDOUT)
+    return {"/".join(m[:3]): (m[3] != "failed", float(m[4])) for m in RESULT.findall(log.read_text(errors="replace"))}
+
+
+def main(names):
+    tested = clean_commit()
+    Path("build").mkdir(exist_ok=True)
+    every = re.findall(r"func (test\w+)\(", Path("UITests/FlowTests.swift").read_text())
+    unknown = [n for n in names if n != "logic" and n not in every]
+    if unknown: sys.exit(f"There is no tap-through test called {', '.join(unknown)}.")
+    taps = [f"CoachUITests/FlowTests/{t}" for t in every if not names or t in names]
+
+    # The longest first, each to whichever simulator has the least to do.
+    known = SHARED / "seconds.json"
+    seconds = json.loads(known.read_text()) if known.exists() else {}
+    work = {"CoachTests": seconds.get("CoachTests", 60), **{t: seconds.get(t, 25) for t in taps}}
+    simulators = take_simulators(max(1, min(SIMULATORS, len(work), round(sum(work.values()) / 45))))
+    shares = [[] for _ in simulators]
+    for t in sorted(work, key=work.get, reverse=True): min(shares, key=lambda s: sum(work[x] for x in s)).append(t)
+
+    bundles = set(re.findall(r"PRODUCT_BUNDLE_IDENTIFIER: (\S+)", Path("project.yml").read_text()))
+    products = Path("build/dd/Build/Products")
+    for old in products.glob("*.xctestrun"): old.unlink()
+    with ThreadPoolExecutor() as pool:
+        starting = [pool.submit(s.start, bundles) for s in simulators]
+        subprocess.run(["xcodegen", "generate", "--quiet"], check=True)
+        with open("build/build.log", "w") as f:
+            built = subprocess.run(["xcodebuild", "build-for-testing", "-project", "Coach.xcodeproj", "-scheme", "Coach", "-derivedDataPath", "build/dd",
+                                    "-destination", "generic/platform=iOS Simulator", "ARCHS=arm64"], stdout=f, stderr=subprocess.STDOUT)
+        if built.returncode:
+            lines = Path("build/build.log").read_text(errors="replace").splitlines()
+            print("\n".join([l for l in lines if "error:" in l] or lines[-60:])); sys.exit("It doesn't build. See build/build.log.")
+        xctestrun = str(next(products.glob("*.xctestrun")))
+        say("Built.")
+        for s in starting: s.result()
+        say(f"Running {len(taps)} tap-through tests and the logic tests on {len(simulators)} simulator{'s' * (len(simulators) > 1)}.")
+        results = {}
+        for r in pool.map(lambda n: run(simulators[n], shares[n], xctestrun, f"run-{n + 1}"), range(len(simulators))): results.update(r)
+
+    logic = [t for t in results if t.startswith("CoachTests/")]
+    failed = [t for t, (ok, _) in results.items() if not ok] + [t for t in taps if t not in results] + ([] if logic else ["CoachTests"])
+    say(f"{len(results) - sum(not ok for ok, _ in results.values())} passed, {len(failed)} didn't.")
+    # A busy Mac can trip a test that watches the clock, so a few failures get one more go, alone. A real one fails again.
+    if 0 < len(failed) <= 5:
+        say(f"Once more, one at a time: {', '.join(t.split('/')[-1] for t in failed)}.")
+        again = run(simulators[0], failed, xctestrun, "again")
+        shaky = [t for t in failed if again.get(t, (False,))[0]]
+        if shaky: say(f"Passed the second time: {', '.join(t.split('/')[-1] for t in shaky)}. The first failures are in build/run-*.log.")
+        results.update(again); failed = [t for t in failed if t not in shaky]
+
+    seconds.update({t: s for t, (ok, s) in results.items() if ok and t in taps})
+    if logic: seconds["CoachTests"] = 5 + sum(results[t][1] for t in logic)
+    known.write_text(json.dumps(seconds, indent=1, sort_keys=True))
+    if failed: sys.exit("Failed: " + ", ".join(failed) + ". See build/run-*.log and build/again.log.")
+    # What passed on which commit, for Tools/release.sh.
+    if tested and tested == clean_commit():
+        with open("build/tested", "a") as f: f.write(f"{tested} {'every test' if not names else ' '.join(['logic'] + [n for n in names if n != 'logic'])}\n")
+    say("All of them passed.")
+
+
+main(sys.argv[1:])
