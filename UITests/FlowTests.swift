@@ -962,7 +962,15 @@ final class FlowTests: XCTestCase {
         scroll(to: see(button("prep"))); button("prep").tap(); see(app.staticTexts["prep-step"].firstMatch)
         app.terminate(); sleep(55)
         pullDownLockScreen(); snap("lock-prep-both-rang")
-        for name in ["Time's up: Chicken, oven", "Time's up: Chili, simmer"] { see(home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch) }
+        func alert(_ name: String) -> XCUIElement { home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Time's up: \(name)")).firstMatch }
+        let top = see(alert("Chili, simmer"))
+        // iOS can open the Lock Screen with every app's alerts in one pile. Both names can be read on it, but a test only
+        // finds the top one, so it swipes the pile open the way a person would. Both still have to be there.
+        if !alert("Chicken, oven").waitForExistence(timeout: 3) {
+            top.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.05, thenDragTo: top.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: -3)))
+            sleep(1); snap("lock-prep-both-rang-open")
+        }
+        see(alert("Chicken, oven")); see(alert("Chili, simmer"))
     }
 
     /// Done starts a timer, and the app is swiped away at once. The alert comes anyway.
