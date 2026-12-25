@@ -255,6 +255,8 @@ struct DrillCheck {
     private func sole(_ s: Skeleton, _ f: Float) -> [V3] { [V3(0, -Body.ankle, -0.05), V3(0, -Body.ankle, 0.12), V3(0, -Body.ankle + 0.015, 0.18)].map { s[f > 0 ? .footL : .footR].point($0) } }
 
     private mutating func ground(_ p: Pose, _ s: Skeleton, _ when: String) {
+        // Water holds them up.
+        if movement.props.contains(where: { if case .water = $0 { true } else { false } }) { return }
         let feet = [Float(1), -1].map { f in sole(s, f).filter { rests($0, 0) || beside($0, 0, p, s) < Allowed.contact } }
         let hands = [p.handL.at, p.handR.at].filter { h in rests(h, 0.036) || beside(h, 0.036, p, s) < Allowed.contact || movement.props.contains { if case .overheadBar(let y, let z) = $0 { simd_length(V3(0, h.y - y, h.z - z)) < 0.05 } else { false } } }
         let knees = [s[.shinL].origin, s[.shinR].origin].filter { rests($0, 0.055) }, elbows = [s[.forearmL].origin, s[.forearmR].origin].filter { rests($0, 0.045) }
@@ -303,7 +305,7 @@ struct DrillCheck {
             let from = (i + m.keys.count - 1) % m.keys.count, a = ends[from], b = ends[i], pa = m.keys[from].pose, pb = m.keys[i].pose
             let far = [Bone.head, .handL, .handR, .footL, .footR, .pelvis].map { simd_distance(a[$0].origin, b[$0].origin) }.max()!
             // Eased movement peaks at nearly twice its average.
-            let top = far / m.keys[i].seconds * (m.through.contains(i) || m.through.contains(from) ? 1.2 : 1.875)
+            let top = far / m.keys[i].seconds * (m.cycles ? 1 : m.through.contains(i) || m.through.contains(from) ? 1.2 : 1.875)
             if top > Allowed.speed { add("speed", top, "The move from key \(from + 1) to key \(i + 1) is too fast to be real: \(n(far)) m in \(n(m.keys[i].seconds)) s.\(i == 0 ? " Key 1 is reached from the last key, so the loop has to end near where it began." : "")") }
             // So does a flat hand. (One that has let go of the ground on the way is fine.)
             for (f, x, y) in [("left", pa.handL, pb.handL), ("right", pa.handR, pb.handR)] where x.aim != nil && y.aim != nil {
@@ -316,6 +318,8 @@ struct DrillCheck {
             // Sitting or lying down there's no weight on the feet, and a heel may slide.
             func down(_ s: Skeleton) -> Bool { let x = s[.pelvis].origin; return self.top(under: x).contains { x.y - $0 < 0.19 && x.y - $0 > 0.04 } }
             if down(a), down(b) { continue }
+            // Walking on the spot, the ground goes by under the feet.
+            if m.cycles { continue }
             // A foot that stays on the ground stays where it is.
             for (f, x, y) in [("left", pa.footL, pb.footL), ("right", pa.footR, pb.footR)] {
                 let side: Float = f == "left" ? 1 : -1, moved = simd_length(V3(x.at.x - y.at.x, 0, x.at.z - y.at.z)), balls = (sole(a, side)[1], sole(b, side)[1])

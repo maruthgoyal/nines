@@ -23,7 +23,7 @@ extension MealPlan {
             if isTooOld(m, on: today), let c = m.cookedOn { return "In the fridge \(c.days(until: today)) days. Bin it." }
             if m.isFrozen, m.cookedOn != nil { return "In the freezer" }
             if m.place == .fridge { return lastDay(m) == today ? "In the fridge, eat it today" : "In the fridge" }
-            if let c = m.cookOn, c != m.day { return c < today ? "Not cooked yet" : c == today ? "To cook today" : "To cook \(c.date.formatted(.dateTime.weekday(.wide)))" }
+            if let c = m.cookOn, c != m.day { return c < today ? "Not cooked yet" : c == today ? "In today's prep" : "In \(c.date.formatted(.dateTime.weekday(.wide)))'s prep" }
             return recipe(m.recipeID)?.minutes.map { "\($0) min to cook" } ?? "To cook"
         }
     }
@@ -181,5 +181,5 @@ struct RecipeSuggestion: View {
 
 extension Recipe {
     /// "25 min, about 45 g protein"
-    var facts: String { [minutes.map { "\($0) min" }, nutrients["protein_g"].map { "about \(Fmt.number($0.rounded())) g protein" }].compactMap { $0 }.joined(separator: ", ").capitalizedFirst }
+    var facts: String { [minutes.map(Fmt.minutes), nutrients["protein_g"].map { "about \(Fmt.number($0.rounded())) g protein" }].compactMap { $0 }.joined(separator: ", ").capitalizedFirst.tied }
 }

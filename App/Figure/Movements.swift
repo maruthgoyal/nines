@@ -43,6 +43,10 @@ enum Prop: Equatable {
     case disc(at: Spot, axis: V3, radius: Float)
     case sphere(at: Spot, radius: Float)
     case block(at: Spot, size: V3, turn: Float)
+    /// A thin hoop, by the way through its middle: the rim of a wheel, a gymnastics ring.
+    case ring(at: Spot, axis: V3, radius: Float)
+    /// The surface of a pool. There's no floor to see and no shadow, and the body shows through it.
+    case water(y: Float)
 }
 
 struct Movement: Identifiable {
@@ -62,6 +66,8 @@ struct Movement: Identifiable {
     var through: Set<Int> = []
     /// Keys where nothing touches the ground, on purpose.
     var airborne: Set<Int> = []
+    /// Goes round at one speed and never stops, like pedalling. Its keys are close together.
+    var cycles = false
 
     /// Lying on a side, the body runs along X, and so does the mat.
     var liesSideways: Bool { keys.first.map { abs($0.pose.roll) > 45 } ?? false }
@@ -80,6 +86,10 @@ struct Movement: Identifiable {
 
     func pose(at time: Double) -> Pose {
         guard keys.count > 1 else { return keys[0].pose }
+        if cycles {
+            let n = keys.count, x = Float(time.truncatingRemainder(dividingBy: Double(duration))) / duration * Float(n), i = min(Int(x), n - 1)
+            return .mix(keys[(i + n - 1) % n].pose, keys[i].pose, x - Float(i))
+        }
         if !through.isEmpty { return curve(at: time) }
         var t = Float(time.truncatingRemainder(dividingBy: Double(duration)))
         for (i, k) in keys.enumerated() {
@@ -150,15 +160,15 @@ enum MovementLibrary {
 
     private static func standing(_ edit: (inout Pose) -> Void = { _ in }) -> Pose { pose(edit) }
 
-    static let all: [Movement] = squats + hinges + presses + pulls + arms + floor + mobility + conditioning + gentle
+    static let all: [Movement] = squats + hinges + presses + pulls + arms + floor + mobility + conditioning + cardio + gentle
 
     // MARK: Squats and lunges
 
     private static func squatStance(_ p: inout Pose, width: Float = 0.17, yaw: Float = 18) {
         p.feet { s in Limb(at: V3(width * s, Body.ankle, 0), bend: V3(0.42 * s, 0, 1), yaw: yaw) }
     }
-    private static let squatTop = pose { p in p.pelvis = V3(0, 0.945, -0.01); p.pitch = 3; squatStance(&p) }
-    private static let squatBottom = pose { p in p.pelvis = V3(0, 0.53, -0.25); p.pitch = 31; p.spine = 2; p.neck = -20; squatStance(&p) }
+    static let squatTop = pose { p in p.pelvis = V3(0, 0.945, -0.01); p.pitch = 3; squatStance(&p) }
+    static let squatBottom = pose { p in p.pelvis = V3(0, 0.53, -0.25); p.pitch = 31; p.spine = 2; p.neck = -20; squatStance(&p) }
 
     private static func racked(_ p: Pose) -> Pose {
         var p = p
@@ -166,7 +176,7 @@ enum MovementLibrary {
         p.hands { p, s in Limb(at: f.point(V3(0.34 * s, 0.215, -0.115)), bend: f.rotation.act(V3(0.25 * s, -1, -0.35))) }
         return p
     }
-    private static func held(_ p: Pose) -> Pose {
+    static func held(_ p: Pose) -> Pose {
         var p = p
         let f = p.chestFrame
         p.hands { p, s in Limb(at: f.point(V3(0.05 * s, 0.13, 0.2)), bend: V3(0.35 * s, -1, 0)) }

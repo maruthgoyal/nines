@@ -8,7 +8,7 @@ struct CoachScreen: View {
     var body: some View {
         ChatView()
             .safeAreaInset(edge: .top, spacing: 0) {
-                ScreenTitle(title: "Coach") {
+                ScreenTitle(title: "Coach", beside: true) {
                     Button { app.sheet = .settings } label: { Image(systemName: "slider.horizontal.3").font(.icon(22, .medium)).frame(width: 44, height: 44, alignment: .trailing).contentShape(.rect) }
                         .buttonStyle(.plain).accessibilityLabel("Settings")
                 }
@@ -54,6 +54,15 @@ struct ChatView: View {
     @State private var position = ScrollPosition(edge: .bottom)
     @Environment(\.dynamicTypeSize) private var type
 
+    private func greeting(mark: Bool, ideas: Int = 3) -> some View {
+        VStack(spacing: Space.l) {
+            if mark { CoachMark(size: 96) }
+            Text("What's on your mind?").display(28).multilineTextAlignment(.center).padding(.bottom, Space.s)
+            ForEach(["What should I do today?", "I'm wiped out", "Change something in my plan"].prefix(ideas), id: \.self) { p in Chip(p) { app.coach.send(p) } }
+        }
+        .padding(.horizontal, Space.page).padding(.vertical, Space.s).frame(maxWidth: .infinity)
+    }
+
     var body: some View {
         let all = app.store.chat, writing = app.coach.writing, from = start(all.count), messages = Array(all[from...]) + writing
         // Which cards to show at the bottom waits until the coach is done; this is only the line that says it's busy.
@@ -81,17 +90,9 @@ struct ChatView: View {
                     .frame(maxWidth: 280, alignment: .leading).padding(.leading, gutter).padding(.top, Space.s)
                 }
             }
+            // Without messages it would be no wider than nothing, and so would the greeting over it.
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, Space.l).padding(.vertical, Space.m)
-        }
-        .overlay {
-            if all.isEmpty, !compact, !app.coach.isWorking, app.coach.failure == nil {
-                VStack(spacing: Space.l) {
-                    CoachMark(size: 96)
-                    Text("What's on your mind?").display(28).multilineTextAlignment(.center).padding(.bottom, Space.s)
-                    ForEach(["What should I do today?", "I'm wiped out", "Change something in my plan"], id: \.self) { p in Chip(p) { app.coach.send(p) } }
-                }
-                .padding(Space.page)
-            }
         }
         .onAppear { first = start(all.count) }
         .scrollPosition($position)
@@ -112,6 +113,20 @@ struct ChatView: View {
             guard !following else { return }
             following = true
             position.scrollTo(edge: .bottom)
+        }
+        // Outside the chat's own scrolling, or this would open at its end as well.
+        .overlay {
+            if all.isEmpty, !compact, !app.coach.isWorking, app.coach.failure == nil {
+                // The keyboard takes half of a small phone, and large text the rest of it.
+                ViewThatFits(in: .vertical) {
+                    greeting(mark: true)
+                    greeting(mark: false)
+                    // Room for one whole suggestion, so the others are a scroll away. Without it, a cut one is worse than none.
+                    greeting(mark: false, ideas: 1).hidden().frame(maxHeight: .infinity).overlay { ScrollView { greeting(mark: false) } }
+                    greeting(mark: false, ideas: 0).frame(maxHeight: .infinity)
+                    ScrollView { greeting(mark: false, ideas: 0) }
+                }
+            }
         }
         .scrollDismissesKeyboard(.interactively)
         // Dragging only works down through the keyboard, so a tap anywhere puts it away too.
@@ -441,6 +456,11 @@ private struct LinkCard: View {
                 }
                 Text("Includes anything that syncs to Health, like Whoop, Oura, Garmin or your scale. Summaries your coach reads are sent to Anthropic.").font(.ui(.caption)).foregroundStyle(.inkSoft).padding(.horizontal, Space.xs)
             }
+        case "sport":
+            connection("heart.fill", "Distance and heart rate", "Allow", done: app.store.prefs.askedForSport == true) {
+                busy = true
+                Task { problem = await app.connectHealth(); busy = false }
+            }
         case "notifications":
             connection("bell.fill", "Let me check in on you", "Turn on", done: app.store.prefs.notifications) {
                 busy = true
@@ -538,7 +558,7 @@ private struct SwapCard: View {
     }
     private func take() {
         do {
-            try app.store.updateSession { try WorkoutEdit.replaceExercise(id: swap.exerciseID, with: swap.new).apply(to: &$0.blocks); if $0.timer?.kind == .hold { $0.timer = nil } }
+            try app.store.updateSession { try WorkoutEdit.replaceExercise(id: swap.exerciseID, with: swap.new).apply(to: &$0.blocks); if let k = $0.timer?.kind, k != .rest { $0.timer = nil } }
             settle(true)
         } catch { problem = error.localizedDescription }
     }

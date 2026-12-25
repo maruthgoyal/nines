@@ -5,6 +5,8 @@ import Foundation
 struct Session: Codable, Equatable, Identifiable {
     var id = newID()
     var workoutID: String?
+    /// The promise this is, when it was planned for this very day. Missing means whichever promise starts this workout.
+    var promiseID: String?
     var title: String
     var day: Day
     var startedAt = Date.now
@@ -14,17 +16,33 @@ struct Session: Codable, Equatable, Identifiable {
     var focus: String?
     var timer: SetTimer?
     var note: String?
+    var ask: [FeltQuestion]?
+    /// How the whole thing felt.
+    var felt: [Felt]?
+    /// Questions they answered or skipped.
+    var asked: [String]?
+    /// The set whose real distance is still worth asking for.
+    var howFar: String?
     /// Reps done last time, set by set, for each exercise by lowercased name.
     var lastReps: [String: [Int?]]?
 
     struct SetTimer: Codable, Equatable {
-        enum Kind: String, Codable { case rest, hold }
+        enum Kind: String, Codable {
+            case rest, hold
+            /// Counts up from `startedAt`, for a distance or an effort as long as it takes. It never runs out.
+            case count
+        }
         var kind: Kind
         var setID: String
         var startedAt: Date
         var endsAt: Date
         /// Non-nil while paused.
         var pausedRemaining: Double?
+        /// The same for one that counts up: the time so far.
+        var pausedElapsed: Double?
+        var isPaused: Bool { pausedRemaining != nil || pausedElapsed != nil }
+        /// How long one that counts up has been going.
+        func elapsed(at now: Date) -> Double { pausedElapsed ?? max(0, now.timeIntervalSince(startedAt)) }
 
         func remaining(at now: Date) -> Double { pausedRemaining ?? max(0, endsAt.timeIntervalSince(now)) }
         var length: Double { endsAt.timeIntervalSince(startedAt) }
@@ -44,6 +62,7 @@ struct Session: Codable, Equatable, Identifiable {
         title = workout.title
         self.day = day
         startedAt = now
+        ask = workout.ask
         blocks = workout.blocks.map { b in
             var b = b
             b.exercises = b.exercises.map { e in
@@ -63,8 +82,15 @@ struct Session: Codable, Equatable, Identifiable {
         blocks.flatMap { block -> [Step] in
             func step(_ e: Exercise, _ i: Int) -> Step { Step(block: block, exercise: e, set: e.sets[i], number: i + 1) }
             if block.alternate {
-                let rounds = block.exercises.map(\.sets.count).max() ?? 0
-                return (0..<rounds).flatMap { r in block.exercises.compactMap { r < $0.sets.count ? step($0, r) : nil } }
+                // Versions of one exercise take turns as one.
+                var turns: [[Step]] = [], slots: [String: Int] = [:]
+                for e in block.exercises {
+                    let mine = e.sets.indices.map { step(e, $0) }
+                    if let s = e.slot, let at = slots[s] { turns[at] += mine; continue }
+                    if let s = e.slot { slots[s] = turns.count }
+                    turns.append(mine)
+                }
+                return (0..<(turns.map(\.count).max() ?? 0)).flatMap { r in turns.compactMap { r < $0.count ? $0[r] : nil } }
             }
             return block.exercises.flatMap { e in e.sets.indices.map { step(e, $0) } }
         }
@@ -97,6 +123,14 @@ struct Session: Codable, Equatable, Identifiable {
     }
     var fraction: Double { totalCount == 0 ? 0 : Double(doneCount) / Double(totalCount) }
 
+    /// Time and distance of the sport in it, when all of it is known. A plank on the side doesn't count.
+    var effort: (seconds: Int?, meters: Double?) {
+        let done = steps.filter { $0.set.status == .done && $0.exercise.sport != nil }.map(\.set)
+        guard !done.isEmpty else { return (nil, nil) }
+        let times = done.map { $0.actualSeconds ?? $0.seconds }, ways = done.map { $0.distanceUnknown == true ? nil : $0.actualMeters ?? $0.meters }
+        return (times.contains(nil) ? nil : times.reduce(0) { $0 + $1! }, ways.contains(nil) ? nil : ways.reduce(0) { $0 + $1! })
+    }
+
     var volume: Double {
         steps.filter { $0.set.status == .done }.reduce(0) { $0 + Double($1.set.actualReps ?? $1.set.reps ?? 0) * ($1.set.actualWeight ?? $1.set.weight ?? 0) }
     }
@@ -128,7 +162,7 @@ struct Session: Codable, Equatable, Identifiable {
 
     // MARK: Doing it
 
-    private mutating func edit(_ setID: String, _ change: (inout WorkSet) -> Void) -> Bool {
+    mutating func edit(_ setID: String, _ change: (inout WorkSet) -> Void) -> Bool {
         for b in blocks.indices {
             for e in blocks[b].exercises.indices {
                 if let s = blocks[b].exercises[e].sets.firstIndex(where: { $0.id == setID }) {
@@ -143,22 +177,25 @@ struct Session: Codable, Equatable, Identifiable {
     /// Marks a set. Marking one that's already finished only updates it, so a double
     /// tap on the Lock Screen can't skip ahead.
     @discardableResult
-    mutating func mark(_ setID: String, _ status: WorkSet.Status, reps: Int? = nil, weight: Double? = nil, seconds: Int? = nil, now: Date = .now) -> Bool {
+    mutating func mark(_ setID: String, _ status: WorkSet.Status, reps: Int? = nil, weight: Double? = nil, seconds: Int? = nil, meters: Double? = nil, distanceUnknown: Bool = false, now: Date = .now) -> Bool {
         guard let step = step(setID) else { return false }
         let before = step.set, showing = shown(step)
         _ = edit(setID) {
             $0.status = status
             if status == .pending {
-                $0.actualReps = nil; $0.actualWeight = nil; $0.actualSeconds = nil; $0.finishedAt = nil
+                $0.actualReps = nil; $0.actualWeight = nil; $0.actualSeconds = nil; $0.actualMeters = nil; $0.distanceUnknown = nil; $0.finishedAt = nil
             } else {
                 if let reps { $0.actualReps = reps }
                 // Never the plan's range: whoever tapped Done saw one number.
                 else if before.status == .pending, status == .done { $0.actualReps = showing.actualReps }
                 if let weight { $0.actualWeight = weight }
                 if let seconds { $0.actualSeconds = seconds }
+                if let meters { $0.actualMeters = meters; $0.distanceUnknown = nil }
+                if distanceUnknown { $0.actualMeters = nil; $0.distanceUnknown = true }
                 if before.status == .pending { $0.finishedAt = now }
             }
         }
+        if status == .pending { reopen(step.exercise) }
         // Fixing a finished set's numbers leaves the rest timer alone.
         if before.status == .pending || status == .pending { timer = nil }
         if focus == setID { focus = nil }
@@ -172,6 +209,7 @@ struct Session: Codable, Equatable, Identifiable {
         guard let last = steps.filter({ $0.set.finishedAt != nil }).max(by: { $0.set.finishedAt! < $1.set.finishedAt! }) else { return }
         mark(last.id, .pending)
         timer = nil
+        if howFar == last.id { howFar = nil }
         focus = last.id
     }
 
@@ -181,18 +219,39 @@ struct Session: Codable, Equatable, Identifiable {
         timer = SetTimer(kind: .hold, setID: c.id, startedAt: start, endsAt: start.addingTimeInterval(Double(s)))
     }
 
+    /// Counts up from a saved moment, so locking the phone or closing the app takes nothing off it.
+    mutating func startCount(now: Date = .now) {
+        guard let c = current else { return }
+        timer = SetTimer(kind: .count, setID: c.id, startedAt: now, endsAt: now.addingTimeInterval(Double(c.set.seconds ?? 0)))
+    }
+
+    /// Done with the time it really took, and the planned distance until they say otherwise.
+    mutating func stopCount(now: Date = .now) {
+        guard let t = timer, t.kind == .count else { return }
+        if step(t.setID)?.asksHowFar == true { howFar = t.setID }
+        mark(t.setID, .done, seconds: max(1, Int(t.elapsed(at: now).rounded(.down))), now: now)
+    }
+
     mutating func startRest(seconds: Int, now: Date = .now) {
         let id = steps.last { $0.set.status != .pending }?.id ?? current?.id ?? ""
         timer = SetTimer(kind: .rest, setID: id, startedAt: now, endsAt: now.addingTimeInterval(Double(seconds)))
     }
 
     mutating func pauseTimer(now: Date = .now) {
-        guard var t = timer, t.pausedRemaining == nil else { return }
-        t.pausedRemaining = min(t.remaining(at: now), t.length)
+        guard var t = timer, !t.isPaused else { return }
+        if t.kind == .count { t.pausedElapsed = t.elapsed(at: now) } else { t.pausedRemaining = min(t.remaining(at: now), t.length) }
         timer = t
     }
 
     mutating func resumeTimer(now: Date = .now) {
+        if var t = timer, let so = t.pausedElapsed {
+            let length = t.length
+            t.startedAt = now.addingTimeInterval(-so)
+            t.endsAt = t.startedAt.addingTimeInterval(length)
+            t.pausedElapsed = nil
+            timer = t
+            return
+        }
         guard var t = timer, let left = t.pausedRemaining else { return }
         let length = t.length
         t.endsAt = now.addingTimeInterval(left)
@@ -202,7 +261,7 @@ struct Session: Codable, Equatable, Identifiable {
     }
 
     mutating func extendTimer(by seconds: Double) {
-        guard var t = timer else { return }
+        guard var t = timer, t.kind != .count else { return }
         if let left = t.pausedRemaining { t.pausedRemaining = max(0, left + seconds) }
         t.endsAt = max(t.startedAt, t.endsAt.addingTimeInterval(seconds))
         timer = t
@@ -218,7 +277,7 @@ struct Session: Codable, Equatable, Identifiable {
     /// Settles any timer that has run out, including while the app was suspended.
     /// Returns what finished so the caller can make a sound.
     mutating func settle(now: Date = .now) -> SetTimer.Kind? {
-        guard let t = timer, t.pausedRemaining == nil, t.endsAt <= now else { return nil }
+        guard let t = timer, t.kind != .count, t.pausedRemaining == nil, t.endsAt <= now else { return nil }
         if t.kind == .hold {
             mark(t.setID, .done, seconds: Int(t.length.rounded()), now: t.endsAt)
             if let r = timer, r.kind == .rest, r.endsAt <= now { timer = nil }

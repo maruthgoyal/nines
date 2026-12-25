@@ -150,7 +150,7 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
     /// Buzzes when a rest or hold ends while the phone is locked.
     func syncTimer(_ s: Session?) {
         inOrder(.timer) { [self] in
-            guard let s, let t = s.timer, t.pausedRemaining == nil, t.endsAt.timeIntervalSinceNow > 1 else { return alerts.removePending(["timer"]) }
+            guard let s, let t = s.timer, t.kind != .count, t.pausedRemaining == nil, t.endsAt.timeIntervalSinceNow > 1 else { return alerts.removePending(["timer"]) }
             let c = UNMutableNotificationContent()
             c.title = t.kind == .rest ? "Rest's up" : "Time! Nice hold"
             c.body = (t.kind == .rest ? s.current : s.next).map { "\($0.exercise.name), \($0.set.summary)" } ?? "That's the last one."

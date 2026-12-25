@@ -97,7 +97,7 @@ struct DayBlockView: View {
 private struct PieceActions {
     let app: AppModel, piece: DayPiece, day: Day
     private var id: String { piece.commitment.id }
-    var workout: Workout? { piece.commitment.workoutID.flatMap(app.store.workout) }
+    var workout: Workout? { app.store.workout(for: piece.commitment, on: day) }
     var running: Bool { app.store.isRunning(piece.commitment) }
     private var entry: LogEntry? { app.store.entry(id, on: day) }
 
@@ -233,7 +233,7 @@ struct PieceFace<Touch: ViewModifier>: View {
         VStack(alignment: .leading, spacing: big ? 3 : 2) {
             Text(title).display(big ? 32 : outline.bounds.height < 90 ? 16 : 19).lineLimit(lines).minimumScaleFactor(0.65).multilineTextAlignment(.leading)
             if more > 0, let detail {
-                Text(detail).font(.ui(big ? .subheadline : .footnote)).opacity(0.9).lineLimit(more).minimumScaleFactor(0.8).multilineTextAlignment(.leading).monospacedDigit()
+                Text(detail.tied).font(.ui(big ? .subheadline : .footnote)).opacity(0.9).lineLimit(more).minimumScaleFactor(0.8).multilineTextAlignment(.leading).monospacedDigit()
             }
         }
     }
@@ -339,7 +339,7 @@ private struct DayRow: View {
                     Swatch(cloth: piece.cloth, sewn: Sewn(piece.outcome), size: 44)
                     VStack(alignment: .leading, spacing: Space.hair) {
                         Text(act.workout?.title ?? piece.commitment.title).display(18, .bold)
-                        Text(app.said(piece, on: day)).font(.ui(.footnote)).foregroundStyle(.inkSoft)
+                        Text(app.said(piece, on: day).tied).font(.ui(.footnote)).foregroundStyle(.inkSoft)
                     }
                     .multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
@@ -394,7 +394,7 @@ extension Workout {
     }
     var setCount: Int { blocks.reduce(0) { $0 + $1.exercises.reduce(0) { $0 + $1.sets.count } } }
     /// "52 min, 13 sets"
-    var shape: String { [minutes.map { "\($0) min" }, "\(setCount) set\(setCount == 1 ? "" : "s")"].compactMap { $0 }.joined(separator: ", ") }
+    var shape: String { [minutes.map(Fmt.minutes), "\(setCount) set\(setCount == 1 ? "" : "s")"].compactMap { $0 }.joined(separator: ", ") }
 }
 
 extension AppModel {
@@ -424,7 +424,8 @@ extension AppModel {
             guard let check = c.check, let v = noted ?? measured(check, on: day), v >= check.min ?? 0, v <= check.max ?? .infinity else { return "Kept" }
             return amount(v.rounded(), check.metric)
         case .pending:
-            if let w = c.workoutID.flatMap(store.workout) { return w.shape }
+            if let s = store.plan?.planned(c.id, on: day), s.workoutID == nil, let o = s.outline { return o }
+            if let w = store.workout(for: c, on: day) { return w.shape }
             guard let check = c.check, let goal = check.min ?? check.max else { return c.detail }
             return measured(check, on: day).map { "\(Fmt.number($0.rounded())) of \(amount(goal, check.metric))" } ?? c.detail
         }
@@ -435,7 +436,7 @@ extension AppModel {
     }
 
     private func amount(_ v: Double, _ metric: String?) -> String {
-        if metric == "sleep_hours" { let m = Int((v * 60).rounded()); return m % 60 == 0 ? "\(m / 60) h" : "\(m / 60) h \(m % 60) min" }
+        if metric == "sleep_hours" { let m = Int((v * 60).rounded()); return Fmt.minutes(m) }
         return "\(Fmt.number(v)) \(metric.map(unit) ?? "")".trimmingCharacters(in: .whitespaces)
     }
 

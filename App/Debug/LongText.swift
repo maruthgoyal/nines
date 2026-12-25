@@ -23,6 +23,10 @@ enum LongText {
         store.changePlan(reason: words(2000), versioned: true) { p in
             p.title = words(2000); p.summary = words(2000); p.nutrition = nutrition
             for i in p.workouts.indices { p.workouts[i].focus = words(2000) }
+            // `-road marathon -long 1`
+            for i in (p.road?.events ?? []).indices { p.road!.events[i].title = words(2000); p.road!.events[i].note = words(2000) }
+            for i in (p.road?.stretches ?? []).indices { p.road!.stretches[i].title = words(2000); p.road!.stretches[i].focus = words(2000) }
+            for i in (p.sessions ?? []).indices { p.sessions![i].title = words(2000); p.sessions![i].note = words(2000); p.sessions![i].target = words(2000) }
         }
     }
 }

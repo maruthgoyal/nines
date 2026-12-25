@@ -214,7 +214,17 @@ private extension CGImage {
 
 extension Exercise {
     /// Its 3D demo, or nil when there's none that matches exactly.
-    var demo: Movement? { MovementLibrary.movement(movement) ?? MovementLibrary.match(name: name) }
+    var demo: Movement? { MovementLibrary.movement(movement) ?? MovementLibrary.match(name: name) ?? sportDemo }
+
+    /// "800 m repeats" is running, whatever it's called. Drills and other strokes have the sport too but move differently, and a wrong demo is worse than none.
+    private var sportDemo: Movement? {
+        guard let sport, sets.contains(where: { $0.reps == nil && ($0.meters != nil || ($0.seconds ?? 0) >= 60) }) else { return nil }
+        let other: Set<Substring> = ["skip", "skips", "skipping", "drill", "drills", "kick", "kicks", "kicking", "knee", "knees", "bound", "bounds", "bounding", "shuffle", "carioca", "backward", "backwards", "retro", "sideways", "side", "lunge", "lunges", "lunging",
+            "back", "backstroke", "breast", "breaststroke", "fly", "butterfly", "medley", "im", "pull", "sculling", "sidestroke", "catch", "arm", "arms", "hand", "leg", "legged", "legs", "one", "single", "standing", "heel", "heels", "toe", "toes", "sled", "stairs", "water", "aqua", "pole", "nordic", "carry"]
+        guard Set(name.lowercased().split { !$0.isLetter }).isDisjoint(with: other) else { return nil }
+        let id = ["running": "running", "walking": "walking", "cycling": "cycling", "swimming": "freestyle-swim", "rowing": "rowing-machine"].first { Sport.same($0.key, sport) }?.value
+        return MovementLibrary.movement(id)
+    }
 }
 
 extension String {

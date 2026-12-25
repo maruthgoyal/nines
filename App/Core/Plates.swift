@@ -210,13 +210,13 @@ extension Store {
     var unknownBars: [String] {
         let all = (plan?.workouts.flatMap(\.exercises) ?? []) + (activeSession?.blocks.flatMap(\.exercises) ?? [])
         var seen = Set<String>()
-        return all.filter { $0.hasWeight && profile.bar(for: $0) == nil && seen.insert($0.name.lowercased()).inserted }.map(\.name)
+        return all.flatMap(\.versions).filter { $0.hasWeight && profile.bar(for: $0) == nil && seen.insert($0.name.lowercased()).inserted }.map(\.name)
     }
 
     /// Planned weights their plates can't make, with the nearest ones that can, for the coach to put right.
     func cantLoad(_ exercises: [Exercise]) -> [String] {
         var seen = Set<String>()
-        return exercises.flatMap { e in
+        return exercises.flatMap(\.versions).flatMap { e in
             e.sets.filter { $0.status == .pending && $0.actualWeight == nil }.compactMap { set in
                 guard case .cannot(let below, let above)? = profile.loading(set, of: e) else { return nil }
                 let near = [below, above].compactMap { $0.map { PlateStack.weight($0.total) } }.joined(separator: " or ")

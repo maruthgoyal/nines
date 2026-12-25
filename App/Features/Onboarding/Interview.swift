@@ -80,7 +80,7 @@ struct PlanReveal: View {
                 }
                 .font(.ui(.headline)).foregroundStyle(.inkSoft).frame(minHeight: 44)
             }
-            .padding(.horizontal, Space.xl).padding(.vertical, Space.m).background(Color.canvas)
+            .padding(.horizontal, Space.xl).padding(.vertical, Space.m).pinned()
         }
         .onCanvas()
         .task {

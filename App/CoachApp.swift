@@ -155,7 +155,9 @@ private struct SessionBar: View {
                     SmallCabin(cabin: s.cabin).frame(width: 34, height: 34)
                     layout {
                       Text(s.current?.exercise.name ?? "All sets done").display(17, .bold).lineLimit(1).minimumScaleFactor(type.isAccessibilitySize ? 0.6 : 1).frame(maxWidth: .infinity, alignment: .leading)
-                      if let t = s.timer, t.pausedRemaining == nil, t.endsAt > .now {
+                      if let t = s.timer, t.kind == .count {
+                        Group { if let so = t.pausedElapsed { Text(Fmt.clock(Int(so))) } else { Text(timerInterval: t.startedAt...Date.distantFuture, countsDown: false) } }.multilineTextAlignment(type.isAccessibilitySize ? .leading : .trailing).frame(width: type.isAccessibilitySize ? nil : 72, alignment: .trailing)
+                      } else if let t = s.timer, t.pausedRemaining == nil, t.endsAt > .now {
                         Text(timerInterval: Date.now...t.endsAt, countsDown: true).multilineTextAlignment(type.isAccessibilitySize ? .leading : .trailing).frame(width: type.isAccessibilitySize ? nil : 64, alignment: .trailing)
                       } else {
                         Text("\(s.doneCount) of \(s.totalCount)").foregroundStyle(.inkSoft).lineLimit(1)

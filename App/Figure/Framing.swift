@@ -20,13 +20,15 @@ struct Framing {
             for h in [k.pose.handL.at, k.pose.handR.at] { low = simd_min(low, h - 0.12); high = simd_max(high, h + 0.12) }
         }
         for c in m.props.flatMap(\.corners) { low = simd_min(low, c - 0.03); high = simd_max(high, c + 0.03) }
-        low.y = 0
+        if water == nil { low.y = 0 }
         // Plates are bigger than the hands that hold them.
         let all = bulk()
         for (at, r) in all { high.y = max(high.y, at.y + r) }
         round = all
     }
     private var round: [(V3, Float)] = []
+    /// How high the water is, when there is any.
+    var water: Float? { movement.props.lazy.compactMap { if case .water(let y) = $0 { y } else { nil } }.first }
 
     /// From the side the figure faces right. Moves that spread sideways are seen from in front.
     private var angle: Float {
@@ -99,7 +101,7 @@ struct Framing {
                 case .kettlebell, .goblet, .ball: out.append((hands - V3(0, 0.08, 0), 0.17))
                 case .landmine: out.append((hands, 0.12))
                 case .rod(let from, let to, let r): on(from, r); on(to, r)
-                case .disc(let at, _, let r), .sphere(let at, let r): on(at, r)
+                case .disc(let at, _, let r), .ring(let at, _, let r), .sphere(let at, let r): on(at, r)
                 case .block(let at, let size, _): on(at, simd_length(size) / 2)
                 default: break
                 }

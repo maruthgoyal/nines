@@ -42,6 +42,14 @@ struct AdmitButton: ButtonStyle {
 }
 
 extension View {
+    /// Behind the buttons that stay at the bottom of a page. What scrolls under them fades out just above, so nothing is cut in half.
+    func pinned() -> some View {
+        background {
+            Color.canvas.ignoresSafeArea(edges: .bottom)
+                .overlay(alignment: .top) { LinearGradient(colors: [.canvas.opacity(0), .canvas], startPoint: .top, endPoint: .bottom).frame(height: 24).offset(y: -24) }
+                .allowsHitTesting(false)
+        }
+    }
     /// Every page: ink on canvas, so nothing falls back to pure black or white.
     func onCanvas() -> some View { foregroundStyle(Color.ink).background(Color.canvas.ignoresSafeArea()) }
 }
@@ -71,19 +79,22 @@ struct SectionTitle: View {
     }
     @Environment(\.dynamicTypeSize) private var type
     private var name: some View { Text(title).display(22).accessibilityAddTraits(.isHeader) }
-    @ViewBuilder private var more: some View { if let detail { Text(detail).font(.ui(.subheadline)).foregroundStyle(.inkSoft).monospacedDigit() } }
+    @ViewBuilder private var more: some View { if let detail { Text(detail.tied).font(.ui(.subheadline)).foregroundStyle(.inkSoft).monospacedDigit() } }
 }
 
 /// A screen's name, big and to the left, with room for something on the right.
 struct ScreenTitle<Trailing: View>: View {
     let title: String
+    /// For a short name with only an icon on the right: they fit next to each other at any size.
+    var beside = false
     @ViewBuilder var trailing: Trailing
     var body: some View {
         // Next to each other they'd leave no room for the name at the largest sizes.
-        let layout = type.isAccessibilitySize && Trailing.self != EmptyView.self ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.s)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Space.m))
+        let stacked = type.isAccessibilitySize && !beside
+        let layout = stacked && Trailing.self != EmptyView.self ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.s)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Space.m))
         layout {
             Text(title).display(36).lineLimit(1).minimumScaleFactor(0.45).accessibilityAddTraits(.isHeader)
-            if !type.isAccessibilitySize { Spacer(minLength: 0) }
+            if !stacked { Spacer(minLength: 0) }
             trailing
         }
         .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)

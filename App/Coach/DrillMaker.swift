@@ -332,6 +332,7 @@ final class DrillMaker {
     - band: a resistance band, strap or towel, pulled straight along its path. Between the hands: left_hand, right_hand. Under the feet: left_hand, left_foot, right_foot, right_hand. Around the back for a press: left_hand, back, right_hand. Tied to a door or post: a point in the room, then the part that pulls. A loop around both legs: left_knee, right_knee with loop (it sits just above the knees), or the ankles or feet. It has to get longer in the hard part of the exercise, and nothing may be in its way.
     - rod: a straight bar between two places, with a radius: a rail at hand height, a post, or a cane from left_hand to a point on the floor. A hand on a rail or cane counts as support. A stick held level in both hands is a short_bar.
     - sphere, disc and block: a ball between the knees (path left_knee with at [-0.13, 0, 0.03]), a wheel, a cushion under or behind a part. In the room, a block's place is its middle, and it can be leaned on.
+    - ring: a thin hoop, such as the rim of a wheel, with a middle in path, an axis through it and a radius. water: the surface of a pool, at [0, y, 0], for swimming: it takes the place of the floor, and holds the body up.
     Build anything else from these: a counter is a box 0.9 high, a machine is a chair with rods or a cable, a step is a box. If their plan names a weight or a band, show it.
 
     # On the floor

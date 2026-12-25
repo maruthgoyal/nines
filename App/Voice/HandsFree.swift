@@ -216,7 +216,7 @@ final class HandsFree {
         guard let s = session, let step = s.current else { return nil }
         if let c = choice { return .choosing(c.a, c.b) }
         if let t = s.timer { return t.kind == .rest ? .rest : .holding }
-        if step.set.isHold { return .hold }
+        if step.set.isHold || step.countsUp { return .hold }
         let set = s.shown(step), w = set.actualWeight ?? set.weight ?? 0
         return .set(reps: set.actualReps, weight: w > 0 ? w : nil, counted: set.reps != nil || set.isOpenEnded)
     }
@@ -224,18 +224,27 @@ final class HandsFree {
     private func heard(_ words: String) {
         if prepID != nil { return heardCooking(words) }
         guard isOn, saying == nil, let app, let s = session, let step = s.current, let moment else { return }
+        // One of the other versions, by its name.
+        if s.timer?.kind != .hold, s.timer?.kind != .count, let o = step.exercise.spokenChoice(words) {
+            if o.id != step.exercise.using ?? ExerciseOption.planned {
+                prefix = "\(o.label)."
+                _ = try? app.store.updateSession { $0.use(o.id, for: step.exercise.id) }
+                follow(app.store.activeSession)
+            }
+            return
+        }
         guard let said = Spoken.read(words, at: moment) else {
             if choice != nil { ask() }
             return
         }
         switch said {
         case .done(let reps, let weight):
-            if s.timer?.kind == .hold { prefix = "Done."; app.mark(step.id, .done); return }
+            if s.timer?.kind == .hold || s.timer?.kind == .count { prefix = "Done."; app.mark(step.id, .done); return }
             log(step, reps: reps, weight: weight ?? choice?.weight)
         case .missed:
             logged = "Set \(step.number) missed"; forgetAt = nil; prefix = "Missed."
             app.mark(step.id, .missed)
-        case .start: try? app.store.updateSession { $0.startHold() }
+        case .start: try? app.store.updateSession { $0.startTimer() }
         case .skipRest: try? app.store.updateSession { $0.timer = nil }
         case .moreRest: try? app.store.updateSession { $0.extendTimer(by: 30) }; say("30 more seconds.")
         case .undo: undo()
@@ -318,6 +327,7 @@ final class HandsFree {
         guard let step = s.current else { return "" }
         let set = s.shown(step), stack = p.loading(set, of: step.exercise)?.stack, unit = set.weightUnit ?? "kg"
         if let t = s.timer {
+            if t.kind == .count { return "Go. Say done when you finish." }
             guard t.kind == .rest else { return "Hold for \(seconds(Int(t.length.rounded())))." }
             var out = ["Rest \(seconds(Int(t.length.rounded())))."]
             if s.step(t.setID)?.exercise.id != step.exercise.id { out.append("Next, \(step.exercise.name).") }

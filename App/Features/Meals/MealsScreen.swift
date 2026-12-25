@@ -30,7 +30,9 @@ struct MealsScreen: View {
         .safeAreaInset(edge: .bottom) {
             if let p = plan, p.state == .suggested {
                 Button("Use it") { do { try app.store.useMeals(p.id); Haptics.success(); if inSheet { app.sheet = nil } } catch { problem = error.localizedDescription } }
-                    .buttonStyle(.primary).padding(.horizontal, Space.page).padding(.vertical, Space.s).background(Color.canvas)
+                    .buttonStyle(.primary).padding(.horizontal, Space.page).padding(.vertical, Space.s)
+                    // The list fades out above it, or its next title reads as the button's own.
+                    .pinned()
             }
         }
     }
@@ -220,7 +222,7 @@ private struct MealRow: View {
                 if let l = meal.label { Text(l).font(.ui(.footnote)).foregroundStyle(.inkSoft) }
                 Text(meal.state == .open ? "Open" : plan.title(meal)).display(18, .bold)
                 // The tick beside it says it's eaten.
-                if let s = meal.state == .eaten ? plan.recipe(meal.recipeID)?.nutrients["protein_g"].map({ "\(Fmt.number($0.rounded())) g protein" }) : plan.standing(meal) { Text(s).font(.ui(.footnote)).foregroundStyle(.inkSoft) }
+                if let s = meal.state == .eaten ? plan.recipe(meal.recipeID)?.nutrients["protein_g"].map({ "\(Fmt.number($0.rounded())) g protein" }) : plan.standing(meal) { Text(s.tied).font(.ui(.footnote)).foregroundStyle(.inkSoft) }
                 if let no { LabelNote(no: no).padding(.top, Space.hair) }
             }
             .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
@@ -402,7 +404,7 @@ struct RecipeScreen: View {
                                     if let l = check.label(g.name) { LabelNote(l.note) }
                                 }
                                 Spacer(minLength: Space.m)
-                                Text((Amounts(g.amount, g.unit) * (Double(n) / Double(max(r.portions, 1)))).kitchen ?? "").font(.ui(.body, .semibold)).multilineTextAlignment(.trailing)
+                                Text((Amounts(g.amount, g.unit) * (Double(n) / Double(max(r.portions, 1)))).kitchen?.tied ?? "").font(.ui(.body, .semibold)).multilineTextAlignment(.trailing)
                             }
                             .padding(.horizontal, Space.l).padding(.vertical, Space.s).frame(minHeight: 48).accessibilityElement(children: .combine)
                         }
@@ -442,7 +444,7 @@ struct RecipeScreen: View {
                         } else { Button("Cook this") { cook(r) }.buttonStyle(.cloth(r.cloth ?? .teal)).accessibilityIdentifier("cook-this") }
                     }
                 }
-                .padding(.horizontal, Space.page).padding(.vertical, Space.s).background(Color.canvas)
+                .padding(.horizontal, Space.page).padding(.vertical, Space.s).pinned()
             }
         }
         .sheet(item: $changing) { m in MealSwap(planID: planID, mealID: m.id).environment(app) }
@@ -452,7 +454,7 @@ struct RecipeScreen: View {
 
     private func about(_ r: Recipe) -> String? {
         let parts = [r.nutrients["protein_g"].map { "\(Fmt.number($0.rounded())) g protein" }, r.nutrients["kcal"].map { "\(Fmt.number($0.rounded())) kcal" }].compactMap { $0 }
-        return parts.isEmpty ? nil : "About \(parts.joined(separator: " and ")) each"
+        return parts.isEmpty ? nil : "About \(parts.joined(separator: " and ")) each".tied
     }
     private func cook(_ r: Recipe) { do { cooking = .init(id: try app.store.cookThis(r.id)) } catch { problem = error.localizedDescription } }
 
@@ -576,7 +578,7 @@ struct MealSwap: View {
                 TextField("Or say what you fancy", text: $fancy).padding(.leading, Space.l).frame(minHeight: 52).onSubmit(say)
                 Button(action: say) { Image(systemName: "arrow.up").font(.icon(17, .bold)).foregroundStyle(.canvas).frame(width: 44, height: 44).background(Color.ink, in: .circle) }.buttonStyle(.plain).padding(Space.xs).accessibilityLabel("Send").disabled(fancy.isEmpty).opacity(fancy.isEmpty ? 0.35 : 1)
             }
-            .background(Color.surface, in: .capsule).padding(.horizontal, Space.l).padding(.vertical, Space.s).background(Color.canvas)
+            .background(Color.surface, in: .capsule).padding(.horizontal, Space.l).padding(.vertical, Space.s).pinned()
         }
     }
 
@@ -652,9 +654,9 @@ struct TodayMeal: View {
             Button { app.sheet = .meals(nil) } label: {
                 HStack {
                     VStack(alignment: .leading, spacing: Space.hair) {
-                        Text([m.label, m.label == nil ? p.standing(m) : p.standing(m).lowercasedFirst].compactMap { $0 }.joined(separator: ", ")).font(.ui(.subheadline)).foregroundStyle(.inkSoft)
+                        Text([m.label, m.label == nil ? p.standing(m) : p.standing(m).lowercasedFirst].compactMap { $0 }.joined(separator: ", ").tied).font(.ui(.subheadline)).foregroundStyle(.inkSoft)
                         Text(p.title(m)).display(23)
-                        if !old, let g = r?.nutrients["protein_g"] { Text("About \(Fmt.number(g.rounded())) g protein").font(.ui(.subheadline)).foregroundStyle(.inkSoft) }
+                        if !old, let g = r?.nutrients["protein_g"] { Text("About \(Fmt.number(g.rounded())) g protein".tied).font(.ui(.subheadline)).foregroundStyle(.inkSoft) }
                     }
                     .multilineTextAlignment(.leading)
                     Spacer(minLength: 0)

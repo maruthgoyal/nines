@@ -34,7 +34,7 @@ final class DrillTests: XCTestCase {
             }
             // The examples in the guide have to pass its own checks.
             var again = back
-            again.airborne = m.airborne
+            again.airborne = m.airborne; again.cycles = m.cycles
             XCTAssertEqual(DrillCheck(again).problems, [], m.id)
         }
     }
