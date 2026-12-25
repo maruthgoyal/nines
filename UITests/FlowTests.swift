@@ -902,10 +902,10 @@ final class FlowTests: XCTestCase {
     func testMealStatesOnToday() {
         meals("missed"); scroll(to: see(button("cook-tonight"))); snap("meals-missed")
         button("cook-tonight").tap(); see(text("Oven to")); button("Minimise").tap()
-        XCTAssertFalse(button("cook-tonight").appears(within: 2))
+        XCTAssertTrue(button("cook-tonight").goesAway(within: 2)); XCTAssertFalse(button("cook-tonight").appears(within: 1))
         meals("frozen", "today", ["-evening", "1"]); scroll(to: see(button("Moved it"))); snap("meals-frozen")
         button("Swap it").tap(); see(text("Have this instead")); button("Close").tap()
-        see(button("Moved it")).tap(); XCTAssertFalse(button("Moved it").appears(within: 2))
+        see(button("Moved it")).tap(); XCTAssertTrue(button("Moved it").goesAway(within: 2)); XCTAssertFalse(button("Moved it").appears(within: 1))
     }
 
     func testSwapARecipeAndTheGroceriesFollow() {
