@@ -293,24 +293,51 @@ struct MealsSheet: View {
 /// On the Plan tab, under the next seven days.
 struct MealsRow: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var type
+
+    /// At the top of Plan, as a card, so it doesn't look like one more day.
     var body: some View {
         if let p = app.store.mealPlan {
             NavigationLink { MealsScreen() } label: {
-                HStack(spacing: Space.l) {
-                    WeekCloth(plan: p, seam: 1.2, wobble: 1.5).frame(width: 74, height: 72)
-                    VStack(alignment: .leading, spacing: Space.hair) {
-                        Text("Meals").display(20)
-                        Text(p.checked(app.store.avoids).summary(in: p) ?? p.meals.first { $0.isWaiting && $0.day >= .today }.map { "Next: \(p.title($0).lowercasedFirst)" } ?? "All eaten").font(.ui(.subheadline)).foregroundStyle(.inkSoft)
-                    }
-                    .multilineTextAlignment(.leading)
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.right").font(.icon(14, .bold)).foregroundStyle(.inkSoft)
-                }
-                .padding(.trailing, Space.page).contentShape(.rect).accessibilityElement(children: .combine)
+                row(chevron: true, p.checked(app.store.avoids).summary(in: p) ?? p.meals.first { $0.isWaiting && $0.day >= .today }.map { "Next: \(p.title($0).label().lowercasedFirst)" } ?? "Nothing planned after today") {
+                    WeekCloth(plan: p, seam: 1.2, wobble: 1.5)
+                } end: { EmptyView() }
+                .contentShape(.rect).accessibilityElement(children: .combine)
             }
             .buttonStyle(.plain).accessibilityIdentifier("meals")
+        } else {
+            row("No plan yet") {
+                // Seven days with nothing sewn on yet.
+                VStack(spacing: 1.5) { ForEach([0..<2, 2..<5, 5..<7], id: \.self) { row in HStack(spacing: 1.5) { ForEach(row, id: \.self) { i in Rectangle().fill(Cloth.allCases[i % Cloth.allCases.count].open) } } } }.accessibilityHidden(true)
+            } end: {
+                Button("Plan them") { app.tab = .coach; app.coach.send("Can you plan my meals for the week?") }.buttonStyle(SolidButton(height: 44)).fixedSize().accessibilityIdentifier("plan-meals")
+            }
         }
     }
+
+    private func row(chevron: Bool = false, _ line: String, @ViewBuilder cloth: () -> some View, @ViewBuilder end: () -> some View) -> some View {
+        // At the largest sizes the words need the whole width.
+        let big = type >= .accessibility1
+        let layout = big ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.m)) : AnyLayout(HStackLayout(spacing: Space.m))
+        return layout {
+            HStack {
+                cloth().frame(width: 74, height: 72).clipShape(.rect(cornerRadius: 4))
+                if big, chevron { Spacer(); arrow }
+            }
+            HStack(spacing: Space.m) {
+                VStack(alignment: .leading, spacing: Space.hair) {
+                    Text("Meals").display(20)
+                    Text(line).font(.ui(.subheadline)).foregroundStyle(.inkSoft)
+                }
+                .multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                if !big { end(); if chevron { arrow } }
+            }
+            if big { end() }
+        }
+        .padding(Space.m).background(Color.surface, in: .corner(.card))
+    }
+    private var arrow: some View { Image(systemName: "chevron.right").font(.icon(14, .bold)).foregroundStyle(.inkSoft) }
 }
 
 extension Binding where Value == String? {

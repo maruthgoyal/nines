@@ -36,7 +36,7 @@ struct TodayView: View {
                 LatestTexts(day: today)
               }
                 TodayMeal().padding(.horizontal, Space.page)
-                if app.store.plan?.nutrition != nil || !app.store.foods(on: today).isEmpty { FoodCard(day: today).padding(.horizontal, Space.page) }
+                if app.store.plan?.nutrition != nil || app.store.mealPlan != nil || !app.store.foods(on: today).isEmpty { FoodCard(day: today).padding(.horizontal, Space.page) }
                 Yesterday(day: today.adding(-1))
             }
             .padding(.top, Space.xs).padding(.bottom, Space.xl)
@@ -125,7 +125,13 @@ private struct FoodCard: View {
     var body: some View {
         let foods = app.store.foods(on: day), totals = app.store.nutrients(on: day)
         VStack(alignment: .leading, spacing: Space.m) {
-            SectionTitle("Food")
+            HStack(alignment: .firstTextBaseline) {
+                SectionTitle("Food")
+                if let id = app.store.mealPlan?.id {
+                    Button { app.sheet = .meals(id) } label: { HStack(spacing: Space.xs) { Text("Meals"); Image(systemName: "chevron.right").font(.icon(12, .bold)) }.font(.ui(.subheadline, .semibold)).frame(minWidth: 44, minHeight: 44).contentShape(.rect) }
+                        .buttonStyle(.plain).accessibilityLabel("Meals").accessibilityHint("Opens the whole week").accessibilityIdentifier("today-meals")
+                }
+            }
             VStack(alignment: .leading, spacing: Space.l) {
                 if let targets = app.store.plan?.nutrition?.targets, !targets.isEmpty, !foods.isEmpty {
                     ForEach(targets.prefix(4)) { t in TargetBar(target: t, value: totals[t.key] ?? 0, parts: foods.map { $0.nutrients[t.key] ?? 0 }, cloth: app.store.commitments.first { $0.check?.metric == t.key && $0.isActive(on: day) }?.cloth) }
@@ -180,9 +186,9 @@ struct TargetBar: View {
         VStack(alignment: .leading, spacing: Space.s) {
             let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.hair)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
             layout {
-                Text(target.label).display(17, .bold)
+                Text(target.label.label(Limit.name)).display(17, .bold)
                 if !type.isAccessibilitySize { Spacer() }
-                Text("\(Fmt.number(value.rounded())) of \(range) \(target.unit)").font(.ui(.footnote)).foregroundStyle(.inkSoft).monospacedDigit()
+                Text("\(Fmt.number(value.rounded())) of \(range)\(target.unit.count <= Limit.value ? " \(target.unit)" : "")").font(.ui(.footnote)).foregroundStyle(.inkSoft).monospacedDigit()
             }
             GeometryReader { g in
                 Color.raised

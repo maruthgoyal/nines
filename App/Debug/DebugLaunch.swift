@@ -61,6 +61,10 @@ enum DebugLaunch {
         app.store.updateProfile { $0.committed = true; $0.toured = arg("tour") == "ask" ? nil : arg("tour") != "run" }
         if arg("tour") == "run" { app.startTour(); return }
         if let m = arg("meals") { await DemoMeals.fill(app.store, m) }
+        // `-long 1`: a plan written before the coach's text had limits.
+        if UserDefaults.standard.bool(forKey: "long") { LongText.fill(app.store) }
+        // `-changed 1`: the coach changed something this week, as long as its reason may be.
+        if UserDefaults.standard.bool(forKey: "changed") { app.store.changePlan(reason: "Moved your legs to Friday since Thursday's your late one.") { $0.summary += " " } }
         // `-avoid "nuts, dairy"`: an allergy they only mention once there's a plan.
         if let a = arg("avoid") { app.store.updateProfile { $0.avoid = Avoid.split([.init(name: a, allergy: true)]) } }
         guard let s = arg("screen") else { return }
