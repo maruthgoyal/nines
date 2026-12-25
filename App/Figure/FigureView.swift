@@ -24,7 +24,7 @@ struct FigureView: UIViewRepresentable {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    final class Holder { var scene: FigureScene?; var key = "" }
+    final class Holder { var scene: FigureScene?; var key = ""; var pool: String? }
     func makeCoordinator() -> Holder { Holder() }
 
     final class Canvas: SCNView {
@@ -50,9 +50,12 @@ struct FigureView: UIViewRepresentable {
     func updateUIView(_ v: Canvas, context: Context) {
         let held = context.coordinator, key = "\(movement.id)-\(cloth)-\(scheme)"
         if held.key != key, let skin = FigureScene.skin {
-            let s = FigureScene(movement: movement, look: FigureLook(cloth, dark: scheme == .dark), skin: skin, shot: shot)
+            let pool = "\(key)-\(shot)", old = (scene: held.scene, pool: held.pool)
+            let s = Figures.take(movement, pool) { FigureScene(movement: movement, look: FigureLook(cloth, dark: scheme == .dark), skin: skin, shot: shot) }
             let pov = held.scene?.movement.id == movement.id ? v.pointOfView?.simdTransform : nil
+            defer { if let o = old.scene, let p = old.pool { Figures.giveBack(o, p) } }
             held.scene = s
+            held.pool = pool
             held.key = key
             v.scene = s.scene
             v.delegate = s
@@ -95,6 +98,8 @@ struct FigureView: UIViewRepresentable {
         v.delegate = nil
         v.isPlaying = false
         v.scene = nil
+        if let s = coordinator.scene, let p = coordinator.pool { Figures.giveBack(s, p) }
+        coordinator.scene = nil
     }
 }
 
@@ -135,6 +140,36 @@ struct FigureStage: View {
     }
 }
 
+/// Keeps every figure that was made, and shows it again instead of making another.
+/// When a node goes away, SceneKit tells every renderer in the app at once, on whichever thread that happened to be, without
+/// waiting for one that's in the middle of drawing. The app crashed there: a view let go of an old figure while an outline was
+/// being drawn. So no figure ever goes away. They share the body's shape, which leaves little to keep.
+enum Figures {
+    nonisolated(unsafe) private static var idle: [String: [FigureScene]] = [:]
+    private static let lock = NSLock()
+
+    static func take(_ m: Movement, _ name: String, make: () -> FigureScene) -> FigureScene {
+        lock.lock()
+        // An exercise the coach makes again after everything was erased can have the name of an old one.
+        let i = idle[name]?.lastIndex { $0.movement.looksLike(m) }, had = i.flatMap { idle[name]?.remove(at: $0) }
+        lock.unlock()
+        had?.reset()
+        return had ?? make()
+    }
+
+    static func giveBack(_ s: FigureScene, _ name: String) {
+        s.onPosition = nil
+        lock.lock(); defer { lock.unlock() }
+        idle[name, default: []].append(s)
+    }
+}
+
+private extension Movement {
+    func looksLike(_ m: Movement) -> Bool {
+        view == m.view && props == m.props && cycles == m.cycles && through == m.through && keys.count == m.keys.count && zip(keys, m.keys).allSatisfy { $0.seconds == $1.seconds && $0.pose == $1.pose }
+    }
+}
+
 /// Draws 3D pictures off screen, one at a time.
 /// SceneKit sets itself up when it first draws, and crashed when two threads got there together. So one small picture
 /// is drawn first, and nothing else in 3D starts, on screen or off, until it's done.
@@ -142,13 +177,17 @@ enum Pictures {
     private static let queue = DispatchQueue(label: "pictures", qos: .userInitiated)
     /// Swift runs this once. Anyone else who asks meanwhile waits for it.
     private static let isSetUp: Bool = autoreleasepool {
-        guard let skin = FigureScene.skin, let gpu = MTLCreateSystemDefaultDevice(), let m = MovementLibrary.all.first else { return false }
-        let s = FigureScene(movement: m, look: FigureLook(stage: .zero), skin: skin), r = SCNRenderer(device: gpu)
+        guard let skin = FigureScene.skin, let r = renderer, let m = MovementLibrary.all.first else { return false }
+        let s = FigureScene(movement: m, look: FigureLook(stage: .zero), skin: skin)
+        Figures.giveBack(s, "first")
         r.scene = s.scene
         r.pointOfView = s.camera
         _ = r.snapshot(atTime: 0, with: CGSize(width: 64, height: 64), antialiasingMode: .multisampling4X)
         return true
     }
+
+    /// One for all of them, and only for the queue: it never goes away either.
+    static let renderer = MTLCreateSystemDefaultDevice().map { SCNRenderer(device: $0) }
 
     @discardableResult static func setUp() -> Bool { isSetUp }
     /// Ahead of time, so the first figure on screen doesn't have to wait. Only with the app in front: drawing isn't allowed behind.
@@ -188,10 +227,10 @@ struct FigureSilhouette: View {
     }
 
     private nonisolated static func draw(_ m: Movement) -> UIImage? {
-        guard let skin = FigureScene.skin, let gpu = MTLCreateSystemDefaultDevice() else { return nil }
-        let s = FigureScene(movement: m, look: FigureLook(stage: .zero), skin: skin, shot: .stage, detail: .shape)
+        guard let skin = FigureScene.skin, let r = Pictures.renderer else { return nil }
+        let name = "\(m.id)-shape", s = Figures.take(m, name) { FigureScene(movement: m, look: FigureLook(stage: .zero), skin: skin, shot: .stage, detail: .shape) }
+        defer { Figures.giveBack(s, name) }
         s.seek(Double(m.duration) * m.hardest)
-        let r = SCNRenderer(device: gpu)
         r.scene = s.scene
         r.pointOfView = s.camera
         let big = r.snapshot(atTime: 0, with: CGSize(width: 480, height: 480), antialiasingMode: .multisampling4X)

@@ -78,6 +78,14 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
         }
     }
 
+    /// As it was when it was made, for whoever shows it next.
+    func reset() {
+        playing = true; speed = 1; onPosition = nil; told = 0; last = nil
+        camera.camera?.fieldOfView = Self.angle
+        aim(CGSize(width: 1, height: 1))
+        seek(0)
+    }
+
     func seek(_ t: Double) { clock = t; apply(movement.pose(at: t)) }
 
     private func apply(_ pose: Pose) {
@@ -96,13 +104,27 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
 
     // MARK: Body
 
-    private func addBody(_ skin: Skin, _ look: FigureLook) {
-        let bind = Pose.bind.solve()
+    /// The body's shape is the same in every scene, so they share it.
+    private struct Shape { var size: Int, positions, normals, weights, joints: SCNGeometrySource, element: SCNGeometryElement }
+    nonisolated(unsafe) private static var shape: Shape?
+    private static let shapeLock = NSLock()
+
+    private static func shape(_ skin: Skin) -> Shape {
+        shapeLock.lock(); defer { shapeLock.unlock() }
+        if let shape, shape.size == skin.positions.count { return shape }
         func source<T>(_ a: [T], _ semantic: SCNGeometrySource.Semantic, _ n: Int, _ stride: Int, float: Bool = true, bytes: Int = 4) -> SCNGeometrySource {
             SCNGeometrySource(data: a.withUnsafeBytes { Data($0) }, semantic: semantic, vectorCount: a.count, usesFloatComponents: float, componentsPerVector: n, bytesPerComponent: bytes, dataOffset: 0, dataStride: stride)
         }
-        let element = SCNGeometryElement(indices: skin.indices, primitiveType: .triangles)
-        let g = SCNGeometry(sources: [source(skin.positions, .vertex, 3, 16), source(skin.normals, .normal, 3, 16)], elements: [element])
+        let made = Shape(size: skin.positions.count, positions: source(skin.positions, .vertex, 3, 16), normals: source(skin.normals, .normal, 3, 16),
+                         weights: source(skin.weights, .boneWeights, 4, 16), joints: source(skin.joints, .boneIndices, 4, 4, float: false, bytes: 1),
+                         element: SCNGeometryElement(indices: skin.indices, primitiveType: .triangles))
+        shape = made
+        return made
+    }
+
+    private func addBody(_ skin: Skin, _ look: FigureLook) {
+        let bind = Pose.bind.solve(), shape = Self.shape(skin)
+        let g = SCNGeometry(sources: [shape.positions, shape.normals], elements: [shape.element])
         let m = material(look.body, rough: Double(look.roughness))
         g.materials = [m]
 
@@ -110,8 +132,8 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
         boneNodes.forEach(scene.rootNode.addChildNode)
         let inverse = bind.bones.map { NSValue(scnMatrix4: SCNMatrix4($0.matrix.inverse)) }
         let skinner = SCNSkinner(baseGeometry: g, bones: boneNodes, boneInverseBindTransforms: inverse,
-                                 boneWeights: source(skin.weights, .boneWeights, 4, 16),
-                                 boneIndices: source(skin.joints, .boneIndices, 4, 4, float: false, bytes: 1))
+                                 boneWeights: shape.weights,
+                                 boneIndices: shape.joints)
         let body = SCNNode(geometry: g)
         body.skinner = skinner
         skinner.skeleton = scene.rootNode
@@ -428,9 +450,11 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
         scene.rootNode.addChildNode(n)
     }
 
+    private static let angle: CGFloat = 28
+
     private func addCamera() {
         let c = SCNCamera()
-        c.fieldOfView = 28
+        c.fieldOfView = Self.angle
         c.zNear = 0.05
         c.zFar = 40
         c.wantsHDR = false
@@ -530,12 +554,16 @@ private final class Joints {
     /// Draws the trails again for a view where one point is this many metres: dashes of 7 pt, gaps of 6.
     func dash(point: Float) {
         for side in sides {
-            side.trail.childNodes.forEach { $0.removeFromParentNode() }
-            for path in side.paths { dash(path, on: 7 * point, off: 6 * point, into: side.trail) }
+            // The bars that are there are moved, not replaced: see Figures.
+            let bars = side.paths.flatMap { dashes($0, on: 7 * point, off: 6 * point) }, had = side.trail.childNodes
+            for (i, b) in bars.enumerated() {
+                if i < had.count { place(had[i], b.0, b.1) } else { side.trail.addChildNode(bar(b.0, b.1, line * 0.9, faint ? 0.55 : 1)) }
+            }
+            for (i, n) in had.enumerated() { n.isHidden = i >= bars.count }
         }
     }
 
-    private func dash(_ path: [V3], on: Float, off: Float, into parent: SCNNode) {
+    private func dashes(_ path: [V3], on: Float, off: Float) -> [(V3, V3)] {
         // Out to the far end and no further: the way back is the same line.
         let end = path.indices.max { simd_distance(path[$0], path[0]) < simd_distance(path[$1], path[0]) }!, way = Array(path[...end])
         var far: [Float] = [0]
@@ -545,8 +573,8 @@ private final class Joints {
             return mix(way[i - 1], way[i], t: (d - far[i - 1]) / max(far[i] - far[i - 1], 1e-6))
         }
         // A last dash that would come out short is left off.
-        for start in stride(from: Float(0), through: max(0, far.last! - on), by: on + off) {
-            for k in 0..<3 { parent.addChildNode(bar(at(start + on * Float(k) / 3), at(start + on * Float(k + 1) / 3), line * 0.9, faint ? 0.55 : 1)) }
+        return stride(from: Float(0), through: max(0, far.last! - on), by: on + off).flatMap { start in
+            (0..<3).map { k in (at(start + on * Float(k) / 3), at(start + on * Float(k + 1) / 3)) }
         }
     }
 
