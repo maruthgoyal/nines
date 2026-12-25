@@ -4,6 +4,21 @@ import XCTest
 @testable import Coach
 
 final class PictureTests: XCTestCase {
+    /// Seen from behind the chair, the body comes and goes behind its back with every repetition.
+    func testWhatIsInTheWayDoesNotBlink() throws {
+        let skin = try XCTUnwrap(FigureScene.skin)
+        for id in ["supported-heel-raise", "pendulum", "supported-mini-squat", "wall-push-up"] {
+            var m = try XCTUnwrap(MovementLibrary.movement(id))
+            for view: Float in [0, 25, 180] {
+                m.view = view
+                let f = FigureScene(movement: m, look: FigureLook(.teal, dark: false), skin: skin, shot: .orbit)
+                var was = f.outlined, turns = 0
+                for i in 0...60 { f.seek(Double(m.duration) * Double(i) / 30); if f.outlined != was { turns += 1; was = f.outlined } }
+                XCTAssertLessThanOrEqual(turns, 1, "\(id) from \(view)")
+            }
+        }
+    }
+
     /// Two pictures drawn at the same moment could crash the app inside SceneKit, most easily the first two after it starts.
     func testManyPicturesAtOnce() async {
         let made = await withTaskGroup(of: Bool.self) { g in
