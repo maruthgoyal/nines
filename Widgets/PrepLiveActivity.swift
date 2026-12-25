@@ -12,7 +12,10 @@ struct PrepLiveActivity: Widget {
             let s = c.state.after(c.isStale)
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) { SmallCabin(cabin: s.cabin).frame(width: 38, height: 38).padding(.leading, Space.s) }
-                DynamicIslandExpandedRegion(.trailing) { if s.ringing == nil, let t = s.timers.first { Countdown(t: t, size: 26).frame(height: 38).padding(.trailing, Space.s) } }
+                DynamicIslandExpandedRegion(.trailing) { if s.ringing == nil, let t = s.timers.first {
+                    // The words below are the step they're on. This says what the time is for.
+                    VStack(alignment: .trailing, spacing: 0) { Countdown(t: t, size: 26, edge: .trailing); Text(t.name).font(.ui(.caption)).foregroundStyle(.white.opacity(0.7)).lineLimit(1).minimumScaleFactor(0.8) }.padding(.trailing, Space.s)
+                } }
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(spacing: Space.s) {
                         HStack(alignment: .firstTextBaseline) { Text(s.ringing?.name ?? s.title).display(18, .bold).layoutPriority(1); Spacer(minLength: 0); Text(s.ringing.map { $0.check ?? "Time's up" } ?? s.position).font(.ui(.subheadline)).foregroundStyle(.white.opacity(0.7)) }.lineLimit(1).minimumScaleFactor(0.7)
@@ -21,7 +24,7 @@ struct PrepLiveActivity: Widget {
                     .padding(.horizontal, Space.s).padding(.bottom, Space.xs)
                 }
             } compactLeading: { SmallCabin(cabin: s.cabin, seam: 1).frame(width: 22, height: 22) }
-            compactTrailing: { if s.ringing != nil { Image(systemName: "bell.fill") } else if let t = s.timers.first { Countdown(t: t, size: 14).frame(maxWidth: 48) } }
+            compactTrailing: { if s.ringing != nil { Image(systemName: "bell.fill") } else if let t = s.timers.first { Countdown(t: t, size: 14, edge: .trailing).frame(maxWidth: 48, alignment: .trailing) } }
             minimal: { SmallCabin(cabin: s.cabin, seam: 1).frame(width: 22, height: 22) }
         }
     }
@@ -65,8 +68,11 @@ struct PrepLiveActivity: Widget {
 
     private struct Countdown: View {
         let t: PrepActivityAttributes.ContentState.Timer, size: CGFloat
+        var edge = Alignment.leading
         var body: some View {
-            Text(timerInterval: min(t.start, t.end)...t.end, countsDown: true).display(size, .black).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6).frame(maxWidth: size * (t.end.timeIntervalSince(t.start) >= 3600 ? 3.6 : 2.7), alignment: .leading)
+            Text(timerInterval: min(t.start, t.end)...t.end, countsDown: true).display(size, .black).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+                // A running time fills whatever it's given, and its digits need telling where to stand in there.
+                .multilineTextAlignment(edge == .trailing ? .trailing : .leading).frame(maxWidth: size * (t.end.timeIntervalSince(t.start) >= 3600 ? 3.6 : 2.7), alignment: edge)
         }
     }
     private struct Done: View {

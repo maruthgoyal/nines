@@ -93,7 +93,7 @@ struct PlansView: View {
     }
 
     private func point(_ c: Cloth, _ text: String) -> some View {
-        HStack(spacing: Space.m) { Swatch(cloth: c, size: 30); Text(text).font(.ui(.headline)).fixedSize(horizontal: false, vertical: true) }
+        Patched { Swatch(cloth: c, size: 30) } words: { Text(text).font(.ui(.headline)).fixedSize(horizontal: false, vertical: true) }
     }
 
     private func option(_ id: String, _ cloth: Cloth, _ title: String, _ detail: String, _ price: String) -> some View {

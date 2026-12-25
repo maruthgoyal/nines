@@ -65,15 +65,15 @@ struct ProgressScreen: View {
         if let s = SlipPattern.find(e) {
             let day = Day.fullName(weekday: s.weekday)
             Button { app.tab = .coach; app.coach.send("\"\(s.title)\" keeps slipping on \(day)s. What would make \(day)s easier?") } label: {
-                HStack(spacing: Space.l) {
+                Patched(spacing: Space.l) {
                     Swatch(cloth: .teal, sewn: .missed, size: 46)
+                } words: {
                     VStack(alignment: .leading, spacing: Space.xs) {
                         Text(s.headline).display(19)
                         Text(s.detail).font(.ui(.subheadline)).foregroundStyle(.inkSoft)
                     }
-                    .multilineTextAlignment(.leading)
                 }
-                .card()
+                .frame(maxWidth: .infinity, alignment: .leading).card()
             }
             .buttonStyle(.plain).accessibilityHint("Asks your coach")
         }
@@ -84,12 +84,17 @@ struct ProgressScreen: View {
         return VStack(spacing: 0) {
             ForEach(rows, id: \.0.id) { c, r in
                 NavigationLink(value: c.id) {
-                    HStack(spacing: Space.m) {
+                    Patched {
                         Swatch(cloth: c.cloth ?? .teal)
-                        Text(c.title.label()).multilineTextAlignment(.leading)
-                        Spacer(minLength: Space.s)
-                        Text("\(Fmt.number(r.kept)) of \(r.due)").font(.ui(.subheadline)).foregroundStyle(.inkSoft)
-                        Text(Fmt.percent(r.rate!)).display(17).frame(minWidth: 52, alignment: .trailing)
+                    } words: {
+                        Ends {
+                            Text(c.title.label())
+                        } last: {
+                            HStack(spacing: Space.m) {
+                                Text("\(Fmt.number(r.kept)) of \(r.due)").font(.ui(.subheadline)).foregroundStyle(.inkSoft)
+                                Text(Fmt.percent(r.rate!)).display(17).frame(minWidth: 52, alignment: .trailing)
+                            }
+                        }
                     }
                     .monospacedDigit().frame(minHeight: 44).contentShape(.rect)
                 }
@@ -144,14 +149,16 @@ struct ProgressScreen: View {
                     ForEach(Array(done.enumerated()), id: \.element.id) { i, s in
                         if i > 0 { Divider().padding(.leading, Space.l) }
                         NavigationLink { SessionDetail(session: s) } label: {
-                            HStack(spacing: Space.m) {
+                            Patched {
                                 SmallCabin(cabin: s.cabin).frame(width: 44, height: 44)
-                                VStack(alignment: .leading, spacing: Space.hair) {
-                                    Text(s.title.label()).font(.ui(.headline))
-                                    Text(s.day.friendly).font(.ui(.subheadline)).foregroundStyle(.inkSoft)
-                                }
-                                Spacer()
-                                Text("\(s.doneCount) of \(s.totalCount) sets").font(.ui(.subheadline)).foregroundStyle(.inkSoft).monospacedDigit()
+                            } words: {
+                                Ends {
+                                    VStack(alignment: .leading, spacing: Space.hair) {
+                                        Text(s.title.label()).font(.ui(.headline))
+                                        Text(s.day.friendly).font(.ui(.subheadline)).foregroundStyle(.inkSoft)
+                                    }
+                                } last: { Text("\(s.doneCount) of \(s.totalCount) sets").font(.ui(.subheadline)).foregroundStyle(.inkSoft).monospacedDigit() }
+                            } end: {
                                 Image(systemName: "chevron.right").font(.ui(.footnote, .semibold)).foregroundStyle(.inkFaint)
                             }
                             .padding(Space.l).contentShape(.rect)
@@ -235,11 +242,10 @@ private struct QuiltGrid: View {
             if due.isEmpty { Text("Nothing was due.").foregroundStyle(.inkSoft) }
             ForEach(due) { d in
                 SolidMenu { LogMenu(commitment: d.commitment, day: day) } label: {
-                    HStack(spacing: Space.m) {
+                    Patched {
                         Swatch(cloth: d.cloth, sewn: Sewn(d.outcome))
-                        Text(d.commitment.title.label()).foregroundStyle(.ink).multilineTextAlignment(.leading)
-                        Spacer()
-                        Text(d.outcome.spoken).font(.ui(.subheadline)).foregroundStyle(.inkSoft)
+                    } words: {
+                        Ends { Text(d.commitment.title.label()).foregroundStyle(.ink) } last: { Text(d.outcome.spoken).font(.ui(.subheadline)).foregroundStyle(.inkSoft) }
                     }
                     .frame(minHeight: 44).contentShape(.rect)
                 }
@@ -338,12 +344,12 @@ private struct PromiseDetail: View {
                         ForEach(Array(past.enumerated()), id: \.element.id) { i, o in
                             if i > 0 { Divider().padding(.leading, 50) }
                             SolidMenu { LogMenu(commitment: c, day: o.day) } label: {
-                                HStack(spacing: Space.m) {
+                                Patched {
                                     Swatch(cloth: c.cloth ?? .teal, sewn: Sewn(o.outcome), size: 22)
-                                    Text(o.day.friendly).foregroundStyle(.ink)
-                                    Spacer()
-                                    Text(o.outcome.spoken).foregroundStyle(.inkSoft)
+                                } words: {
+                                    Ends { Text(o.day.friendly).foregroundStyle(.ink) } last: { Text(o.outcome.spoken).foregroundStyle(.inkSoft) }
                                 }
+                                .padding(.vertical, Space.s)
                                 .font(.ui(.subheadline)).padding(.horizontal, Space.l).frame(minHeight: 48).contentShape(.rect)
                             }
                             .buttonStyle(.plain)

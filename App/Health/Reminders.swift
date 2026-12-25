@@ -149,9 +149,18 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
     /// Whoever signs in next mustn't get the last one's texts in their chat.
     func clear() { center.removeAllDeliveredNotifications() }
 
+    /// Whether an alert on the Lock Screen is about the timer they're still on: it has run out, and they haven't moved on.
+    /// Up to a second early counts too, since iOS rings by its own clock.
+    static func keepsAlert(_ s: Session?, now: Date = .now) -> Bool {
+        guard let t = s?.timer, t.kind != .count, t.pausedRemaining == nil else { return false }
+        return t.endsAt.timeIntervalSince(now) <= 1
+    }
+
     /// Buzzes when a rest or hold ends while the phone is locked.
     func syncTimer(_ s: Session?) {
         inOrder(.timer) { [self] in
+            // One that rang for a rest or a hold that's behind them has nothing left to say.
+            if !Self.keepsAlert(s) { alerts.removeDelivered(["timer"]) }
             guard let s, let t = s.timer, t.kind != .count, t.pausedRemaining == nil, t.endsAt.timeIntervalSinceNow > 1 else { return alerts.removePending(["timer"]) }
             let c = UNMutableNotificationContent()
             c.title = t.kind == .rest ? "Rest's up" : "Time! Nice hold"

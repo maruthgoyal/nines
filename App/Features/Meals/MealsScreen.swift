@@ -12,19 +12,24 @@ struct MealsScreen: View {
     @State private var changing: PlannedMeal?
     @State private var problem: String?
     @State private var cooking: Cooking?
+    @State private var opened = false
 
     struct Cooking: Identifiable, Hashable { let id: String }
 
     private var plan: MealPlan? { id.map { i in app.store.mealPlans.first { $0.id == i } } ?? app.store.mealPlan }
 
     var body: some View {
-        ScrollView {
+        ScrollViewReader { scroll in ScrollView {
             VStack(alignment: .leading, spacing: Space.xl) {
                 if let p = plan { filled(p) } else { VStack(alignment: .leading, spacing: Space.l) { bar(nil); NoMealPlan() }.padding(.horizontal, Space.page) }
             }
-            .padding(.top, Space.s).padding(.bottom, Space.xxl)
+            .padding(.top, big ? 0 : Space.s).padding(.bottom, Space.xxl)
+        }
+        // Every day is on the page then, and the ones that are over come first.
+        .onAppear { if big, !opened, let p = plan { opened = true; if let d = Self.opensAt(p), d != p.days.first(where: { !p.meals(on: $0).isEmpty }) { scroll.scrollTo(d, anchor: .top) } } }
         }
         .onCanvas().toolbarVisibility(.hidden, for: .navigationBar)
+        .safeAreaInset(edge: .top, spacing: 0) { if big { leave.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Space.page).padding(.top, inSheet ? Space.l : 0).background(Color.canvas) } }
         .sheet(item: $changing) { m in if let p = plan { MealSwap(planID: p.id, mealID: m.id).environment(app) } }
         .fullScreenCover(item: $cooking) { PrepScreen(prepID: $0.id).environment(app) }
         .fades(plan?.state == .suggested).safeAreaInset(edge: .bottom, spacing: 0) {
@@ -38,9 +43,19 @@ struct MealsScreen: View {
         .underBar()
     }
 
+    /// Where the page starts when all the days are under each other: today, or the next day with something on it.
+    static func opensAt(_ p: MealPlan, today: Day = .today) -> Day? {
+        let days = p.days.filter { !p.meals(on: $0).isEmpty }
+        return days.first { $0 >= today } ?? days.last
+    }
+
+    /// At the largest sizes the page can open halfway down, so this stays in sight.
+    private var leave: some View { PageButton(inSheet ? "Close" : "Back", inSheet ? "xmark" : "chevron.left", edge: .leading) { dismiss() } }
+    private var big: Bool { type >= .accessibility1 }
+
     private func bar(_ p: MealPlan?) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            PageButton(inSheet ? "Close" : "Back", inSheet ? "xmark" : "chevron.left", edge: .leading) { dismiss() }
+            if !big { leave }
             ScreenTitle(title: p.map { $0.state == .active ? "Meals" : $0.title.label() } ?? "Meals") {
                 if p?.state == .active { Button("Change it") { app.sheet = nil; app.ask("Can you change my meals: ") }.buttonStyle(QuietButton(height: 46)).fixedSize() }
             }
@@ -60,7 +75,7 @@ struct MealsScreen: View {
         }
         if let problem { Text(problem).font(.ui(.subheadline, .medium)).padding(.horizontal, Space.page) }
         if type >= .accessibility1 {
-            ForEach(p.days, id: \.self) { d in if !p.meals(on: d).isEmpty { list(p, d, check) } }
+            ForEach(p.days, id: \.self) { d in if !p.meals(on: d).isEmpty { list(p, d, check).id(d) } }
         } else {
             week(p, chosen)
             list(p, chosen, check)
@@ -181,11 +196,12 @@ struct MealsScreen: View {
                     ForEach(Array(p.recipes.enumerated()), id: \.element.id) { i, r in
                         if i > 0 { Divider().padding(.leading, Space.l) }
                         NavigationLink { RecipeScreen(planID: p.id, recipeID: r.id) } label: {
-                            HStack(spacing: Space.m) {
-                                Text(r.title.label()).font(.ui(.body, .semibold)).multilineTextAlignment(.leading)
-                                Spacer(minLength: Space.s)
-                                HStack(spacing: 3) { ForEach(p.meals.filter { $0.recipeID == r.id }.prefix(7)) { MealSwatch(plan: p, meal: $0, size: 18) } }
-                                Image(systemName: "chevron.right").font(.icon(13, .bold)).foregroundStyle(.inkSoft)
+                            let name = Text(r.title.label()).font(.ui(.body, .semibold)).multilineTextAlignment(.leading)
+                            let days = HStack(spacing: 3) { ForEach(p.meals.filter { $0.recipeID == r.id }.prefix(7)) { MealSwatch(plan: p, meal: $0, size: 18) } }
+                            let arrow = Image(systemName: "chevron.right").font(.icon(13, .bold)).foregroundStyle(.inkSoft)
+                            Group {
+                                if type.isAccessibilitySize { Patched { days } words: { name } end: { arrow }.padding(.vertical, Space.m) }
+                                else { HStack(spacing: Space.m) { name; Spacer(minLength: Space.s); days; arrow } }
                             }
                             .padding(.horizontal, Space.l).frame(minHeight: 60).contentShape(.rect)
                         }
@@ -218,8 +234,9 @@ struct MealRow: View {
         .padding(.horizontal, Space.m).padding(.vertical, Space.m).accessibilityElement(children: .contain)
     }
     private var words: some View {
-        HStack(spacing: Space.m) {
+        Patched {
             MealSwatch(plan: plan, meal: meal)
+        } words: {
             VStack(alignment: .leading, spacing: 1) {
                 if let l = meal.label { Text(l.label()).font(.ui(.footnote)).foregroundStyle(.inkSoft) }
                 Text(meal.state == .open ? "Open" : plan.title(meal).label()).display(18, .bold)
@@ -527,15 +544,15 @@ struct MealSwap: View {
             VStack(alignment: .leading, spacing: Space.l) {
                 ScreenTitle(title: name(m)) { CloseButton() }
                 if m.state != .open {
-                    HStack(spacing: Space.m) {
+                    Patched {
                         MealSwatch(plan: p, meal: m)
+                    } words: {
                         VStack(alignment: .leading, spacing: Space.hair) {
                             Text(p.title(m).label()).display(20)
                             Text(p.standing(m) + (m.place == .fridge && !p.isTooOld(m) ? p.lastDay(m).map { ", eat by \($0.date.formatted(.dateTime.weekday(.wide)))" } ?? "" : "")).font(.ui(.subheadline)).foregroundStyle(.inkSoft)
                         }
-                        Spacer(minLength: 0)
                     }
-                    .card(Space.m).accessibilityElement(children: .combine)
+                    .frame(maxWidth: .infinity, alignment: .leading).card(Space.m).accessibilityElement(children: .combine)
                 }
                 if !ideas.isEmpty {
                     SectionTitle("Have this instead").padding(.top, Space.s)

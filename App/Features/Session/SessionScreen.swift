@@ -180,29 +180,29 @@ private struct StepView: View {
 
     // MARK: Large text
 
-    /// Reps, weight, Missed and Done stay on the screen whatever the size. What gives way for them, in order: the figure,
-    /// the cue and last time, the name's size, the drawing of the bar, and last the row with the coach. What moved is
-    /// under the buttons, a scroll away.
+    /// Reps, weight, Missed and Done stay on the screen whatever the size. What gives way for them, in order: the figure's
+    /// height, the figure, the cue and last time, the name's size, the drawing of the bar, and last the row with the coach.
+    /// What moved is under the buttons, a scroll away.
     private var large: some View {
         GeometryReader { g in
             let inset = g.safeAreaInsets.top, all = g.size.height + inset
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     ViewThatFits(in: .vertical) {
-                        screenful(0, inset); screenful(1, inset); screenful(2, inset); screenful(3, inset); screenful(4, inset); screenful(5, inset)
-                        // Only a very long name on the smallest phone. The buttons still stay.
-                        VStack(spacing: 0) { ScrollView { top(5, inset); words(5) }; bottom(5) }.preference(key: Given.self, value: 5)
+                        screenful(0, inset); screenful(1, inset); screenful(2, inset); screenful(3, inset); screenful(4, inset); screenful(5, inset); screenful(6, inset)
+                        // Only a very long name or target on the smallest phone. The buttons still stay, on a solid ground.
+                        VStack(spacing: 0) { ScrollView { top(6, inset); words(6) }.scrollBounceBehavior(.basedOnSize).fades(height: 12); bottom(6).background(Color.canvas) }.preference(key: Given.self, value: 6)
                     }
                     .frame(height: all, alignment: .top)
                     VStack(alignment: .leading, spacing: Space.l) {
-                        if given >= 2 {
+                        if given >= 3 {
                             if let hint = step.hint { Text(hint) }
                             if let last = lastTime { Text(last).monospacedDigit() }
                             askHowLoaded
                         }
-                        if given >= 5, !app.handsFree.isOn { VoiceRow { } }
+                        if given >= 6, !app.handsFree.isOn { VoiceRow { } }
                     }
-                    .foregroundStyle(.inkSoft).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Space.page).padding(.vertical, given >= 2 ? Space.l : 0)
+                    .foregroundStyle(.inkSoft).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Space.page).padding(.vertical, given >= 3 ? Space.l : 0)
                 }
             }
             .scrollBounceBehavior(.basedOnSize).ignoresSafeArea(edges: .top)
@@ -221,31 +221,32 @@ private struct StepView: View {
     }
 
     @ViewBuilder private func top(_ n: Int, _ inset: CGFloat) -> some View {
-        if n > 0, loading != nil {
+        if n > 1 {
             HStack(alignment: .top) { Minimise(ink: cloth.ink, run: minimise); Spacer(); CabinTile(session: session, on: cloth, open: showAll) }
                 .padding(.horizontal, Space.s).padding(.top, inset + Space.xs).background(cloth.floor)
+            versions
         } else {
             // With versions under it, 100 points of it go between the buttons in the corners.
-            let least: CGFloat = VersionRow.isNeeded(step.exercise) ? (n == 0 ? 250 : 200) : n == 0 ? 190 : step.countsUp ? 120 : 150
+            let least: CGFloat = VersionRow.isNeeded(step.exercise) ? (n == 0 ? 250 : 200) : n == 0 ? 190 : 120
             picture(top: 28).frame(minHeight: least, idealHeight: least, maxHeight: .infinity)
         }
-        band(drawing: n < 4)
+        band(drawing: n < 5)
     }
 
     private func words(_ n: Int) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Button { app.sheet = .movement(demo?.id ?? step.exercise.name) } label: { name(n).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect) }
                 .buttonStyle(.plain).accessibilityAddTraits(.isHeader).accessibilityHint("Shows how it's done").accessibilityIdentifier("exercise-name")
-            Text((n < 2 ? line : place).tied).foregroundStyle(.inkSoft).fixedSize(horizontal: false, vertical: true).padding(.top, Space.xs)
-            target.padding(.vertical, n < 2 ? 22 : Space.s)
-            if n < 2 { askHowLoaded }
+            Text((n < 3 ? line : place).tied).foregroundStyle(.inkSoft).fixedSize(horizontal: false, vertical: true).padding(.top, Space.xs)
+            target.padding(.vertical, n < 3 ? 22 : Space.s)
+            if n < 3 { askHowLoaded }
         }
-        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Space.page).padding(.top, n < 2 ? Space.xl : Space.m)
+        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Space.page).padding(.top, n < 3 ? Space.xl : Space.m)
     }
 
     @ViewBuilder private func name(_ n: Int) -> some View {
         let text = Text(step.exercise.name.label()).display(34)
-        if n < 3 { text.fixedSize(horizontal: false, vertical: true) } else {
+        if n < 4 { text.fixedSize(horizontal: false, vertical: true) } else {
             let least = min(1, 28 / nameSize)
             ViewThatFits(in: .horizontal) {
                 ForEach([1, 0.9, 0.8, 0.7, 0.6, 0.5].filter { $0 > least } + [least], id: \.self) { k in Text(step.exercise.name.label()).display(34 * k).lineLimit(1).fixedSize() }
@@ -258,7 +259,7 @@ private struct StepView: View {
         VStack(spacing: Space.s) {
             buttons
             if step.countsUp { alreadyDid.frame(maxWidth: .infinity) }
-            if n < 5 || app.handsFree.isOn { VoiceRow { if n < 2, let last = lastTime { Text(last.tied).font(.ui(.subheadline)).foregroundStyle(.inkSoft).monospacedDigit() } } }
+            if n < 6 || app.handsFree.isOn { VoiceRow { if n < 3, let last = lastTime { Text(last.tied).font(.ui(.subheadline)).foregroundStyle(.inkSoft).monospacedDigit() } } }
         }
         .padding(.horizontal, Space.page).padding(.bottom, Space.s)
     }
@@ -324,12 +325,16 @@ private struct StepView: View {
             VStack(spacing: 0) {
                 figure(top: top)
                 // On the floor in front of the figure, so it never covers its feet.
-                if VersionRow.isNeeded(step.exercise) {
-                    VersionRow(exercise: step.exercise, ink: cloth.ink, on: cloth.isDeep ? Cloth.pink.ink : .white).padding(.bottom, Space.m).padding(.top, Space.xs).background(cloth.floor)
-                }
+                versions
             }
             HStack(alignment: .top) { Minimise(ink: cloth.ink, run: minimise); Spacer(); CabinTile(session: session, on: cloth, open: showAll) }
                 .padding(.horizontal, Space.s).safeAreaPadding(.top, 58)
+        }
+    }
+
+    @ViewBuilder private var versions: some View {
+        if VersionRow.isNeeded(step.exercise) {
+            VersionRow(exercise: step.exercise, ink: cloth.ink, on: cloth.isDeep ? Cloth.pink.ink : .white).padding(.bottom, Space.m).padding(.top, Space.xs).background(cloth.floor)
         }
     }
 
@@ -730,7 +735,7 @@ private struct SessionList: View {
                                 if let n = b.note, n.count > Limit.line { Folded(n, Limit.line) }
                                 ForEach(b.exercises) { e in
                                     VStack(alignment: .leading, spacing: Space.s) {
-                                        HStack(spacing: Space.s) { Swatch(cloth: cloths[e.id] ?? .teal, size: 20); Text(e.name.label()).font(.ui(.headline)) }
+                                        Patched(spacing: Space.s) { Swatch(cloth: cloths[e.id] ?? .teal, size: 20) } words: { Text(e.name.label()).font(.ui(.headline)) }
                                         WholeName(e.name)
                                         if let c = e.cue, c.count > Limit.line { Folded(c, Limit.line) }
                                         FlowLayout { ForEach(e.sets) { chip($0, cloths[e.id] ?? .teal, $0.id == now) } }

@@ -142,10 +142,11 @@ struct PracticeRun: View {
         VStack(spacing: 0) {
             ForEach(pieces) { p in
                 let lit = isLit(p)
-                HStack(spacing: Space.m) {
+                Patched {
                     Swatch(cloth: p.cloth, sewn: Sewn(p.outcome), size: 44)
+                } words: {
                     VStack(alignment: .leading) { Text(title(p)).display(18, .bold); Text(p.outcome.spoken).font(.ui(.footnote)).foregroundStyle(.inkSoft) }
-                    Spacer(minLength: 0)
+                } end: {
                     if step == .cant, lit, !tapped { CornerButton(kind: .cant, name: p.commitment.title, lit: true, height: 52) { tap(p.id, .honestMiss) }.accessibilityLabel(spoken("Can't: \(p.commitment.title)")).accessibilityFocused($focused).accessibilityIdentifier("tour-cant") }
                 }
                 .padding(.horizontal, Space.page).padding(.vertical, Space.m).opacity(lit ? 1 : 0.32)

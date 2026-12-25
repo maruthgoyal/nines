@@ -341,14 +341,13 @@ private struct DayRow: View {
         let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.s)) : AnyLayout(HStackLayout(spacing: Space.m))
         layout {
             Button(action: act.tap) {
-                HStack(spacing: Space.m) {
+                Patched {
                     Swatch(cloth: piece.cloth, sewn: Sewn(piece.outcome), size: 44)
+                } words: {
                     VStack(alignment: .leading, spacing: Space.hair) {
                         Text(act.workout?.title ?? piece.commitment.title).display(18, .bold)
                         Text(app.said(piece, on: day).tied).font(.ui(.footnote)).foregroundStyle(.inkSoft)
                     }
-                    .multilineTextAlignment(.leading)
-                    Spacer(minLength: 0)
                 }
                 .contentShape(.rect)
             }
@@ -358,7 +357,6 @@ private struct DayRow: View {
                     HStack(spacing: Space.m) { buttons(act) }
                     VStack(alignment: .leading, spacing: Space.s) { buttons(act) }
                 }
-                .padding(.leading, 44 + Space.m)
             } else { corner(act) }
         }
         .foregroundStyle(.ink).padding(.horizontal, Space.page).padding(.vertical, Space.m)

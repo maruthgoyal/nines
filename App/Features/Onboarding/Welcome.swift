@@ -104,6 +104,7 @@ struct SampleQuilt: View {
 /// The philosophy in one interactive screen: same plan, different reliability.
 private struct Idea: View {
     var next: () -> Void
+    @Environment(\.dynamicTypeSize) private var type
     @State private var rate = 0.6
 
     private var kept: Int { Int((156 * rate).rounded()) }
@@ -146,7 +147,8 @@ private struct Idea: View {
     }
 
     private func point(_ sewn: Sewn, _ title: String, _ detail: String) -> some View {
-        HStack(alignment: .top, spacing: Space.m) {
+        let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.s)) : AnyLayout(HStackLayout(alignment: .top, spacing: Space.m))
+        return layout {
             Swatch(cloth: .teal, sewn: sewn, size: 30)
             VStack(alignment: .leading, spacing: Space.hair) {
                 Text(title).font(.ui(.headline))

@@ -57,14 +57,15 @@ struct PlanReveal: View {
                 VStack(alignment: .leading, spacing: Space.m) {
                     SectionTitle("What you're promising")
                     ForEach(Array(promises.enumerated()), id: \.element.id) { i, c in
-                        HStack(spacing: Space.l) {
+                        Patched(spacing: Space.l) {
                             Swatch(cloth: c.cloth ?? .teal, size: 40)
+                        } words: {
                             VStack(alignment: .leading, spacing: Space.hair) {
                                 Text(c.title.label()).font(.ui(.headline))
                                 Text([c.phases.last { $0.schedule != nil }?.schedule?.label, c.detail?.glance(Limit.line)].compactMap { $0 }.joined(separator: ". ")).font(.ui(.subheadline)).foregroundStyle(.inkSoft)
                             }
                         }
-                        .card()
+                        .frame(maxWidth: .infinity, alignment: .leading).card()
                         .opacity(i < shown ? 1 : 0).offset(y: i < shown ? 0 : 16)
                     }
                 }

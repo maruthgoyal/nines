@@ -145,7 +145,8 @@ struct PromisePage: View {
             VStack(alignment: .leading, spacing: Space.xl) {
                 VStack(alignment: .leading, spacing: 0) {
                     BackButton { dismiss() }
-                    HStack(alignment: .firstTextBaseline, spacing: Space.m) {
+                    let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.s)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Space.m))
+                    layout {
                         Swatch(cloth: c.cloth ?? .teal, sewn: .kept, size: 26).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
                         Text(title.label()).display(32).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader).accessibilityIdentifier("promise-title")
                     }

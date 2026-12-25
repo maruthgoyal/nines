@@ -75,6 +75,28 @@ final class ReminderTests: XCTestCase {
         reminders.sync([]); await reminders.settle(); XCTAssertTrue(center.booked.isEmpty)
     }
 
+    /// "Rest's up" goes once they've moved on, and never while it's about the rest they're on.
+    func testAnOldRestAlertGoesAway() async {
+        var s = Session(workout: Workout(id: "w", title: "W", blocks: [Block(title: "Main", role: "main", exercises: [Exercise(name: "Squat", sets: [WorkSet(reps: 5), WorkSet(reps: 5), WorkSet(seconds: 40)])])]))
+        func left(after change: (inout Session) -> Void) async -> Bool {
+            center.shown = ["timer", "checkin-a", "prep-a"]
+            change(&s); reminders.syncTimer(s); await reminders.settle()
+            XCTAssertTrue(center.shown.isSuperset(of: ["checkin-a", "prep-a"]), "Only its own alert")
+            return center.shown.contains("timer")
+        }
+        s.startRest(seconds: 90); s.timer?.endsAt = .now.addingTimeInterval(-5)
+        var stays = await left { _ in }; XCTAssertTrue(stays, "It has just rung, and they're still resting")
+        stays = await left { $0.adjust($0.current!.id, reps: 6) }; XCTAssertTrue(stays, "Changing a number isn't moving on")
+        let over = s
+        stays = await left { $0.timer = nil }; XCTAssertFalse(stays, "Skipped")
+        s = over
+        stays = await left { $0.mark($0.current!.id, .done); $0.startRest(seconds: 60) }; XCTAssertFalse(stays, "The set is done and the next rest runs")
+        XCTAssertNotNil(center.booked["timer"], "The new rest still rings")
+        stays = await left { $0.mark($0.current!.id, .done); $0.timer = nil; $0.startHold() }; XCTAssertFalse(stays, "The next set has started")
+        center.shown = ["timer"]; reminders.syncTimer(nil); await reminders.settle()
+        XCTAssertEqual(center.shown, [], "The workout is over")
+    }
+
     func testRestTimersComeAndGoInOrder() async {
         var s = Session(workout: Workout(id: "w", title: "W", blocks: [Block(title: "Main", role: "main", exercises: [Exercise(name: "Squat", sets: [WorkSet(reps: 5), WorkSet(reps: 5)])])]))
         s.startRest(seconds: 90); reminders.syncTimer(s); s.timer = nil; reminders.syncTimer(s); await reminders.settle()

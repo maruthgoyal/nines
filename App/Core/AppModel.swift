@@ -231,6 +231,7 @@ final class AppModel {
         handsFree.app = self
         handsFree.onMic = { [weak self] in if let s = self?.store.activeSession { self?.syncActivity(s) } }
         syncActivity(store.activeSession)
+        reminders.syncTimer(store.activeSession)
         if let s = store.activeSession { drills.prepare(s) }
     }
 

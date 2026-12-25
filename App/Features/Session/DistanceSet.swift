@@ -151,8 +151,9 @@ struct HowFarView: View {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: Space.xs) {
                     Button(action: back) { Image(systemName: "chevron.down").font(.icon(20, .bold)).frame(width: 48, height: 48).contentShape(.rect) }.buttonStyle(.plain).accessibilityLabel("Close").padding(.leading, -Space.m)
-                    Text(step.exercise.name.label()).display(34).lineLimit(2).minimumScaleFactor(0.6)
-                    if !isLate, let t = step.set.actualSeconds { Text("Done in \(Fmt.clock(t))") }
+                    // The question under it needs the room more at the largest sizes.
+                    Text(step.exercise.name.label()).display(34, most: big ? 40 : .infinity).lineLimit(big ? 1 : 2).minimumScaleFactor(0.6)
+                    if !isLate, let t = step.set.actualSeconds { Text("Done in \(Fmt.clock(t))").lineLimit(big ? 1 : nil).minimumScaleFactor(0.6) }
                 }
                 Spacer(minLength: Space.m)
                 SmallCabin(cabin: cabin, on: cloth).frame(width: 52, height: 52).padding(Space.xs).background(Color.surface, in: .corner(.button)).accessibilityHidden(true)
@@ -167,8 +168,8 @@ struct HowFarView: View {
 
     private var sheet: some View {
         ScrollView {
-            VStack(spacing: Space.xl) {
-                Text(hasDistance ? "How far did you go?" : "How long was it?").display(28).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader)
+            VStack(spacing: big ? Space.m : Space.xl) {
+                Text(hasDistance ? "How far did you go?" : "How long was it?").display(28, most: big ? 34 : .infinity).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader)
                 if !hasDistance { time }
                 if hasDistance || mayAdd {
                     VStack(spacing: big ? Space.xs : Space.xl) {
@@ -196,10 +197,10 @@ struct HowFarView: View {
                 }
                 if hasDistance { time }
             }
-            .padding(.horizontal, Space.page).padding(.vertical, Space.xl)
+            .padding(.horizontal, Space.page).padding(.vertical, big ? Space.l : Space.xl)
         }
         .scrollBounceBehavior(.basedOnSize).scrollDismissesKeyboard(.interactively)
-        .fades().safeAreaInset(edge: .bottom, spacing: 0) {
+        .fades(height: 12).safeAreaInset(edge: .bottom, spacing: 0) {
             Button("Save") { save(meters > 0 ? meters : nil) }.buttonStyle(.cloth(cloth)).disabled(hasDistance ? meters <= 0 : seconds <= 0).padding(.horizontal, Space.page).padding(.vertical, Space.s).pinned().accessibilityIdentifier("save-effort")
         }
         .foregroundStyle(Color.ink)

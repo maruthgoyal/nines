@@ -113,13 +113,14 @@ struct PlanView: View {
             SectionTitle("Workouts")
             ForEach(w) { w in
                 NavigationLink(value: w) {
-                    HStack(spacing: Space.m) {
+                    Patched {
                         SmallCabin(cabin: Session(workout: w).cabin).frame(width: 48, height: 48)
+                    } words: {
                         VStack(alignment: .leading, spacing: Space.xs) {
                             Text(w.title.label()).font(.ui(.headline))
                             Text(w.outline.tied).font(.ui(.subheadline)).foregroundStyle(.inkSoft)
                         }
-                        Spacer()
+                    } end: {
                         Image(systemName: "chevron.right").font(.ui(.subheadline, .semibold)).foregroundStyle(.inkFaint)
                     }
                     .card()

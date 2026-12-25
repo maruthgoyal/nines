@@ -174,6 +174,29 @@ struct Ends<First: View, Last: View>: View {
     }
 }
 
+/// A patch of cloth beside the words it goes with, or above them once they're large enough to need the whole width.
+/// `end` is a chevron or the like: last in the row, or level with the patch.
+struct Patched<Patch: View, Words: View, End: View>: View {
+    var spacing: CGFloat = Space.m
+    @ViewBuilder var patch: Patch
+    @ViewBuilder var words: Words
+    @ViewBuilder var end: End
+    @Environment(\.dynamicTypeSize) private var type
+    var body: some View {
+        if type.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: Space.s) {
+                HStack(spacing: Space.m) { patch; Spacer(minLength: 0); end }
+                words.multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+            }
+        } else {
+            HStack(spacing: spacing) { patch; words.multilineTextAlignment(.leading); Spacer(minLength: 0); end }
+        }
+    }
+}
+extension Patched where End == EmptyView {
+    init(spacing: CGFloat = Space.m, @ViewBuilder patch: () -> Patch, @ViewBuilder words: () -> Words) { self.init(spacing: spacing, patch: patch, words: words) { EmptyView() } }
+}
+
 /// Two buttons next to each other, or one above the other once the words are too big for half a row.
 struct Pair<Content: View>: View {
     @ViewBuilder var content: Content
