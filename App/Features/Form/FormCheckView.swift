@@ -74,7 +74,7 @@ struct FormCheckView: View {
                 .card()
                 if UIImagePickerController.isSourceTypeAvailable(.camera) { Button("Film a set") { camera = true }.buttonStyle(.primary) }
                 PhotosPicker(selection: $picked, matching: .videos) { Text("Pick a video") }.buttonStyle(.quiet)
-                Text("Joints are found on your phone. If you ask your coach, up to 12 still frames go to Anthropic, not the video.").font(.ui(.footnote)).foregroundStyle(.inkSoft).padding(.horizontal, Space.xs)
+                Text("Joints are found on your phone. If you ask your coach, up to 12 still frames go to Anthropic through our server, which keeps none of them. The video stays here.").font(.ui(.footnote)).foregroundStyle(.inkSoft).padding(.horizontal, Space.xs)
             }
         }
     }

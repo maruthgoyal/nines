@@ -492,7 +492,7 @@ private struct LinkCard: View {
                     busy = true
                     Task { problem = await app.connectHealth(); busy = false; if problem == nil { app.coach.send("Connected Apple Health") } }
                 }
-                Text("Includes anything that syncs to Health, like Whoop, Oura, Garmin or your scale. Summaries your coach reads are sent to Anthropic.").font(.ui(.caption)).foregroundStyle(.inkSoft).padding(.horizontal, Space.xs)
+                Text("Includes anything that syncs to Health, like Whoop, Oura, Garmin or your scale. Summaries your coach reads go to Anthropic through our server, which keeps none of them.").font(.ui(.caption)).foregroundStyle(.inkSoft).padding(.horizontal, Space.xs)
             }
         case "sport":
             connection("heart.fill", "Distance and heart rate", "Allow", done: app.store.prefs.askedForSport == true) {
