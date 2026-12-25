@@ -120,7 +120,7 @@ Without it, a test purchase only gets as much coach as the free trial.
 ## App Store review
 
 - Remove `testFlightInternalTestingOnly` from `Config/ExportOptions.plist`.
-- `Tools/release.sh` only sends `main`, so give this version its own repository first.
+- `Tools/release.sh` sends the branch that's checked out. Give this version its own repository before others work on it.
 - App Privacy answers match `App/Resources/PrivacyInfo.xcprivacy`: email, user ID, health, fitness, photos, other
   content and purchases, linked to the person; crash data, not linked. No tracking.
 - Reviewers use the sandbox. A sandbox purchase gives trial-sized coach time unless `FRIENDS_UNTIL` is set, so it can't be used to run up a bill.

@@ -11,7 +11,7 @@ Everything runs on the Mac mini, with Apple's own tools and XcodeGen. GitHub onl
 | `Tools/release.sh` | Every test, unless they already passed here on this code, then a signed build goes to TestFlight |
 
 Each run makes its own simulator, with this Mac's newest iOS, and deletes it afterwards.
-A release is only made from the newest commit on GitHub's `main`, with nothing uncommitted, and a failed
+A release is only made from the newest commit on GitHub, on the branch that's checked out, with nothing uncommitted, and a failed
 test stops it. The build number is the date and time in UTC, so it always goes up, and each version sent
 is tagged `testflight-<build>`. Raise `MARKETING_VERSION` in `project.yml` for a new version.
 
