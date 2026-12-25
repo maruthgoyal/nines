@@ -59,7 +59,7 @@ struct DrillContact: Equatable {
 extension DrillCheck {
     /// The poses' own faults, and where they don't match what's said about the floor.
     static func problems(_ d: Drill, _ m: Movement) -> [String] {
-        DrillCheck(m).problems + contact(m, DrillContact.claims(touching: d.touching ?? [], clear: d.clear ?? [], steps: m.steps)) + arms(m)
+        (d.gear ?? []).compactMap(\.problem) + DrillCheck(m).problems + contact(m, DrillContact.claims(touching: d.touching ?? [], clear: d.clear ?? [], steps: m.steps)) + arms(m)
     }
 
     /// How straight each elbow is, 180 being a straight line.
@@ -89,7 +89,10 @@ extension DrillCheck {
         guard !stops.isEmpty else { return [] }
         let solved = stops.map { ($0, m.keys[$0].pose, m.keys[$0].pose.solve()) }
         return claims.compactMap { c in
-            let all = solved.map { i, p, s in (key: i, gaps: DrillContact.gaps(c.part, p, s, over: check.under).filter { c.side == nil || $0.side == c.side }.map(\.gap)) }
+            let all = solved.map { i, p, s in (key: i, gaps: DrillContact.gaps(c.part, p, s, over: check.under).filter { c.side == nil || $0.side == c.side }.map { g in
+                // Hands rest on a wall or a rail too.
+                c.part == .hands ? min(g.gap, check.beside(g.side > 0 ? p.handL.at : p.handR.at, 0.036, p, s)) : g.gap
+            }) }
             let name = (c.side.map { $0 > 0 ? "left " : "right " } ?? "") + c.part.rawValue.replacingOccurrences(of: "_", with: " ")
             func cm(_ x: Float) -> String { "\(max(1, Int((x * 100).rounded()))) cm" }
             if c.touches {

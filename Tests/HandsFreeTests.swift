@@ -164,8 +164,8 @@ import XCTest
     func testTheMicrophoneCanBeLetGoOffTheMainThread() async {
         for _ in 0..<20 {
             var ears: PhoneEars? = PhoneEars()
-            nonisolated(unsafe) let box = ears!
-            weak var gone = ears
+            let box = ears!
+            weak let gone = ears
             ears = nil
             await withCheckedContinuation { c in DispatchQueue.global().async { withExtendedLifetime(box) {}; c.resume() } }
             _ = gone
