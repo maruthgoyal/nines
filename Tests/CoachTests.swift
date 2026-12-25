@@ -740,6 +740,32 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(script.requests[0]["messages"], script.requests[1]["messages"])
     }
 
+    func testALongThreadStartsFreshAfterABreakAndKeepsWhatMatters() async throws {
+        let now = Date.now, ago = { (m: Double) in now.addingTimeInterval(-m * 60) }
+        XCTAssertFalse(CoachEngine.startsFresh(tokens: 60_000, last: ago(4), now: now), "still loaded")
+        XCTAssertTrue(CoachEngine.startsFresh(tokens: 60_000, last: ago(6), now: now))
+        XCTAssertFalse(CoachEngine.startsFresh(tokens: 40_000, last: ago(600), now: now), "short enough to load again")
+        XCTAssertTrue(CoachEngine.startsFresh(tokens: 160_000, last: now, now: now))
+        XCTAssertTrue(CoachEngine.startsFresh(tokens: 60_000, last: nil, now: now), "saved by an older version")
+
+        let (store, coach, script) = try make([.success(.init(content: [text("Noted.")], stopReason: "end_turn", inputTokens: 60_000))])
+        coach.send("my left knee is bad"); await coach.settle()
+        store.updateProfile { $0.facts = [.init(text: "Allergic to peanuts")] }
+        coach.send("still there?"); await coach.settle()
+        XCTAssertEqual(script.requests.last?["messages"]?.array?.count, 3, "no break, so it carries on")
+
+        // The same thread, but the last answer was a while ago.
+        var saved = try XCTUnwrap(store.records.one(.thread, as: JSON.self))
+        saved["tokens"] = 60_000; saved["last"] = nil
+        store.records.put(.thread, key: "current", saved)
+        store.appendChat(ChatMessage(role: .coach, text: "Which day?", question: .init(options: ["Monday", "Friday"], answered: true)))
+        let (later, next) = reopen(store)
+        later.send("the second one"); await later.settle()
+        let sent = try XCTUnwrap(next.requests.first?["messages"]?.array)
+        XCTAssertEqual(sent.count, 1)
+        for kept in ["my left knee is bad", "Allergic to peanuts", "Which day? [choices: Monday / Friday]", "the second one"] { XCTAssertTrue(sent[0].text.contains(kept), kept) }
+    }
+
     /// The app closing is a new engine on the same store.
     private func reopen(_ store: Store, _ r: [Result<ModelReply, Error>] = []) -> (CoachEngine, Script) {
         let s = Script(r)

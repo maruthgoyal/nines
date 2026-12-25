@@ -32,6 +32,16 @@ final class CoachEngine {
 
     /// Past this many tokens the next turn starts a fresh thread, carried over by memory and a recap.
     static let rolloverTokens = 150_000
+    /// After a break Claude has to load the whole thread again at full price, so a long one starts fresh sooner.
+    static let tokensAfterBreak = 50_000
+    /// How long Claude keeps a thread loaded.
+    static let breakLength: TimeInterval = 5 * 60
+    /// How many of the latest messages come along to a fresh thread.
+    static let recapped = 60
+
+    static func startsFresh(tokens: Int, last: Date?, now: Date = .now) -> Bool {
+        tokens > rolloverTokens || (tokens > tokensAfterBreak && abs(now.timeIntervalSince(last ?? .distantPast)) > breakLength)
+    }
 
     private struct Thread: Codable {
         var id = newID()
@@ -39,6 +49,8 @@ final class CoachEngine {
         var fingerprint: String
         var container: String?
         var tokens = 0
+        /// When the coach last answered in it.
+        var last: Date?
     }
     struct WireRow: Codable { var thread: String; var index: Int; var message: JSON }
 
@@ -199,7 +211,7 @@ final class CoachEngine {
     }
 
     private func absorbQueue() throws {
-        if thread.tokens > Self.rolloverTokens { newThread() }
+        if Self.startsFresh(tokens: thread.tokens, last: thread.last) { newThread() }
         let turns = queue
         queue.removeAll()
         append(["role": "user", "content": .array(content(for: turns, recap: wire.isEmpty))])
@@ -214,9 +226,9 @@ final class CoachEngine {
         var preface = "<app_snapshot>\n\(Snapshot(store: store).brief)\n</app_snapshot>"
         if recap {
             // The current message is already in the chat, so leave it out of the recap.
-            let said = store.chat.filter { $0.role == .user || $0.role == .coach }.dropLast(turns.filter { !$0.isEvent }.count).suffix(30)
+            let said = store.chat.filter { $0.role == .user || $0.role == .coach }.dropLast(turns.filter { !$0.isEvent }.count).suffix(Self.recapped)
             if !said.isEmpty {
-                preface += "\n<earlier_chat>\n" + said.map { "\($0.role == .user ? "Them" : "You"): \($0.text.isEmpty ? "(attachment or card)" : $0.text)" }.joined(separator: "\n") + "\n</earlier_chat>"
+                preface += "\n<earlier_chat>\n" + said.map(Self.recap).joined(separator: "\n") + "\n</earlier_chat>"
             }
         }
         blocks.append(["type": "text", "text": .string(preface)])
@@ -226,6 +238,12 @@ final class CoachEngine {
             if !text.isEmpty { blocks.append(["type": "text", "text": .string(text)]) }
         }
         return blocks
+    }
+
+    private static func recap(_ m: ChatMessage) -> String {
+        var line = "\(m.role == .user ? "Them" : "You"): \(m.text.isEmpty ? "(attachment or card)" : String(m.text.prefix(2000)))"
+        if let q = m.question, !q.options.isEmpty { line += " [choices: \(q.options.joined(separator: " / "))]" }
+        return line
     }
 
     /// Files are stored once on disk and referenced in the transcript, then filled in when sending.
@@ -312,6 +330,7 @@ final class CoachEngine {
             replies += 1
             if let c = reply.containerID { thread.container = c }
             thread.tokens = reply.inputTokens
+            thread.last = .now
             saveThread()
 
             switch reply.stopReason {
