@@ -36,6 +36,9 @@ final class RecordStore {
     private(set) var unread: Set<String> = []
     @ObservationIgnored private var unfetched: Set<String> = []
     @ObservationIgnored private var aside: Set<String> = []
+    /// Told after anything they'd notice was saved or removed.
+    @ObservationIgnored var onChange: (() -> Void)?
+    private func tell(_ kind: Kind) { if ![.wire, .thread, .queue, .drill, .unreadable].contains(kind) { onChange?() } }
 
     /// `name` nil keeps everything in memory (tests).
     init(name: String?) throws {
@@ -70,6 +73,7 @@ final class RecordStore {
     }
 
     func put<T: Encodable>(_ kind: Kind, key: String, order: Double = 0, _ value: T) {
+        defer { tell(kind) }
         do {
             let data = try JSON.encoder.encode(value)
             if let r = try fetch(kind, key: key) {
@@ -92,6 +96,7 @@ final class RecordStore {
         setAside(r)
         context.delete(r)
         save()
+        tell(kind)
     }
 
     func deleteAll(_ kind: Kind) {

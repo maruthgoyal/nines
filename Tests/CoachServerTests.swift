@@ -28,14 +28,15 @@ final class CoachServerTests: XCTestCase {
         #"{"type":"message_stop"}"#,
     ].map { "data: \($0)\n\n" }.joined())
 
-    private var paths: [String] { Net.asked.map { $0.url!.host()! + $0.url!.path() } }
+    /// Leaves out the question for a token, which goes along on the side.
+    private var paths: [String] { Net.asked.map { $0.url!.host()! + $0.url!.path() }.filter { !$0.hasSuffix("/nines/token") } }
     private let ready = "mini.example.ts.net/ready", viaMac = "mini.example.ts.net/v1/messages", direct = "api.anthropic.com/v1/messages"
 
-    private func client(key: String?) -> ClaudeClient {
+    private func client(key: String?, pass: Keychain.Pass? = nil) -> ClaudeClient {
         Net.asked = []
         let c = URLSessionConfiguration.ephemeral
         c.protocolClasses = [Net.self]
-        return ClaudeClient(key: { key }, server: CoachServer(address: { URL(string: "https://mini.example.ts.net") }), session: URLSession(configuration: c))
+        return ClaudeClient(key: { key }, server: CoachServer(address: { URL(string: "https://mini.example.ts.net") }, loadPass: { pass }), session: URLSession(configuration: c))
     }
 
     /// The Mac answers `/ready` and then a message like this; Claude itself always answers.
@@ -63,7 +64,7 @@ final class CoachServerTests: XCTestCase {
         let c = client(key: "phone-key")
         _ = try await c.send([:]) { _ in }
         XCTAssertEqual(paths, [ready, direct])
-        XCTAssertEqual(Net.asked.last?.value(forHTTPHeaderField: "x-api-key"), "phone-key")
+        XCTAssertEqual(Net.asked.last { $0.url!.path() == "/v1/messages" }?.value(forHTTPHeaderField: "x-api-key"), "phone-key")
         _ = try await c.send([:]) { _ in }
         XCTAssertEqual(paths, [ready, direct, direct])
         XCTAssertEqual(c.server?.record, .init(answered: 0, tried: 1))
@@ -102,6 +103,93 @@ final class CoachServerTests: XCTestCase {
         XCTAssertEqual(e as? ClaudeError, .http(status: 400, type: "invalid_request_error", message: "Your credit balance is too low"))
         XCTAssertEqual(paths, [ready, viaMac])
         XCTAssertEqual(c.server?.record, .init(answered: 1, tried: 1))
+    }
+
+    private var bearers: [String?] { Net.asked.filter { $0.url!.path() == "/v1/messages" }.map { $0.value(forHTTPHeaderField: "authorization") } }
+
+    func testATokenGoesStraightToClaude() async throws {
+        mac(ready: .init(error: .timedOut))
+        _ = try await client(key: nil, pass: .init(token: "short", expires: .now + 3600)).send([:]) { _ in }
+        XCTAssertEqual(paths, [direct])
+        XCTAssertEqual(bearers, ["Bearer short"])
+    }
+
+    func testARefusedOrOldTokenGoesThroughTheMac() async throws {
+        let hello = hello
+        Net.answer = { r in r.url!.path() == "/ready" ? .init(status: 204) : r.value(forHTTPHeaderField: "authorization") != nil ? .init(status: 401, headers: ["request-id": "r"]) : r.url!.path() == "/nines/token" ? .init(status: 503) : hello }
+        let c = client(key: nil, pass: .init(token: "revoked", expires: .now + 3600))
+        _ = try await c.send([:]) { _ in }
+        XCTAssertEqual(paths, [direct, ready, viaMac])
+        XCTAssertNil(c.server?.pass)
+        mac()
+        _ = try await client(key: nil, pass: .init(token: "old", expires: .now + 60)).send([:]) { _ in }
+        XCTAssertEqual(paths, [ready, viaMac])
+    }
+
+    func testRenewsATokenFromTheMac() async throws {
+        Net.answer = { _ in .init(headers: ["x-nines-server": "ok"], body: #"{"token":"new","expires":"2099-01-01T00:00:00Z"}"#) }
+        let c = client(key: nil), server = try XCTUnwrap(c.server)
+        await server.renewPass(c.session); await server.renewPass(c.session)
+        XCTAssertEqual(server.pass, "new")
+        XCTAssertEqual(Net.asked.count, 1, "Not again for a while")
+    }
+
+    // MARK: What the Mac gets, for texting first
+
+    @MainActor private func link(_ store: Store) -> MacLink {
+        Net.asked = []
+        let c = URLSessionConfiguration.ephemeral
+        c.protocolClasses = [Net.self]
+        let name = "mac-link-test", d = UserDefaults(suiteName: name)!
+        d.removePersistentDomain(forName: name)
+        let l = MacLink(server: CoachServer(address: { URL(string: "https://mini.example.ts.net") }), session: URLSession(configuration: c), saved: d)
+        l.store = { store }
+        return l
+    }
+
+    @MainActor func testSendsHowThingsStandAndTakesTexts() async throws {
+        let store = Store(records: try RecordStore(name: nil))
+        store.updateProfile { $0.name = "Sam"; $0.onboarded = true }
+        _ = await Toolbox(store: store, services: ToolServices(open: { _ in })).call("set_plan", DemoData.plan)
+        store.appendChat(ChatMessage(role: .user, text: "Knee's sore"))
+        store.saveCheckIn(CheckIn(at: .now + 3600, message: "Shoes on"))
+        Net.answer = { r in r.url!.path() == "/nines/phone" ? .init(headers: ["x-nines-server": "ok"], body: #"{"push":true,"tokens":false,"texts":[{"id":"mac1","at":"2026-12-20T09:00:00Z","text":"Hey","note":"Shorten it"}]}"#) : .init(status: 503) }
+        let l = link(store)
+        var got: [MacLink.Text] = []
+        l.onTexts = { got += $0 }
+        await l.send(); await l.send()
+        XCTAssertEqual(got.map(\.text), ["Hey"])
+        XCTAssertEqual(got.first?.note, "Shorten it")
+        XCTAssertTrue(l.isLookingAfterThem)
+        XCTAssertEqual(Net.asked.filter { $0.httpMethod == "PUT" }.count, 1, "Nothing changed the second time")
+
+        let letter = MacLink.letter(store, used: .now, token: "ab", have: ["x"]), text = try XCTUnwrap(letter["context"]?.string)
+        for s in ["Sam", "Knee's sore", "Shoes on", "The coming week", "Due today"] { XCTAssertTrue(text.contains(s), s) }
+        XCTAssertFalse(text.contains("Now:"))
+        XCTAssertEqual(letter["wanted"]?.bool, false, "Notifications are off")
+        XCTAssertEqual(letter["push"]?["sandbox"]?.bool, true)
+        XCTAssertFalse(letter.text.contains("sk-ant"))
+    }
+
+    @MainActor func testSendsNothingFromTheDemoOrBeforeSetup() async throws {
+        for (demo, ready) in [(true, true), (false, false)] {
+            let store = Store(records: try RecordStore(name: nil), isDemo: demo)
+            store.updateProfile { $0.onboarded = ready }
+            Net.answer = { _ in .init(status: 200) }
+            await link(store).send()
+            XCTAssertTrue(Net.asked.allSatisfy { $0.httpMethod != "PUT" })
+        }
+    }
+
+    @MainActor func testATextGoesWhereItBelongsInTheChat() throws {
+        let store = Store(records: try RecordStore(name: nil))
+        let start = Date.now
+        store.appendChat(ChatMessage(role: .user, text: "one", at: start - 100))
+        store.appendChat(ChatMessage(role: .user, text: "three", at: start))
+        store.insertChat(ChatMessage(id: "mac1", role: .coach, text: "two", at: start - 50, fromMac: true))
+        XCTAssertEqual(store.chat.map(\.text), ["one", "two", "three"])
+        XCTAssertEqual(Store(records: store.records).chat.map(\.text), ["one", "two", "three"])
+        XCTAssertTrue(Snapshot(store: store).brief.contains("Texts you sent them while the app was closed"))
     }
 
     func testOnlyTakesTailscaleNames() {

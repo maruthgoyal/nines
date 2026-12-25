@@ -1,8 +1,9 @@
 import Foundation
 
-/// The small server on your Mac that keeps the Claude key (see docs/SERVER.md). The coach itself still runs here.
+/// The small server on your Mac that keeps the Claude key (see docs/SERVER.md). The coach you chat with still runs here.
+/// What the Mac needs to text first is MacLink's job.
 final class CoachServer: @unchecked Sendable {
-    static let shared = CoachServer(address: { CoachServer.host.flatMap { URL(string: "https://\($0)") } }, saved: .standard)
+    static let shared = CoachServer(address: { CoachServer.host.flatMap { URL(string: "https://\($0)") } }, saved: .standard, loadPass: { Keychain.pass }, storePass: { Keychain.pass = $0 })
 
     enum Problem: Error, Equatable {
         case offline, unreachable, notAllowed, noKey, badKey, cantReachClaude
@@ -30,8 +31,12 @@ final class CoachServer: @unchecked Sendable {
     private let lock = NSLock()
     private var restingUntil = Date.distantPast
     private var counts = Record()
+    private let loadPass: @Sendable () -> Keychain.Pass?, storePass: @Sendable (Keychain.Pass?) -> Void
+    private var held: Keychain.Pass??
+    private var askedForPass = Date.distantPast
 
-    init(address: @escaping @Sendable () -> URL?, saved: UserDefaults? = nil) {
+    init(address: @escaping @Sendable () -> URL?, saved: UserDefaults? = nil, loadPass: @escaping @Sendable () -> Keychain.Pass? = { nil }, storePass: @escaping @Sendable (Keychain.Pass?) -> Void = { _ in }) {
+        self.loadPass = loadPass; self.storePass = storePass
         self.address = address
         self.saved = saved
         counts = Record(answered: saved?.integer(forKey: Self.answeredKey) ?? 0, tried: saved?.integer(forKey: Self.triedKey) ?? 0)
@@ -117,8 +122,42 @@ final class CoachServer: @unchecked Sendable {
         }
     }
 
+    // MARK: Short-lived tokens
+
+    /// Lets this phone ask Claude directly, also while the Mac can't be reached. Nil once there's too little left for a long answer.
+    var pass: String? {
+        lock.withLock {
+            if held == nil { held = .some(loadPass()) }
+            guard let p = held ?? nil, p.expires.timeIntervalSinceNow > 300 else { return nil }
+            return p.token
+        }
+    }
+    func keep(_ p: Keychain.Pass?) { lock.withLock { held = .some(p); storePass(p) } }
+    /// Claude turned it down.
+    func dropPass(_ token: String) { lock.withLock { if (held ?? nil)?.token == token { held = .some(nil); storePass(nil); askedForPass = .distantPast } } }
+
+    /// Gets a new one while the Mac is in reach, at most every ten minutes. The Mac hands back the same one until a quarter of it is used.
+    func renewPass(_ session: URLSession) async {
+        guard let address = address(), lock.withLock({
+            guard askedForPass.timeIntervalSinceNow < -600 else { return false }
+            askedForPass = .now
+            return true
+        }) else { return }
+        var r = URLRequest(url: address.appending(path: "nines/token"))
+        r.httpMethod = "POST"
+        r.timeoutInterval = 20
+        guard let (d, response) = try? await session.data(for: r), let http = response as? HTTPURLResponse else { return }
+        // Tokens were taken away on the Mac. What's here runs out by itself.
+        guard http.statusCode == 200, http.value(forHTTPHeaderField: "x-nines-server") == "ok", let j = try? JSON(parsing: d), let t = j["token"]?.string, let e = j["expires"]?.string.flatMap(Dates.parse) else { return }
+        // Not if they stopped using this Mac in the meantime.
+        if self.address() == address { keep(.init(token: t, expires: e)) }
+    }
+
     private func reset() {
         lock.withLock {
+            held = .some(nil)
+            storePass(nil)
+            askedForPass = .distantPast
             restingUntil = .distantPast
             counts = Record()
             saved?.removeObject(forKey: Self.triedKey)

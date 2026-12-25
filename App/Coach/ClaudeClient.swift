@@ -85,6 +85,7 @@ struct ClaudeClient: ModelClient {
         let key = key().flatMap { $0.isEmpty ? nil : $0 }
         let address = server?.address()
         guard key != nil || address != nil else { throw ClaudeError.noKey }
+        if let server { Task { [session] in await server.renewPass(session) } }
         var http = URLRequest(url: URL(string: "https://api.anthropic.com/v1/messages")!)
         http.httpMethod = "POST"
         http.setValue("application/json", forHTTPHeaderField: "content-type")
@@ -92,8 +93,26 @@ struct ClaudeClient: ModelClient {
         http.setValue(Self.betas, forHTTPHeaderField: "anthropic-beta")
         http.httpBody = request.data
 
-        var attempt = 0
+        var attempt = 0, refused = false
         while true {
+            // With a token from the Mac there's nothing in between.
+            if !refused, let server, let pass = server.pass {
+                var straight = http
+                straight.setValue("Bearer \(pass)", forHTTPHeaderField: "authorization")
+                do {
+                    return try await stream(straight, onUpdate: onUpdate)
+                } catch ClaudeError.http(let status, _, _) where status == 401 || status == 403 {
+                    server.dropPass(pass)
+                    refused = true
+                    continue
+                } catch let e as ClaudeError where e.isRetryable && attempt < 2 {
+                    attempt += 1
+                } catch let e as URLError where Self.passing.contains(e.code) && attempt < 2 {
+                    attempt += 1
+                }
+                try await pause(attempt)
+                continue
+            }
             var problem: CoachServer.Problem?
             if let server, let address, key == nil || !server.isResting {
                 problem = try await server.check(address, session)
@@ -130,12 +149,15 @@ struct ClaudeClient: ModelClient {
                 return try await stream(http, onUpdate: onUpdate)
             } catch let e as ClaudeError where e.isRetryable && attempt < 2 {
                 attempt += 1
-            } catch let e as URLError where [.networkConnectionLost, .timedOut, .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed, .secureConnectionFailed].contains(e.code) && attempt < 2 {
+            } catch let e as URLError where Self.passing.contains(e.code) && attempt < 2 {
                 attempt += 1
             }
             try await pause(attempt)
         }
     }
+
+    /// Worth another try.
+    private static let passing: Set<URLError.Code> = [.networkConnectionLost, .timedOut, .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed, .secureConnectionFailed]
 
     private func pause(_ attempt: Int) async throws { try await Task.sleep(for: .seconds(pow(2, Double(attempt)) + .random(in: 0...0.5))) }
 
@@ -146,7 +168,7 @@ struct ClaudeClient: ModelClient {
         let (bytes, response) = try await session.bytes(for: http)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 else {
-            if http.value(forHTTPHeaderField: "x-api-key") == nil, let p = CoachServer.problem(in: response) { throw ServerTrouble(problem: p) }
+            if http.url?.host() != "api.anthropic.com", let p = CoachServer.problem(in: response) { throw ServerTrouble(problem: p) }
             var body = Data()
             for try await b in bytes { body.append(b); if body.count > 20_000 { break } }
             let error = (try? JSON(parsing: body))?["error"]

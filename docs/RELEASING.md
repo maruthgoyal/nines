@@ -18,7 +18,7 @@ is tagged `testflight-<build>`. Raise `MARKETING_VERSION` in `project.yml` for a
 ## Setup, once
 
 1. A paid Apple Developer Program membership.
-2. The app ID and its widget's ID registered with Apple, with HealthKit turned on for the app,
+2. The app ID and its widget's ID registered with Apple, with HealthKit and Push Notifications turned on for the app,
    and an app record in App Store Connect that uses the app ID.
 3. On the Mac: Xcode 27.2 or a later 27 with its iOS simulator, and XcodeGen.
 4. An App Store Connect key, so releases never need the screen or a password: in App Store Connect >

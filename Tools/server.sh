@@ -1,9 +1,13 @@
 #!/bin/bash
-# Runs the server that holds the Claude key on this Mac, for the app on your phone, over Tailscale.
-#   Tools/server.sh install      builds it, asks for the key, starts it at login and shares it on your tailnet
-#   Tools/server.sh status       whether it's running and reachable
-#   Tools/server.sh set-key      changes the key
-#   Tools/server.sh uninstall    stops it and removes everything, the key too
+# Runs the coach's server on this Mac, for the app on your phone, over Tailscale.
+#   Tools/server.sh install              builds it, asks for the Claude key, starts it at login and shares it on your tailnet. Also updates it
+#   Tools/server.sh status               whether it's running and reachable, and what's set up
+#   Tools/server.sh set-push FILE.p8     lets it text you with the app closed, with a push key from Apple
+#   Tools/server.sh set-tokens           gives out short-lived Claude tokens instead of using a key
+#   Tools/server.sh set-key              changes the Claude key
+#   Tools/server.sh rehearse             shows what it would text you right now, without sending it
+#   Tools/server.sh test-push            sends a test text to your phone
+#   Tools/server.sh uninstall            stops it and removes everything it kept
 set -euo pipefail
 cd "$(dirname "$0")/.."
 stop() { echo "$1" >&2; exit 1; }
@@ -39,10 +43,10 @@ case "${1:-}" in
     echo "Building."
     swift build --package-path Server --configuration release --quiet
     mkdir -p "$folder" "$(dirname "$agent")"
-    running && launchctl bootout "gui/$UID/$label"
+    rm -f "$program"   # macOS remembers a signature by file, and stops a program that was changed in place
     cp "$(swift build --package-path Server --configuration release --show-bin-path)/nines-server" "$program"
-    # The keychain only hands the key to the exact program that saved it, so a new build asks for it again.
-    "$program" set-key
+    # What it keeps can be read by the next version too, so this only asks the first time.
+    "$program" set-key --keep
     rm -f "$agent"
     plutil -create xml1 "$agent"
     plutil -insert Label -string "$label" "$agent"
@@ -50,6 +54,8 @@ case "${1:-}" in
     for a in "$program" run --login "$login" --host "$host" --port "$port"; do plutil -insert ProgramArguments -string "$a" -append "$agent"; done
     plutil -insert RunAtLoad -bool true "$agent"
     plutil -insert KeepAlive -bool true "$agent"
+    # The old one answers until here. Stopping takes a moment, and starting before it's gone fails.
+    if running; then launchctl bootout "gui/$UID/$label"; for _ in 1 2 3 4 5 6 7 8 9 10; do running || break; sleep 1; done; fi
     launchctl bootstrap "gui/$UID" "$agent"
     "$tailscale" serve --bg "http://127.0.0.1:$port"
     for _ in 1 2 3 4 5 6; do code=$(ready); [ "$code" = 204 ] && break; sleep 5; done
@@ -61,19 +67,31 @@ case "${1:-}" in
     running && echo "The server is running." || echo "The server isn't running."
     shared && echo "Tailscale is sharing it as $host." || echo "Tailscale isn't sharing it."
     code=$(ready); [ "$code" = 204 ] && echo "It answers and has a key." || echo "It answered $code instead of 204."
+    [ ! -x "$program" ] || "$program" status
     ;;
-  set-key)
+  set-key | set-push | set-tokens)
     [ -x "$program" ] || stop "Run Tools/server.sh install first."
-    "$program" set-key
-    running && launchctl kickstart -k "gui/$UID/$label"
+    case "$1" in
+      set-key) "$program" set-key ;;
+      set-tokens) network; "$program" set-tokens --host "$host" ;;
+      set-push)
+        [ $# = 2 ] || stop "Give it the file from Apple: Tools/server.sh set-push ~/Downloads/AuthKey_XXXXXXXXXX.p8"
+        team=$(sed -nE 's/^ *DEVELOPMENT_TEAM *= *([A-Z0-9]{10}).*/\1/p' Config/Local.xcconfig 2> /dev/null || true)
+        "$program" set-push "$2" ${team:+--team "$team"} ;;
+    esac
+    if running; then launchctl kickstart -k "gui/$UID/$label"; fi
+    ;;
+  rehearse | test-push)
+    [ -x "$program" ] || stop "Run Tools/server.sh install first."
+    "$program" "$1"
     ;;
   uninstall)
     running && launchctl bootout "gui/$UID/$label"
     [ -x "$tailscale" ] && shared && "$tailscale" serve --https=443 off
-    [ -x "$program" ] && "$program" forget-key
+    [ -x "$program" ] && "$program" forget
     rm -f "$agent" "$program"
     [ ! -d "$folder" ] || rmdir "$folder"
     echo "It's gone from this Mac."
     ;;
-  *) sed -n '2,6s/^# \{0,1\}//p' "$0"; exit 1 ;;
+  *) sed -n '2,10s/^# \{0,1\}//p' "$0"; exit 1 ;;
 esac

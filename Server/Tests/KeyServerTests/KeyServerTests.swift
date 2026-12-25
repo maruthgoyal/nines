@@ -1,3 +1,4 @@
+import CryptoKit
 import XCTest
 @testable import KeyServer
 
@@ -30,12 +31,6 @@ final class KeyServerTests: XCTestCase {
     private func send(_ r: URLRequest) async throws -> (Data, HTTPURLResponse) {
         let (d, r) = try await URLSession(configuration: .ephemeral).data(for: r)
         return (d, r as! HTTPURLResponse)
-    }
-
-    private final class Box<T>: @unchecked Sendable {
-        private let lock = NSLock(); private var v: T
-        init(_ v: T) { self.v = v }
-        var value: T { get { lock.withLock { v } } set { lock.withLock { v = newValue } } }
     }
 
     func testAddsTheKeyAndPassesOnOnlyWhatClaudeNeeds() async throws {
@@ -127,6 +122,41 @@ final class KeyServerTests: XCTestCase {
             XCTAssertEqual(response.statusCode, 503)
             XCTAssertEqual(response.value(forHTTPHeaderField: KeyServer.ownAnswer), "no-key")
         }
+    }
+
+    func testTheAppsOwnRequests() async throws {
+        let signer = P256.Signing.PrivateKey(), seen = Box<[HTTPRequest]>([])
+        let claude = try await serve { r, reply in
+            seen.change { $0.append(r) }
+            if r.path == "/v1/oauth/token" { return reply.answer(200, [:], Data(#"{"access_token":"short","expires_in":3600}"#.utf8)) }
+            reply.answer(401, ["request-id": "r"])
+        }
+        let passes = Passes(.init(rule: "r", organization: "o", issuer: "i", noteSeconds: 3600), signer: .init(publicKey: signer.publicKey) { try signer.signature(for: $0).rawRepresentation }, upstream: claude)
+        let k = KeyServer(access: Access(logins: ["sam@example.com"], host: host), upstream: claude, key: { nil }, passes: passes)
+        let disk = Box<Data?>(nil)
+        k.watch = Watch(load: { disk.value }, save: { disk.value = $0 }, claude: k, push: nil)
+        let server = try await serve { k.handle($0, $1) }
+
+        let (token, _) = try await send(request(server, "nines/token"))
+        XCTAssertEqual((try JSONSerialization.jsonObject(with: token) as? [String: Any])?["token"] as? String, "short")
+        // One Claude turns down isn't used again.
+        _ = try await send(request(server)); try await Task.sleep(for: .milliseconds(200)); _ = try await send(request(server))
+        XCTAssertEqual(seen.value.filter { $0.path == "/v1/messages" }.map { $0.headers["authorization"] }, ["Bearer short", "Bearer short"])
+        XCTAssertEqual(seen.value.filter { $0.path == "/v1/oauth/token" }.count, 2)
+
+        let phone = Data(#"{"used":"2026-12-20T09:00:00Z","zone":"UTC","wanted":true,"model":"m","effort":"low","version":"v","system":"s","context":"c","busy":false,"have":[]}"#.utf8)
+        let (d, r) = try await send(request(server, "nines/phone", "PUT", body: phone))
+        XCTAssertEqual(r.statusCode, 200)
+        XCTAssertEqual((try JSONSerialization.jsonObject(with: d) as? [String: Any])?["push"] as? Bool, false)
+        XCTAssertNotNil(disk.value)
+        let (_, bad) = try await send(request(server, "nines/phone", "PUT", body: Data("{}".utf8)))
+        XCTAssertEqual(bad.statusCode, 400)
+        let (_, stranger) = try await send(request(server, "nines/phone", "DELETE", headers: ["tailscale-user-login": "someone@example.com"]))
+        XCTAssertEqual(stranger.statusCode, 403)
+        XCTAssertNotNil(disk.value)
+        let (_, gone) = try await send(request(server, "nines/phone", "DELETE"))
+        XCTAssertEqual(gone.statusCode, 204)
+        XCTAssertNil(disk.value)
     }
 
     func testSaysWhenClaudeCantBeReached() async throws {

@@ -64,8 +64,8 @@ struct SettingsView: View {
             Button("Leave") { dismiss(); app.leave() }
         } message: { Text("The sample data goes away. You can connect your own coach next.") }
         .confirmationDialog("Erase everything?", isPresented: $confirmWipe, titleVisibility: .visible) {
-            Button("Erase everything", role: .destructive) { dismiss(); app.store.wipe(); Keychain.setClaudeKey(nil); CoachServer.forget(); app.leave() }
-        } message: { Text("Your plan, logs, workouts, photos, chat and Claude key are deleted from this phone. Anything already saved to Apple Health stays there. This can't be undone.") }
+            Button("Erase everything", role: .destructive) { dismiss(); app.mac.forget(); app.store.wipe(); Keychain.setClaudeKey(nil); CoachServer.forget(); app.leave() }
+        } message: { Text("Your plan, logs, workouts, photos, chat and Claude key are deleted from this phone, and your Mac is told to erase its copy. Anything already saved to Apple Health stays there. This can't be undone.") }
     }
 
     private var demo: some View {
@@ -207,7 +207,7 @@ struct SettingsView: View {
                     HStack(spacing: Space.s) {
                         if host != nil {
                             small("Cancel") { hostProblem = nil; editingHost = false }.accessibilityLabel("Cancel changing Mac")
-                            small("Stop using") { CoachServer.host = nil; host = nil; typedHost = ""; hostProblem = nil; editingHost = false }
+                            small("Stop using") { app.leaveMac(); host = nil; typedHost = ""; hostProblem = nil; editingHost = false }
                         }
                         Spacer()
                         Button(checkingHost ? "Checking" : "Use this Mac") {
@@ -216,7 +216,7 @@ struct SettingsView: View {
                             Task {
                                 hostProblem = await CoachServer.save(typedHost)
                                 checkingHost = false
-                                if hostProblem == nil { host = CoachServer.host; editingHost = false }
+                                if hostProblem == nil { host = CoachServer.host; editingHost = false; await app.wake() }
                             }
                         }
                         .buttonStyle(SolidButton(height: 44)).fixedSize().disabled(typedHost.isEmpty || checkingHost)
@@ -224,7 +224,10 @@ struct SettingsView: View {
                 }
             }
             if let hostProblem { Text(hostProblem).font(.ui(.subheadline, .medium)) }
-            Text("Your Mac can keep the Claude key, and this phone reaches it over Tailscale. When it can't, your coach uses the key on this phone, if there is one.").font(.ui(.footnote)).foregroundStyle(.inkSoft)
+            if host != nil, app.store.prefs.proactive, let r = app.mac.reach {
+                Text(!r.push ? "It can't text you first yet. Run Tools/server.sh set-push on your Mac." : app.store.prefs.notifications ? "It can text you first, also with the app closed." : "Turn on notifications so it can text you first.").font(.ui(.subheadline, .medium)).accessibilityIdentifier("mac-reach")
+            }
+            Text("Your Mac keeps the Claude key and an encrypted copy of your plan, recent days and latest chat, so your coach can text you with the app closed. This phone reaches it over Tailscale. When it can't, workouts and logging go on as usual.").font(.ui(.footnote)).foregroundStyle(.inkSoft)
         }
     }
 

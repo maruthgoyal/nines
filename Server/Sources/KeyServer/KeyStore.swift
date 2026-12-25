@@ -1,7 +1,8 @@
 import Foundation
 import Security
 
-/// The Claude key, in this Mac's login keychain.
+/// Where the first version kept the Claude key: this Mac's login keychain, which asks for a password again after every update.
+/// Only read to move it out.
 public enum KeyStore {
     private static let item: [String: Any] = [
         kSecClass as String: kSecClassGenericPassword,
@@ -15,14 +16,6 @@ public enum KeyStore {
         var out: AnyObject?
         guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data else { return nil }
         return String(data: d, encoding: .utf8)
-    }
-
-    public static func save(_ key: String) -> OSStatus {
-        remove()
-        var q = item
-        q[kSecAttrLabel as String] = "Nines server: Claude key"
-        q[kSecValueData as String] = Data(key.utf8)
-        return SecItemAdd(q as CFDictionary, nil)
     }
 
     @discardableResult

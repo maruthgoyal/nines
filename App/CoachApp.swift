@@ -3,6 +3,7 @@ import SwiftUI
 
 @main
 struct CoachApp: App {
+    @UIApplicationDelegateAdaptor(PushDelegate.self) private var delegate
     @State private var app: AppModel
     @Environment(\.scenePhase) private var phase
 
@@ -23,7 +24,7 @@ struct CoachApp: App {
         .onChange(of: phase) { _, p in
             app.awayChanged(p == .background)
             if p == .active { Pictures.setUpEarly(); Task { await app.wake() }; app.drills.resume() }
-            if p == .background { AppModel.scheduleBackgroundWake() }
+            if p == .background { AppModel.scheduleBackgroundWake(); app.putAway() }
         }
         .backgroundTask(.appRefresh(AppModel.backgroundTask)) {
             await AppModel.scheduleBackgroundWake()
