@@ -86,7 +86,7 @@ The admin page is on :8081. Then run the app in the simulator with `-server http
    `Tools/deploy-server.sh setup`. It asks for the five secrets and does the rest, with a budget that emails at $25 a month.
    Google can't stop spending at a limit, so the server never runs on more than two machines. Both
    busy every second of the month would be about $140.
-   Without a Google Workspace, the admin page's login has to be turned on once by hand; the script prints the link.
+   Without a Google Workspace, the admin page's sign-in client has to be made once by hand; the script prints the link.
 6. **A domain**, so the host can change without an app update. Cloud Run can map one for free, but Google calls that a
    preview and not ready for production. Its load balancer is, for about $18 a month. Starting with the first and moving
    later doesn't change the address. The load balancer needs another `CLIENT_IP_HEADER`; see the note in `env.yaml`.

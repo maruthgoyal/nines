@@ -83,8 +83,8 @@ setup() {
   channel=$(gcloud beta monitoring channels list --filter 'displayName="Nines"' --format 'value(name)')
   [ -n "$channel" ] || channel=$(gcloud beta monitoring channels create --display-name Nines --type email --channel-labels "email_address=$me" --format 'value(name)')
   gcloud monitoring policies update "$policy" --add-notification-channels "$channel"
-  echo "Without a Google Workspace, turn the admin page's login on once by hand (Security, Identity-Aware Proxy):"
-  echo "  https://console.cloud.google.com/run/detail/$region/nines-admin/security?project=$project"
+  echo "Without a Google Workspace, the admin page needs its sign-in client made once by hand. In nines-admin's settings here,"
+  echo "pick Custom OAuth, then Auto Generate Credentials, and save: https://console.cloud.google.com/security/iap?project=$project"
 }
 
 case "${1:-deploy}" in deploy | setup) "${1:-deploy}" ;; *) sed -n '2,6p' "../Tools/$(basename "$0")"; exit 1 ;; esac
