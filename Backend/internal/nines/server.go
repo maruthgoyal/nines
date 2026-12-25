@@ -149,6 +149,7 @@ type user struct {
 	id      string
 	token   []byte // hash of the session's token
 	consent int
+	banned  bool
 }
 type userHandler func(http.ResponseWriter, *http.Request, user) error
 
@@ -280,8 +281,8 @@ func (s *Server) signedIn(h userHandler) handler {
 		}
 		u := user{token: hash(token)}
 		var used time.Time
-		err := s.db.QueryRow(r.Context(), `select s.user_id, s.last_used_at, u.consent_version from sessions s join users u on u.id = s.user_id
-			where s.token_hash = $1 and s.expires_at > now()`, u.token).Scan(&u.id, &used, &u.consent)
+		err := s.db.QueryRow(r.Context(), `select s.user_id, s.last_used_at, u.consent_version, u.banned_at is not null from sessions s join users u on u.id = s.user_id
+			where s.token_hash = $1 and s.expires_at > now()`, u.token).Scan(&u.id, &used, &u.consent, &u.banned)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errSignedOut
 		}

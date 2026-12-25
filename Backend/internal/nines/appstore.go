@@ -20,7 +20,6 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // https://www.apple.com/certificateauthority/ (Apple Root CA - G3)
@@ -149,6 +148,7 @@ func (s *Server) appleTransaction(w http.ResponseWriter, r *http.Request, u user
 	}
 	t, err := s.readTransaction(in.Transaction)
 	if err != nil {
+		s.signal(u.id, signalTampered)
 		return &apiError{Status: 400, Type: "invalid_request_error", Message: "The App Store's receipt didn't check out.", cause: err}
 	}
 	var owner string
@@ -157,9 +157,10 @@ func (s *Server) appleTransaction(w http.ResponseWriter, r *http.Request, u user
 		return err
 	}
 	if owner != "" && owner != u.id {
+		s.signal(u.id, signalReceipt)
 		return errOtherAccount
 	}
-	if err := s.saveSubscription(r.Context(), s.db, t.subscription(u.id, nil)); err != nil {
+	if err := s.saveSubscription(r.Context(), t.subscription(u.id, nil)); err != nil {
 		return err
 	}
 	if owner == "" && t.Account == "" {
@@ -236,7 +237,7 @@ func (s *Server) saveStoreNews(ctx context.Context, t storeTransaction, renewal 
 	if err != nil {
 		return err
 	}
-	return s.saveSubscription(ctx, s.db, t.subscription(uid, renewal))
+	return s.saveSubscription(ctx, t.subscription(uid, renewal))
 }
 
 // checkStore asks the App Store how a subscription stands.
@@ -310,19 +311,21 @@ type subscription struct {
 	receiptOnly bool
 }
 
-type execer interface {
-	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
-}
-
 // saveSubscription keeps the newest news. An old receipt can't bring a refunded plan back.
-func (s *Server) saveSubscription(ctx context.Context, db execer, n subscription) error {
-	_, err := db.Exec(ctx, `insert into subscriptions as old (id, user_id, product, status, valid_until, auto_renew, sandbox, as_of)
+func (s *Server) saveSubscription(ctx context.Context, n subscription) error {
+	var refunded bool
+	err := s.db.QueryRow(ctx, `with was as (select status from subscriptions where id = $1), now as (insert into subscriptions as old (id, user_id, product, status, valid_until, auto_renew, sandbox, as_of)
 		values ($1, $2, $3, $4, $5, $6, $7, $8)
 		on conflict (id) do update set product = excluded.product, status = excluded.status,
 			valid_until = excluded.valid_until, auto_renew = excluded.auto_renew, as_of = excluded.as_of
 		where old.as_of <= excluded.as_of and old.user_id = excluded.user_id
-			and (not $9 or excluded.valid_until > old.valid_until or excluded.status = 'refunded')`,
-		n.id, n.user, n.product, n.status, n.until, n.renews, n.sandbox, n.asOf, n.receiptOnly)
+			and (not $9 or excluded.valid_until > old.valid_until or excluded.status = 'refunded')
+		returning status)
+		select coalesce((select status from now) = 'refunded' and coalesce((select status from was), '') <> 'refunded', false)`,
+		n.id, n.user, n.product, n.status, n.until, n.renews, n.sandbox, n.asOf, n.receiptOnly).Scan(&refunded)
+	if refunded {
+		s.signal(n.user, signalRefund)
+	}
 	return err
 }
 

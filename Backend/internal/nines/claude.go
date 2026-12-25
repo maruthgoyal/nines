@@ -92,6 +92,7 @@ type meter struct {
 	t       tokens
 	started bool
 	done    bool
+	refused bool  // stopped by Claude's safety checks
 	written int64 // bytes of reply, for when it breaks off before Claude says how much it was
 }
 
@@ -113,6 +114,9 @@ func (m *meter) read(line []byte) {
 			Model string          `json:"model"`
 			Usage json.RawMessage `json:"usage"`
 		} `json:"message"`
+		Delta struct {
+			StopReason string `json:"stop_reason"`
+		} `json:"delta"`
 		Usage json.RawMessage `json:"usage"`
 	}
 	if json.Unmarshal(data, &e) != nil {
@@ -123,6 +127,7 @@ func (m *meter) read(line []byte) {
 		m.started, m.model = true, e.Message.Model
 		m.merge(e.Message.Usage)
 	case "message_delta":
+		m.refused = e.Delta.StopReason == "refusal"
 		m.merge(e.Usage)
 	case "message_stop":
 		m.done = true
@@ -143,15 +148,22 @@ func (m *meter) total() tokens {
 	return m.t
 }
 
+// anthropicID is how Anthropic knows someone. If it reports one, the admin page finds who it is.
+func (s *Server) anthropicID(uid string) string {
+	return hex.EncodeToString(s.cfg.keyed("anthropic", uid)[:16])
+}
+
 func (s *Server) prepare(r *http.Request, body []byte, uid string) ([]byte, error) {
 	bad := func(msg string) error { return fail(400, "invalid_request_error", msg) }
+	// The app never sends these, not even an old one.
+	tampered := func(msg string) error { return fail(400, "not_allowed", msg) }
 	var in map[string]json.RawMessage
 	if err := json.Unmarshal(body, &in); err != nil {
 		return nil, bad("The request couldn't be read.")
 	}
 	for k := range in {
 		if !allowedFields[k] {
-			return nil, bad(k + " isn't allowed.")
+			return nil, tampered(k + " isn't allowed.")
 		}
 	}
 	var model string
@@ -164,10 +176,10 @@ func (s *Server) prepare(r *http.Request, body []byte, uid string) ([]byte, erro
 		return nil, bad("That model isn't available. Update the app.")
 	}
 	if most < 1 || most > mostTokens || !stream {
-		return nil, bad("Replies must be streamed, and at most 32,000 tokens.")
+		return nil, tampered("Replies must be streamed, and at most 32,000 tokens.")
 	}
 	if f, ok := in["fallbacks"]; ok && string(bytes.TrimSpace(f)) != `"default"` {
-		return nil, bad("Only the default fallbacks are allowed.")
+		return nil, tampered("Only the default fallbacks are allowed.")
 	}
 	var tools []struct {
 		Type    string `json:"type"`
@@ -181,11 +193,11 @@ func (s *Server) prepare(r *http.Request, body []byte, uid string) ([]byte, erro
 	for _, t := range tools {
 		search := strings.HasPrefix(t.Type, "web_search_")
 		if (t.Type != "" && t.Type != "custom" && !search) || (search && (t.MaxUses < 1 || t.MaxUses > 10)) {
-			return nil, bad("That tool isn't allowed.")
+			return nil, tampered("That tool isn't allowed.")
 		}
 	}
 	// Lets Anthropic tell one misbehaving person from everyone else, without saying who they are.
-	in["metadata"] = json.RawMessage(`{"user_id":"` + hex.EncodeToString(s.cfg.keyed("anthropic", uid)[:16]) + `"}`)
+	in["metadata"] = json.RawMessage(`{"user_id":"` + s.anthropicID(uid) + `"}`)
 	var out bytes.Buffer
 	enc := json.NewEncoder(&out)
 	enc.SetEscapeHTML(false)
@@ -209,6 +221,16 @@ func (s *Server) reserve(ctx context.Context, uid string) (hold string, trial bo
 		if !trial {
 			if err := tx.QueryRow(ctx, `select coalesce(sum(cost_micros), 0)::bigint from usage_months where user_id = $1 and month = $2`, uid, s.month()).Scan(&spent); err != nil {
 				return err
+			}
+		}
+		if trial {
+			var today int64
+			if err := tx.QueryRow(ctx, `select coalesce(sum(micros), 0)::bigint from trial_days where day = $1`, s.today()).Scan(&today); err != nil {
+				return err
+			}
+			if today >= s.cfg.Claude.TrialDayMicros {
+				s.log.Error("Free trials are stopped for today: they reached TRIAL_DAILY_USD.", "usd", float64(today)/1e6)
+				return fail(403, "trials_full", "A lot of people are trying Nines today. Your trial carries on tomorrow, or pick a plan to keep going now.")
 			}
 		}
 		var held int64
@@ -246,6 +268,9 @@ func (s *Server) settle(uid, hold string, trial bool, t tokens, model string) (i
 		err = save(true)
 	}
 	s.m.claudeCost.Add(float64(cost) / 1e6)
+	if trial {
+		s.m.trialCost.Add(float64(cost) / 1e6)
+	}
 	for kind, n := range map[string]int64{"input": t.Input, "cache_read": t.CacheRead, "cache_write": t.CacheWrite, "output": t.Output, "search": t.Server.Searches} {
 		s.m.claudeTokens.WithLabelValues(kind).Add(float64(n))
 	}
@@ -275,6 +300,14 @@ func (s *Server) settleOnce(ctx context.Context, uid, hold string, trial bool, t
 				input_tokens = m.input_tokens + excluded.input_tokens, cache_read_tokens = m.cache_read_tokens + excluded.cache_read_tokens,
 				cache_write_tokens = m.cache_write_tokens + excluded.cache_write_tokens, output_tokens = m.output_tokens + excluded.output_tokens, searches = m.searches + excluded.searches`,
 			uid, s.month(), trialFree(cost, trial), t.Input, t.CacheRead, t.CacheWrite, t.Output, t.Server.Searches)
+		if err != nil {
+			return err
+		}
+		if _, err = tx.Exec(ctx, `insert into usage_days as d (user_id, day, cost_micros, requests) values ($1, $2, $3, 1)
+			on conflict (user_id, day) do update set cost_micros = d.cost_micros + excluded.cost_micros, requests = d.requests + 1`, uid, s.today(), cost); err != nil || !trial {
+			return err
+		}
+		_, err = tx.Exec(ctx, `insert into trial_days as d (day, micros) values ($1, $2) on conflict (day) do update set micros = d.micros + excluded.micros`, s.today(), cost)
 		return err
 	})
 }
@@ -288,6 +321,10 @@ func trialFree(cost int64, trial bool) int64 {
 }
 
 func (s *Server) messages(w http.ResponseWriter, r *http.Request, u user) error {
+	if u.banned {
+		s.m.turnedAway.WithLabelValues("account_closed").Inc()
+		return s.errClosed()
+	}
 	if u.consent < consentVersion {
 		s.m.turnedAway.WithLabelValues("consent").Inc()
 		return errConsent
@@ -305,6 +342,10 @@ func (s *Server) messages(w http.ResponseWriter, r *http.Request, u user) error 
 	rc.SetReadDeadline(time.Time{})
 	if body, err = s.prepare(r, body, u.id); err != nil {
 		s.m.turnedAway.WithLabelValues("invalid").Inc()
+		var e *apiError
+		if errors.As(err, &e) && e.Type == "not_allowed" {
+			s.signal(u.id, signalTampered)
+		}
 		return err
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), longestReply)
@@ -321,6 +362,9 @@ func (s *Server) messages(w http.ResponseWriter, r *http.Request, u user) error 
 	defer func() {
 		cost, err := s.settle(u.id, hold, trial, m.total(), m.model)
 		note(r.Context(), "cost_micros", cost)
+		if m.refused {
+			s.signal(u.id, signalRefused)
+		}
 		if err != nil {
 			// Money spent and not counted. Loud, because it should never happen.
 			s.log.Error("usage not saved", "user", u.id, "cost_micros", cost, "error", err.Error())

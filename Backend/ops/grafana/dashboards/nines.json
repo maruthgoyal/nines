@@ -400,6 +400,90 @@
      "legendFormat": "{{app_version}}"
     }
    ]
+  },
+  {
+   "id": 15,
+   "title": "Accounts worth a look",
+   "type": "stat",
+   "gridPos": {
+    "x": 0,
+    "y": 44,
+    "w": 6,
+    "h": 8
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "max(nines_suspects)",
+     "legendFormat": "subscribers"
+    }
+   ]
+  },
+  {
+   "id": 16,
+   "title": "Signs of abuse",
+   "type": "timeseries",
+   "gridPos": {
+    "x": 6,
+    "y": 44,
+    "w": 18,
+    "h": 8
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "sum by (kind) (increase(nines_signals_total[1h]))",
+     "legendFormat": "{{kind}}"
+    }
+   ]
+  },
+  {
+   "id": 17,
+   "title": "Free trial cost per hour",
+   "type": "timeseries",
+   "gridPos": {
+    "x": 0,
+    "y": 52,
+    "w": 12,
+    "h": 8
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "sum(increase(nines_trial_cost_usd_total[1h]))",
+     "legendFormat": "trials"
+    }
+   ]
   }
  ]
 }

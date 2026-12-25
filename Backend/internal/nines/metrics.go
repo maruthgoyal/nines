@@ -23,6 +23,9 @@ type metrics struct {
 	jobsWaiting  prometheus.Gauge
 	oldestJob    prometheus.Gauge
 	subscribers  prometheus.Gauge
+	trialCost    prometheus.Counter
+	signals      *prometheus.CounterVec
+	suspects     prometheus.Gauge
 }
 
 func newMetrics(db *pgxpool.Pool) *metrics {
@@ -48,6 +51,9 @@ func newMetrics(db *pgxpool.Pool) *metrics {
 		webhooks:     count("webhooks_total", "News from Apple.", "source", "outcome"),
 		jobs:         count("jobs_total", "Background jobs by outcome.", "kind", "outcome"),
 		crashes:      count("app_crashes_total", "Crash reports from phones.", "app_version"),
+		trialCost:    count("trial_cost_usd_total", "What free trials cost, by list price.").WithLabelValues(),
+		signals:      count("signals_total", "Things that may point to abuse.", "kind"),
+		suspects:     gauge("suspects", "People worth a look that nobody has looked at.").WithLabelValues(),
 		inFlight:     gauge("claude_in_flight", "Replies being written now.").WithLabelValues(),
 		jobsWaiting:  gauge("jobs_waiting", "Jobs not done yet.").WithLabelValues(),
 		oldestJob:    gauge("jobs_oldest_seconds", "Age of the oldest job not done yet.").WithLabelValues(),

@@ -1,0 +1,19 @@
+{{define "home"}}{{template "head"}}
+<ul class="numbers">
+<li><b>{{usd .N.Today}}</b><span>Claude today</span></li>
+<li><b>{{usd .N.Month}}</b><span>Claude this month</span></li>
+<li><b{{if ge .N.TrialToday .N.TrialDay}} class="stop"{{end}}>{{usd .N.TrialToday}}</b><span>Free trials today, of {{usd .N.TrialDay}}</span></li>
+<li><b>{{.N.Subscribers}}</b><span>People paying</span></li>
+<li><b>{{.N.People}}</b><span>Accounts, {{.N.New}} new this week</span></li>
+<li><b>{{.N.Refunds}}</b><span>Refunds in 30 days</span></li>
+<li><b>{{.N.Crashes}}</b><span>App crashes in 24 hours</span></li>
+<li><b>{{.N.Banned}}</b><span>Closed accounts</span></li>
+</ul>
+<h2>Worth a look</h2>
+{{range .Look}}<div class="card"><a class="who" href="/person/{{.ID}}">{{or .Email .ID}}</a><ul>{{range .Why}}<li>{{.}}: {{.N}}</li>{{end}}</ul></div>
+{{else}}<p class="soft">Nobody right now.</p>{{end}}
+<h2>Most coaching this month</h2>
+{{if .Top}}<table>{{range .Top}}<tr><td>{{template "name" .}}</td><td class="n">{{usd .Cost}}</td></tr>{{end}}</table>{{else}}<p class="soft">Nobody has used the coach this month.</p>{{end}}
+<h2>What was done here</h2>
+{{template "log" .Log}}{{template "foot"}}{{end}}
+{{define "log"}}{{if .}}<div class="scroll"><table>{{range .}}<tr><td>{{time .At}}</td><td>{{if .User}}<a href="/person/{{.User}}">Account</a>{{else}}Deleted account{{end}} {{template "action" .Action}}{{with .Note}}: {{.}}{{end}}<br><span class="soft">{{.Who}}</span></td></tr>{{end}}</table></div>{{else}}<p class="soft">Nothing yet.</p>{{end}}{{end}}

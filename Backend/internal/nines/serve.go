@@ -91,3 +91,19 @@ func (s *Server) serve(stop context.Context, l net.Listener, finish, count time.
 	working.Wait()
 	return nil
 }
+
+// ServeAdmin runs the admin page until told to stop.
+func (s *Server) ServeAdmin(stop context.Context) error {
+	web := &http.Server{Addr: s.cfg.Addr, Handler: s.Admin(), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, IdleTimeout: 2 * time.Minute}
+	failed := make(chan error, 1)
+	go func() { failed <- web.ListenAndServe() }()
+	s.log.Info("admin page listening", "addr", s.cfg.Addr, "env", s.cfg.Env)
+	select {
+	case err := <-failed:
+		return err
+	case <-stop.Done():
+	}
+	wait, done := context.WithTimeout(context.Background(), 6*time.Second)
+	defer done()
+	return web.Shutdown(wait)
+}
