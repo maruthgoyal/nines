@@ -93,13 +93,34 @@ Then run the app in the simulator with `-server http://localhost:8080 -devlogin 
 
 `MASTER_KEYS`: make it with `nines newkey` and keep a copy outside the host. **Losing it loses every backup.**
 
+## Free codes for friends
+
+Apple doesn't let an app unlock anything with codes of its own (3.1.1), so the codes are Apple's.
+
+**After launch**, codes work from "Have a code?" on the plans screen, from a link, or in the App Store:
+
+1. App Store Connect > the monthly plan > Offer codes. Make an offer that's free, for as long as you like, and choose that it doesn't renew.
+   Then nobody is charged when it ends.
+2. Add a custom code, like `NINESFRIENDS`, with as many uses as you have friends. Each person can use it once.
+3. Send them the link that App Store Connect shows. It installs the app too.
+
+The same page makes codes for money off instead. Codes only work once the app is for sale, and can take an hour to start.
+
+**Before launch**, friends come in through TestFlight and need no code. Set `FRIENDS_UNTIL` in `Backend/cloudrun/env.yaml` to a
+day, like `"2027-03-31"`, and deploy. Then whoever picks a plan in TestFlight has all of it until that day, and Apple charges nothing.
+Without it, a test purchase only gets as much coach as the free trial.
+
+- Each friend can cost up to `MONTHLY_BUDGET_USD` a month in Claude, and nothing comes back. That goes for both ways.
+- While `FRIENDS_UNTIL` is on, App Store reviewers get a full plan too. Don't put out a public TestFlight link then: anyone could join.
+- Friends outside your App Store Connect team are external testers, so Apple looks at the first build before they get it.
+
 ## App Store review
 
 - Remove `testFlightInternalTestingOnly` from `Config/ExportOptions.plist`.
 - `Tools/release.sh` only sends `main`, so give this version its own repository first.
 - App Privacy answers match `App/Resources/PrivacyInfo.xcprivacy`: email, user ID, health, fitness, photos, other
   content and purchases, linked to the person; crash data, not linked. No tracking.
-- Reviewers use the sandbox. A sandbox purchase gives trial-sized coach time, so it can't be used to run up a bill.
+- Reviewers use the sandbox. A sandbox purchase gives trial-sized coach time unless `FRIENDS_UNTIL` is set, so it can't be used to run up a bill.
 - In the review notes, say the coach is an AI, where the consent screen is, and that the demo needs no account.
 - Already in the app: account deletion, restore purchases, terms and privacy on the plans screen, and a reminder to see a doctor.
 
