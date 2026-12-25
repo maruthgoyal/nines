@@ -1,6 +1,6 @@
 # The production version
 
-A version of Nines for many people: accounts, plans, locked backups, and a server that never sees what anyone says or logs.
+A version of Nines for many people: accounts, plans, locked backups, and a server that passes chats on to Claude and keeps none of them.
 It has its own bundle ID, `com.maruthgoyal.nines`, so it installs next to the personal app and never touches its data.
 The server is online, and the app is on TestFlight for its owner only. It hasn't been submitted to the App Store.
 
