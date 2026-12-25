@@ -1,6 +1,6 @@
 import AVFoundation
 import Observation
-import Speech
+@preconcurrency import Speech
 
 /// What push to talk listens with. Tests put in one that fails, or never touches the Mac's microphone.
 @MainActor protocol Mic: AnyObject {

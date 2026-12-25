@@ -335,13 +335,13 @@ extension MovementLibrary {
                      func at(_ swing: Float) -> Pose {
                          pose { p in
                              p.pelvis = V3(0, 0.90, -0.24 + swing * 0.035); p.pitch = 48; p.neck = -4
-                             p.footL = Limb(at: V3(0.11, Body.ankle, -0.02), bend: V3(0.1, 0, 1)); p.footR = Limb(at: V3(-0.12, Body.ankle, -0.32), bend: V3(-0.1, 0, 1))
-                             p.handR = Limb(at: V3(-0.15, 0.935, 0.43), bend: V3(-0.8, -0.6, -0.5))
-                             p.handL = Limb(at: p.long(1, V3(0.03, -1, swing * 0.3)), bend: V3(0.3, 0, -1))
+                             p.footL = Limb(at: V3(0.12, Body.ankle, -0.32), bend: V3(0.1, 0, 1)); p.footR = Limb(at: V3(-0.11, Body.ankle, -0.02), bend: V3(-0.1, 0, 1))
+                             p.handL = Limb(at: V3(0.15, 0.935, 0.43), bend: V3(0.8, -0.6, -0.5))
+                             p.handR = Limb(at: p.long(-1, V3(-0.03, -1, swing * 0.3)), bend: V3(-0.3, 0, -1))
                          }
                      }
                      return [(1.0, at(1)), (1.0, at(-1))]
-                 }(), view: 78),
+                 }(), view: -78),
     ]
 
     // MARK: On the floor
