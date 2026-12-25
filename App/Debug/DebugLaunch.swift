@@ -61,6 +61,19 @@ enum DebugLaunch {
         app.store.updateProfile { $0.committed = true; $0.toured = arg("tour") == "ask" ? nil : arg("tour") != "run" }
         if arg("tour") == "run" { app.startTour(); return }
         if let m = arg("meals") { await DemoMeals.fill(app.store, m) }
+        if let r = arg("road") { DemoRoad.fill(app.store, r) }
+        // `-set versions -sets 2 -screen rest`: one of the newer kinds of set, so many done, and resting or counting. `-so 6138` is how long it's been.
+        if let k = arg("set") {
+            DemoRoad.start(app.store, k)
+            if let w = arg("wordy") { LongText.fillSession(app.store, atLimits: w == "limits") }
+            for _ in 0..<(Int(arg("sets") ?? "0") ?? 0) { if let c = app.store.activeSession?.current { try? app.store.updateSession { $0.mark(c.id, .done, seconds: c.countsUp ? 207 : nil); if $0.current != nil { $0.timer = nil } } } }
+            let so = UserDefaults.standard.double(forKey: "so")
+            if arg("screen") == "count" { try? app.store.updateSession { $0.startCount(now: .now.addingTimeInterval(-so)) } }
+            if arg("screen") == "howfar" { try? app.store.updateSession { $0.startCount(now: .now.addingTimeInterval(-so)); $0.stopCount() } }
+            if arg("screen") == "rest" { try? app.store.updateSession { $0.startRest(seconds: 90) } }
+            app.showSession = true
+            return
+        }
         // `-long 1`: a plan written before the coach's text had limits.
         if UserDefaults.standard.bool(forKey: "long") { LongText.fill(app.store) }
         // `-wordy limits|old`: every text the coach writes, as long as it may be or as long as it once could.
@@ -69,6 +82,8 @@ enum DebugLaunch {
         if UserDefaults.standard.bool(forKey: "changed") { app.store.changePlan(reason: "Moved your legs to Friday since Thursday's your late one.") { $0.summary += " " } }
         // `-avoid "nuts, dairy"`: an allergy they only mention once there's a plan.
         if let a = arg("avoid") { app.store.updateProfile { $0.avoid = Avoid.split([.init(name: a, allergy: true)]) } }
+        // `-newchat 1`: nobody has said anything yet.
+        if UserDefaults.standard.bool(forKey: "newchat") { for m in app.store.chat { app.store.removeChat(m.id) } }
         guard let s = arg("screen") else { return }
         if s.hasPrefix("session") {
             app.start(app.store.workout(arg("workout") ?? "full-a")!)

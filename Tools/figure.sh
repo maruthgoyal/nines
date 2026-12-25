@@ -3,5 +3,5 @@
 set -e
 cd "$(dirname "$0")/.."
 mkdir -p build
-swiftc -O -swift-version 5 Shared/FigureLook.swift App/Figure/Rig.swift App/Figure/Skin.swift App/Figure/Movements.swift App/Figure/FigureScene.swift App/Figure/Framing.swift App/Figure/Drill.swift App/Figure/DrillCheck.swift App/Figure/DrillContact.swift Tools/figure/main.swift -o build/figure
+swiftc -O -swift-version 5 Shared/FigureLook.swift App/Figure/Rig.swift App/Figure/Skin.swift App/Figure/Gear.swift App/Figure/Movements.swift App/Figure/GentleMovements.swift App/Figure/CardioMovements.swift App/Figure/FigureScene.swift App/Figure/Framing.swift App/Figure/Drill.swift App/Figure/DrillCheck.swift App/Figure/DrillContact.swift Tools/figure/main.swift -o build/figure
 build/figure "$@"

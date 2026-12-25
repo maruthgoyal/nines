@@ -4,6 +4,8 @@ import Foundation
 /// Never for what the person typed: that's kept and shown in full.
 enum Limit {
     static let name = 28, exercise = 40, line = 60, summary = 80, value = 16, step = 120, heading = 40, folded = 240
+    /// Beside a set's number, on a version's button, on an answer, and at each end of a scale.
+    static let target = 24, version = 16, answer = 24, end = 16
 }
 
 extension String {
@@ -27,8 +29,16 @@ extension String {
     /// 165 is the one temperature in it, so it can stand there by itself.
     var isOnly165: Bool { Set(split { !$0.isNumber }.filter { $0.count > 2 }) == ["165"] }
 
+    /// A title has no full stop, also when an old note ends in one. Three of them mean something else.
+    var asTitle: String { hasSuffix(".") && !hasSuffix("..") ? String(dropLast()) : self }
+
+    /// Numbers stay on the same line as their unit: "51 g", "2 h 46 min". Only for showing, never for saving or reading back.
+    var tied: String { replacing(/([0-9½¼¾⅓⅔⅛]) (?=(?:g|kg|mg|mcg|lb|oz|ml|l|km|mi|m|yd|cm|ft|h|min|s|kcal|cal|cups?|tbsp|tsp|cans?|hours?|days?|sets?|steps?|bpm)\b)/) { "\($0.1)\u{A0}" } }
+
     /// For a name, which has to say something: its first sentence or part of one, or as many whole words as fit.
-    func label(_ limit: Int = Limit.exercise) -> String {
+    func label(_ limit: Int = Limit.exercise) -> String { name(limit).asTitle }
+
+    private func name(_ limit: Int) -> String {
         if let s = glance(limit) { return s }
         let all = trimmingCharacters(in: .whitespacesAndNewlines), end: Set<Character> = [",", ";", ":", "(", "\n", "–", "—"]
         let part = all.prefix { !end.contains($0) }.trimmingCharacters(in: .whitespaces)
@@ -51,11 +61,11 @@ struct Guideline: Equatable {
     init(_ saved: String) {
         let all = saved.trimmingCharacters(in: .whitespacesAndNewlines)
         if let cut = all.firstIndex(where: \.isNewline), all[..<cut].count <= Limit.heading {
-            heading = String(all[..<cut]).trimmingCharacters(in: .whitespaces)
+            heading = String(all[..<cut]).trimmingCharacters(in: .whitespaces).asTitle
             text = String(all[cut...]).trimmingCharacters(in: .whitespacesAndNewlines)
-        } else if all.count <= Limit.heading { heading = all }
+        } else if all.count <= Limit.heading { heading = all.asTitle }
         else if let s = all.firstSentence, s.count <= Limit.heading {
-            heading = s
+            heading = s.asTitle
             text = String(all.dropFirst(s.count)).trimmingCharacters(in: .whitespacesAndNewlines)
         } else { text = all }
         if text?.isEmpty == true { text = nil }

@@ -128,7 +128,7 @@ private struct GroceryRow: View {
                         if let no { LabelNote(no: no) } else if let note { LabelNote(note) }
                     }
                     if type < .accessibility1 { Spacer(minLength: Space.s) }
-                    if let amount { Text(amount).font(.ui(.subheadline, .semibold)).foregroundStyle(ticked ? .inkSoft : .ink).multilineTextAlignment(.trailing) }
+                    if let amount { Text(amount.tied).font(.ui(.subheadline, .semibold)).foregroundStyle(ticked ? .inkSoft : .ink).multilineTextAlignment(.trailing) }
                 }
                 if type >= .accessibility1 { Spacer(minLength: 0) }
                 HStack(spacing: 3) { ForEach(Array(cloths.prefix(4).enumerated()), id: \.offset) { _, c in Rectangle().fill(c.color).frame(width: 16, height: 16) } }.frame(minWidth: 16)

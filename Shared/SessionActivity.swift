@@ -5,7 +5,7 @@ import Foundation
 /// What the Lock Screen and Dynamic Island show during a workout.
 struct SessionActivityAttributes: ActivityAttributes {
     struct ContentState: Codable, Hashable {
-        enum Mode: String, Codable { case set, hold, rest, paused, finished }
+        enum Mode: String, Codable { case set, hold, rest, paused, finished, count }
 
         var mode: Mode
         var setID: String
@@ -18,6 +18,10 @@ struct SessionActivityAttributes: ActivityAttributes {
         var plates: String?
         /// "Add 5 each side", during a rest.
         var plateChange: String?
+        /// "800 m in 3:27", during the rest after it.
+        var last: String?
+        /// It counts up, or will: the buttons are in its own cloth, and Pause is one of them.
+        var countsUp: Bool?
         /// Hands-free is listening.
         var micOn: Bool?
         var timerStart: Date?
@@ -57,6 +61,7 @@ enum SessionActions {
     static var mark: ((_ setID: String, _ done: Bool) async -> Void)?
     static var skipRest: (() async -> Void)?
     static var startHold: ((_ setID: String) async -> Void)?
+    static var pause: (() async -> Void)?
 }
 
 struct MarkSetIntent: LiveActivityIntent {
@@ -81,6 +86,16 @@ struct SkipRestIntent: LiveActivityIntent {
 
     func perform() async throws -> some IntentResult {
         await SessionActions.skipRest?()
+        return .result()
+    }
+}
+
+struct PauseIntent: LiveActivityIntent {
+    static let title: LocalizedStringResource = "Pause or Resume"
+    static let isDiscoverable = false
+
+    func perform() async throws -> some IntentResult {
+        await SessionActions.pause?()
         return .result()
     }
 }
