@@ -67,6 +67,7 @@ struct ChatView: View {
         let all = app.store.chat, writing = app.coach.writing, from = start(all.count), messages = Array(all[from...]) + writing
         // Which cards to show at the bottom waits until the coach is done; this is only the line that says it's busy.
         let busy = app.coach.isWorking && (writing.isEmpty || app.coach.status != nil)
+        let nearlyOut = !compact && !busy && !all.isEmpty && !app.store.isDemo && app.coach.failure == nil && app.cloud.me?.isNearlyOut == true
         ScrollView {
             // Not lazy: guessed row heights left the chat blank for a moment after sending. Only recent messages are shown instead.
             VStack(alignment: .leading, spacing: 0) {
@@ -93,7 +94,7 @@ struct ChatView: View {
                     .padding(Space.l).background(Color.raised, in: .corner(.bubble))
                     .overlay { RoundedRectangle(cornerRadius: Corner.bubble.rawValue).inset(by: 1).stroke(Color.ink.opacity(0.75), style: Stroke.admit) }
                     .frame(maxWidth: 280, alignment: .leading).padding(.leading, gutter).padding(.top, Space.s)
-                } else if !compact, !busy, !all.isEmpty, !app.store.isDemo, let me = app.cloud.me, me.isNearlyOut {
+                } else if nearlyOut, let me = app.cloud.me {
                     VStack(alignment: .leading, spacing: 0) {
                         Text("You've used \(Int(me.usage.used * 100))% of your free trial.").font(.ui(.footnote)).foregroundStyle(.inkSoft)
                         Button("See plans") { app.sheet = .plans }.font(.ui(.footnote, .semibold)).foregroundStyle(.ink).frame(minHeight: 44).buttonStyle(.plain)
@@ -125,6 +126,8 @@ struct ChatView: View {
             following = true
             position.scrollTo(edge: .bottom)
         }
+        // It comes after the reply, and with the keyboard up the chat wouldn't move for it.
+        .onChange(of: nearlyOut) { if nearlyOut, following { position.scrollTo(edge: .bottom) } }
         // Each reply uses some of the trial, and they should hear about it before it's gone.
         .onChange(of: app.coach.isWorking) { _, working in
             if !working, !app.store.isDemo, !app.cloud.isExpired, app.cloud.me?.plan.isPaid == false { Task { try? await app.cloud.refresh() } }

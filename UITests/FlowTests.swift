@@ -712,8 +712,10 @@ final class FlowTests: XCTestCase {
         launch(demo: nil, ["-mode", "live", "-filled", "1", "-screen", "coach", "-cloud", "low", "-net", "script"], store: "uitest-filled")
         let box = see(app.descendants(matching: .any)["composer"].firstMatch)
         box.tap(); box.typeText("What now?"); send()
-        see(text("85% of your free trial"), 20); snap("trial-nearly-over")
-        see(button("See plans")).tap(); see(text("Keep your coach"))
+        see(text("85% of your free trial"), 20); see(button("See plans")); sleep(1)
+        XCTAssertLessThan(button("See plans").frame.maxY, box.frame.minY + 8, "The message box covers it"); snap("trial-nearly-over-keyboard")
+        text("What now?").tap(); XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5)); sleep(1); snap("trial-nearly-over")
+        button("See plans").tap(); see(text("Keep your coach"))
     }
 
     func testTheEndOfTheTrialOffersPlans() throws {
@@ -746,7 +748,7 @@ final class FlowTests: XCTestCase {
     func testOnboardingWithTheDemoCoach() {
         launch(demo: nil, ["-mode", "none"], store: "uitest-\(Int(Date.now.timeIntervalSince1970))")   // a finished run leaves an onboarded person behind
         see(button("Meet your coach")).tap()
-        snap("welcome-2")
+        see(button("Makes sense")); sleep(1); snap("welcome-2")
         see(button("Makes sense")).tap()
         snap("welcome-3")
         see(button("Look around with a demo coach")).tap()

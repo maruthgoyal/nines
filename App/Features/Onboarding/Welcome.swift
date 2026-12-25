@@ -116,7 +116,7 @@ private struct Idea: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Space.xl) {
+            VStack(alignment: .leading, spacing: Space.l) {
                 Text("You can't control the scale. You can control whether you show up.")
                     .display(30).fixedSize(horizontal: false, vertical: true)
                 VStack(alignment: .leading, spacing: Space.l) {
@@ -132,7 +132,7 @@ private struct Idea: View {
                     point(.missed, "Bad days get one tap", "Owning it always beats a gap in the log.")
                 }
             }
-            .padding(Space.xl)
+            .padding(.horizontal, Space.xl).padding(.top, Space.s).padding(.bottom, Space.xl)
         }
         .safeAreaInset(edge: .bottom) { Button("Makes sense", action: next).buttonStyle(.primary).padding(.horizontal, Space.xl).padding(.vertical, Space.m).pinned() }
         .onCanvas()
