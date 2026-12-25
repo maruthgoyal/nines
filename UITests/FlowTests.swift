@@ -802,7 +802,7 @@ final class FlowTests: XCTestCase {
         field.tap(); field.typeText(XCUIKeyboardKey.delete.rawValue + "M"); scroll(to: button("Unlock")); button("Unlock").tap()
         see(app.navigationBars["Your coach"], 20)
         // Settings has the code for next time.
-        launch("settings", demo: nil, ["-mode", "live", "-filled", "1"], store: "uitest-filled")
+        account("trial")
         scroll(to: button("Recovery code")); button("Recovery code").tap()
         see(app.descendants(matching: .any)["recovery-code"].firstMatch); see(text("iCloud Keychain")); snap("recovery-code")
     }
