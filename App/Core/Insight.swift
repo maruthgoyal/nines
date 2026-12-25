@@ -34,14 +34,27 @@ extension Store {
     func isChanged(_ day: Day, now: Date = .now) -> Bool {
         guard let plan, let old = planVersions.first(where: { $0.date > now.addingTimeInterval(-7 * 86400) })?.plan else { return false }
         // Planning days that nobody had planned yet isn't changing them.
-        let first = Set(plan.commitments.filter { c in c.plannedFrom != nil && !(old.sessions ?? []).contains { $0.promiseID == c.id && $0.day >= .today && $0.day <= Day.today.adding(7) } }.map(\.id))
-        func shape(_ p: Plan) -> ([String], [Workout], [PlannedSession]) {
-            let ids = Set(ReliabilityEngine(commitments: p.commitments, entries: [LogEntry](), today: .today).occurrences(in: day...day).map(\.commitmentID)).subtracting(first)
-            let planned = (p.sessions ?? []).filter { $0.day == day && ids.contains($0.promiseID) }
-            return (ids.sorted(), p.workouts.filter { w in planned.contains { $0.workoutID == w.id } || p.commitments.contains { c in ids.contains(c.id) && c.workoutID == w.id && !planned.contains { $0.promiseID == c.id } } }, planned)
+        let first = Set(plan.commitments.filter { c in
+            guard c.plannedFrom != nil, !(old.sessions ?? []).contains(where: { $0.promiseID == c.id && $0.day >= .today && $0.day <= Day.today.adding(7) }) else { return false }
+            // One that already had fixed days had a plan for each of them.
+            guard let was = old.commitments.first(where: { $0.id == c.id }), was.plannedFrom == nil, let s = was.schedule(on: day) else { return true }
+            if case .timesPerWeek = s { return true }
+            return false
+        }.map(\.id))
+        func due(_ p: Plan) -> Set<String> { Set(ReliabilityEngine(commitments: p.commitments, entries: [LogEntry](), today: .today).occurrences(in: day...day).map(\.commitmentID)).subtracting(first) }
+        /// What a promise starts that day, however the plan says it.
+        func workout(_ p: Plan, _ id: String) -> Workout? {
+            let s = p.planned(id, on: day)
+            if let s, s.workoutID == nil, let o = s.outlineWorkout { return o }
+            return (s?.workoutID ?? p.commitments.first { $0.id == id }?.workoutID).flatMap { w in p.workouts.first { $0.id == w } }
         }
-        let a = shape(old), b = shape(plan)
-        return a.0 != b.0 || a.1 != b.1 || a.2 != b.2
+        let ids = due(plan)
+        return ids != due(old) || ids.contains { id in
+            if workout(old, id) != workout(plan, id) { return true }
+            // The same workout on the same day, now written down as a session, is no change.
+            guard let a = old.planned(id, on: day), let b = plan.planned(id, on: day) else { return false }
+            return a != b
+        }
     }
 }
 

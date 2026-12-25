@@ -110,7 +110,7 @@ struct PlanView: View {
                         SmallCabin(cabin: Session(workout: w).cabin).frame(width: 48, height: 48)
                         VStack(alignment: .leading, spacing: Space.xs) {
                             Text(w.title.label()).font(.ui(.headline))
-                            Text([w.minutes.map(Fmt.minutes), w.focus?.glance(Limit.line)].compactMap { $0 }.joined(separator: ", ").tied).font(.ui(.subheadline)).foregroundStyle(.inkSoft)
+                            Text(w.outline.tied).font(.ui(.subheadline)).foregroundStyle(.inkSoft)
                         }
                         Spacer()
                         Image(systemName: "chevron.right").font(.ui(.subheadline, .semibold)).foregroundStyle(.inkFaint)
@@ -175,11 +175,10 @@ struct WorkoutDetail: View {
                     VStack(alignment: .leading, spacing: Space.xs) {
                         Text(w.title.label()).display(30)
                         WholeName(w.title)
-                        Text([w.minutes.map(Fmt.minutes), w.focus?.glance(Limit.line)].compactMap { $0 }.joined(separator: ", ").tied).foregroundStyle(.inkSoft)
+                        Text(w.outline.tied).foregroundStyle(.inkSoft)
                         if let f = w.focus, f.count > Limit.line { Folded(f, Limit.line).font(.ui(.subheadline)).foregroundStyle(.inkSoft) }
                         if let note, !note.isEmpty { Folded(note, Limit.folded).padding(.top, Space.xs) }
                     }
-                    .padding(.horizontal, Space.xs)
                     ForEach(w.blocks) { b in
                         VStack(alignment: .leading, spacing: Space.m) {
                             SectionTitle(b.title.label(), detail: b.alternate ? "Alternate sets" : nil)
@@ -193,10 +192,11 @@ struct WorkoutDetail: View {
                         }
                     }
                 }
-                .padding(.horizontal, Space.l).padding(.bottom, Space.xl)
+                .padding(.horizontal, Space.page).padding(.bottom, Space.xl)
             }
             .onCanvas()
-            .fades().safeAreaInset(edge: .bottom, spacing: 0) { Button("Start workout") { app.start(w) }.buttonStyle(.cloth(app.store.commitments.first { $0.workoutID == w.id }?.cloth ?? .teal)).padding(.horizontal, Space.page).padding(.top, Space.s).padding(.bottom, Space.m).pinned() }
+            // High enough to reach a card when the space between two of them is what ends up here.
+            .fades(height: 72).safeAreaInset(edge: .bottom, spacing: 0) { Button("Start workout") { app.start(w) }.buttonStyle(.cloth(app.store.commitments.first { $0.workoutID == w.id }?.cloth ?? .teal)).padding(.horizontal, Space.page).padding(.top, Space.s).padding(.bottom, Space.m).pinned() }
             .underBar()
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Change this workout", systemImage: "square.and.pencil") { app.ask("In \(w.title.label()), I'd like to ") } } }
         }
@@ -248,5 +248,24 @@ struct WeekLineRow: View {
             .padding(.horizontal, inCard ? Space.l : Space.page).frame(minHeight: 44).contentShape(.rect)
         }
         .buttonStyle(.plain).accessibilityHint("Asks your coach to pick days").accessibilityIdentifier("any-day-\(line.id)")
+    }
+}
+
+extension Workout {
+    /// "40 min, squat, push, pull"
+    @MainActor var outline: String {
+        let focus = focus?.glance(Limit.line)
+        return [minutes.map(Fmt.minutes), minutes == nil ? focus : focus?.midSentence].compactMap { $0 }.joined(separator: ", ")
+    }
+}
+
+extension String {
+    /// The same words after a comma. Only an ordinary word loses its capital, so "RDL" and "Romanian" keep theirs.
+    @MainActor var midSentence: String {
+        let word = String(prefix { $0.isLetter || $0 == "'" }), low = word.lowercased()
+        guard let first = word.first, first.isUppercase, word.dropFirst() == low.dropFirst(), low != "i" else { return self }
+        // The dictionary doesn't know a name without its capital.
+        let odd = UITextChecker().rangeOfMisspelledWord(in: low, range: NSRange(location: 0, length: low.utf16.count), startingAt: 0, wrap: false, language: "en_US")
+        return odd.location == NSNotFound ? low + dropFirst(word.count) : self
     }
 }

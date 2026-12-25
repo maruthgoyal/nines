@@ -608,7 +608,7 @@ private struct AllDone<MenuButton: View>: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack { Minimise(run: minimise); Spacer(); menu }.padding(.horizontal, Space.s)
-            if big { ScrollView { middle.padding(.top, Space.m).padding(.bottom, Space.xl) }.scrollBounceBehavior(.basedOnSize).fades() } else { middle.padding(.vertical, Space.m); Spacer(minLength: 0) }
+            if big { ScrollView { middle.padding(.top, Space.m).padding(.bottom, Space.xl) }.scrollBounceBehavior(.basedOnSize).fades() } else { middle.padding(.vertical, Space.m).layoutPriority(1); Spacer(minLength: 0) }
             HStack(spacing: Space.m) {
                 Button("Undo") { try? app.store.updateSession { $0.undo() }; Haptics.soft() }.buttonStyle(.quiet).containerRelativeFrame(.horizontal) { w, _ in w * 0.29 }.accessibilityIdentifier("undo-last")
                 Button("Finish", action: finish).buttonStyle(.primary).accessibilityIdentifier("finish-workout")
@@ -625,7 +625,7 @@ private struct AllDone<MenuButton: View>: View {
         VStack(alignment: .leading, spacing: Space.m) {
             if !questions.isEmpty { if big { card } else { ScrollView { card }.scrollBounceBehavior(.basedOnSize).fixedSize(horizontal: false, vertical: true).layoutPriority(1) } }
             CabinView(cabin: session.cabin, fresh: last.flatMap { abs($0.set.finishedAt!.timeIntervalSinceNow) < 1.5 ? $0.id : nil })
-                .frame(maxWidth: !questions.isEmpty ? 76 : big ? 200 : .infinity).frame(maxWidth: .infinity).layoutPriority(-1).accessibilityElement().accessibilityLabel("Your block").accessibilityValue(session.spoken)
+                .frame(maxWidth: big ? 200 : questions.isEmpty ? .infinity : 240, minHeight: 76).frame(maxWidth: .infinity).layoutPriority(-1).accessibilityElement().accessibilityLabel("Your block").accessibilityValue(session.spoken)
             VStack(alignment: .leading, spacing: Space.xs) {
                 Text("Last piece is in").display(34)
                 Text("\(session.spoken.capitalizedFirst).").foregroundStyle(.inkSoft)

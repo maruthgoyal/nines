@@ -94,11 +94,27 @@ enum DebugLaunch {
             for c in app.store.commitments { app.store.clearLog(c.id, on: off) }
             // What the sample coach said was about a day with a workout.
             for m in app.store.chat where Day(containing: m.at) == .today { app.store.removeChat(m.id) }
-            if r == "new" { for f in app.store.foods { app.store.deleteFood(f.id) }; for c in app.store.commitments { for n in 0..<60 { app.store.clearLog(c.id, on: Day.today.adding(-n)) } } }
+            if r == "new" {
+                for f in app.store.foods { app.store.deleteFood(f.id) }
+                for c in app.store.commitments { for n in 0..<60 { app.store.clearLog(c.id, on: Day.today.adding(-n)) } }
+                // It all began today, so nothing has come due yet either.
+                app.store.changePlan(reason: "New", versioned: false) { p in for i in p.commitments.indices { p.commitments[i].phases = p.commitments[i].phases.suffix(1) } }
+            }
             if r == "text" { app.store.appendChat(ChatMessage(role: .coach, text: "Nothing on today. Put your feet up.")) }
         }
         // `-changed 1`: the coach changed something this week. Its reason belongs under What changed, further down Plan.
         if UserDefaults.standard.bool(forKey: "changed") { app.store.changePlan(reason: "Moved your legs to Friday since Thursday's your late one.") { $0.summary += " " } }
+        // `-changed day`: the coach gave their next training day another workout.
+        if arg("changed") == "day" {
+            app.store.changePlan(reason: "Swapped one day for the hinge workout.") { p in
+                guard let i = p.commitments.firstIndex(where: \.isWorkout) else { return }
+                let c = p.commitments[i], days = (0..<14).map(Day.today.adding).filter { d in if case .weekdays(let w)? = c.schedule(on: d) { w.contains(d.weekday) } else { false } }
+                let next = days.first { $0 > .today }
+                p.commitments[i].plannedFrom = .today; p.commitments[i].setSchedule(.dates([]), from: .today)
+                p.sessions = days.map { PlannedSession(promiseID: c.id, day: $0, title: $0 == next ? "Full body B" : "Full body A", workoutID: $0 == next ? "full-b" : "full-a") }
+                p.settleSessions(today: .today)
+            }
+        }
         // `-avoid "nuts, dairy"`: an allergy they only mention once there's a plan.
         if let a = arg("avoid") { app.store.updateProfile { $0.avoid = Avoid.split([.init(name: a, allergy: true)]) } }
         // `-newchat 1`: nobody has said anything yet.

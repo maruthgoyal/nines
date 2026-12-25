@@ -55,13 +55,15 @@ struct TodayView: View {
     /// Asleep under everything they've kept. Its words stand in for the day line.
     private struct Rest: View {
         @Environment(AppModel.self) private var app
+        @Environment(\.dynamicTypeSize) private var type
         let today: Day
 
         var body: some View {
             VStack(alignment: .leading, spacing: 14) {
-                Sleeper(days: app.store.restCloths(today: today), isShown: app.tab == .today && !app.showSession && app.sheet == nil && app.openPrep == nil)
+                Sleeper(days: app.store.restCloths(today: today), isShown: app.tab == .today && !app.showSession && app.sheet == nil && app.openPrep == nil, low: type.isAccessibilitySize)
                 VStack(alignment: .leading, spacing: Space.xs) {
-                    Text("Nothing due today").display(26, .bold)
+                    // As big as fits above the bar with the drawing, on the smallest phone too.
+                    Text("Nothing due today").display(26, .bold, most: 40)
                     Text(app.store.restLine(today: today)).font(.ui(.callout)).foregroundStyle(.inkSoft)
                 }
                 .fixedSize(horizontal: false, vertical: true).padding(.horizontal, Space.page)

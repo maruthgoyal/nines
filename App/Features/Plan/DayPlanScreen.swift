@@ -20,8 +20,8 @@ struct DayPlanScreen: View {
             VStack(alignment: .leading, spacing: Space.xl) {
                 heading(plan).padding(.horizontal, Space.page)
                 if plan.ahead.isRest {
-                    Sleeper(days: app.store.restCloths(), isShown: onTop && app.tab == .plan && !app.showSession && app.sheet == nil && app.openPrep == nil)
-                    Text("Nothing due").display(26, .bold).padding(.horizontal, Space.page).accessibilityIdentifier("day-rest")
+                    Sleeper(days: app.store.restCloths(), isShown: onTop && app.tab == .plan && !app.showSession && app.sheet == nil && app.openPrep == nil, low: big)
+                    Text("Nothing due").display(26, .bold, most: 40).padding(.horizontal, Space.page).accessibilityIdentifier("day-rest")
                 } else {
                     if !plan.rows.isEmpty { block(plan) }
                     due(plan).padding(.horizontal, Space.page)

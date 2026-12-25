@@ -134,20 +134,21 @@ extension Font {
 /// Names and numbers.
 private struct DisplayType: ViewModifier {
     @ScaledMetric private var size: CGFloat
-    let weight: Font.Weight, tracking: CGFloat
+    let weight: Font.Weight, tracking: CGFloat, most: CGFloat
 
-    init(_ size: CGFloat, _ weight: Font.Weight, _ style: Font.TextStyle, tracking: CGFloat?) {
+    init(_ size: CGFloat, _ weight: Font.Weight, _ style: Font.TextStyle, tracking: CGFloat?, most: CGFloat) {
+        self.most = most
         _size = ScaledMetric(wrappedValue: size, relativeTo: style)
         self.weight = weight
         self.tracking = tracking ?? (size >= 34 ? -0.02 : -0.01)
     }
-    func body(content: Content) -> some View { content.font(Typeface.font(size, weight)).tracking(size * tracking) }
+    func body(content: Content) -> some View { content.font(Typeface.font(min(size, most), weight)).tracking(min(size, most) * tracking) }
 }
 
 extension View {
     /// Big sizes grow less, so a headline number still fits at the largest text sizes.
-    func display(_ size: CGFloat, _ weight: Font.Weight = .heavy, tracking: CGFloat? = nil) -> some View {
-        modifier(DisplayType(size, weight, size >= 28 ? .largeTitle : size >= 20 ? .title3 : .body, tracking: tracking))
+    func display(_ size: CGFloat, _ weight: Font.Weight = .heavy, tracking: CGFloat? = nil, most: CGFloat = .infinity) -> some View {
+        modifier(DisplayType(size, weight, size >= 28 ? .largeTitle : size >= 20 ? .title3 : .body, tracking: tracking, most: most))
     }
 }
 
