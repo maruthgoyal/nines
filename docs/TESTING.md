@@ -82,7 +82,7 @@ In a debug build, `-ears script` hears the phrases in `HEARD`, one per listen, `
 
 ## Checking meals
 
-In a debug build, `-meals` fills a made-up week of food: `suggested`, `open` (in use, nothing cooked), `prep` (half way, two timers), `ring` (a timer has gone off), `active` (half way through the week), `frozen` (tomorrow's meal is in the freezer), `missed` (the prep day went by) or `shopped` (a meal changed after the shopping). `MealTests` checks that every state passes the app's own food rules.
+In a debug build, `-evening 1` shows what waits for five in the afternoon, and `-meals` fills a made-up week of food: `suggested`, `open` (in use, nothing cooked), `prep` (half way, two timers), `soon` (the same, and both ring within a minute), `ring` (a timer has gone off), `active` (half way through the week), `frozen` (tomorrow's meal is in the freezer), `missed` (the prep day went by) or `shopped` (a meal changed after the shopping). `MealTests` checks that every state passes the app's own food rules.
 
 ## Checking an animation
 

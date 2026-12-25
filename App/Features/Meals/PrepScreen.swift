@@ -60,6 +60,7 @@ struct PrepScreen: View {
         .foregroundStyle(cloth.ink).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Space.page)
         let under = VStack(alignment: .leading, spacing: Space.l) {
             timers(p, s, now)
+            if !s.running(now).isEmpty, !app.store.prefs.notifications { silent }
             if let next = next(s, after: bell == nil ? step : nil) { Text("Next: \(next.title.lowercasedFirst)").foregroundStyle(.inkSoft).lineLimit(type >= .accessibility1 ? nil : 1) }
             if let problem { Text(problem).font(.ui(.subheadline, .medium)) }
         }
@@ -114,7 +115,21 @@ struct PrepScreen: View {
         // A recipe's own steps are whole sentences.
         Text(step.title).display(step.title.count > 34 ? 30 : 42).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader).accessibilityIdentifier("prep-step")
         VStack(alignment: .leading, spacing: Space.m) {
-            ForEach(Array(step.lines.enumerated()), id: \.offset) { _, l in Text(Self.amountFirst(l)).font(.ui(.title3)).fixedSize(horizontal: false, vertical: true) }
+            ForEach(Array(Self.rows(step.lines).enumerated()), id: \.offset) { _, r in
+                switch r {
+                case .words(let s): Text(s).font(.ui(.title3)).fixedSize(horizontal: false, vertical: true)
+                case .amounts(let all):
+                    // In a column, so they can be found again from across the kitchen.
+                    if type >= .accessibility1 { ForEach(Array(all.enumerated()), id: \.offset) { _, a in (Text(a.amount).bold() + Text(" ") + Text(a.of)).font(.ui(.title3)).fixedSize(horizontal: false, vertical: true) } }
+                    else {
+                        Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: Space.l, verticalSpacing: Space.m) {
+                            ForEach(Array(all.enumerated()), id: \.offset) { _, a in
+                                GridRow { Text(a.amount).font(.ui(.title3, .bold)).fixedSize(); Text(a.of).font(.ui(.title3)).fixedSize(horizontal: false, vertical: true) }.accessibilityElement(children: .combine)
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -128,14 +143,20 @@ struct PrepScreen: View {
     @ViewBuilder private func over(_ p: MealPlan, _ s: PrepSession, _ now: Date) -> some View {
         let waiting = !s.running(now).isEmpty
         Text(waiting ? "Just the timers left" : "All done").display(42).accessibilityAddTraits(.isHeader)
-        Text(waiting ? "They ring here, and with the app closed." : "Everything goes in the fridge within two hours.").font(.ui(.title3)).fixedSize(horizontal: false, vertical: true)
+        Text(waiting ? app.store.prefs.notifications ? "They ring here, and with the app closed." : "They ring here." : "Everything goes in the fridge within two hours.").font(.ui(.title3)).fixedSize(horizontal: false, vertical: true)
     }
 
-    /// The amount in bold, when a line starts with one.
-    static func amountFirst(_ l: String) -> AttributedString {
-        var a = AttributedString(l)
-        if let r = l.range(of: #"^[0-9¼½¾⅓⅔./]+( ?(cups?|tbsp|tsp|g|kg|ml|l|oz|lb|cans?|min))?\b"#, options: .regularExpression), let e = a.range(of: String(l[r])) { a[e].font = .ui(.title3, .bold) }
-        return a
+    enum Row: Equatable { case words(String), amounts([Amount]) }
+    struct Amount: Equatable { var amount: String, of: String }
+    /// "½ cup oats" is an amount and what it's of. Neighbouring ones line up.
+    static func rows(_ lines: [String]) -> [Row] {
+        var out: [Row] = []
+        for l in lines {
+            guard let r = l.range(of: #"^[0-9¼½¾⅓⅔./]+( ?(cups?|tbsp|tsp|g|kg|ml|l|oz|lb|cans?)\b)? "#, options: .regularExpression), r.upperBound < l.endIndex else { out.append(.words(l)); continue }
+            let a = Amount(amount: l[r].trimmingCharacters(in: .whitespaces), of: String(l[r.upperBound...]))
+            if case .amounts(let before) = out.last { out[out.count - 1] = .amounts(before + [a]) } else { out.append(.amounts([a])) }
+        }
+        return out
     }
 
     // MARK: Under it
@@ -160,6 +181,18 @@ struct PrepScreen: View {
             }
             .background(Color.surface, in: .corner(.card))
         }
+    }
+
+    /// A timer nobody hears is worse than none, so this says it before they walk away.
+    private var silent: some View {
+        HStack {
+            Text("Timers only ring while this is open.").font(.ui(.subheadline)).frame(maxWidth: .infinity, alignment: .leading)
+            Button("Ring anyway") {
+                Task { if await !app.connectNotifications(), let u = URL(string: UIApplication.openSettingsURLString) { await UIApplication.shared.open(u) } }
+            }
+            .buttonStyle(.plain).display(17, .bold).frame(minHeight: 44).accessibilityHint("Turns on notifications").accessibilityIdentifier("prep-notify")
+        }
+        .padding(.horizontal, Space.l).padding(.vertical, Space.xs).background(Color.surface, in: .corner(.card))
     }
 
     private func next(_ s: PrepSession, after step: PrepSession.Step?) -> PrepSession.Step? { s.steps.first { !$0.isOver && $0.id != step?.id } }

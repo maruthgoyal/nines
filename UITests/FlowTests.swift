@@ -797,7 +797,7 @@ final class FlowTests: XCTestCase {
         meals("missed"); scroll(to: see(button("cook-tonight"))); snap("meals-missed")
         button("cook-tonight").tap(); see(text("Oven to")); button("Minimise").tap()
         XCTAssertFalse(button("cook-tonight").waitForExistence(timeout: 2))
-        meals("frozen"); scroll(to: see(button("Moved it"))); snap("meals-frozen")
+        meals("frozen", "today", ["-evening", "1"]); scroll(to: see(button("Moved it"))); snap("meals-frozen")
         button("Swap it").tap(); see(text("Have this instead")); button("Close").tap()
         see(button("Moved it")).tap(); XCTAssertFalse(button("Moved it").waitForExistence(timeout: 2))
     }
@@ -806,6 +806,7 @@ final class FlowTests: XCTestCase {
         meals("active", "plan"); openMeals()
         see(button("recipe-bowl")); snap("meals-screen"); scroll(to: button("recipe-bowl")); button("recipe-bowl").tap()
         see(text("For ")); snap("recipe")
+        XCTAssertFalse(button("tab-today").exists); XCTAssertTrue(button("Cook again").isHittable)
         button("More portions").tap(); see(text("Your list now has")); snap("recipe-more")
         button("Swap it").tap(); see(text("Have this instead")); snap("swap")
         app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'idea-'")).firstMatch.tap()
@@ -820,6 +821,9 @@ final class FlowTests: XCTestCase {
         let first = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'buy-'")).firstMatch
         first.tap(); XCTAssertTrue(bought.label.hasPrefix("1 of"), bought.label); XCTAssertTrue(first.isSelected); snap("groceries-ticked")
         first.tap(); XCTAssertTrue(bought.label.hasPrefix("0 of"), bought.label)
+        let more = app.textFields["Add something else"].firstMatch
+        for _ in 0..<8 where !more.exists || !more.isHittable || more.frame.maxY > app.windows.firstMatch.frame.maxY - 90 { app.swipeUp(velocity: .slow) }
+        snap("groceries-end"); more.tap(); more.typeText("Foil\n"); see(button("buy-foil"))
     }
 
     func testCookingAStepAtATime() {
@@ -849,13 +853,40 @@ final class FlowTests: XCTestCase {
         app.launch(); openMeals()
         scroll(to: see(button("prep"))); button("prep").tap()
         see(button("hands-free")).tap(); says("Oven to 425"); snap("prep-voice-speaking")
-        says("Listening"); snap("prep-voice-listening")
+        says("Listening"); usleep(500_000); snap("prep-voice-listening")
         see(text("Brown the turkey"), 20); see(text("Season the chicken"), 20); see(text("Chicken in the oven"), 20)
         button("hands-free-stop").tap(); see(button("hands-free")); XCTAssertFalse(bar.exists)
     }
 
+    /// Two timers at once, and the app is gone: both still ring.
+    func testCookingTimersRingWithTheAppClosed() {
+        turnOnNotifications()
+        meals("soon", "plan"); openMeals()
+        scroll(to: see(button("prep"))); button("prep").tap()
+        see(app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Chili, simmer'")).firstMatch)
+        app.terminate()
+        pullDownLockScreen()
+        for name in ["Time's up: Chicken, oven", "Time's up: Chili, simmer"] { see(home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch, 60) }
+        snap("lock-prep-alerts")
+    }
+
+    /// Done, 5 more minutes and It's ready, pressed on the Lock Screen while the app is in the background.
+    func testCookingFromTheLockScreen() {
+        meals("prep", "plan"); openMeals()
+        scroll(to: see(button("prep"))); button("prep").tap(); see(app.staticTexts["prep-step"].firstMatch)
+        XCUIDevice.shared.press(.home); sleep(2); pullDownLockScreen()
+        see(home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Fill 4 oat jars'")).firstMatch); snap("lock-prep")
+        press("Done", then: "Slice 2 peppers")
+        app.activate(); see(text("Slice 2 peppers"))
+        meals("ring", "plan"); openMeals()
+        XCUIDevice.shared.press(.home); sleep(2); pullDownLockScreen()
+        see(home.buttons["It's ready"].firstMatch); snap("lock-prep-ringing")
+        press("5 more min", then: "Step 9 of 12")
+        app.activate(); see(button("prep"))
+    }
+
     func testMealsAtTheLargestText() {
-        for state in ["active", "missed", "frozen"] { meals(state, "today", Self.largest); see(button("Plan")); sleep(2); app.swipeUp(); snap("xxxl-today-\(state)") }
+        for state in ["active", "missed", "frozen"] { meals(state, "today", Self.largest + ["-evening", "1"]); see(button("Plan")); sleep(2); app.swipeUp(); snap("xxxl-today-\(state)") }
         meals("open", "plan", Self.largest); openMeals(); snap("xxxl-meals")
         scroll(to: button("groceries")); button("groceries").tap(); sleep(1); snap("xxxl-groceries"); button("Back").tap()
         scroll(to: button("prep")); button("prep").tap()

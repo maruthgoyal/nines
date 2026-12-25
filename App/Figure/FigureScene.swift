@@ -368,6 +368,16 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
     private(set) var floorLine: CGFloat = 0.9
 }
 
+extension FigureScene {
+    /// The line ends at what the hand holds, or at the wrist when the hand lies flat: a dot at the fingertips would make a straight arm look bent.
+    static func lineEnd(_ s: Skeleton, _ elbow: Bone, _ hand: Bone) -> V3 {
+        let wrist = s[hand].origin, grip = s[hand].point(V3(0, -Body.grip, 0)), out = simd_normalize(grip - wrist)
+        let bent = acos(simd_clamp(simd_dot(out, simd_normalize(wrist - s[elbow].origin)), -1, 1)) * 180 / .pi
+        let low = 1 - simd_smoothstep(0.07, 0.12, max(grip.y, wrist.y)), level = 1 - simd_smoothstep(0.3, 0.5, abs(out.y))
+        return simd_mix(grip, wrist, V3(repeating: max(simd_smoothstep(20, 40, bent), low * level)))
+    }
+}
+
 /// White lines from joint to joint, drawn over the body, with the path the big joints take.
 private final class Joints {
     private struct Side { var parts: [SCNNode], trail: SCNNode, paths: [[V3]], sign: Float }
@@ -404,7 +414,7 @@ private final class Joints {
 
     private static func points(_ s: Skeleton, _ sign: Float) -> [V3] {
         let b: [Bone] = sign > 0 ? [.upperArmL, .forearmL, .handL, .thighL, .shinL, .footL] : [.upperArmR, .forearmR, .handR, .thighR, .shinR, .footR]
-        return [s[.head].point(V3(0, 0.09, 0)), s[.neck].origin, s[b[0]].origin, s[b[1]].origin, s[b[2]].point(V3(0, -Body.grip, 0)),
+        return [s[.head].point(V3(0, 0.09, 0)), s[.neck].origin, s[b[0]].origin, s[b[1]].origin, FigureScene.lineEnd(s, b[1], b[2]),
                 s[b[3]].origin, s[b[4]].origin, s[b[5]].origin, s[b[5]].point(V3(0, -Body.ankle * 0.55, 0.15))]
     }
     private func spread(_ a: Skeleton, _ b: Skeleton) -> Float { [Bone.upperArmL, .upperArmR, .thighL, .shinL, .shinR].reduce(0) { $0 + simd_distance(a[$1].origin, b[$1].origin) } }

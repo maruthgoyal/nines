@@ -23,9 +23,24 @@ extension MealPlan {
             if isTooOld(m, on: today), let c = m.cookedOn { return "In the fridge \(c.days(until: today)) days. Bin it." }
             if m.isFrozen, m.cookedOn != nil { return "In the freezer" }
             if m.place == .fridge { return lastDay(m) == today ? "In the fridge, eat it today" : "In the fridge" }
-            if let c = m.cookOn, c != m.day { return "Cooked \(c == today ? "today" : c.date.formatted(.dateTime.weekday(.wide)))" }
+            if let c = m.cookOn, c != m.day { return c < today ? "Not cooked yet" : c == today ? "To cook today" : "To cook \(c.date.formatted(.dateTime.weekday(.wide)))" }
             return recipe(m.recipeID)?.minutes.map { "\($0) min to cook" } ?? "To cook"
         }
+    }
+}
+
+extension GraphicsContext {
+    /// With its print and a line of stitches once it's eaten, when there's room for them.
+    func sewMeal(_ o: PieceOutline, _ cloth: Cloth, _ sewn: Sewn, seam: CGFloat) {
+        sew(o, cloth, sewn, seam: seam)
+        let cut = o.inset(seam / 2), b = cut.bounds
+        guard sewn == .kept, min(b.width, b.height) >= 40 else { return }
+        if !cloth.isDeep {
+            var c = self
+            c.clip(to: cut.path)
+            for second in cloth == .lilac ? [false, true] : [false] { c.fill(Print(cloth: cloth, second: second).path(in: b), with: .color(.white.opacity(Print.strength(cloth)))) }
+        }
+        stroke(cut.inset(5).path, with: .color(cloth.stitch), style: Stroke.stitch())
     }
 }
 
@@ -54,7 +69,7 @@ struct WeekCloth: View {
 
     var body: some View {
         Canvas { g, s in
-            for (m, o) in Self.outlines(plan, in: s, wobble: wobble) where m.state != .open { g.sew(o, plan.cloth(m), m.sewn, seam: seam) }
+            for (m, o) in Self.outlines(plan, in: s, wobble: wobble) where m.state != .open { g.sewMeal(o, plan.cloth(m), m.sewn, seam: seam) }
         }
         .accessibilityHidden(true)
     }
@@ -69,7 +84,7 @@ struct MealSwatch: View {
             Canvas { g, s in
                 var r = SeededRandom(meal.id)
                 func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x * s.width + CGFloat(r.jitter(s.width * 0.03)) * (x == 0 ? -1 : 1), y: y * s.height + CGFloat(r.jitter(s.height * 0.03))) }
-                g.sew(PieceOutline(points: [p(0.03, 0.03), p(0.97, 0.03), p(0.97, 0.97), p(0.03, 0.97)]), plan.cloth(meal), meal.sewn, seam: 0)
+                g.sewMeal(PieceOutline(points: [p(0.03, 0.03), p(0.97, 0.03), p(0.97, 0.97), p(0.03, 0.97)]), plan.cloth(meal), meal.sewn, seam: 0)
             }
             if meal.state == .planned, meal.isFrozen { Image(systemName: "snowflake").font(.icon(size * 0.34, .semibold)).foregroundStyle(.ink) }
             if meal.state == .open { Image(systemName: "plus").font(.icon(size * 0.34, .semibold)).foregroundStyle(.inkSoft) }

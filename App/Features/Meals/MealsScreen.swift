@@ -149,7 +149,7 @@ struct MealsScreen: View {
                 Button { cooking = .init(id: s.id) } label: {
                     tile("Prep", s.finishedAt != nil ? "\(s.day.date.formatted(.dateTime.weekday(.wide)))'s is done" : done > 0 ? "\(done) of \(s.steps.count) steps" : "\(s.day.date.formatted(.dateTime.weekday(.wide))), \(s.steps.count) steps", s.finishedAt != nil ? 1 : Double(done) / Double(max(s.steps.count, 1)))
                 }
-                .buttonStyle(.plain).disabled(s.finishedAt != nil).accessibilityIdentifier("prep")
+                .buttonStyle(.plain).allowsHitTesting(s.finishedAt == nil).accessibilityIdentifier("prep")
             }
             NavigationLink { GroceriesScreen() } label: { tile("Groceries", g.count == 0 ? "Nothing to buy" : g.ticked == g.count ? "All \(g.count) bought" : "\(g.ticked) of \(g.count) bought", g.count == 0 ? 1 : Double(g.ticked) / Double(g.count)) }
                 .buttonStyle(.plain).accessibilityIdentifier("groceries")
@@ -254,8 +254,8 @@ struct NoMealPlan: View {
 /// No miss and no guilt: what it was for is still to be eaten.
 struct MissedPrep: View {
     @Environment(AppModel.self) private var app
+    /// Opened over the whole app, since this card is gone the moment the prep moves to today.
     let prep: PrepSession
-    @State private var cooking: MealsScreen.Cooking?
     @State private var problem: String?
 
     var body: some View {
@@ -266,12 +266,11 @@ struct MissedPrep: View {
                 Text(problem ?? "Cook \(n == 1 ? "one thing" : "\(["two", "three", "four", "five"].indices.contains(n - 2) ? ["two", "three", "four", "five"][n - 2] : "\(n)") things") tonight, or go simpler this week.").font(.ui(.subheadline)).foregroundStyle(.inkSoft)
             }
             HStack(spacing: Space.s) {
-                Button("Cook tonight") { do { try app.store.prepTonight(prep.id); cooking = .init(id: prep.id) } catch { problem = error.localizedDescription } }.buttonStyle(SolidButton(height: 50)).accessibilityIdentifier("cook-tonight")
+                Button("Cook tonight") { do { try app.store.prepTonight(prep.id); app.sheet = nil; app.openPrep = prep.id } catch { problem = error.localizedDescription } }.buttonStyle(SolidButton(height: 50)).accessibilityIdentifier("cook-tonight")
                 Button("Go simpler") { app.sheet = nil; app.tab = .coach; app.coach.send("\(prep.title) didn't happen. Can you make the rest of the week simpler?") }.buttonStyle(QuietButton(height: 50))
             }
         }
         .card()
-        .fullScreenCover(item: $cooking) { PrepScreen(prepID: $0.id).environment(app) }
     }
 }
 
@@ -392,6 +391,7 @@ struct RecipeScreen: View {
         }
         .sheet(item: $changing) { m in MealSwap(planID: planID, mealID: m.id).environment(app) }
         .fullScreenCover(item: $cooking) { PrepScreen(prepID: $0.id).environment(app) }
+        .onAppear { app.onRecipe = true }.onDisappear { app.onRecipe = false }
     }
 
     private func about(_ r: Recipe) -> String? {
@@ -416,7 +416,7 @@ struct RecipeScreen: View {
             GeometryReader { g in
                 ZStack(alignment: .topLeading) {
                     Canvas { c, s in
-                        for (i, m) in meals.enumerated() { c.sew(piece(i, meals.count, s), p.cloth(m), m.sewn, seam: 2.4) }
+                        for (i, m) in meals.enumerated() { c.sewMeal(piece(i, meals.count, s), p.cloth(m), m.sewn, seam: 2.4) }
                     }
                     HStack(spacing: 0) {
                         ForEach(meals) { m in
@@ -518,7 +518,7 @@ struct MealSwap: View {
                 TextField("Or say what you fancy", text: $fancy).padding(.leading, Space.l).frame(minHeight: 52).onSubmit(say)
                 Button(action: say) { Image(systemName: "arrow.up").font(.icon(17, .bold)).foregroundStyle(.canvas).frame(width: 44, height: 44).background(Color.ink, in: .circle) }.buttonStyle(.plain).padding(Space.xs).accessibilityLabel("Send").disabled(fancy.isEmpty).opacity(fancy.isEmpty ? 0.35 : 1)
             }
-            .background(Color.surface, in: .capsule).padding(.horizontal, Space.l).padding(.bottom, Space.s)
+            .background(Color.surface, in: .capsule).padding(.horizontal, Space.l).padding(.vertical, Space.s).background(Color.canvas)
         }
     }
 
@@ -580,7 +580,8 @@ struct TodayMeal: View {
             } else if let p = app.store.mealPlan {
                 if let s = app.store.missedPrep { MissedPrep(prep: s) }
                 if let m = p.thawTonight() { thaw(p, m) }
-                if let m = app.store.nextMeal { card(p, m) }
+                // Nothing to eat yet from a prep that never happened.
+                if let m = app.store.nextMeal, app.store.missedPrep.map({ p.uncooked($0).contains { $0.id == m.id } }) != true { card(p, m) }
             }
         }
         .animation(.standard, value: just?.id)
@@ -611,7 +612,7 @@ struct TodayMeal: View {
                 Button("Something else") { app.replacing = m.id; app.sheet = .food }.buttonStyle(QuietButton(height: 54)).accessibilityIdentifier("ate-something-else")
             }
         }
-        .card().accessibilityIdentifier("today-meal")
+        .card().accessibilityElement(children: .contain).accessibilityIdentifier("today-meal")
     }
 
     private func thaw(_ p: MealPlan, _ m: PlannedMeal) -> some View {
@@ -635,9 +636,15 @@ struct TodayMeal: View {
 }
 
 extension MealPlan {
+    /// So a test of the evening doesn't wait for one.
+    #if DEBUG
+    static let evening = UserDefaults.standard.bool(forKey: "evening")
+    #else
+    static let evening = false
+    #endif
     /// From five in the afternoon: something for tomorrow that's still in the freezer.
     func thawTonight(_ now: Date = .now) -> PlannedMeal? {
-        guard Day.calendar.component(.hour, from: now) >= 17 else { return nil }
+        guard Self.evening || Day.calendar.component(.hour, from: now) >= 17 else { return nil }
         let next = Day(containing: now).adding(1)
         return meals.first { $0.day == next && $0.isWaiting && $0.place == .freezer }
     }

@@ -1,3 +1,4 @@
+import AVFoundation
 @testable import Coach
 import XCTest
 
@@ -157,6 +158,20 @@ import XCTest
         XCTAssertEqual(mouth.said, ["Rest 90 seconds."])
         ears.heard("add thirty seconds"); await settle(); XCTAssertEqual(session.timer!.length, 120, accuracy: 0.1); await finishTalking()
         ears.heard("skip rest"); await settle(); XCTAssertEqual(mouth.said.last, "Rest over. Set 2. 8 reps at 155.")
+    }
+
+    /// Whoever lets go of it last, on whatever thread, the app stays up.
+    func testTheMicrophoneCanBeLetGoOffTheMainThread() async {
+        for _ in 0..<20 {
+            var ears: PhoneEars? = PhoneEars()
+            nonisolated(unsafe) let box = ears!
+            weak var gone = ears
+            ears = nil
+            await withCheckedContinuation { c in DispatchQueue.global().async { withExtendedLifetime(box) {}; c.resume() } }
+            _ = gone
+        }
+        NotificationCenter.default.post(name: AVAudioSession.mediaServicesWereResetNotification, object: nil)
+        await settle()
     }
 
     // MARK: Cooking

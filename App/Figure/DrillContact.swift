@@ -59,7 +59,29 @@ struct DrillContact: Equatable {
 extension DrillCheck {
     /// The poses' own faults, and where they don't match what's said about the floor.
     static func problems(_ d: Drill, _ m: Movement) -> [String] {
-        DrillCheck(m).problems + contact(m, DrillContact.claims(touching: d.touching ?? [], clear: d.clear ?? [], steps: m.steps))
+        DrillCheck(m).problems + contact(m, DrillContact.claims(touching: d.touching ?? [], clear: d.clear ?? [], steps: m.steps)) + arms(m)
+    }
+
+    /// How straight each elbow is, 180 being a straight line.
+    static func elbows(_ s: Skeleton) -> [Float] {
+        [(Bone.upperArmL, Bone.forearmL, Bone.handL), (.upperArmR, .forearmR, .handR)].map { a, b, c in
+            let u = simd_normalize(s[a].origin - s[b].origin), v = simd_normalize(s[c].origin - s[b].origin)
+            return acos(simd_clamp(simd_dot(u, v), -1, 1)) * 180 / .pi
+        }
+    }
+
+    /// When a step says the arms are straight, they are: at some point if it says "until", the whole way if it says to keep them so.
+    static func arms(_ m: Movement) -> [String] {
+        for step in m.steps {
+            let s = step.lowercased()
+            func has(_ p: String) -> Bool { s.range(of: p, options: .regularExpression) != nil }
+            guard has(#"\b(straight|long) arms\b|\b(arms?|elbows) (are |is |stay |stays |kept )?(straight|long|locked)\b"#), !has(#"\b(don't|do not|never|without|before|nearly|almost|not)\b"#) else { continue }
+            let always = has(#"\b(keep|stay|stays|the whole (way|time)|throughout)\b"#), all = m.keys.map { elbows($0.pose.solve()).max()! }
+            if let x = always ? all.min() : all.max(), x < 160 {
+                return ["The steps say \"\(step)\", but \(always ? "in one key" : "at their straightest") the elbows are bent \(Int(180 - x))°. A straight arm puts the hand 0.617 m from the shoulder, or the wrist 0.547 m when the fingers have their own direction."]
+            }
+        }
+        return []
     }
 
     static func contact(_ m: Movement, _ claims: [DrillContact.Claim]) -> [String] {

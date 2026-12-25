@@ -16,6 +16,8 @@ enum Body {
     static let shoulderUp: Float = 0.245, shoulderWidth: Float = 0.178
     static let neck: Float = 0.10
     static let upperArm: Float = 0.29, forearm: Float = 0.26, grip: Float = 0.07
+    /// Shoulder to grip with a straight arm, a hair short of locked.
+    static let arm: Float = upperArm + forearm + grip - 0.003
     static let thigh: Float = 0.43, shin: Float = 0.42, ankle: Float = 0.08
     static let standing: Float = ankle + shin + thigh + hipDrop - 0.004
 }
@@ -53,9 +55,35 @@ struct Pose: Equatable {
             let aim: V3? = x.aim == nil && y.aim == nil ? nil : simd_mix(x.aim ?? y.aim!, y.aim ?? x.aim!, V3(repeating: t))
             return Limb(at: simd_mix(x.at, y.at, V3(repeating: t)), bend: simd_mix(x.bend, y.bend, V3(repeating: t)), aim: aim, pitch: m(x.pitch, y.pitch), yaw: m(x.yaw, y.yaw))
         }
-        return Pose(pelvis: simd_mix(a.pelvis, b.pelvis, V3(repeating: t)), pitch: m(a.pitch, b.pitch), roll: m(a.roll, b.roll), yaw: m(a.yaw, b.yaw),
+        var p = Pose(pelvis: simd_mix(a.pelvis, b.pelvis, V3(repeating: t)), pitch: m(a.pitch, b.pitch), roll: m(a.roll, b.roll), yaw: m(a.yaw, b.yaw),
                     spine: m(a.spine, b.spine), twist: m(a.twist, b.twist), neck: m(a.neck, b.neck),
                     handL: limb(a.handL, b.handL), handR: limb(a.handR, b.handR), footL: limb(a.footL, b.footL), footR: limb(a.footR, b.footR))
+        p.handL.at = p.swing(1, a, b, a.handL, b.handL, t) ?? p.handL.at
+        p.handR.at = p.swing(-1, a, b, a.handR, b.handR, t) ?? p.handR.at
+        return p
+    }
+
+    /// An arm that's straight at both ends stays straight on the way: the hand swings around the shoulder instead of cutting the corner, which would fold the elbow.
+    private func swing(_ side: Float, _ a: Pose, _ b: Pose, _ x: Limb, _ y: Limb, _ t: Float) -> V3? {
+        guard simd_distance(x.at, y.at) > 1e-3 else { return nil }
+        let aim = (side > 0 ? handL : handR).aim.map(simd_normalize)
+        // The arm itself ends at the wrist when the hand points its own way.
+        func way(_ p: Pose, _ l: Limb) -> V3 { l.at - (aim == nil ? .zero : simd_normalize(l.aim ?? x.aim ?? y.aim!) * Body.grip) - p.shoulder(side) }
+        let u = way(a, x), v = way(b, y), long = Body.arm - (aim == nil ? 0 : Body.grip), lu = simd_length(u), lv = simd_length(v)
+        guard min(lu, lv) > long * 0.9 else { return nil }
+        let l = lu + (lv - lu) * t, to: V3
+        if abs(u.x - v.x) < 0.03 {
+            // Straight forward or back: a grip keeps its width.
+            let out = u.x + (v.x - u.x) * t, r = max(0, l * l - out * out).squareRoot(), from = atan2(u.z, -u.y)
+            var turn = atan2(v.z, -v.y) - from
+            if turn > .pi { turn -= 2 * .pi } else if turn < -.pi { turn += 2 * .pi }
+            to = V3(out, -cos(from + turn * t) * r, sin(from + turn * t) * r)
+        } else {
+            let p = u / lu, q = v / lv, angle = acos(simd_clamp(simd_dot(p, q), -1, 1))
+            guard angle > 1e-3, angle < 3.1 else { return nil }
+            to = (p * sin((1 - t) * angle) + q * sin(t * angle)) / sin(angle) * l
+        }
+        return shoulder(side) + to + (aim ?? .zero) * Body.grip
     }
 }
 
@@ -111,6 +139,13 @@ extension Pose {
     func shoulder(_ side: Float) -> V3 {
         let t = torso
         return t.mid + t.chest.act(V3(Body.shoulderWidth * side, Body.shoulderUp - 0.05, 0))
+    }
+    /// Where the grip is with that arm straight, pointing this way.
+    func long(_ side: Float, _ way: V3) -> V3 { shoulder(side) + simd_normalize(way) * Body.arm }
+    /// Where a straight arm hangs, or reaches up, to be this far out and forward.
+    func long(_ side: Float, x: Float, z: Float, up: Bool = false) -> V3 {
+        let s = shoulder(side), a = x * side - s.x, b = z - s.z
+        return V3(x * side, s.y + max(0, Body.arm * Body.arm - a * a - b * b).squareRoot() * (up ? 1 : -1), z)
     }
     var chestFrame: Frame { let t = torso; return Frame(origin: t.mid, rotation: t.chest) }
     var pelvisFrame: Frame { Frame(origin: pelvis, rotation: torso.pelvis) }

@@ -61,13 +61,13 @@ enum DemoMeals {
     }
 
     #if DEBUG
-    /// `-meals suggested|active|prep|ring|frozen|missed|shopped|open`: that state of the sample week, for pictures and tests.
+    /// `-meals suggested|active|prep|soon|ring|frozen|missed|shopped|open`: that state of the sample week, for pictures and tests.
     @MainActor static func fill(_ store: Store, _ state: String) async {
         let tools = Toolbox(store: store, services: ToolServices(open: { _ in }))
         func call(_ name: String, _ input: JSON) async { let r = await tools.call(name, input); if r.isError { print("MEALS \(name): \(r.outcome)") } }
         await call("set_foods_to_avoid", ["foods": [["name": "shellfish", "allergy": true], ["name": "mushrooms", "allergy": false]]])
         // The third day of the week, unless it's all still ahead.
-        let ahead = ["suggested", "prep", "ring", "open"].contains(state), today = Day.today
+        let ahead = ["suggested", "prep", "soon", "ring", "open"].contains(state), today = Day.today
         await call("suggest_meals", week(from: today.adding(1)))
         await call("set_prep", prep(on: today))
         guard state != "suggested", let id = store.suggestedMeals?.id else { return }
@@ -79,6 +79,7 @@ enum DemoMeals {
                 for n in 0..<(state == "ring" ? 8 : 6) { p.finish(p.steps[n].id, now: now.addingTimeInterval(Double(n) * 60 - 1000)) }
                 for t in p.timers.indices {
                     let left: Double = p.timers[t].title.hasPrefix("Chicken") ? (state == "ring" ? -2 : 580) : p.timers[t].title.hasPrefix("Chili") ? (state == "ring" ? 835 : 1450) : -5
+                    if state == "soon", left > 0 { p.timers[t].endsAt = now.addingTimeInterval(left < 1000 ? 30 : 45); continue }
                     p.timers[t].endsAt = now.addingTimeInterval(left)
                     if left == -5 { p.timers[t].seen = true }
                 }

@@ -79,7 +79,7 @@ struct MainView: View {
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if !typing {
+            if !typing, !(app.onRecipe && app.tab == .plan) {
                 VStack(spacing: Space.s) {
                     SessionBar()
                     TabBar(tab: $app.tab)

@@ -271,6 +271,14 @@ struct DrillCheck {
             // Eased movement peaks at nearly twice its average.
             let top = far / m.keys[i].seconds * (m.through.contains(i) || m.through.contains(from) ? 1.2 : 1.875)
             if top > Allowed.speed { add("speed", top, "The move from key \(from + 1) to key \(i + 1) is too fast to be real: \(n(far)) m in \(n(m.keys[i].seconds)) s.\(i == 0 ? " Key 1 is reached from the last key, so the loop has to end near where it began." : "")") }
+            // So does a flat hand. (One that has let go of the ground on the way is fine.)
+            for (f, x, y) in [("left", pa.handL, pb.handL), ("right", pa.handR, pb.handR)] where x.aim != nil && y.aim != nil {
+                let moved = simd_length(V3(x.at.x - y.at.x, 0, x.at.z - y.at.z))
+                func down(_ l: Limb) -> Bool { let g = l.at.y - under(l.at); return g > -0.03 && g < 0.06 }
+                if moved > Allowed.slide, down(x), down(y), !m.airborne.contains(i), !m.airborne.contains(from) {
+                    add("slide-hand-\(f)", moved, "The \(f) hand slides \(cm(moved)) along the ground from key \(from + 1) to key \(i + 1). Keep it still, or lift it in a key in between.")
+                }
+            }
             // A foot that stays on the ground stays where it is.
             for (f, x, y) in [("left", pa.footL, pb.footL), ("right", pa.footR, pb.footR)] {
                 let side: Float = f == "left" ? 1 : -1, moved = simd_length(V3(x.at.x - y.at.x, 0, x.at.z - y.at.z)), balls = (sole(a, side)[1], sole(b, side)[1])

@@ -54,7 +54,7 @@ struct Amounts: Equatable {
     func text(shop: Bool) -> String? {
         guard !parts.isEmpty else { return nil }
         func up(_ v: Double, _ step: Double) -> Double { shop ? (v / step - 0.001).rounded(.up) * step : v }
-        func n(_ v: Double) -> String { v.formatted(.number.precision(.fractionLength(0...(v < 10 ? 2 : 0))).grouping(.never)) }
+        func n(_ v: Double) -> String { if shop, v < 10 { for (part, sign) in [(0.25, "¼"), (0.5, "½"), (0.75, "¾")] where abs(v - v.rounded(.down) - part) < 0.01 { return (v >= 1 ? "\(Int(v))" : "") + sign } }; return v.formatted(.number.precision(.fractionLength(0...(v < 10 ? 2 : 0))).grouping(.never)) }
         let lines = parts.sorted { ($0.key == "g" ? 0 : $0.key == "ml" ? 1 : 2, $0.key) < ($1.key == "g" ? 0 : $1.key == "ml" ? 1 : 2, $1.key) }.map { unit, v -> String in
             switch unit {
             case "g" where isUS: return v < 453.592 * 0.95 ? "\(n(up(v / 28.3495, 1))) oz" : "\(n(up(v / 453.592, 0.25))) lb"

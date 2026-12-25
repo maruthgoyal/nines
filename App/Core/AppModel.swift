@@ -41,6 +41,8 @@ final class AppModel {
     @ObservationIgnored var prepInFront: String?
     var openPrep: String?
     @ObservationIgnored var prepChat = false
+    /// A recipe brings its own buttons, where the tabs would be.
+    var onRecipe = false
 
     init(handsFree: HandsFree? = nil) {
         self.handsFree = handsFree ?? .make()
@@ -366,6 +368,8 @@ final class AppModel {
     func connectNotifications() async -> Bool {
         let ok = await reminders.connect()
         store.updatePrefs { $0.notifications = ok }
+        // Timers already running were turned away before.
+        if ok { syncPrep() }
         reminders.sync(store.checkIns)
         return ok
     }

@@ -54,10 +54,10 @@ final class MealTests: XCTestCase {
         var p = plan([bowl, chili], [.init(day: mon, recipeID: "bowl", portions: 2), .init(day: mon.adding(1), recipeID: "bowl"), .init(day: mon, recipeID: "chili"), .init(day: mon, recipeID: "chili", state: .skipped)])
         func item(_ n: String) -> Groceries.Item? { p.groceries.items.first { $0.name == n } }
         XCTAssertEqual(item("Chicken thighs")?.amount, "2 lb"); XCTAssertEqual(item("Chicken thighs")?.recipes, ["bowl", "chili"]); XCTAssertEqual(item("Black beans")?.amount, "2 cans", "whole cans")
-        XCTAssertEqual(item("Rice")?.amount, "1.5 cups + 2 bags", "these can't be added"); XCTAssertNil(item("Salt")); XCTAssertEqual(p.groceries.atHome.map(\.name), ["Salt"])
+        XCTAssertEqual(item("Rice")?.amount, "1½ cups + 2 bags", "these can't be added"); XCTAssertNil(item("Salt")); XCTAssertEqual(p.groceries.atHome.map(\.name), ["Salt"])
         XCTAssertEqual(p.groceries.aisles.map(\.name), ["Meat", "Canned", "Pantry"])
         p.ranOut.insert("salt"); XCTAssertNotNil(item("Salt")); XCTAssertEqual(p.groceries.aisles.last?.name, "Everything else")
-        p.recipes[0].cook = 6; XCTAssertEqual(item("Chicken thighs")?.amount, "3.5 lb")
+        p.recipes[0].cook = 6; XCTAssertEqual(item("Chicken thighs")?.amount, "3½ lb")
     }
 
     func testTicksSurviveAndMoreShowsAsMore() {
@@ -73,8 +73,8 @@ final class MealTests: XCTestCase {
 
     func testAmountsRead() {
         func t(_ n: Double, _ u: String?) -> String? { Amounts(n, u).text(shop: true) }
-        XCTAssertEqual(t(1.1, "kg"), "1.1 kg"); XCTAssertEqual(t(455, "g"), "460 g"); XCTAssertEqual(t(12, "oz"), "12 oz"); XCTAssertEqual(t(20, "ounces"), "1.25 lb"); XCTAssertEqual(t(3, "tsp"), "1 tbsp"); XCTAssertEqual(t(2, "bunch"), "2 bunches"); XCTAssertEqual(t(0.5, nil), "1"); XCTAssertEqual(t(1, "cans"), "1 can"); XCTAssertNil(t(0, "g"))
-        XCTAssertEqual((Amounts(1, "cup") + Amounts(8, "tbsp")).text(shop: true), "1.5 cups"); XCTAssertEqual(Amounts(1.25, "lb").text(shop: false), "1.25 lb")
+        XCTAssertEqual(t(1.1, "kg"), "1.1 kg"); XCTAssertEqual(t(455, "g"), "460 g"); XCTAssertEqual(t(12, "oz"), "12 oz"); XCTAssertEqual(t(20, "ounces"), "1¼ lb"); XCTAssertEqual(t(3, "tsp"), "1 tbsp"); XCTAssertEqual(t(2, "bunch"), "2 bunches"); XCTAssertEqual(t(0.5, nil), "1"); XCTAssertEqual(t(1, "cans"), "1 can"); XCTAssertNil(t(0, "g"))
+        XCTAssertEqual((Amounts(1, "cup") + Amounts(8, "tbsp")).text(shop: true), "1½ cups"); XCTAssertEqual(Amounts(1.25, "lb").text(shop: false), "1.25 lb")
     }
 
     func testAllergiesCoverWhatPeopleMeanByThem() {
@@ -95,10 +95,17 @@ final class MealTests: XCTestCase {
         XCTAssertTrue(s.mealPlan!.meals.allSatisfy { $0.place == .toCook }, "\(s.mealPlan!.meals.filter { $0.place != .toCook }.map(\.recipeID))"); XCTAssertNil(s.activePrep)
     }
 
+    func testAmountsLineUpAndUncookedFoodSaysSo() {
+        XCTAssertEqual(PrepScreen.rows(["In each one", "½ cup oats", "1 tbsp chia", "Middle shelf", "2 cans kidney beans", "1 onion, chopped"]),
+                       [.words("In each one"), .amounts([.init(amount: "½ cup", of: "oats"), .init(amount: "1 tbsp", of: "chia")]), .words("Middle shelf"), .amounts([.init(amount: "2 cans", of: "kidney beans"), .init(amount: "1", of: "onion, chopped")])])
+        let p = plan([recipe("chili", [.init(name: "Beans")])], [.init(day: mon.adding(2), recipeID: "chili", cookOn: mon)])
+        XCTAssertEqual(p.standing(p.meals[0], today: mon), "To cook today"); XCTAssertEqual(p.standing(p.meals[0], today: mon.adding(1)), "Not cooked yet")
+    }
+
     // MARK: The sample week
 
     @MainActor func testTheSampleWeekPassesEveryCheckInEachState() async throws {
-        for state in ["suggested", "open", "prep", "ring", "active", "frozen", "missed", "shopped"] {
+        for state in ["suggested", "open", "prep", "soon", "ring", "active", "frozen", "missed", "shopped"] {
             let s = Store(records: try RecordStore(name: nil)); await DemoMeals.fill(s, state)
             let p = try XCTUnwrap(state == "suggested" ? s.suggestedMeals : s.mealPlan, state)
             XCTAssertEqual(p.problems(avoiding: s.avoids), [], state); XCTAssertEqual(p.prep.first?.steps.count, 12, state)
