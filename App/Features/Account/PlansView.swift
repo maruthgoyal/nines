@@ -7,6 +7,7 @@ struct PlansView: View {
     @State private var picked = Shop.ids[1]
     @State private var busy = false
     @State private var problem: String?
+    @State private var redeeming = false
 
     private var plan: Product? { app.shop.plans.first { $0.id == picked } }
 
@@ -28,7 +29,9 @@ struct PlansView: View {
                 if let problem { Text(problem).font(.ui(.subheadline, .medium)) }
                 Button { buy() } label: { if busy { ProgressView().tint(.canvas) } else { Text(plan.map { "Go \(isYearly($0) ? "yearly" : "monthly") for \($0.displayPrice)" } ?? "Pick a plan") } }
                     .buttonStyle(.primary).disabled(busy || plan == nil)
+                Button("Have a code?") { redeeming = true }.buttonStyle(.quiet).disabled(busy)
                 Button("Restore purchases") { run { try await app.shop.restore() } }.buttonStyle(.quiet).disabled(busy)
+                if app.shop.isTest { Text("This is a test version, so a plan here is free. Apple shows the price but doesn't charge you.").card() }
                 if let p = plan {
                     Text("\(p.displayPrice) every \(isYearly(p) ? "year" : "month"), charged to your Apple Account, until you cancel. Cancel at least a day before it renews, in Settings here or in the App Store. Each month comes with a set amount of coach time, and Settings shows how much you've used.")
                         .font(.ui(.footnote)).foregroundStyle(.inkSoft)
@@ -39,6 +42,14 @@ struct PlansView: View {
         }
         .onCanvas()
         .task { await app.shop.load() }
+        // Apple's own sheet, the only way an app may take codes. What it gives comes in like any purchase.
+        .offerCodeRedemption(isPresented: $redeeming) { r in
+            switch r {
+            case .success: run { _ = await app.shop.collect() }
+            case .failure(StoreKitError.userCancelled): break
+            case .failure: problem = "That code didn't go through. Try it again in a minute."
+            }
+        }
         // Approved by a parent while this was open.
         .onChange(of: app.cloud.me?.plan.isPaid) { _, paid in if paid == true { finish() } }
     }

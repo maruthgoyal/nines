@@ -396,6 +396,48 @@ func TestTestPurchasesGetATrialsWorth(t *testing.T) {
 	want(t, "limit", p.ask(nil).kind(), "budget_reached")
 }
 
+func TestFriendsHaveTheWholePlanBeforeLaunch(t *testing.T) {
+	w := newWorld(t)
+	w.s.cfg.FriendsUntil = time.Now().Add(720 * time.Hour)
+	test := jwt.MapClaims{"environment": "Sandbox"}
+	buy := func(p phone, id string, expires time.Time, change jwt.MapClaims) {
+		want(t, "bought", w.send("POST", "/v1/billing/apple", p.token, map[string]string{"signed_transaction": w.receipt(id, p.id, expires, time.Now(), change)}, nil).status, 200)
+	}
+	ana, ben, cat := w.person("ana"), w.person("ben"), w.person("cat")
+	buy(ana, "1", time.Now().Add(-time.Hour), test) // TestFlight's week is over
+	got := ana.account().Plan
+	want(t, "ana", got.Source, "apple")
+	want(t, "renews", got.Renews, false)
+	want(t, "until", got.ValidUntil.Unix(), w.s.cfg.FriendsUntil.Unix())
+	w.setClaude(reply(tokens{Input: 500_000}))
+	want(t, "coach", ana.ask(nil).status, 200)
+	want(t, "still going", ana.ask(nil).status, 200)
+
+	buy(ben, "2", time.Now().Add(-time.Hour), nil)
+	want(t, "a real plan still ends", ben.account().Plan.Source, "trial")
+	buy(cat, "3", time.Now().Add(time.Hour), jwt.MapClaims{"environment": "Sandbox", "revocationDate": time.Now().UnixMilli()})
+	want(t, "a refunded one too", cat.account().Plan.Source, "trial")
+
+	w.s.cfg.FriendsUntil = time.Now().Add(-time.Second)
+	want(t, "ana afterwards", ana.account().Plan.Source, "trial")
+}
+
+func TestAFreeCodeDoesntLookLikeItRenews(t *testing.T) {
+	w := newWorld(t)
+	p := w.person("ana")
+	now := time.Now()
+	r := w.receipt("1", "", now.Add(720*time.Hour), now, jwt.MapClaims{"offerType": 3})
+	renewal := jwt.MapClaims{"autoRenewStatus": 0, "signedDate": now.UnixMilli()}
+	want(t, "nobody's yet", w.storeNews("SUBSCRIBED", r, renewal), 200)
+	w.mu.Lock()
+	w.storeSays = map[string]any{"data": []any{map[string]any{"lastTransactions": []any{map[string]any{"originalTransactionId": "1",
+		"signedTransactionInfo": r, "signedRenewalInfo": w.store.sign(t, renewal)}}}}}
+	w.mu.Unlock()
+	want(t, "redeemed", w.send("POST", "/v1/billing/apple", p.token, map[string]string{"signed_transaction": r}, nil).status, 200)
+	want(t, "plan", p.account().Plan.Source, "apple")
+	want(t, "renews", p.account().Plan.Renews, false)
+}
+
 func TestLostNewsIsFound(t *testing.T) {
 	w := newWorld(t)
 	a := w.person("ana")
@@ -594,6 +636,12 @@ func TestConfigRefusesAHalfSetUpServer(t *testing.T) {
 	env = map[string]string{"NINES_ENV": "development", "PUBLIC_URL": "http://localhost:8080", "DATABASE_URL": "x", "ANTHROPIC_API_KEY": "x", "SUPPORT_EMAIL": "x", "LEGAL_NAME": "x", "DEV_LOGIN": "1",
 		"MASTER_KEYS": "1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="}
 	want(t, "development", load(), "")
+	env["FRIENDS_UNTIL"] = "next spring"
+	if !strings.Contains(load(), "FRIENDS_UNTIL") {
+		t.Error("took a day it can't read")
+	}
+	env["FRIENDS_UNTIL"] = "2027-03-31"
+	want(t, "a day", load(), "")
 	env["NINES_ENV"] = "production"
 	for _, s := range []string{"DEV_LOGIN", "https"} {
 		if !strings.Contains(load(), s) {

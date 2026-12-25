@@ -162,6 +162,15 @@ func (s *Server) appleTransaction(w http.ResponseWriter, r *http.Request, u user
 	if err := s.saveSubscription(r.Context(), s.db, t.subscription(u.id, nil)); err != nil {
 		return err
 	}
+	if owner == "" && t.Account == "" {
+		// Bought with an offer code, outside the app's own button. Apple's news about it came before anyone here had it,
+		// so ask whether it renews. A friend's free code shouldn't look like it's about to charge them.
+		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+		defer cancel()
+		if err := s.checkStore(ctx, t.OriginalID, t.Environment != "Production"); err != nil {
+			s.log.Warn("couldn't ask about a new plan", "error", err.Error())
+		}
+	}
 	return s.getAccount(w, r, u)
 }
 
