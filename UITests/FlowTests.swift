@@ -711,13 +711,17 @@ final class FlowTests: XCTestCase {
     func testTheEndOfTheTrialOffersPlans() throws {
         // A made-up App Store with our two plans.
         let shop = try SKTestSession(configurationFileNamed: "Nines")
-        shop.resetToDefaultState(); shop.clearTransactions()
-        launch(demo: nil, ["-mode", "live", "-filled", "1", "-screen", "coach", "-cloud", "out", "-net", "trialover"], store: "uitest-filled")
+        shop.resetToDefaultState(); shop.clearTransactions(); shop.disableDialogs = true
+        launch(demo: nil, ["-mode", "live", "-filled", "1", "-screen", "coach", "-cloud", "out", "-net", "script", "-fail", "trialover@1"], store: "uitest-filled")
         let box = see(app.descendants(matching: .any)["composer"].firstMatch)
         box.tap(); box.typeText("What now?"); send()
         see(text("free trial on this phone is used up"), 20); snap("trial-over")
         see(button("See plans")).tap(); see(text("Keep your coach")); see(button("Go yearly for $179.99")); snap("plans")
         XCTAssertTrue(button("Restore purchases").exists); XCTAssertTrue(button("Have a code?").exists)
+        // Once they've bought one, their message gets its answer without being sent again.
+        button("Go yearly for $179.99").tap()
+        XCTAssertTrue(text("Keep your coach").waitForNonExistence(timeout: 30)); XCTAssertTrue(button("See plans").waitForNonExistence(timeout: 20))
+        see(text("What now?")); sleep(3); XCTAssertFalse(button("Try again").exists); snap("trial-bought")
     }
 
     func testBeingSignedOutKeepsTheLogAndSaysSo() {
