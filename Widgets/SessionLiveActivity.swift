@@ -5,7 +5,7 @@ import WidgetKit
 
 @main
 struct CoachWidgets: WidgetBundle {
-    var body: some Widget { SessionLiveActivity() }
+    var body: some Widget { SessionLiveActivity(); PrepLiveActivity() }
 }
 
 struct SessionLiveActivity: Widget {

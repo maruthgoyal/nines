@@ -332,6 +332,7 @@ final class DrillMaker {
     - What's clear has to look clear: at least 5 cm. A knee rests when its joint is 0.055 up, a palm at 0.035, a lying body's hips at 0.115.
     - Lower back pressed down, for someone on their back: tip the pelvis with a lean of about -100, then bring the shoulders up with spine 25 or more. A lean of -90 with only the shoulders lifted leaves a gap under the back.
     - Arms that hold the body up are straight unless the exercise bends them: the palm under its shoulder, and the wrist 0.54 to 0.55 from it.
+    - Arms that hang from or reach to a weight are straight too, the palm 0.61 to 0.62 from the shoulder: a deadlift, a carry, a shrug, the bottom of a row, the top of a press. An arm that's straight in two keys stays straight between them. If a step says the arms are straight, they have to be.
 
     # What gets checked
     Hands and feet reach their targets. Joints stay within human limits. No part goes into the floor, gear or another part of the body. Feet on the ground don't slide. Something always holds the body up, and when standing the weight is over the feet: as the hips go back, the chest comes forward. The bar stays clear of the body. What you list in touching and clear, and what the steps say about the floor, matches the figure.

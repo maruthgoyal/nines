@@ -10,6 +10,14 @@ enum DebugLaunch {
     static func prepare() {
         guard Sandbox.name != nil else { return }
         ClaudeClient.onUsage = DebugPort.record
+        // `-reopen 1`: when iOS starts the app by itself, for a button on the Lock Screen, it opens this same database.
+        if let name = arg("store") {
+            if UserDefaults.standard.bool(forKey: "reopen") {
+                try? FileManager.default.createDirectory(at: Sandbox.parked.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try? name.write(to: Sandbox.parked, atomically: true, encoding: .utf8)
+                Sandbox.mode = Sandbox.mode
+            } else if let old = try? String(contentsOf: Sandbox.parked, encoding: .utf8), !old.isEmpty { try? FileManager.default.removeItem(at: Sandbox.parked) }
+        }
         // `-stall 1.5`: the app freezes for that long, over and over, like on a phone that's busy.
         let stall = UserDefaults.standard.double(forKey: "stall")
         if stall > 0 { Timer.scheduledTimer(withTimeInterval: stall + 0.2, repeats: true) { _ in Thread.sleep(forTimeInterval: stall) } }
@@ -52,6 +60,9 @@ enum DebugLaunch {
         DemoData.seedHistory(app.store)
         app.store.updateProfile { $0.committed = true; $0.toured = arg("tour") == "ask" ? nil : arg("tour") != "run" }
         if arg("tour") == "run" { app.startTour(); return }
+        if let m = arg("meals") { await DemoMeals.fill(app.store, m) }
+        // `-avoid "nuts, dairy"`: an allergy they only mention once there's a plan.
+        if let a = arg("avoid") { app.store.updateProfile { $0.avoid = Avoid.split([.init(name: a, allergy: true)]) } }
         guard let s = arg("screen") else { return }
         if s.hasPrefix("session") {
             app.start(app.store.workout(arg("workout") ?? "full-a")!)

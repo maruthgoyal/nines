@@ -21,7 +21,7 @@ final class Record {
 @MainActor @Observable
 final class RecordStore {
     enum Kind: String, CaseIterable {
-        case profile, prefs, plan, planVersion, entry, honestDay, session, food, measurement, checkIn, chat, wire, thread, queue, drill
+        case profile, prefs, plan, planVersion, entry, honestDay, session, food, measurement, checkIn, chat, wire, thread, queue, drill, mealPlan
         /// Untouched copies of records that couldn't be read, made just before something new took their place.
         case unreadable
     }
@@ -168,6 +168,7 @@ extension RecordStore.Kind {
         case .checkIn: ("a check-in", "check-ins")
         case .chat: ("a chat message", "chat messages")
         case .drill: ("an exercise animation", "exercise animations")
+        case .mealPlan: ("a meal plan", "meal plans")
         case .wire, .thread, .queue, .unreadable: ("the coach's working notes", "parts of the coach's working notes")
         }
     }
@@ -180,10 +181,12 @@ enum Sandbox {
     static let name = UserDefaults.standard.string(forKey: "store")
         ?? (ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil ? nil : "unit")
         // iOS sometimes starts the app by itself, without arguments, and a test then lands in that
-        // process. While this file exists, such a start opens an empty database instead of the real one.
-        ?? (FileManager.default.fileExists(atPath: URL.documentsDirectory.appending(path: "debug/parked").path) ? "parked" : nil)
+        // process. While this file exists, such a start opens the database it names,
+        // or an empty one, instead of the real one.
+        ?? (try? String(contentsOf: parked, encoding: .utf8)).map { $0.isEmpty ? "parked" : $0 }
+    static let parked = URL.documentsDirectory.appending(path: "debug/parked")
     /// `-fakekey 1` also hides the real key from reads.
-    static let hidesKey = name == "unit" || name == "parked" || UserDefaults.standard.bool(forKey: "fakekey")
+    static let hidesKey = name == "unit" || (name != nil && UserDefaults.standard.string(forKey: "store") == nil) || UserDefaults.standard.bool(forKey: "fakekey")
     #else
     static let name: String? = nil
     static let hidesKey = false

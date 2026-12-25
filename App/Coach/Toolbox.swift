@@ -217,7 +217,7 @@ struct Toolbox {
     private func requireWorkout(_ id: String?, in workouts: [Workout]) throws {
         if let id, !workouts.contains(where: { $0.id == id }) { throw StoreError("There's no workout with id \(id). Create it first or leave workout_id out.") }
     }
-    private func day(_ d: Day?) throws -> Day {
+    func day(_ d: Day?) throws -> Day {
         let d = d ?? today()
         guard d <= today().adding(1) else { throw StoreError("\(d.key) is in the future.") }
         return d
@@ -225,7 +225,7 @@ struct Toolbox {
 
     // MARK: Tools
 
-    var tools: [CoachTool] { reading + planning + training + logging + talking }
+    var tools: [CoachTool] { reading + planning + training + logging + cooking + talking }
 
     private var reading: [CoachTool] {
         struct ReadInput: Decodable { var sections: [String]; var days: Int? }

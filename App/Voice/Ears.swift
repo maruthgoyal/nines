@@ -59,7 +59,7 @@ enum MicTrouble: Equatable {
         let n = NotificationCenter.default
         for name in [AVAudioSession.interruptionNotification, AVAudioSession.mediaServicesWereResetNotification, .AVAudioEngineConfigurationChange] {
             watching.append(n.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated {
+                Task { @MainActor in
                     guard let self else { return }
                     // The microphone was unplugged, or a call came in.
                     if self.request != nil, !self.engine.isRunning || name != .AVAudioEngineConfigurationChange { self.close() }
@@ -68,7 +68,8 @@ enum MicTrouble: Equatable {
             })
         }
     }
-    deinit { MainActor.assumeIsolated { watching.forEach(NotificationCenter.default.removeObserver) } }
+    /// The last one to let go may not be on the main thread.
+    isolated deinit { watching.forEach(NotificationCenter.default.removeObserver) }
 
     func open() async -> MicTrouble? {
         if isOn { return nil }

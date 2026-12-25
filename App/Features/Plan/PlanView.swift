@@ -19,6 +19,7 @@ struct PlanView: View {
                             if !p.workouts.isEmpty { workouts(p.workouts) }
                             if let n = p.nutrition { nutrition(n) }
                             if !app.store.profile.goals.isEmpty { goals }
+                            if app.store.mealPlan == nil { NoMealPlan() }
                             history
                             Button("Change something") { app.ask("I'd like to change ") }.buttonStyle(.quiet)
                         }
@@ -50,6 +51,7 @@ struct PlanView: View {
             ScreenTitle("Next seven days").padding(.horizontal, Space.page)
             if let recent { CoachTexts(texts: [recent]).padding(.horizontal, Space.l) }
             VStack(spacing: 1) { ForEach(1..<8, id: \.self) { day(Day.today.adding($0)) } }
+            MealsRow()
         }
     }
 

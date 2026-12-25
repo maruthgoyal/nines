@@ -7,7 +7,7 @@ struct Snapshot {
     var today: Day = .today
     var now = Date.now
 
-    static let sections = ["profile", "plan", "today", "live_workout", "reliability", "promise_log", "workout_history", "food", "measurements", "check_ins", "plan_versions", "settings"]
+    static let sections = ["profile", "plan", "today", "live_workout", "reliability", "promise_log", "workout_history", "food", "meals", "measurements", "check_ins", "plan_versions", "settings"]
 
     static func session(_ s: Session) -> JSON {
         .obj(["id": .string(s.id), "workout_id": s.workoutID.map(JSON.string), "title": .string(s.title), "day": .string(s.day.key),
@@ -53,6 +53,14 @@ struct Snapshot {
         } else {
             lines.append("No plan yet.")
         }
+        if let a = p.avoid.map(Avoid.split) { lines.append("Foods to avoid: " + (a.isEmpty ? "none, they were asked" : a.map { $0.name + ($0.isAllergy ? " (allergy)" : "") }.joined(separator: ", "))) }
+        if let m = store.mealPlan {
+            let near = m.meals.filter { $0.day >= today && $0.day <= today.adding(2) }
+            lines.append("Meal plan: \(m.title) [\(m.id)], \(m.days.first?.key ?? "") to \(m.days.last?.key ?? ""). Next days: " + near.map { "\($0.day.key) \($0.label ?? "meal"): \(m.title($0)) [\($0.id)] \(m.isTooOld($0) ? "too old to eat" : $0.isWaiting ? ($0.isFrozen ? "freezer" : $0.place == .toCook ? "to cook" : "in the fridge") : $0.state.rawValue)" }.joined(separator: "; "))
+            let g = m.groceries
+            if g.ticked < g.count { lines.append("Groceries: \(g.ticked) of \(g.count) bought.") }
+        }
+        if let m = store.suggestedMeals { lines.append("Suggested meals waiting for a yes: \(m.title) [\(m.id)].") }
         if store.honestDays[today] != nil { lines.append("They tapped \"\(HonestDay.label)\" today, so what was still open is logged as missed.") }
         let unknown = store.unknownBars
         if !unknown.isEmpty { lines.append("Loading not known (tell the app with set_bars, no need to mention it): \(unknown.prefix(20).joined(separator: ", "))") }
@@ -87,6 +95,8 @@ struct Snapshot {
                     .obj(["day": .string(o.day.key), "promise": .string(titles[o.commitmentID] ?? o.commitmentID), "outcome": .string(Self.word(o.outcome)), "note": store.entry(o.commitmentID, on: o.day)?.note.map(JSON.string)])
                 })
             case "workout_history": v = .array(store.sessions.filter { !$0.isActive && $0.day >= from }.suffix(30).map(Self.session))
+            case "meals":
+                v = .obj(["avoid": store.profile.avoid.map { JSON.encoding(Avoid.split($0)) } ?? "Not asked yet.", "plan": store.mealPlan.map(JSON.encoding), "suggested": store.suggestedMeals.map(JSON.encoding), "groceries_left": store.mealPlan.map { .string($0.groceries.text) }])
             case "food": v = .array(store.foods.filter { $0.day >= from }.sorted { $0.at < $1.at }.suffix(200).map(JSON.encoding))
             case "measurements": v = .array(store.measurements.filter { $0.at >= from.start }.suffix(300).map(JSON.encoding))
             case "check_ins": v = .array(store.checkIns.filter { !$0.delivered }.map(JSON.encoding))

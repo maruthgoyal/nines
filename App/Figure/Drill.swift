@@ -174,7 +174,7 @@ extension Drill {
             case .cable(let from): Gear(type: .cable, at: a(from, 1))
             case .wall(let z): Gear(type: .wall, at: [0, 0, z])
             case .mat: Gear(type: .mat)
-            case .incline: nil
+            case .incline, .footplate: nil
             }
         }
         keys = m.keys.map { k in

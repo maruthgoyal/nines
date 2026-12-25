@@ -7,7 +7,7 @@ import SwiftUI
 final class AppModel {
     enum Mode: String { case demo, live }
     enum Sheet: Identifiable, Equatable {
-        case settings, food, formCheck(exercise: String?), movement(String), sessionChat
+        case settings, food, formCheck(exercise: String?), movement(String), sessionChat, meals(String?)
         var id: String { String(describing: self) }
     }
 
@@ -21,6 +21,8 @@ final class AppModel {
 
     var tab = Screen.today
     var sheet: Sheet?
+    /// The planned meal that whatever is logged next stands in for.
+    var replacing: String?
     /// The day opened in the quilt.
     var quiltDay: Day?
     var showSession = false
@@ -33,7 +35,14 @@ final class AppModel {
     @ObservationIgnored let calendar = CalendarService()
     @ObservationIgnored let reminders = Reminders()
     @ObservationIgnored let activity = LiveActivityController()
+    @ObservationIgnored let prepActivity = PrepActivityController()
     let handsFree: HandsFree
+    /// The prep session on screen, and one to open over everything.
+    @ObservationIgnored var prepInFront: String?
+    var openPrep: String?
+    @ObservationIgnored var prepChat = false
+    /// A recipe brings its own buttons, where the tabs would be.
+    var onRecipe = false
 
     init(handsFree: HandsFree? = nil) {
         self.handsFree = handsFree ?? .make()
@@ -64,6 +73,7 @@ final class AppModel {
     func start(_ m: Mode) {
         coach.stop()
         if store.activeSession != nil { activity.sync(nil) }
+        prepActivity.sync(nil, in: nil)
         Sandbox.mode = m.rawValue
         let (records, problem) = Self.open(m)
         store = Store(records: records, isDemo: m == .demo)
@@ -80,6 +90,8 @@ final class AppModel {
         handsFree.stop()
         if store.isDemo { store.wipe() }
         activity.sync(nil)
+        prepActivity.sync(nil, in: nil)
+        openPrep = nil; replacing = nil
         Sandbox.mode = nil
         store = Store(records: try! RecordStore(name: nil))
         mode = nil
@@ -133,10 +145,22 @@ final class AppModel {
             deliver()
             reminders.sync(store.checkIns)
         }
+        store.onMeals = { [weak self] in self?.syncPrep() }
+        reminders.isPrepInFront = { [weak self] in self?.prepInFront != nil }
+        reminders.onOpenPrep = { [weak self] in
+            guard let self, prepInFront == nil, let s = store.activePrep else { return }
+            sheet = nil; tour = nil; showSession = false
+            openPrep = s.id
+        }
+        PrepActions.done = { [weak self] id in await self?.prep { $0.finish(id) } }
+        PrepActions.seen = { [weak self] id in await self?.prep { $0.heard(id) } }
+        PrepActions.more = { [weak self] id in await self?.prep { $0.more(id, minutes: 5) } }
+        syncPrep()
         store.onSounds = { [weak self] in
             guard let self else { return }
             reminders.sync(store.checkIns)
             reminders.syncTimer(store.activeSession)
+            reminders.syncPrep(store.activePrep)
         }
         coach.onText = { [weak self] in self?.chime() }
 
@@ -150,7 +174,22 @@ final class AppModel {
     }
 
     /// With the phone locked, the card says when the microphone is on. Without a card nothing would, so it goes off.
-    func awayChanged(_ away: Bool) { if !activity.isShowing { handsFree.cover(away || sheet != nil || !showSession) } }
+    func awayChanged(_ away: Bool) {
+        // The cooking card doesn't show the microphone, so it never listens with the phone locked.
+        if handsFree.prepID != nil { return handsFree.cover(away || prepChat) }
+        if !activity.isShowing { handsFree.cover(away || sheet != nil || !showSession) }
+    }
+
+    private func syncPrep() {
+        let s = store.activePrep
+        prepActivity.sync(s, in: store.mealPlan)
+        reminders.syncPrep(s)
+    }
+    /// From the Lock Screen.
+    private func prep(_ change: (inout PrepSession) -> Void) async {
+        if let s = store.activePrep { try? store.changePrep(s.id, change) }
+        await prepActivity.settle()
+    }
 
     private func syncActivity(_ s: Session?) { activity.sync(s, profile: store.profile, micOn: handsFree.micOn) }
 
@@ -329,6 +368,8 @@ final class AppModel {
     func connectNotifications() async -> Bool {
         let ok = await reminders.connect()
         store.updatePrefs { $0.notifications = ok }
+        // Timers already running were turned away before.
+        if ok { syncPrep() }
         reminders.sync(store.checkIns)
         return ok
     }

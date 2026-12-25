@@ -36,6 +36,10 @@ final class HandsFree {
     /// The workout isn't in front: a chat or the camera is over it, or it's been put away.
     @ObservationIgnored private var covered = false
 
+    /// The cooking session it reads out, when it isn't a workout.
+    private(set) var prepID: String?
+    @ObservationIgnored private var lastPrep: PrepMoment?
+
     /// What the workout is waiting for. Only a new one is worth saying something about.
     private struct Moment: Equatable {
         let set: String?, timer: Session.SetTimer.Kind?, of: String?
@@ -73,10 +77,25 @@ final class HandsFree {
         }
     }
 
+    /// Cooking, with hands that are covered in something.
+    func start(prep id: String) {
+        guard prepID != id || !isOn else { return }
+        stop()
+        guard let s = app?.store.prep(id), !s.steps.isEmpty else { return }
+        isOn = true; prepID = id
+        let now = PrepMoment(s)
+        lastPrep = now
+        say(Self.line(s, now))
+        watch = Task { [weak self] in
+            while !Task.isCancelled { self?.look(); try? await Task.sleep(for: .seconds(0.25)) }
+        }
+    }
+
     /// Both the talking and the microphone, at once.
     func stop() {
         guard isOn else { return }
         isOn = false
+        prepID = nil; lastPrep = nil
         job?.cancel(); watch?.cancel()
         mouth.hush(); ears.rest()
         saying = nil; logged = nil; choice = nil; givenUpOn = nil; trouble = nil; prefix = nil; last = nil; forgetAt = nil; tries = 0; counted = 0
@@ -97,6 +116,7 @@ final class HandsFree {
 
     /// Call on every change to the workout.
     func follow(_ s: Session?) {
+        guard prepID == nil else { return }
         guard let s, s.isActive else { started = nil; return stop() }
         // Once per workout, so turning it off keeps it off.
         if started != s.id {
@@ -143,12 +163,15 @@ final class HandsFree {
 
     private func open() async {
         if logged != nil, forgetAt == nil { forgetAt = .now.addingTimeInterval(5) }
-        guard isOn, !covered, app?.store.prefs.listens == true, session?.current != nil else { trouble = nil; return refresh() }
+        guard isOn, !covered, app?.store.prefs.listens == true, isWaiting else { trouble = nil; return refresh() }
         let problem = await ears.open()
         guard !Task.isCancelled else { return }
         trouble = problem
         refresh()
     }
+
+    /// There's something to say "done" to.
+    private var isWaiting: Bool { prepID == nil ? session?.current != nil : lastPrep.map { $0.step != nil } ?? false }
 
     private func refresh() {
         let now = ears.isOn
@@ -168,11 +191,12 @@ final class HandsFree {
 
     private func look() {
         // Keeps timers moving while the phone is locked and the workout isn't drawn.
-        app?.tick()
+        if prepID == nil { app?.tick() }
         // The coach can change these too.
         settingsChanged()
         refresh()
         if let t = forgetAt, t < .now { logged = nil; forgetAt = nil }
+        if prepID != nil { return followPrep() }
         // The last five seconds of a hold, out loud. The microphone stays off between the numbers.
         guard !covered, let t = session?.timer, t.kind == .hold, t.pausedRemaining == nil, t.startedAt <= .now else { return }
         let n = Int(t.remaining(at: .now).rounded(.up))
@@ -188,6 +212,7 @@ final class HandsFree {
     // MARK: What they said
 
     private var moment: Spoken.Moment? {
+        if prepID != nil { return lastPrep.flatMap { $0.step == nil ? nil : $0.bell ? .ringing : .step } }
         guard let s = session, let step = s.current else { return nil }
         if let c = choice { return .choosing(c.a, c.b) }
         if let t = s.timer { return t.kind == .rest ? .rest : .holding }
@@ -197,6 +222,7 @@ final class HandsFree {
     }
 
     private func heard(_ words: String) {
+        if prepID != nil { return heardCooking(words) }
         guard isOn, saying == nil, let app, let s = session, let step = s.current, let moment else { return }
         guard let said = Spoken.read(words, at: moment) else {
             if choice != nil { ask() }
@@ -214,6 +240,7 @@ final class HandsFree {
         case .moreRest: try? app.store.updateSession { $0.extendTimer(by: 30) }; say("30 more seconds.")
         case .undo: undo()
         case .again: say(Self.line(s, app.store.profile, first: true))
+        case .skipStep: break
         case .stop: stop()
         case .unsure(let a, let b, let weight):
             guard givenUpOn != step.id else { return }
@@ -247,8 +274,42 @@ final class HandsFree {
 
     func undo() {
         guard let app else { return }
+        if let id = prepID { logged = nil; forgetAt = nil; prefix = "Back a step."; try? app.store.changePrep(id) { $0.back() }; return followPrep() }
         logged = nil; forgetAt = nil; prefix = "Undone."
         try? app.store.updateSession { $0.undo() }
+    }
+
+    // MARK: Cooking
+
+    /// Ringing comes with time and not with a change, so this is also asked four times a second.
+    private func followPrep() {
+        guard isOn, let id = prepID else { return }
+        guard let s = app?.store.prep(id), s.finishedAt == nil else { return stop() }
+        let now = PrepMoment(s)
+        guard now != lastPrep else { return }
+        lastPrep = now
+        let line = [prefix, Self.line(s, now)].compactMap { $0 }.joined(separator: " ")
+        prefix = nil
+        if now.step == nil, !now.timers { say(line) { [weak self] in self?.stop() } } else { say(line) }
+    }
+
+    private func heardCooking(_ words: String) {
+        guard isOn, saying == nil, let app, let id = prepID, let s = app.store.prep(id), let moment, let step = s.steps.first(where: { $0.id == lastPrep?.step }), let said = Spoken.read(words, at: moment) else { return }
+        func change(_ run: (inout PrepSession) -> Void) { try? app.store.changePrep(id, run); followPrep() }
+        switch said {
+        case .done:
+            if moment == .ringing { change { $0.heard(step.id) } } else {
+                logged = "\(step.title), done"; forgetAt = nil
+                prefix = step.minutes.map { "\($0) minutes, starting now." }
+                change { $0.finish(step.id) }
+            }
+        case .skipStep: logged = "\(step.title), skipped"; forgetAt = nil; prefix = "Skipped."; change { $0.skip(step.id) }
+        case .moreRest: prefix = "5 more minutes."; change { $0.more(step.id, minutes: 5) }
+        case .undo: undo()
+        case .again: say(Self.line(s, lastPrep!))
+        case .stop: stop()
+        case .missed, .start, .skipRest, .unsure: break
+        }
     }
 
     // MARK: What it says: short, and only what helps
