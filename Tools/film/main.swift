@@ -61,6 +61,8 @@ final class Clip {
             let p = Touch(t: (r["t"] as! Double) - start, x: r["x"] as! Double, y: r["y"] as! Double)
             if r["phase"] as! String == "down" || touches.isEmpty { touches.append([p]) } else { touches[touches.count - 1].append(p) }
         }
+        // Each touch also has a mark of its own, named after the tap mark that follows it: `meet!` is when the finger came down.
+        for f in touches { if let m = marks.filter({ $0.value >= f[0].t && !$0.key.hasPrefix("see-") && !$0.key.hasSuffix("!") }).min(by: { $0.value < $1.value }) { marks[m.key + "!"] = f[0].t } }
     }
 
     func time(_ s: String) -> Double {

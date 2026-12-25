@@ -109,7 +109,7 @@ final class FilmTests: XCTestCase {
         launch(args, store: store, replies: talk); mark("launched")
         tap(button("Meet your coach"), "meet", look: 4.5)
         let slider = see(app.sliders.firstMatch); mark("see-slider"); hold(1.4)
-        mark("slide"); drag(slider.coordinate(withNormalizedOffset: .init(dx: 0.35, dy: 0.5)), slider.coordinate(withNormalizedOffset: .init(dx: 1.03, dy: 0.5)), 70, settle: 0.8); mark("slid")
+        mark("slide"); drag(slider.coordinate(withNormalizedOffset: .init(dx: 0.35, dy: 0.5)), slider.coordinate(withNormalizedOffset: .init(dx: 1.1, dy: 0.5)), 70, settle: 0.8); mark("slid")
         hold(1.2); tap(button("Makes sense"), "makes-sense", look: 0.2)
         tap(button("film-sign-in"), "sign-in", look: 1.6)
         see(text("What your coach sees")); tap(button("I agree"), "agree", look: 1.8)
@@ -136,26 +136,35 @@ final class FilmTests: XCTestCase {
         for id in ids { mark("see-\(id)"); button("piece-\(id)").coordinate(withNormalizedOffset: .init(dx: 0.4, dy: 0.75)).tap(); mark(id); hold(every) }
     }
 
+    /// A steadier month than the sample one: most evenings and some Saturdays were kept too. Logged with the coach's own tool, before the camera's on.
+    private func steady() {
+        let friday = ahead(to: 5)
+        func kept(_ id: String, _ back: Int) { ask(["tool": "log_promise", "input": ["promise_id": id, "status": "kept", "day": key(friday - back)]]) }
+        for back in 1...27 where back != 9 { kept("sleep", back) }
+        for back in [13, 20] { kept("protein", back) }
+        hold(1.5)
+    }
+
     func testToday() {
-        demo("today", ["-ahead", "\(ahead(to: 5))"]); see(button("piece-walk")); hold(2.5)
+        demo("today", ["-ahead", "\(ahead(to: 5))"]); see(button("piece-walk")); steady(); hold(1)
         roll("today"); sew(["walk", "protein"], every: 1.8); hold(1)
     }
 
     /// The workout is done already. The last three pieces close the block.
     func testFinish() {
-        demo("today", ["-ahead", "\(ahead(to: 5))"]); see(button("piece-walk")); hold(1.5)
+        demo("today", ["-ahead", "\(ahead(to: 5))"]); see(button("piece-walk")); steady()
         ask(["tool": "log_promise", "input": ["promise_id": "train", "status": "kept"]]); hold(2)
         roll("finish"); sew(["walk", "protein", "sleep"], every: 1.1); hold(3.5)
     }
 
     func testCant() {
-        demo("today", ["-ahead", "\(ahead(to: 5))"]); see(button("piece-walk")); hold(2.5)
+        demo("today", ["-ahead", "\(ahead(to: 5))"]); see(button("piece-walk")); steady(); hold(1)
         roll("cant"); hold(1)
         tap(button("cant-protein"), "cant", look: 0.4); hold(3)
     }
 
     func testWorkout() {
-        demo("today", ["-ahead", "\(ahead(to: 5))"]); see(button("start-workout")); hold(2.5)
+        demo("today", ["-ahead", "\(ahead(to: 5))"]); see(button("start-workout")); steady(); hold(1)
         roll("workout")
         tap(button("start-workout"), "start", look: 1)
         for i in 1...3 {
@@ -197,27 +206,29 @@ final class FilmTests: XCTestCase {
         }
     }
 
-    /// It's Tuesday. Training falls on Tuesday and Thursday, and this week's Thursday moves to Saturday.
+    /// It's Tuesday. Training falls on Tuesday and Thursday, and Thursday's moves to Saturday.
     func testChat() {
         let on = ahead(to: 2)
         func train(_ days: [Int]) -> [String: Any] { ["id": "train", "title": "Train", "detail": "About 40 minutes. A short one still counts.", "kind": "workout", "symbol": "dumbbell.fill", "workout_id": "full-a", "schedule": ["type": "weekdays", "weekdays": days]] }
-        let talk = [reply("all good", [("save_promise", ["promise": train([2, 6])]), ("save_promise", ["promise": train([2, 4]), "from": key(on + 6)])]), reply("moved thursday to saturday\n\nyou're still on track", [])]
+        let talk = [reply("morning\n\nfull body A today. start light", []), reply("all good", [("save_promise", ["promise": train([2, 6])])]), reply("moved thursday to saturday\n\nyou're still on track", [])]
         launch(["-mode", "live", "-filled", "1", "-net", "script", "-stream", "1", "-screen", "plan", "-ahead", "\(on)"], store: "film-chat", replies: talk)
         see(text("Next seven days")); hold(2)
         ask(["tool": "save_promise", "input": ["promise": train([2, 4])]]); hold(1)
-        roll("chat"); hold(1.2)
-        tap(button("Coach"), "coach", look: 0.4)
-        tap(app.descendants(matching: .any)["composer"].firstMatch, "composer", look: 1); hold(1); mark("typing")
+        // They've texted before.
+        button("Coach").tap(); see(app.descendants(matching: .any)["composer"].firstMatch).tap(); hold(0.5)
+        ask(["type": "morning", "wait": false]); button("Send").tap(); see(text("start light")); hold(2)
+        roll("chat"); hold(1.2); mark("typing")
         let line = "work blew up. can't make thursday"
         for i in 1...line.count { ask(["type": String(line.prefix(i)), "wait": false]) }
-        mark("typed"); tap(button("Send"), "send", look: 0.6)
+        hold(0.4); mark("typed"); tap(button("Send"), "send", look: 0.6)
         see(text("moved thursday")); mark("moved"); see(text("still on track")); mark("on-track"); hold(2.5)
-        app.swipeDown(velocity: .slow); hold(1)
-        let plan = button("Plan"); if plan.waitForExistence(timeout: 3) { tap(plan, "plan", look: 0.5); hold(3) }
+        let chat = app.coordinate(withNormalizedOffset: .init(dx: 0.9, dy: 0.42))
+        mark("lower"); chat.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: .init(dx: 0.9, dy: 0.97)), withVelocity: 900, thenHoldForDuration: 0.05); hold(1)
+        tap(button("Plan"), "plan", look: 0.5); see(text("Next seven days")); hold(3)
     }
 
     func testQuilt() {
-        demo("today", ["-ahead", "\(ahead(to: 5))"]); see(button("tab-progress")); hold(2.5)
+        demo("today", ["-ahead", "\(ahead(to: 5))"]); see(button("tab-progress")); steady(); hold(1)
         roll("quilt")
         tap(button("tab-progress"), "quilt", look: 0.8); see(text("of what was")); hold(4)
         mark("scroll"); scroll(330, 150); hold(1.5)
