@@ -873,7 +873,7 @@ final class FlowTests: XCTestCase {
             open("set", ["-set", "distance"]); XCTAssertTrue(see(button("Start")).isHittable); snap("wordy-\(w)-distance")
             open("count", ["-set", "distance", "-so", "600"]); XCTAssertTrue(see(button("count-done")).isHittable); snap("wordy-\(w)-count")
             open("set", ["-set", "versions"]); XCTAssertTrue(see(button("set-done")).isHittable); XCTAssertTrue(button("version-1").exists); snap("wordy-\(w)-versions")
-            open("rest", ["-set", "ask", "-sets", "3"]); XCTAssertTrue(see(app.otherElements["felt-scale"].firstMatch).isHittable); XCTAssertTrue(button("Skip rest").isHittable); snap("wordy-\(w)-ask")
+            open("rest", ["-set", "ask", "-sets", "3"]); XCTAssertTrue(see(app.descendants(matching: .any)["felt-scale"].firstMatch).isHittable); XCTAssertTrue(button("Skip rest").isHittable); snap("wordy-\(w)-ask")
             open("plan", ["-meals", "prep"]); see(button("meals")).tap(); scroll(to: button("prep")); button("prep").tap()
             see(app.staticTexts["prep-step"].firstMatch); see(text(hot)); snap("wordy-\(w)-prep")
         }

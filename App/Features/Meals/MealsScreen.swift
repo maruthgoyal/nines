@@ -491,8 +491,10 @@ struct RecipeScreen: View {
                 }
             }
             .frame(height: 150).dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-            let r = p.recipe(meals[0].recipeID)!, frozen = meals.filter { $0.isFrozen && $0.isWaiting }
-            Text("Keeps \(r.fridgeDays) day\(r.fridgeDays == 1 ? "" : "s").\(frozen.isEmpty ? "" : " \(frozen.map { $0.day.date.formatted(.dateTime.weekday(.wide)) }.formatted(.list(type: .and).locale(Locale(identifier: "en_US"))))'s \(frozen[0].cookedOn == nil ? "goes" : "is") in the freezer.")").font(.ui(.subheadline)).foregroundStyle(.inkSoft).padding(.horizontal, Space.page)
+            let frozen = meals.filter { $0.isFrozen && $0.isWaiting }
+            if let r = p.recipe(meals.first?.recipeID) {
+                Text("Keeps \(r.fridgeDays) day\(r.fridgeDays == 1 ? "" : "s").\(frozen.isEmpty ? "" : " \(frozen.map { $0.day.date.formatted(.dateTime.weekday(.wide)) }.formatted(.list(type: .and).locale(Locale(identifier: "en_US"))))'s \(frozen[0].cookedOn == nil ? "goes" : "is") in the freezer.")").font(.ui(.subheadline)).foregroundStyle(.inkSoft).padding(.horizontal, Space.page)
+            }
         }
     }
     private func piece(_ i: Int, _ n: Int, _ s: CGSize) -> PieceOutline {

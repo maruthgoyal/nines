@@ -49,7 +49,8 @@ struct Effort: Codable, Equatable, Identifiable {
 enum Pace {
     /// "5:24 /km", "28.1 km/h" or "1:52 /100 m", whichever that sport is measured in. Nil for the others.
     static func text(_ sport: String?, meters: Double?, seconds: Double?, home: DistanceUnit, unit: DistanceUnit? = nil) -> String? {
-        guard let sport, let meters, let seconds, meters > 0, seconds > 0 else { return nil }
+        // Under a meter or over a week isn't a pace, only a slip of the finger.
+        guard let sport, let meters, let seconds, meters >= 1, seconds > 0, seconds < 604_800 else { return nil }
         func per(_ m: Double, _ name: String) -> String { Fmt.clock(Int((seconds / meters * m).rounded())) + " /" + name }
         // In the unit the distance is written in, when that's one for long distances.
         let long = unit == .mi || unit == .km ? unit! : home == .mi ? DistanceUnit.mi : .km
