@@ -52,7 +52,14 @@ final class FlowTests: XCTestCase {
     }
     /// Taps something in a menu. iOS ignores taps on one that's still opening.
     private func choose(_ name: String, file: StaticString = #filePath, line: UInt = #line) { see(button(name), file: file, line: line); usleep(400_000); button(name).tap() }
-    private func scroll(to e: XCUIElement) { for _ in 0..<8 where !e.exists || !e.isHittable { app.swipeUp(velocity: .slow) } }
+    /// Taps Back once its page has stopped sliding in. On a busy Mac a tap before that lands on the page behind.
+    private func goBack(file: StaticString = #filePath, line: UInt = #line) {
+        let b = see(button("Back"), file: file, line: line), end = Date.now.addingTimeInterval(5)
+        var last = CGRect.zero, still = 0
+        while still < 3, Date.now < end { let f = b.exists ? b.frame : .zero; still = f == last && f != .zero ? still + 1 : 0; last = f; usleep(100_000) }
+        b.tap()
+    }
+    private func scroll(to e: XCUIElement) { for _ in 0..<16 where !e.exists || !e.isHittable { app.swipeUp(velocity: .slow) } }
 
     /// iOS hides the keyboard for a moment when a test types, which moves Send. A tap on its old place would hit the delete key.
     private func send(file: StaticString = #filePath, line: UInt = #line) {
@@ -850,6 +857,73 @@ final class FlowTests: XCTestCase {
         see(button("Coach")).tap(); see(text("Moved along with you"))
     }
 
+    /// A file like the personal app's, from someone called Robin, with a photo in the chat.
+    private func moveFile() throws -> URL {
+        let photo = UIGraphicsImageRenderer(size: CGSize(width: 300, height: 200)).jpegData(withCompressionQuality: 0.8) { c in UIColor.systemOrange.setFill(); c.fill(CGRect(x: 0, y: 0, width: 300, height: 200)) }
+        let at = Date.now.addingTimeInterval(-86400), day = at.formatted(.iso8601)
+        let things: [(kind: String, key: String, json: String)] = [
+            ("profile", "me", #"{"committed":true,"facts":[],"goals":[],"name":"Robin","onboarded":true,"reliabilityTarget":0.9,"toured":true,"weightUnit":"kg"}"#),
+            ("chat", "old-1", #"{"at":"\#(day)","attachments":[{"id":"photo-1","kind":"image","name":"Lunch","mime":"image/jpeg"}],"id":"old-1","role":"user","text":"Lunch from the other app"}"#),
+            ("chat", "old-2", #"{"at":"\#(day)","attachments":[],"id":"old-2","role":"coach","text":"Good plate"}"#),
+        ]
+        var d = Data("Nines move 1\n".utf8)
+        for t in things { d += Data(#"{"kind":"\#(t.kind)","key":"\#(t.key)","order":\#(at.timeIntervalSince1970),"size":\#(t.json.utf8.count)}"#.utf8) + Data("\n".utf8) + Data(t.json.utf8) }
+        d += Data(#"{"file":"photo-1","size":\#(photo.count)}"#.utf8) + Data("\n".utf8) + photo + Data("{\"count\":4}\n".utf8)
+        let url = URL.temporaryDirectory.appending(path: "Nines.ninesmove")
+        try d.write(to: url)
+        return url
+    }
+
+    /// iOS finds the app for the file, the way it does for a tap in Files or on a share sheet.
+    func testOpeningAMoveFile() throws {
+        launch(demo: nil, ["-mode", "live", "-filled", "1", "-screen", "coach", "-net", "script"], store: "uitest-filled")
+        see(app.descendants(matching: .any)["composer"].firstMatch)
+        XCUIDevice.shared.system.open(try moveFile())
+        see(text("Bring in your other Nines?"), 20); see(text("2 messages and 1 photo or file")); snap("move-file", after: 1)
+        button("Replace what's here").tap()
+        see(text("Everything's here")); snap("move-file-done", after: 1); button("OK").tap()
+        see(button("Coach")).tap(); see(text("Lunch from the other app")); snap("move-file-chat", after: 1)
+        // Opened while the app is closed.
+        app.terminate()
+        app.launchArguments.removeAll { $0 == "-filled" }
+        app.open(try moveFile())
+        see(text("Bring in your other Nines?"), 20); button("Not now").tap()
+        see(button("Coach")).tap(); see(text("Good plate"))
+    }
+
+    func testAMoveFileWaitsForTheSignIn() throws {
+        launch(demo: nil, ["-mode", "none", "-devlogin", "Sam", "-net", "script"], store: "uitest-\(Int(Date.now.timeIntervalSince1970))")
+        see(button("Meet your coach"))
+        XCUIDevice.shared.system.open(try moveFile())
+        see(text("Sign in, and your things come in right after."), 20); snap("move-file-sign-in", after: 1); button("OK").tap()
+        button("Meet your coach").tap(); see(button("Makes sense")).tap(); see(button("Sign in for testing")).tap()
+        see(text("Bring in your other Nines?"), 20); button("Replace what's here").tap()
+        see(text("Everything's here")); button("OK").tap()
+        see(button("Coach")).tap(); see(text("Lunch from the other app"))
+    }
+
+    func testACoachTextLandsOnceInTheChat() {
+        turnOnNotifications()
+        let said = "Shoes on yet?", start = ["-mode", "live", "-screen", "coach", "-net", "script"]
+        func once(_ why: String, line: UInt = #line) {
+            see(text(said), 20, line: line); sleep(3)
+            XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", said)).count, 1, why, line: line)
+        }
+        let alert = home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", said)).firstMatch
+        launch(demo: nil, start + ["-filled", "1", "-textin", "4"], store: "uitest-filled")
+        once("with the app open"); snap("text-open")
+        // In the background, and tapped.
+        launch(demo: nil, start + ["-filled", "1", "-textin", "8"], store: "uitest-filled")
+        see(app.descendants(matching: .any)["composer"].firstMatch); XCUIDevice.shared.press(.home)
+        see(alert, 40); snap("text-alert"); alert.tap()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10)); once("tapped"); snap("text-tapped")
+        // Closed, and opened without touching the notification. Then opened again.
+        launch(demo: nil, start + ["-filled", "1", "-textin", "8"], store: "uitest-filled")
+        see(app.descendants(matching: .any)["composer"].firstMatch); app.terminate()
+        see(alert, 40)
+        for _ in 0..<2 { launch(demo: nil, start, store: "uitest-filled"); once("while it was closed") }
+    }
+
     func testBeingSignedOutKeepsTheLogAndSaysSo() {
         account("expired")
         see(text("Settings")); scroll(to: button("Delete account")); see(text("You've been signed out")); see(text("Paused until you sign in")); snap("signed-out")
@@ -1317,9 +1391,9 @@ final class FlowTests: XCTestCase {
             snap("xxxl-today-\(state)"); XCTAssertTrue(first.isHittable, state) }
         meals("open", "plan", Self.largest); openMeals(); snap("xxxl-meals")
         let recipe = app.buttons.matching(NSPredicate(format: "label CONTAINS 'burrito bowl'")).firstMatch
-        scroll(to: recipe); recipe.tap(); see(button("More portions")); snap("xxxl-recipe"); button("Back").tap()
+        scroll(to: recipe); recipe.tap(); see(button("More portions")); snap("xxxl-recipe"); goBack()
         see(button("Change it"))
-        scroll(to: button("groceries")); button("groceries").tap(); snap("xxxl-groceries", after: 1); button("Back").tap()
+        scroll(to: button("groceries")); button("groceries").tap(); snap("xxxl-groceries", after: 1); goBack()
         scroll(to: button("prep")); button("prep").tap()
         see(button("prep-done")); snap("xxxl-prep"); XCTAssertTrue(button("prep-done").isHittable); XCTAssertTrue(button("Skip").isHittable)
     }
