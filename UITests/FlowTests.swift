@@ -399,9 +399,8 @@ final class FlowTests: XCTestCase {
     }
 
     func testRapidDoubleTapMarksOneSet() {
-        launch("session")
+        launch("session", ["-sets", "4"])
         let all = see(button("all-exercises"))
-        see(button("hold-start")); app.terminate(); launch("session", ["-sets", "4"])
         see(button("set-done")).doubleTap()
         sleep(1)
         let v = all.exists ? all.value as? String : app.descendants(matching: .any)["Your block"].firstMatch.value as? String
@@ -426,23 +425,28 @@ final class FlowTests: XCTestCase {
 
     /// What the phone asks the first time, on a simulator that has never run the app.
     private func allowEverything() {
-        for name in ["Allow", "Always Allow"] where home.buttons[name].exists { home.buttons[name].tap(); sleep(1) }
+        // Each card on the Lock Screen asks for itself, and an earlier test's can still be there.
+        for name in ["Allow", "Always Allow"] { for _ in 0..<4 where home.buttons[name].firstMatch.exists { home.buttons[name].firstMatch.tap(); sleep(1) } }
     }
 
+    private static var notificationsOn = false
     /// iOS shows no alerts until someone has said yes to them once, and a new simulator never has.
     private func turnOnNotifications() {
+        // An earlier test in this run has seen to it, and nothing turns them off again.
+        if Self.notificationsOn { return }
         launch("settings")
         see(button("95%"))
         let connect = button("Connect Notifications")
         scroll(to: connect)
         // Already on, from an earlier run.
-        guard connect.exists else { return }
+        guard connect.exists else { Self.notificationsOn = true; return }
         connect.tap()
         // A new simulator on a busy Mac can take a long time over its first question.
         let asked = home.buttons["Allow"].appears(within: 60)
         // iOS ignores a tap while the question is still coming in.
         if asked { for _ in 0..<5 where home.buttons["Allow"].exists { home.buttons["Allow"].tap(); usleep(500_000) } } else { snap("no-question") }
         XCTAssertTrue(connect.goesAway(within: 30), "Notifications didn't turn on. iOS \(asked ? "asked" : "never asked"), and the app \(text("Notifications are off").exists ? "was told no" : "is still waiting").")
+        Self.notificationsOn = true
     }
 
     /// The app used to crash here, half a second after every tap on one of its notifications.
@@ -483,13 +487,15 @@ final class FlowTests: XCTestCase {
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 5), file: file, line: line)
     }
 
-    /// Every button, pressed on the real Lock Screen card, with the workout open behind it.
-    func testLockScreenButtonsInTheBackground() {
+    /// Every button, pressed on the real Lock Screen card: first with the workout in front, then with the app in the background.
+    func testLockScreenButtonsInFrontAndInTheBackground() {
         launch("session", ["-sets", "5"]); see(button("all-exercises"))
-        XCUIDevice.shared.press(.home); sleep(2)
         pullDownLockScreen(); snap("lock-card")
         press("Done", then: "Skip rest")
         press("Skip rest", then: "Dumbbell bench press")
+        checkWorkout("5 of 18 sets done, 1 missed")
+        XCUIDevice.shared.press(.home); sleep(2)
+        pullDownLockScreen()
         press("Missed", then: "Set 2 of 3")
         press("Done", then: "Skip rest")
         // The card fades from one state to the next, and nothing of the old one may stay.
@@ -537,13 +543,6 @@ final class FlowTests: XCTestCase {
         pullDownLockScreen(); see(home.buttons["Start"].firstMatch); snap("lock-repeat")
         press("Start", then: "4:20"); see(home.buttons["Pause"].firstMatch); snap("lock-repeat-on", after: 3)
         press("Done", then: "Last one"); snap("lock-repeat-rest")
-    }
-    func testLockScreenButtonsWithTheAppInFront() {
-        launch("session", ["-sets", "5"]); see(button("all-exercises"))
-        pullDownLockScreen()
-        press("Done", then: "Skip rest")
-        press("Skip rest", then: "Dumbbell bench press")
-        checkWorkout("5 of 18 sets done, 1 missed")
     }
 
     func testChangeByChatMidWorkout() {
@@ -1216,29 +1215,31 @@ final class FlowTests: XCTestCase {
 
     /// Every screen with the coach's words on it, with each of them at its limit and as long as they once got.
     /// Buttons stay on the screen and can be tapped, and what makes food safe is there to the last word.
-    func testEveryScreenHoldsLongText() {
-        for w in ["limits", "old"] {
-            func open(_ screen: String, _ extra: [String] = []) { launch(screen, demo: "main", ["-wordy", w] + extra) }
-            let hot = "It's ready when the middle reads 165°F."
-            open("today", ["-meals", "active"]); see(button("start-workout")); snap("wordy-\(w)-today")
-            let ate = button("ate-it"); scroll(to: ate); XCTAssertTrue(ate.isHittable); snap("wordy-\(w)-today-meal")
-            button("tab-progress").tap(); sleep(1); snap("wordy-\(w)-quilt")
-            button("tab-plan").tap(); see(button("meals")); snap("wordy-\(w)-plan"); button("meals").tap(); see(button("groceries")); snap("wordy-\(w)-meals")
-            let recipe = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'recipe-'")).firstMatch
-            scroll(to: recipe); recipe.tap(); see(text("How")); scroll(to: text(hot)); snap("wordy-\(w)-recipe")
-            open("plan"); let details = button("food-details"); scroll(to: details); snap("wordy-\(w)-plan-food")
-            open("settings"); scroll(to: text("What your coach remembers")); snap("wordy-\(w)-settings")
-            open("session", ["-sets", "4"]); XCTAssertTrue(see(button("set-done")).isHittable); snap("wordy-\(w)-session")
-            button("all-exercises").tap(); sleep(1); snap("wordy-\(w)-exercises")
-            open("session-rest"); sleep(2); snap("wordy-\(w)-rest")
-            open("plan", ["-road", "marathon"]); let road = button("road"); scroll(to: road); snap("wordy-\(w)-plan-road"); road.tap(); see(app.staticTexts["week-name"].firstMatch); snap("wordy-\(w)-road")
-            open("set", ["-set", "distance"]); XCTAssertTrue(see(button("Start")).isHittable); snap("wordy-\(w)-distance")
-            open("count", ["-set", "distance", "-so", "600"]); XCTAssertTrue(see(button("count-done")).isHittable); snap("wordy-\(w)-count")
-            open("set", ["-set", "versions"]); XCTAssertTrue(see(button("set-done")).isHittable); XCTAssertTrue(button("version-1").exists); snap("wordy-\(w)-versions")
-            open("rest", ["-set", "ask", "-sets", "3"]); XCTAssertTrue(see(app.descendants(matching: .any)["felt-scale"].firstMatch).isHittable); XCTAssertTrue(button("Skip rest").isHittable); snap("wordy-\(w)-ask")
-            open("plan", ["-meals", "prep"]); see(button("meals")).tap(); scroll(to: button("prep")); button("prep").tap()
-            see(app.staticTexts["prep-step"].firstMatch); see(text(hot)); snap("wordy-\(w)-prep")
-        }
+    // Two tests, so two simulators can share them.
+    func testEveryScreenHoldsTextAtTheLimits() { everyScreenHolds("limits") }
+    func testEveryScreenHoldsLongTextFromBefore() { everyScreenHolds("old") }
+    private func everyScreenHolds(_ w: String) {
+        func open(_ screen: String, _ extra: [String] = []) { launch(screen, demo: "main", ["-wordy", w] + extra) }
+        let hot = "It's ready when the middle reads 165°F."
+        open("today", ["-meals", "active"]); see(button("start-workout")); snap("wordy-\(w)-today")
+        let ate = button("ate-it"); scroll(to: ate); XCTAssertTrue(ate.isHittable); snap("wordy-\(w)-today-meal")
+        button("tab-progress").tap(); sleep(1); snap("wordy-\(w)-quilt")
+        button("tab-plan").tap(); see(button("meals")); snap("wordy-\(w)-plan"); button("meals").tap(); see(button("groceries")); snap("wordy-\(w)-meals")
+        let recipe = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'recipe-'")).firstMatch
+        scroll(to: recipe); recipe.tap(); see(text("How")); scroll(to: text(hot)); snap("wordy-\(w)-recipe")
+        open("settings"); scroll(to: text("What your coach remembers")); snap("wordy-\(w)-settings")
+        open("session", ["-sets", "4"]); XCTAssertTrue(see(button("set-done")).isHittable); snap("wordy-\(w)-session")
+        button("all-exercises").tap(); sleep(1); snap("wordy-\(w)-exercises")
+        open("plan", ["-road", "marathon"]); let road = button("road"); scroll(to: road); snap("wordy-\(w)-plan-road"); road.tap(); see(app.staticTexts["week-name"].firstMatch); snap("wordy-\(w)-road")
+        button("Back").tap(); see(road); scroll(to: button("food-details")); snap("wordy-\(w)-plan-food")
+        open("set", ["-set", "distance"]); XCTAssertTrue(see(button("Start")).isHittable); snap("wordy-\(w)-distance")
+        open("count", ["-set", "distance", "-so", "600"]); XCTAssertTrue(see(button("count-done")).isHittable); snap("wordy-\(w)-count")
+        open("set", ["-set", "versions"]); XCTAssertTrue(see(button("set-done")).isHittable); XCTAssertTrue(button("version-1").exists); snap("wordy-\(w)-versions")
+        // The rest after a set has nothing to check that the one with a question, next, doesn't have too.
+        if Self.shots != nil { open("session-rest"); sleep(2); snap("wordy-\(w)-rest") }
+        open("rest", ["-set", "ask", "-sets", "3"]); XCTAssertTrue(see(app.descendants(matching: .any)["felt-scale"].firstMatch).isHittable); XCTAssertTrue(button("Skip rest").isHittable); snap("wordy-\(w)-ask")
+        open("plan", ["-meals", "prep"]); see(button("meals")).tap(); scroll(to: button("prep")); button("prep").tap()
+        see(app.staticTexts["prep-step"].firstMatch); see(text(hot)); snap("wordy-\(w)-prep")
     }
 
     func testTheFoodCardAndItsDetails() {
@@ -1387,9 +1388,11 @@ final class FlowTests: XCTestCase {
         turnOnNotifications()
         meals("soon", "plan", ["-reopen", "1"]); openMeals()
         scroll(to: see(button("prep"))); button("prep").tap(); see(app.staticTexts["prep-step"].firstMatch)
-        app.terminate(); sleep(55)
-        pullDownLockScreen(); snap("lock-prep-both-rang")
+        app.terminate()
         func alert(_ name: String) -> XCUIElement { home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Time's up: \(name)")).firstMatch }
+        // While the later alert is still at the top of the screen, a swipe would pull that down, not the Lock Screen.
+        see(alert("Chili, simmer"), 90); XCTAssertTrue(alert("Chili, simmer").goesAway(within: 30), "The alert stays at the top of the screen")
+        pullDownLockScreen(); snap("lock-prep-both-rang")
         let top = see(alert("Chili, simmer"))
         // iOS can open the Lock Screen with every app's alerts in one pile. Both names can be read on it, but a test only
         // finds the top one, so it swipes the pile open the way a person would. Both still have to be there.

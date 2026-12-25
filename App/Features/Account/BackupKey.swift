@@ -54,9 +54,10 @@ struct Unlock: View {
             Button { run { try await app.openBackup() } } label: { if busy { ProgressView().tint(.canvas) } else { Text("Look again") } }.buttonStyle(.primary).disabled(busy)
             VStack(alignment: .leading, spacing: Space.m) {
                 Text("Or type your recovery code").font(.ui(.subheadline, .semibold))
-                TextField(text: $code, prompt: Text("XXXX-XXXX-XXXX").foregroundStyle(.inkSoft), axis: .vertical) { Text("Recovery code") }
+                TextField(text: $code, prompt: Text("7 groups of 4").foregroundStyle(.inkSoft), axis: .vertical) { Text("Recovery code") }
                     .font(.system(.body, design: .monospaced)).textInputAutocapitalization(.characters).autocorrectionDisabled().lineLimit(1...3)
-                    .padding(Space.m).frame(minHeight: 50).background(Color.surface, in: .corner(.button)).accessibilityIdentifier("recovery-field")
+                    .padding(Space.m).frame(minHeight: 50).background(Color.surface, in: .corner(.button))
+                    .overlay { RoundedRectangle(cornerRadius: Corner.button.rawValue).inset(by: 0.5).stroke(Color.hairline) }.accessibilityIdentifier("recovery-field")
                 Button("Unlock") { run { try await app.unlock(code: code) } }.buttonStyle(QuietButton(height: 50)).disabled(busy || code.count < 28)
             }
             .card()
