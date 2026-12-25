@@ -27,7 +27,7 @@ struct TodayView: View {
             VStack(alignment: .leading, spacing: Space.xl) {
               VStack(alignment: .leading, spacing: Space.l) {
                 VStack(alignment: .leading, spacing: Space.s) {
-                    if app.store.isDemo { DemoTag().padding(.horizontal, Space.page) }
+                    if app.store.isDemo, DemoTag.shows { DemoTag().padding(.horizontal, Space.page) }
                     header(today).padding(.horizontal, Space.page)
                     if due.isEmpty { Rest().padding(.horizontal, Space.page) } else { DayBlockView(day: today) }
                 }

@@ -119,11 +119,17 @@ private struct AppleButton: View {
         .signInWithAppleButtonStyle(scheme == .dark ? .white : .black).id(scheme)
         .frame(height: 60).clipShape(.corner(.button)).opacity(busy ? 0.35 : 1).disabled(busy).overlay { if busy { ProgressView() } }
         #if DEBUG
-        if UserDefaults.standard.string(forKey: "devlogin") != nil {
-            Button("Sign in for testing") { run { try await app.cloud.signInForDevelopment(UserDefaults.standard.string(forKey: "devlogin")!) } }.buttonStyle(.quiet).disabled(busy)
+            // Simulators have no Apple account. While filming, the button signs in to the made-up server instead.
+            .overlay { if Film.on { Button { develop() } label: { Color.clear.contentShape(.rect) }.disabled(busy).accessibilityLabel("Continue with Apple").accessibilityIdentifier("film-sign-in") } }
+        if !Film.on, UserDefaults.standard.string(forKey: "devlogin") != nil {
+            Button("Sign in for testing") { develop() }.buttonStyle(.quiet).disabled(busy)
         }
         #endif
     }
+
+    #if DEBUG
+    private func develop() { run { try await app.cloud.signInForDevelopment(UserDefaults.standard.string(forKey: "devlogin") ?? "Sam") } }
+    #endif
 
     private func run(_ work: @escaping () async throws -> Void) {
         busy = true

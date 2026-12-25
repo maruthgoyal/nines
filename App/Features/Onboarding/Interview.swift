@@ -12,7 +12,7 @@ struct InterviewView: View {
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) { Button("Back", systemImage: "chevron.left") { confirmLeave = true } }
                 }
-                .safeAreaInset(edge: .top) { if app.store.isDemo { DemoTag().padding(.vertical, Space.xs).frame(maxWidth: .infinity).background(Color.canvas) } }
+                .safeAreaInset(edge: .top) { if app.store.isDemo, DemoTag.shows { DemoTag().padding(.vertical, Space.xs).frame(maxWidth: .infinity).background(Color.canvas) } }
                 .confirmationDialog("Go back to the start?", isPresented: $confirmLeave, titleVisibility: .visible) {
                     Button("Go back") { app.leave() }
                 } message: { Text(app.store.isDemo ? "The demo starts over next time." : "Your answers so far are kept for when you come back.") }
@@ -43,7 +43,7 @@ struct PlanReveal: View {
     private var plan: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.xl) {
-                if app.store.isDemo { DemoTag() }
+                if app.store.isDemo, DemoTag.shows { DemoTag() }
                 VStack(alignment: .leading, spacing: Space.s) {
                     Text("Your plan").font(.ui(.subheadline, .semibold)).foregroundStyle(.inkSoft)
                     Text(app.store.plan?.title ?? "").display(34).fixedSize(horizontal: false, vertical: true)

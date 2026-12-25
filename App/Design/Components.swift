@@ -214,6 +214,14 @@ struct FlowLayout: Layout {
 }
 
 struct DemoTag: View {
+    /// Left out while filming.
+    static var shows: Bool {
+        #if DEBUG
+        !Film.on
+        #else
+        true
+        #endif
+    }
     var body: some View {
         Label("Demo. Sample data and a scripted coach.", systemImage: "theatermasks")
             .font(.ui(.footnote, .medium)).foregroundStyle(.inkSoft).dynamicTypeSize(...DynamicTypeSize.accessibility1)

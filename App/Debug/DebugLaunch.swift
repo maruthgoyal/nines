@@ -10,6 +10,7 @@ enum DebugLaunch {
     @MainActor static func prepare() {
         guard Sandbox.name != nil else { return }
         ClaudeClient.onUsage = DebugPort.record
+        Film.logTouches()
         // Someone made up is signed in before the app looks.
         if FakeServer.isOn, Sandbox.mode == "live", UserDefaults.standard.bool(forKey: "filled") || UserDefaults.standard.bool(forKey: "fresh") { Cloud.pretend() }
         // `-reopen 1`: when iOS starts the app by itself, for a button on the Lock Screen, it opens this same database.
