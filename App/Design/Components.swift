@@ -168,7 +168,9 @@ struct InkSwitch: ToggleStyle {
         }
         .opacity(enabled ? 1 : 0.4).contentShape(.rect)
         .onTapGesture { if enabled { Haptics.tick(); withAnimation(.quick) { configuration.isOn.toggle() } } }
-        .accessibilityRepresentation { Toggle(isOn: configuration.$isOn) { configuration.label }.toggleStyle(.switch) }
+        // One switch, as big as its row. iOS reads "1" out as on.
+        .accessibilityElement(children: .combine).accessibilityAddTraits(.isToggle).accessibilityValue(on ? "1" : "0")
+        .accessibilityAction { if enabled { configuration.isOn.toggle() } }
     }
 }
 

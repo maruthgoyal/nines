@@ -436,7 +436,9 @@ private struct LinkCard: View {
                 }
                 .buttonStyle(.plain)
             case .plan:
-                let next = Day.today.adding(1), ahead = app.store.planDay(next)
+                // A day that holds as much of the plan as one can. A rest day would leave most of it out.
+                let days = (1...7).map(Day.today.adding), next = days.max { app.store.planDay($0).pieces.count < app.store.planDay($1).pieces.count || app.store.planDay($0).pieces.count == app.store.planDay($1).pieces.count && $0 > $1 } ?? days[0]
+                let ahead = app.store.planDay(next)
                 card { SmallDay(pieces: ahead.pieces, day: next, ahead: ahead.set) } title: { app.store.plan?.title.label() ?? "Your plan" } detail: { nil } action: {
                     Button("See it") { app.sheet = nil; app.showSession = false; app.tab = .plan }.buttonStyle(SolidButton(height: 46))
                 }

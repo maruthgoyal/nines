@@ -205,7 +205,8 @@ struct PieceFace<Touch: ViewModifier>: View {
 
     var body: some View {
         ClothPiece(outline: outline, cloth: cloth, sewn: sewn, quiet: quiet) {
-            if hero, !snug, let figure, sewn == .kept || sewn == .open || sewn == .partly {
+            // Cut in half along with the cloth, it's only a sliver.
+            if hero, !snug, let figure, sewn == .kept || sewn == .open {
                 // Left of the corner button and above the name.
                 // Its feet stay 8 points above the name, however many lines that takes.
                 let side = min(110, outline.bounds.height * 0.4, outline.bounds.height - (tall > 0 ? tall + outline.insets(wordsAt: band(true)).bottom + 38 : start == nil ? 110 : 170))
@@ -410,7 +411,7 @@ extension AppModel {
     /// State and detail in words, without saying the same thing twice.
     func said(_ p: DayPiece, on day: Day, apart: Bool = false) -> String {
         guard let d = detail(p, on: day), p.outcome != .excused || d == p.outcome.spoken else { return detail(p, on: day) ?? p.outcome.spoken }
-        guard d != p.outcome.spoken else { return p.outcome.spoken }
+        guard !p.outcome.spoken.localizedCaseInsensitiveContains(d) else { return p.outcome.spoken }
         // What's still open is in the coach's own words, which start with a capital.
         return p.outcome.spoken + (apart && p.outcome == .pending ? "\n" : ", ") + d
     }
