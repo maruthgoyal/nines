@@ -188,6 +188,9 @@ struct RoadStrip: View, Animatable {
 
 struct RoadCard: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var type
+
+    private var chevron: some View { Image(systemName: "chevron.right").font(.icon(14, .semibold)).foregroundStyle(.inkFaint) }
 
     var body: some View {
         if let road = app.store.plan?.road, road.isShown(on: .today) {
@@ -200,7 +203,7 @@ struct RoadCard: View {
                             Text(words.line.tied).font(.ui(.subheadline)).foregroundStyle(.inkSoft).fixedSize(horizontal: false, vertical: true)
                         }
                         Spacer(minLength: 0)
-                        Image(systemName: "chevron.right").font(.ui(.body, .semibold)).foregroundStyle(.inkSoft)
+                        if !type.isAccessibilitySize { chevron }
                     }
                     // A date on its own has no weeks to draw.
                     if !road.stretches.isEmpty || all.weeks.contains(where: { $0.total > 0 }) {
@@ -208,7 +211,10 @@ struct RoadCard: View {
                         GeometryReader { g in RoadStrip(road: near, layout: .init(near, in: g.size, small: true), small: true) }.frame(height: 66)
                     }
                 }
-                .multilineTextAlignment(.leading).padding(.horizontal, Space.l).padding(.top, 14).padding(.bottom, Space.m)
+                .multilineTextAlignment(.leading)
+                // Large words need the width more than it does, as on the days below.
+                .overlay(alignment: .topTrailing) { if type.isAccessibilitySize { chevron } }
+                .padding(.horizontal, Space.l).padding(.top, 14).padding(.bottom, Space.m)
                 .background(Color.surface, in: .corner(.card)).contentShape(.rect).accessibilityElement(children: .combine)
             }
             .buttonStyle(.plain).accessibilityIdentifier("road")

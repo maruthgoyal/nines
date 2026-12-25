@@ -210,8 +210,7 @@ struct HowFarView: View {
             Button("Save") { save(meters > 0 ? meters : nil) }.buttonStyle(.cloth(cloth)).disabled(hasDistance ? meters <= 0 : seconds <= 0).padding(.horizontal, Space.page).padding(.vertical, Space.s).pinned().accessibilityIdentifier("save-effort")
         }
         .foregroundStyle(Color.ink)
-        .background(Color.canvas, in: UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28, style: .continuous))
-        .ignoresSafeArea(.container, edges: .bottom)
+        .background { UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28, style: .continuous).fill(Color.canvas).ignoresSafeArea(.container, edges: .bottom) }
     }
 
     private var time: some View {

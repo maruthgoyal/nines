@@ -156,19 +156,9 @@ struct Lead {
 
     init?(_ m: Movement) {
         guard m.keys.count > 1 else { return nil }
-        let stops = (0..<60).map { i -> (Pose, Skeleton) in let p = m.pose(at: Double(m.duration) * Double(i) / 60); return (p, p.solve()) }
+        let stops = Self.stops(m)
         func far(_ p: [V3]) -> Float { p.map { simd_distance($0, p[0]) }.max() ?? 0 }
-        func path(_ j: Joint, _ sign: Float) -> [V3] {
-            stops.map { p, s in
-                switch j {
-                case .ankle: s[sign > 0 ? .footL : .footR].origin
-                case .knee: s[sign > 0 ? .shinL : .shinR].origin
-                case .hip: s[sign > 0 ? .thighL : .thighR].origin
-                case .hand: FigureScene.lineEnd(s, sign > 0 ? .forearmL : .forearmR, sign > 0 ? .handL : .handR)
-                case .shoulder: s[sign > 0 ? .upperArmL : .upperArmR].origin
-                }
-            }
-        }
+        func path(_ j: Joint, _ sign: Float) -> [V3] { stops.map { Self.place(j, sign, $0.1) } }
         let holds = m.props.contains(where: \.isHeld)
         func score(_ j: Joint, _ sign: Float) -> Float {
             let way = far(path(j, sign))
@@ -191,12 +181,33 @@ struct Lead {
         paths = zip([Float(1), -1], best.1).filter { $0.1 > most / 2 }.map { ($0.0, Self.smooth(path(best.0, $0.0))) }
     }
 
-    /// Out to the far end and no further, as the way back is the same line, with every corner rounded.
+    private static func stops(_ m: Movement) -> [(Pose, Skeleton)] { (0..<60).map { i in let p = m.pose(at: Double(m.duration) * Double(i) / 60); return (p, p.solve()) } }
+    private static func place(_ j: Joint, _ sign: Float, _ s: Skeleton) -> V3 {
+        switch j {
+        case .ankle: s[sign > 0 ? .footL : .footR].origin
+        case .knee: s[sign > 0 ? .shinL : .shinR].origin
+        case .hip: s[sign > 0 ? .thighL : .thighR].origin
+        case .hand: FigureScene.lineEnd(s, sign > 0 ? .forearmL : .forearmR, sign > 0 ? .handL : .handR)
+        case .shoulder: s[sign > 0 ? .upperArmL : .upperArmR].origin
+        }
+    }
+    /// Everywhere the joint that leads goes on that side.
+    func stops(_ m: Movement, _ sign: Float) -> [V3] { Self.stops(m).map { Self.place(joint, sign, $0.1) } }
+
+    /// From one end of the movement to the other and no further, as the way back is the same line, with every corner rounded.
     private static func smooth(_ all: [V3]) -> [V3] {
-        // One that first moves back a little starts from there.
-        let last = all.indices.max { simd_distance(all[$0], all[0]) < simd_distance(all[$1], all[0]) }!
-        let path = Array(all[(0...last).max { simd_distance(all[$0], all[last]) < simd_distance(all[$1], all[last]) }!...])
-        let end = path.indices.max { simd_distance(path[$0], path[0]) < simd_distance(path[$1], path[0]) }!
+        // The two places farthest from each other. A movement may begin anywhere between them.
+        let n = all.count
+        var i = 0, j = 0, most: Float = 0
+        for a in 0..<n { for b in a..<n { let d = simd_distance(all[a], all[b]); if d > most + 1e-4 { most = d; i = a; j = b } } }
+        // There are two ways from one to the other, and in a loop, like a runner's foot, they differ. It's the one on the way to where the movement is farthest from its beginning.
+        let last = all.indices.max { simd_distance(all[$0], all[0]) < simd_distance(all[$1], all[0]) }!, first = (0...last).max { simd_distance(all[$0], all[last]) < simd_distance(all[$1], all[last]) }!
+        let within = (first...last).count { (i...j).contains($0) }
+        var path = within * 2 >= last - first + 1 ? Array(all[i...j]) : Array(all[j...]) + Array(all[...i])
+        // One that sways back a little at the end starts from the last time it's there, and stops the first time it arrives.
+        let to = path.last!
+        path = Array(path[path.lastIndex { simd_distance($0, to) > most - 0.01 }!...])
+        let end = path.firstIndex { simd_distance($0, path[0]) > simd_distance(to, path[0]) - 0.01 }!
         var way = [path[0]]
         for p in path[...end] where simd_distance(p, way.last!) > 0.004 { way.append(p) }
         guard way.count > 2 else { return [path[0], path[end]] }

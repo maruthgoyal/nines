@@ -136,7 +136,13 @@ extension Session {
     }
     /// The same, for what's sewn into the block.
     var pieces: String { totalCount == 1 && doneCount == 1 ? "One piece" : "\(doneCount) of \(totalCount) pieces" }
-    var minutes: Int { max(1, Int((stoppedAt ?? .now).timeIntervalSince(startedAt) / 60)) }
+    /// By the clock, or by what they logged when that's more: a run marked afterwards took longer than marking it.
+    var minutes: Int { max(1, Int((stoppedAt ?? .now).timeIntervalSince(startedAt) / 60), steps.reduce(0) { $0 + ($1.set.status == .done ? $1.set.actualSeconds ?? 0 : 0) } / 60) }
+    /// "26 km in 41:25", when that's all there was to do.
+    var distance: String? {
+        guard totalCount == 1, doneCount == 1, let s = steps.first?.set, let m = s.actualMeters, let t = s.actualSeconds, t > 0 else { return nil }
+        return "\(Fmt.distance(m, s.distanceUnit)) in \(Fmt.clock(t))".tied
+    }
 }
 
 extension Session {
@@ -663,6 +669,7 @@ private struct SessionSummary: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let session: Session
     let close: () -> Void
+    @Environment(\.dynamicTypeSize) private var type
     @State private var leaving = false
     @State private var picture: Image?
 
@@ -671,7 +678,7 @@ private struct SessionSummary: View {
     /// What's in the block, including what was missed and where it went.
     private var story: String {
         let missed = session.steps.filter { $0.set.status == .missed }, left = session.totalCount - session.doneCount - session.missedCount
-        var out = "\(session.pieces), \(session.minutes) minute\(session.minutes == 1 ? "" : "s")."
+        var out = "\(session.distance ?? "\(session.pieces), \(session.minutes) minute\(session.minutes == 1 ? "" : "s")")."
         if missed.count == 1 { out += " The one you missed is in there too, in plain cloth." }
         else if missed.count > 1 { out += " The \(missed.count) you missed are in there too, in plain cloth." }
         if left > 0 { out += " \(left) you didn't get to \(left == 1 ? "is" : "are") left open." }
@@ -731,7 +738,8 @@ private struct SessionSummary: View {
             if let picture {
                 ShareLink(item: picture, preview: SharePreview(session.title.label(), image: picture)) { Text("Share") }.buttonStyle(.quiet).containerRelativeFrame(.horizontal) { w, _ in w * 0.29 }
             }
-            Button("Sew it into today", action: sew).buttonStyle(.cloth(cloth)).accessibilityIdentifier("sew-in")
+            // On one line, so it's as tall as Share.
+            Button(type.isAccessibilitySize ? "Sew it in" : "Sew it into today", action: sew).buttonStyle(SolidButton(cloth: cloth, most: type.isAccessibilitySize ? 34 : .infinity)).accessibilityIdentifier("sew-in")
         }
         .padding(.horizontal, Space.page).padding(.bottom, Space.s).opacity(leaving ? 0 : 1)
     }

@@ -22,10 +22,11 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
     private var radius: Float { framing.radius }
     var isInWater: Bool { framing.water != nil }
     private let framing: Framing
-    var playing = true
-    var speed = 1.0
-    var onPosition: ((Double) -> Void)?
-    private var told = 0.0
+    // SceneKit draws on a thread of its own, while the app presses pause or drags the thread along.
+    @Guarded var playing = true
+    @Guarded var speed = 1.0
+    @Guarded var onPosition: ((Double) -> Void)?
+    @Guarded private var told = 0.0
 
     /// How much of the scene to draw: the whole demo, or just the shape for a silhouette.
     enum Detail { case full, shape }
@@ -38,8 +39,8 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
     private var cable: (SCNNode, V3, (Pose) -> V3)?
     /// Bands and rods, which stretch and turn between two places.
     private var pulled: [(Pose, Skeleton) -> Void] = []
-    private var clock = 0.0
-    private var last: TimeInterval?
+    @Guarded private var clock = 0.0
+    @Guarded private var last: TimeInterval?
 
     static let skin: Skin? = {
         guard let url = Bundle.main.url(forResource: "figure", withExtension: "mesh"), let d = try? Data(contentsOf: url) else { return nil }
@@ -58,7 +59,7 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
         addLights(style)
         if detail == .full {
             if let y = framing.water { addWater(y, style) } else if shot == .orbit { addFloor(style) }
-            joints = Joints(movement: movement, scale: radius, stage: shot == .stage, in: scene.rootNode)
+            joints = Joints(movement: movement, scale: radius, middle: target, stage: shot == .stage, in: scene.rootNode)
         } else {
             scene.rootNode.enumerateHierarchy { n, _ in n.geometry?.materials = [Self.flat(.white)] }
         }
@@ -102,7 +103,9 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
         if let water { let d = at - water.simdPosition; if hypot(d.x, d.z) > 0.01 { water.simdOrientation = simd_quatf(angle: atan2(d.x, d.z), axis: V3(0, 1, 0)) } }
         for s in screens { s.look(from: at, body, seconds) }
     }
-    private var body = Pose.bind.solve(), height: Float = 1, water: SCNNode?, screens: [Backdrop] = []
+    @Guarded private var body = Pose.bind.solve()
+    @Guarded private var height: Float = 1
+    private var water: SCNNode?, screens: [Backdrop] = []
 
     private func apply(_ pose: Pose) {
         let s = pose.solve()
@@ -530,9 +533,9 @@ extension FigureScene {
 /// A wall, a counter or the back of a chair. When it comes between the camera and the body, only its outline stays.
 private final class Backdrop {
     private let node: SCNNode, fill = SCNNode(), size: V3, full: CGFloat, legsOnly: Bool, edges: SCNNode, bars: [(SCNNode, Float)]
-    private var shown: Double = 1
+    @Guarded private var shown: Double = 1
     /// Where it was looked at from when it last hid them.
-    var hidFrom: V3?
+    @Guarded var hidFrom: V3?
 
     init(_ node: SCNNode, _ size: V3, _ look: FigureLook, full: CGFloat = 1, legsOnly: Bool = false) {
         self.node = node; self.size = size; self.full = full; self.legsOnly = legsOnly
@@ -607,10 +610,12 @@ private final class Joints {
     private var sides: [Side] = [], trails: [Trail] = []
     private let root = SCNNode()
     /// Every bone's line is the same shape, and so is every dot and every dash.
-    private let line: SCNGeometry, dot: SCNGeometry, dash: SCNGeometry, order: Int
-    private var seen: simd_float4x4?, wide: Float = 0, tall: Float = 0
+    private let line: SCNGeometry, dot: SCNGeometry, dash: SCNGeometry, order: Int, middle: V3
+    private struct View { var eye: simd_float4x4, tan: Float, height: Float }
+    @Guarded private var seen: View?
 
-    init(movement: Movement, scale: Float, stage: Bool, in parent: SCNNode) {
+    init(movement: Movement, scale: Float, middle: V3, stage: Bool, in parent: SCNNode) {
+        self.middle = middle
         let size = CGFloat(max(scale, 0.7))
         func bar(_ r: CGFloat, _ alpha: CGFloat) -> SCNGeometry { let c = SCNCylinder(radius: r, height: 1); c.radialSegmentCount = 12; return Self.painted(c, alpha) }
         line = bar(size * 0.0062, 1)
@@ -656,14 +661,22 @@ private final class Joints {
         let d = b - a, l = max(simd_length(d), 1e-4)
         n.simdPosition = (a + b) / 2
         n.simdOrientation = simd_quatf(from: V3(0, 1, 0), to: d / l)
-        n.simdScale = V3(1, l, 1)
+        let w = width(n.simdPosition)
+        n.simdScale = V3(w, l, w)
+    }
+
+    /// Something nearer looks bigger, like the hand of a swimmer coming at you. Lines and dots are as thick as they'd be in the middle, wherever they are.
+    private func width(_ at: V3) -> Float {
+        guard let eye = seen?.eye else { return 1 }
+        let e = V3(eye.columns.3.x, eye.columns.3.y, eye.columns.3.z), back = V3(eye.columns.2.x, eye.columns.2.y, eye.columns.2.z), far = simd_dot(e - middle, back)
+        return far > 0.1 ? max(simd_dot(e - at, back), 0.05) / far : 1
     }
 
     func follow(_ s: Skeleton) {
         for side in sides {
             let p = Self.points(s, side.sign)
             for (n, l) in zip(side.parts, Self.links) { place(n, p[l.0], p[l.1]) }
-            for (n, d) in zip(side.parts.dropFirst(Self.links.count), Self.dots) { n.simdPosition = p[d] }
+            for (n, d) in zip(side.parts.dropFirst(Self.links.count), Self.dots) { n.simdPosition = p[d]; n.simdScale = V3(repeating: width(p[d])) }
         }
     }
 
@@ -676,8 +689,9 @@ private final class Joints {
         }
         let side: Float = trails.count == 1 ? trails[0].sign : across > 0 ? 1 : -1
         for t in trails { t.node.isHidden = t.sign != side }
-        guard seen != eye || wide != tan || tall != height else { return }
-        seen = eye; wide = tan; tall = height
+        if let v = seen, v.eye == eye, v.tan == tan, v.height == height { return }
+        seen = View(eye: eye, tan: tan, height: height)
+        follow(s)
         let into = eye.inverse, k = height / 2 / tan
         for t in trails {
             // The bars that are there are moved, not replaced: see Figures.
@@ -689,5 +703,17 @@ private final class Joints {
             }
             for (i, n) in had.enumerated() { n.isHidden = i >= bars.count }
         }
+    }
+}
+
+/// A value that two threads use. Whoever asks gets all of the old one or all of the new one.
+@propertyWrapper final class Guarded<T> {
+    private let lock = NSLock()
+    private var value: T
+    init(wrappedValue: T) { value = wrappedValue }
+    var wrappedValue: T {
+        get { lock.withLock { value } }
+        // What's let go is let go outside of the lock, as that can run code of its own.
+        set { let old = lock.withLock { let v = value; value = newValue; return v }; withExtendedLifetime(old) {} }
     }
 }

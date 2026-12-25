@@ -380,6 +380,19 @@ final class MovementCheckTests: XCTestCase {
         for (joint, ids) in lead { for id in ids { XCTAssertEqual(Lead(try XCTUnwrap(MovementLibrary.movement(id)))?.joint, joint, id) } }
         for id in ["plank", "side-plank", "wall-sit", "childs-pose"] { XCTAssertNil(Lead(try XCTUnwrap(MovementLibrary.movement(id))), id) }
     }
+    /// Wherever a movement begins, its path runs from one extreme to the other. For a loop, like a pedal's, those are the two sides of it.
+    func testAPathReachesBothEnds() throws {
+        for m in MovementLibrary.all + (try drills()) {
+            guard let lead = Lead(m) else { continue }
+            for p in lead.paths {
+                let all = lead.stops(m, p.sign)
+                var most: Float = 0
+                for a in all { for b in all { most = max(most, simd_distance(a, b)) } }
+                XCTAssertEqual(simd_distance(try XCTUnwrap(p.points.first), try XCTUnwrap(p.points.last)), most, accuracy: 0.02, m.id)
+                for end in [p.points.first!, p.points.last!] { XCTAssertLessThan(all.map { simd_distance($0, end) }.min()!, 0.02, m.id) }
+            }
+        }
+    }
     func testAPathHasNoSharpCorner() throws {
         for m in MovementLibrary.all + (try drills()) {
             for p in Lead(m)?.paths ?? [] {

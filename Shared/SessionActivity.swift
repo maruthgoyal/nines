@@ -51,6 +51,11 @@ struct SessionActivityAttributes: ActivityAttributes {
             return s
         }
         var upNext: String { next ?? "the last bit" }
+        /// What comes next in two parts: a name that may be cut, and how much of it, which never is and stays in one piece.
+        var nextParts: (name: String, amount: String)? {
+            guard let next, next.hasPrefix(exercise + ", ") else { return nil }
+            return (exercise, String(next.dropFirst(exercise.count + 2)).replacingOccurrences(of: " ", with: "\u{A0}"))
+        }
     }
 
     var title: String

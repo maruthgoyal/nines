@@ -235,6 +235,27 @@ final class TrainingTests: XCTestCase {
         XCTAssertEqual(WorkSet(seconds: 40).named("Plank"), "Plank, 40\u{A0}s")
     }
 
+    /// Marked afterwards, a run took as long as they say, not as long as marking it.
+    func testTheEndOfAWorkoutSaysWhatWasLogged() {
+        let one = { (sets: [WorkSet]) in Session(workout: Workout(title: "Run", blocks: [.init(title: "Main", role: "main", exercises: [Exercise(name: "Long run", sets: sets, sport: "running")])])) }
+        var s = one([WorkSet(meters: 26000)])
+        XCTAssertNil(s.distance)
+        _ = s.mark(s.current!.id, .done); s.setEffort(s.steps[0].id, meters: 26000, seconds: 2485)
+        XCTAssertEqual(s.distance, "26\u{A0}km in 41:25"); XCTAssertEqual(s.minutes, 41)
+        s = one([WorkSet(meters: 800), WorkSet(meters: 800)])
+        let first = s.current!.id
+        _ = s.mark(first, .done); s.setEffort(first, meters: 800, seconds: 200)
+        XCTAssertNil(s.distance); XCTAssertEqual(s.minutes, 3)
+    }
+    /// On the Lock Screen a long name may be cut. How much of it may not, and never breaks in two.
+    func testTheLoadAfterARestStaysWhole() {
+        let w = Workout(title: "Legs", blocks: [.init(title: "Main", role: "main", exercises: [Exercise(name: "Goblet squat", sets: [WorkSet(reps: 8, weight: 20), WorkSet(reps: 8, weight: 20)])])])
+        var s = Session(workout: w)
+        _ = s.mark(s.current!.id, .done); s.startRest(seconds: 60)
+        let parts = LiveActivityController.state(s).nextParts
+        XCTAssertEqual(parts?.name, "Goblet squat"); XCTAssertEqual(parts?.amount, "8\u{A0}×\u{A0}20\u{A0}kg")
+    }
+
     /// The Lock Screen and the island don't count to one, and show who's moving when the block has a single piece.
     func testOneSetOutsideTheApp() async {
         func state(_ e: Exercise, more: [Exercise] = []) async -> SessionActivityAttributes.ContentState {

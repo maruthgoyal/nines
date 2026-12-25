@@ -158,7 +158,7 @@ struct ChatView: View {
                 if let q = app.store.openQuestion, let question = q.question, !question.options.isEmpty, !app.coach.isWorking {
                     let answers = Answers(question: question)
                     // Huge text would push the question itself off the screen, so the choices scroll.
-                    Group { if type.isAccessibilitySize { ViewThatFits(in: .vertical) { answers; ScrollView { answers } }.frame(maxHeight: 290) } else { answers } }.id(q.id).transition(.move(edge: .bottom).combined(with: .opacity))
+                    Group { if type.isAccessibilitySize { ViewThatFits(in: .vertical) { answers; ScrollView { answers }.fades(height: 12) }.frame(maxHeight: 290) } else { answers } }.id(q.id).transition(.move(edge: .bottom).combined(with: .opacity))
                 }
                 Composer(compact: compact)
             }
@@ -310,7 +310,7 @@ struct Bubble: View {
     @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
-        Text(text).foregroundStyle(mine ? Color.canvas : .ink).textSelection(.enabled).accessibilityLabel(mine ? "You: \(text)" : text)
+        Text(mine ? text : text.tied).foregroundStyle(mine ? Color.canvas : .ink).textSelection(.enabled).accessibilityLabel(mine ? "You: \(text)" : text)
             .padding(.horizontal, 14).padding(.vertical, 9)
             .background(mine ? Color.ink : .surface, in: .corner(.bubble))
             .frame(maxWidth: type.isAccessibilitySize ? .infinity : 280, alignment: mine ? .trailing : .leading)
@@ -605,6 +605,7 @@ private struct SwapCard: View {
 struct Composer: View {
     @Environment(AppModel.self) private var app
     var compact = false
+    @Environment(\.dynamicTypeSize) private var type
     @State private var text = ""
     @State private var attachments: [Attachment] = []
     @State private var photos: [PhotosPickerItem] = []
@@ -616,7 +617,7 @@ struct Composer: View {
     @FocusState private var focused: Bool
 
     private var canSend: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty }
-    private var placeholder: String { app.store.openQuestion.map { $0.question?.placeholder ?? "Or tell me what's up" } ?? "Message your coach" }
+    private var placeholder: String { if type.isAccessibilitySize { return app.store.openQuestion == nil ? "Message" : "Type it" }; return app.store.openQuestion.map { $0.question?.placeholder ?? "Or tell me what's up" } ?? "Message your coach" }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.s) {

@@ -101,8 +101,20 @@ private struct Names: View {
         case .finished: "Open the app to finish"
         }
     }
+    /// After a rest, a long name gives way and the load stays whole.
+    @ViewBuilder private func next(_ lines: Int) -> some View {
+        if !isStale, state.mode == .rest, state.last == nil, let n = state.nextParts {
+            ViewThatFits(in: .horizontal) {
+                Text("Next: \(n.name), \(n.amount)").lineLimit(1).fixedSize()
+                if lines > 1 { VStack(alignment: .leading, spacing: 0) { Text("Next: \(n.name)").lineLimit(1).truncationMode(.tail).minimumScaleFactor(1); Text(n.amount).lineLimit(1).minimumScaleFactor(0.75) } }
+                else { HStack(spacing: 0) { Text("Next: \(n.name)").lineLimit(1).truncationMode(.tail).minimumScaleFactor(1); Text(", \(n.amount)").lineLimit(1).minimumScaleFactor(0.75).layoutPriority(1) } }
+            }
+            .accessibilityElement(children: .combine)
+        } else { Text(detail) }
+    }
     var body: some View {
-        let name = Text(state.mode == .rest ? "Rest" : state.exercise), more = Text(detail).font(.ui(.subheadline)).foregroundStyle(.white.opacity(0.7))
+        let lines = !oneLine && state.mode == .rest && state.plateChange == nil ? 2 : 1
+        let name = Text(state.mode == .rest ? "Rest" : state.exercise), more = next(lines).font(.ui(.subheadline)).foregroundStyle(.white.opacity(0.7))
         if oneLine {
             // Every name is the same size, so the words beside a long one go under it.
             ViewThatFits(in: .horizontal) {
@@ -113,7 +125,7 @@ private struct Names: View {
         } else { VStack(alignment: .leading, spacing: 3) {
             name.display(20, .bold)
             // Rest has room for a second line, and the weight comes last.
-            if !detail.isEmpty { more.lineLimit(state.mode == .rest && state.plateChange == nil ? 2 : 1).fixedSize(horizontal: false, vertical: state.mode == .rest) }
+            if !detail.isEmpty { more.lineLimit(lines).fixedSize(horizontal: false, vertical: state.mode == .rest) }
             if !isStale, let plates = state.mode == .rest ? state.plateChange : state.mode == .set ? state.plates : nil { Text(plates).display(17, .bold) }
         }
         .lineLimit(1).minimumScaleFactor(0.75) }
