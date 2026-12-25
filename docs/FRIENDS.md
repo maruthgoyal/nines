@@ -41,8 +41,11 @@ invited until Maruth says so.
 
 ## On the day
 
-1. Take `TRYOUT` out of `Config/App.xcconfig` with the code behind it, so no chat can go through the server. The privacy page
-   and the notes above are only true without it. `Tools/direct.sh` has to pass on the mini first.
+1. `Tools/release.sh` makes the friends' copy. Its chats have no way through the server, which is what the privacy page and the
+   notes above promise. It asks Claude for the newest model a few times a day and uses the one before while that's turned down, so
+   it moves by itself once Claude allows it. `Tools/direct.sh chat claude-opus-5-5` has to pass on the mini first.
+   `Tools/release.sh mine` makes Maruth's copy, which may go through the server. It only ever goes to the group "Just me", and it's
+   sent last so it's the newest one there.
 2. Set `FRIENDS_UNTIL` in the mini's `Backend/cloudrun/env.yaml` and deploy, so a plan picked in TestFlight is a full one.
 3. The Claude Console has a spend limit of $50 a month for everyone together. Each friend can cost up to `MONTHLY_BUDGET_USD`.
 4. TestFlight > external group "Friends" > add the build > submit it for beta review.

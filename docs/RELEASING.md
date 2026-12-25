@@ -8,6 +8,7 @@ Everything runs on the Mac mini, with Apple's own tools and XcodeGen. GitHub onl
 | `Tools/test.sh testEndEarly testSettings` | The logic tests and the tap-through tests you name |
 | `Tools/test.sh logic` | The logic tests |
 | `Tools/release.sh` | A signed build goes to TestFlight. If no tests have passed here on this code, every test runs while it builds, and a failure stops it |
+| `Tools/release.sh mine` | The same for the owner's phone, with a way through our server if Claude turns the phone away. Never for anyone else |
 | `Tools/release.sh check` | A signed build that isn't sent, to check the Apple setup |
 
 The tests run on up to six simulators, from "Nines 1" to "Nines 7", with this Mac's newest iOS. They stay on between runs,
