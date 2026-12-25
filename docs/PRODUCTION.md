@@ -24,6 +24,10 @@ App Store ── webhooks ─────────────────> �
   after that waits for them to wake, which should be a second or two. Logging a meal or a workout never waits.
 - **Nothing runs between requests.** Apple hears about a deleted account before the phone gets its answer. `nines chores`
   runs four times a day for the rest: trying again, checking plans that are about to lapse, and clearing out old rows.
+- **The coach texts first.** With notifications on, the phone sends how things stand, encrypted like the backup. `nines look`
+  runs three times an hour, asks Claude about whoever is due, and sends its text through Apple. It never runs at night on
+  their clock, texts at most three times a day, and takes at most about a quarter of someone's monthly limit. It counts like any
+  other reply. Turning it off or signing out erases what the server had for it.
 - **It isn't tied to Google.** The same container runs on any host, where it does its chores by itself
   and offers Prometheus metrics (`Backend/compose.yaml`).
 - `Tests/Fixtures/contract.json` holds the app and server to the same shapes; both test suites read it.
@@ -72,6 +76,9 @@ The admin page is on :8081. Then run the app in the simulator with `-server http
 1. **Apple developer site**
    - App ID `com.maruthgoyal.nines` (HealthKit, Sign in with Apple) and `com.maruthgoyal.nines.widgets`.
    - A key with Sign in with Apple and DeviceCheck: `APPLE_SIGNIN_KEY`, `APPLE_SIGNIN_KEY_ID`, `APPLE_TEAM_ID`.
+   - For texting first: turn on Push Notifications for the app ID, and Apple Push Notifications service for that same key
+     (Keys > the key > Edit). Then set `APPLE_PUSH_KEY_ID` to the key's ID in `env.yaml`. Without it, everything else works.
+     Another key works too, as the secret `APPLE_PUSH_KEY`, which the deploy script then has to be told about.
    - Sign in with Apple's server-to-server address: `https://<domain>/webhooks/apple-account`.
 2. **App Store Connect**
    - Paid Apps agreement, tax and bank details, then the Small Business Program.
@@ -214,7 +221,6 @@ It isn't end-to-end encrypted. Say so if someone asks.
 ## Not in it yet
 
 - Paying on the web. It was built with Stripe and taken out again; commit `34b81f6` still has it.
-- Push notifications from the server. The personal server is getting them first.
 - App Attest, which would prove a request comes from the real app. Budgets and rate limits cap the damage until then.
 - Photos in the backup.
 - A database login for the admin page that can only do what the page does, and checking the signature on Google's login.

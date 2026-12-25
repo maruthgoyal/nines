@@ -32,12 +32,20 @@ deploy() {
   gcloud builds submit --region "$region" --tag "$image" .
   gcloud run jobs deploy nines-migrate "${common[@]}" "${bare[@]}" --args migrate --max-retries 0 --execute-now --wait
   gcloud run jobs deploy nines-chores "${common[@]}" "${full[@]}" --args chores --max-retries 1 --task-timeout 10m
+  gcloud run jobs deploy nines-look "${common[@]}" "${full[@]}" --args look --max-retries 0 --task-timeout 15m
   # A coach reply may take 15 minutes. Google has no spending limit, so the most machines is what caps the bill:
   # two can write 160 replies at once. Raise it when more people come. Each also takes a few of the smallest Neon's 105 connections.
   gcloud run deploy nines "${common[@]}" "${full[@]}" --allow-unauthenticated --timeout 960 --cpu 1 --memory 2Gi --concurrency 80 \
     --min-instances 0 --max-instances 2 --cpu-throttling --cpu-boost
   # Google asks who it is before anyone reaches this one.
   gcloud run deploy nines-admin "${common[@]}" "${bare[@]}" --args admin --no-allow-unauthenticated --iap --cpu 1 --memory 512Mi --min-instances 0 --max-instances 1
+}
+
+# Starts a job on a schedule.
+every() {
+  gcloud run jobs add-iam-policy-binding "$1" --region "$region" --member "serviceAccount:$starter" --role roles/run.invoker > /dev/null
+  has gcloud scheduler jobs describe "$1" --location "$region" || gcloud scheduler jobs create http "$1" --location "$region" --schedule "$2" --oauth-service-account-email "$starter" \
+    --uri "https://run.googleapis.com/v2/projects/$project/locations/$region/jobs/$1:run"
 }
 
 setup() {
@@ -61,10 +69,10 @@ setup() {
   done
   gcloud secrets add-iam-policy-binding DATABASE_URL --member "serviceAccount:$keyless" --role roles/secretmanager.secretAccessor > /dev/null
   deploy
-  gcloud run jobs add-iam-policy-binding nines-chores --region "$region" --member "serviceAccount:$starter" --role roles/run.invoker
   # Four times a day. Plans are looked at again six hours before they lapse, so none is missed.
-  has gcloud scheduler jobs describe nines-chores --location "$region" || gcloud scheduler jobs create http nines-chores --location "$region" --schedule "17 */6 * * *" --oauth-service-account-email "$starter" \
-    --uri "https://run.googleapis.com/v2/projects/$project/locations/$region/jobs/nines-chores:run"
+  every nines-chores "17 */6 * * *"
+  # Three times an hour, for the coach to text first.
+  every nines-look "*/20 * * * *"
   local me number billing
   me=$(gcloud config get-value account 2> /dev/null)
   number=$(gcloud projects describe "$project" --format 'value(projectNumber)')

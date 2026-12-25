@@ -67,6 +67,7 @@ final class FakeServer: URLProtocol {
             return account()
         case ("POST", "/v1/sync/push"): me.rev += body["changes"]?.array?.count ?? 0; return (200, JSON.obj(["rev": .num(me.rev)]).data)
         case ("GET", "/v1/sync/pull"): return (200, JSON.obj(["changes": [], "rev": .num(me.rev), "more": false]).data)
+        case ("PUT", "/v1/away"): return (200, JSON.obj(["push": true, "texts": []]).data)
         case ("DELETE", _), ("POST", "/v1/auth/signout"), ("POST", "/v1/crashes"): return (204, Data())
         default: return fail(404, "not_found", "There's nothing here.")
         }

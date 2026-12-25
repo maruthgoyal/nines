@@ -26,6 +26,10 @@ func TestContractWithTheApp(t *testing.T) {
 		"messages": map[string]any{
 			"fields": slices.Sorted(maps.Keys(allowedFields)), "betas": slices.Sorted(maps.Keys(allowedBetas)), "max_tokens": mostTokens, "models": []string{"claude-opus-5-6"},
 		},
+		"away": map[string]any{
+			"letter": letter{Used: resets, Zone: "Europe/Berlin", Wanted: true, Model: "claude-opus-5-6", Effort: "medium", Version: "2023-06-01", Betas: "x", System: "x", Context: "x", Push: &pushAddress{"ab", true, "message.caf"}, Have: []string{"away1"}},
+			"answer": map[string]any{"push": true, "texts": []awayText{{"away1", resets, "Hey", "Shorten it"}, {ID: "away2", At: resets, Text: "Hi"}}},
+		},
 		"synced_kinds": kinds, "most_changes": mostChanges, "most_record": mostRecord,
 		"products": []string{"com.maruthgoyal.nines.monthly", "com.maruthgoyal.nines.yearly"},
 	}

@@ -166,8 +166,9 @@ func (s *Server) finishSignIn(w http.ResponseWriter, r *http.Request, sub, email
 	return writeJSON(w, 200, signInResponse{token, a})
 }
 
+// signOut also stops the texts: a phone that's signed out shouldn't get any. Another phone of theirs starts them again when it's opened.
 func (s *Server) signOut(w http.ResponseWriter, r *http.Request, u user) error {
-	if _, err := s.db.Exec(r.Context(), `delete from sessions where token_hash = $1`, u.token); err != nil {
+	if _, err := s.db.Exec(r.Context(), `with quiet as (delete from away where user_id = $2) delete from sessions where token_hash = $1`, u.token, u.id); err != nil {
 		return err
 	}
 	w.WriteHeader(204)
@@ -324,6 +325,12 @@ func (s *Server) export(w http.ResponseWriter, r *http.Request, u user) error {
 	if err != nil {
 		return err
 	}
+	var away any
+	if x, err := s.awayRead(ctx, s.db, key, u.id, ""); err == nil {
+		away = map[string]any{"last_sent": x.l.Context, "texts": x.book.Sent}
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
 	rows, err = s.db.Query(ctx, `select to_char(month, 'YYYY-MM') as month, requests, input_tokens, output_tokens, searches from usage_months where user_id = $1 order by month`, u.id)
 	if err != nil {
 		return err
@@ -333,7 +340,7 @@ func (s *Server) export(w http.ResponseWriter, r *http.Request, u user) error {
 		return err
 	}
 	w.Header().Set("content-disposition", `attachment; filename="nines-export.json"`)
-	return writeJSON(w, 200, map[string]any{"account": a, "records": recs, "coach_use": use, "exported_at": s.now().UTC()})
+	return writeJSON(w, 200, map[string]any{"account": a, "records": recs, "coach_use": use, "while_closed": away, "exported_at": s.now().UTC()})
 }
 
 // MARK: Deleting

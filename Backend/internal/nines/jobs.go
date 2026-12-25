@@ -26,7 +26,8 @@ func (s *Server) enqueue(ctx context.Context, tx pgx.Tx, kind string, v any) err
 // Work runs jobs and housekeeping until told to stop. Any number of machines can do it at once.
 // A serverless host runs Chores a few times a day instead.
 func (s *Server) Work(ctx context.Context) {
-	jobs, house := time.NewTicker(5*time.Second), time.NewTicker(10*time.Minute)
+	jobs, house, look := time.NewTicker(5*time.Second), time.NewTicker(10*time.Minute), time.NewTicker(time.Minute)
+	defer look.Stop()
 	defer jobs.Stop()
 	defer house.Stop()
 	s.housekeeping(ctx)
@@ -37,6 +38,12 @@ func (s *Server) Work(ctx context.Context) {
 		case <-jobs.C:
 			if err := s.runJobs(ctx); err != nil && ctx.Err() == nil {
 				s.log.Error("jobs", "error", err.Error())
+			}
+		case <-look.C:
+			if s.canText() {
+				if err := s.Look(ctx); err != nil && ctx.Err() == nil {
+					s.log.Error("look", "error", err.Error())
+				}
 			}
 		case <-house.C:
 			s.housekeeping(ctx)

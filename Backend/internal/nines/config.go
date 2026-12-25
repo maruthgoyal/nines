@@ -48,6 +48,11 @@ type AppleConfig struct {
 	StoreIssuer string
 	StoreKey    *ecdsa.PrivateKey
 	Products    []string
+	// Lets the coach text first. Both empty means it can't, and everything else works.
+	PushKeyID   string
+	PushKey     *ecdsa.PrivateKey
+	PushURL     string
+	PushTestURL string
 	// Asks Apple whether a phone has had a trial. SignInKey needs DeviceCheck turned on for it.
 	OneTrialPerPhone bool
 	JWKSURL          string
@@ -151,6 +156,10 @@ func LoadConfig(command string, getenv func(string) string) (Config, error) {
 			StoreIssuer:      e.str("APPLE_STORE_ISSUER_ID", ""),
 			StoreKey:         e.key("APPLE_STORE_KEY"),
 			Products:         strings.Split(e.str("APPLE_PRODUCTS", "com.maruthgoyal.nines.monthly,com.maruthgoyal.nines.yearly"), ","),
+			PushKeyID:        e.str("APPLE_PUSH_KEY_ID", ""),
+			PushKey:          e.key("APPLE_PUSH_KEY"),
+			PushURL:          "https://api.push.apple.com",
+			PushTestURL:      "https://api.sandbox.push.apple.com",
 			OneTrialPerPhone: e.flag("ONE_TRIAL_PER_PHONE"),
 			JWKSURL:          "https://appleid.apple.com/auth/keys",
 			TokenURL:         "https://appleid.apple.com/auth/token",
@@ -168,7 +177,14 @@ func LoadConfig(command string, getenv func(string) string) (Config, error) {
 			TrialDayMicros: e.dollars("TRIAL_DAILY_USD", "50"),
 		},
 	}
-	if command == "serve" && c.Claude.Key == "" {
+	// One key from Apple can do all of it.
+	if c.Apple.PushKey == nil && c.Apple.PushKeyID == c.Apple.SignInKeyID {
+		c.Apple.PushKey = c.Apple.SignInKey
+	}
+	if !keyless && c.Apple.PushKeyID != "" && c.Apple.PushKey == nil {
+		e.missing = append(e.missing, "APPLE_PUSH_KEY")
+	}
+	if (command == "serve" || command == "look") && c.Claude.Key == "" {
 		e.missing = append(e.missing, "ANTHROPIC_API_KEY")
 	}
 	mb, err := strconv.ParseInt(e.str("DATABASE_ALERT_MB", "400"), 10, 32)

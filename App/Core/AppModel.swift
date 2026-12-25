@@ -22,6 +22,8 @@ final class AppModel {
     let shop: Shop
     /// Only for someone signed in. The demo is never sent anywhere.
     private(set) var backup: Backup?
+    /// Lets the coach text first while the app is closed.
+    let away: Away
 
     var tab = Screen.today
     var sheet: Sheet?
@@ -55,6 +57,7 @@ final class AppModel {
         let cloud = Cloud()
         self.cloud = cloud
         shop = Shop(cloud: cloud)
+        away = Away { [cloud] in try await cloud.call($0, $1, $2) }
         // A phone restored from a backup has the data but not the sign-in, so they sign in again and it's all there.
         let saved = Sandbox.mode.flatMap(Mode.init).flatMap { $0 == .live && cloud.me == nil ? nil : $0 }
         let (records, problem) = Self.open(saved, cloud.me)
@@ -98,6 +101,7 @@ final class AppModel {
     /// Everything stays on this phone, under their account, for when they come back.
     func signOut() {
         backup?.stop()
+        away.forget()
         cloud.signOut()
         leave()
     }
@@ -105,6 +109,7 @@ final class AppModel {
     func deleteAccount() async throws {
         try await cloud.delete()
         backup?.stop()
+        away.forget()
         store.wipe()
         leave()
     }
@@ -149,6 +154,7 @@ final class AppModel {
                 guard cloud.me?.id == id else { throw CancellationError() }
                 return try await cloud.call(method, path, raw: body)
             })
+            backup?.onSent = { [weak self] in self?.away.changed() }
         }
         let health = health, calendar = calendar
         let services = ToolServices(
@@ -194,6 +200,11 @@ final class AppModel {
             reminders.sync(store.checkIns)
         }
         store.onMeals = { [weak self] in self?.syncPrep() }
+        reminders.onText = { [weak self] t in self?.takeIn([t]) }
+        away.store = { [weak self] in self.flatMap { $0.mode == .live && $0.backup != nil ? $0.store : nil } }
+        away.isOpen = { [weak self] in self?.isInFront ?? false }
+        away.onTexts = { [weak self] in self?.takeIn($0, whole: true) }
+        PushDelegate.onToken = { [weak self] in self?.away.pushToken = $0 }
         reminders.isPrepInFront = { [weak self] in self?.prepInFront != nil }
         reminders.onOpenPrep = { [weak self] in
             guard let self, prepInFront == nil, let s = store.activePrep else { return }
@@ -472,6 +483,7 @@ final class AppModel {
     func connectNotifications() async -> Bool {
         let ok = await reminders.connect()
         store.updatePrefs { $0.notifications = ok }
+        if ok, mode == .live { UIApplication.shared.registerForRemoteNotifications() }
         // Timers already running were turned away before.
         if ok { syncPrep() }
         reminders.sync(store.checkIns)
@@ -523,13 +535,36 @@ final class AppModel {
         await self.backup?.send()
     }
 
+    private var isInFront: Bool { UIApplication.shared.applicationState == .active }
+
+    /// Texts the coach sent while the app was closed, into the chat. Each can come twice: as a notification, and `whole` from the server.
+    func takeIn(_ texts: [Away.Text], whole: Bool = false) {
+        guard mode == .live else { return }
+        var added = false
+        for t in texts where !away.done.contains(t.id) {
+            for (i, b) in CoachEngine.bubbles(t.text).enumerated() {
+                let id = i == 0 ? t.id : "\(t.id)-\(i)"
+                if store.chat.contains(where: { $0.id == id }) { continue }
+                store.insertChat(ChatMessage(id: id, role: .coach, text: b, at: t.at.addingTimeInterval(Double(i) / 1000), fromMac: true))
+                added = true
+            }
+            // Only the server's copy has the coach's note, and it's for when they open the app: iOS would cut the coach off in the background.
+            guard whole, t.note == nil || isInFront else { continue }
+            away.finish(t.id)
+            if let n = t.note { coach.notify("You looked in while the app was closed, and left yourself this note: \(n)\nSee if it still makes sense. If you change something, say so in one short text.") }
+        }
+        // With the app open there was no banner.
+        if added { chime() }
+    }
+
     /// The last changes still get out when the app is put away.
     func putAway() {
-        guard let backup, store.records.waiting > 0 else { return }
+        guard let backup else { return }
+        away.used()
         var id = UIBackgroundTaskIdentifier.invalid
         func end() { if id != .invalid { UIApplication.shared.endBackgroundTask(id); id = .invalid } }
         id = UIApplication.shared.beginBackgroundTask { MainActor.assumeIsolated(end) }
-        Task { await backup.send(); end() }
+        Task { await backup.send(); await away.send(); end() }
     }
 
     /// They have a plan now, or a fresh sign-in, so the coach picks up where it stopped.
@@ -548,12 +583,21 @@ final class AppModel {
         guard store.profile.onboarded else { return }
         tick()
         store.settleChecks()
+        if !store.isDemo {
+            if !background { away.used() }
+            takeIn(await reminders.arrived())
+            if allowed, !cloud.isExpired { UIApplication.shared.registerForRemoteNotifications() }
+        }
         await syncHealth()
         deliver(quietly: true)
         // The demo coach shares this app's alerts, and iOS can drop them. Book them again.
         reminders.sync(store.checkIns)
         if background { await reminders.settle() }
         await sync()
+        // Opening the app never waits for this.
+        if background { await away.send() } else { Task { await away.send() } }
+        // The server looks in at better moments than iOS allows here.
+        if background, away.isLookingAfterThem { return }
         guard !store.isDemo, store.profile.onboarded, store.prefs.proactive, store.activeSession == nil, !coach.isWorking, !cloud.isExpired, cloud.me?.isOut == false else { return }
         let last = store.prefs.lastHeartbeat ?? .distantPast
         guard Day(containing: last) != .today, !background || Calendar.current.component(.hour, from: .now) >= 7 else { return }

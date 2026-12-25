@@ -3,6 +3,7 @@ import SwiftUI
 
 @main
 struct CoachApp: App {
+    @UIApplicationDelegateAdaptor(PushDelegate.self) private var delegate
     @State private var app: AppModel
     @Environment(\.scenePhase) private var phase
 

@@ -344,7 +344,7 @@ func (s *Server) adminAct(w http.ResponseWriter, r *http.Request, who string) er
 		}
 		sql, args = `update users set monthly_micros = nullif($2::bigint, 0) where id = $1`, append(args, int64(usd)*1e6)
 	case "signout":
-		sql = `with gone as (delete from sessions where user_id = $1) select 1 from users where id = $1`
+		sql = `with gone as (delete from sessions where user_id = $1), quiet as (delete from away where user_id = $1) select 1 from users where id = $1`
 	default:
 		return fail(400, "invalid_request_error", "There's no such button.")
 	}

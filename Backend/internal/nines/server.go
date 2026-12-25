@@ -35,6 +35,10 @@ type Server struct {
 	room   *room
 	now    func() time.Time
 	life   context.Context // ends when even the last replies have to stop
+
+	passLock sync.Mutex
+	pass     string // for sending through Apple
+	passMade time.Time
 }
 
 func New(cfg Config, db *pgxpool.Pool, log *slog.Logger) *Server {
@@ -82,6 +86,8 @@ func (s *Server) Handler() http.Handler {
 	signedIn("POST /v1/messages", s.messages)
 	signedIn("POST /v1/sync/push", s.push)
 	signedIn("GET /v1/sync/pull", s.pull)
+	signedIn("PUT /v1/away", s.awayPut)
+	signedIn("DELETE /v1/away", s.awayDelete)
 	limited("POST /v1/crashes", s.crash)
 	s.pages(open)
 	open("/", func(http.ResponseWriter, *http.Request) error { return fail(404, "not_found", "There's nothing here.") })

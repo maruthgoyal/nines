@@ -33,6 +33,7 @@ targets:
         com.apple.developer.healthkit: true
         com.apple.developer.applesignin: [Default]
         com.apple.developer.usernotifications.time-sensitive: true
+        aps-environment: development
     info:
       path: Config/Coach-Info.plist
       properties:

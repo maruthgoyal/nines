@@ -10,6 +10,9 @@ final class Backup {
     private(set) var problem: String?
     private(set) var lastDone: Date?
 
+    /// Everything's sent, so the coach can be told how things stand now.
+    @ObservationIgnored var onSent: (() -> Void)?
+
     @ObservationIgnored let records: RecordStore
     @ObservationIgnored private let call: (String, String, Data?) async throws -> Data
     @ObservationIgnored private var waiting: Task<Void, Never>?
@@ -48,15 +51,18 @@ final class Backup {
     }
 
     private func sendAll() async {
+        var sent = false
         do {
             while !stopped, case let changes = try records.outgoing(), !changes.isEmpty {
                 let rev = try JSON(parsing: await call("POST", "/v1/sync/push", RecordStore.Change.body(changes)))["rev"]?.int ?? 0
                 records.sent(changes)
+                sent = true
                 // Anything another phone saved in between is still to be fetched, so the mark only moves when there's no gap.
                 if rev == records.rev + changes.count { records.rev = rev }
             }
             problem = nil
             lastDone = .now
+            if sent { onSent?() }
         } catch is CancellationError {} catch { problem = error.spoken }
     }
 
