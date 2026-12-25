@@ -41,6 +41,7 @@ struct AccountSettings: View {
                         Button("Delete everything", role: .destructive) { run { try await app.deleteAccount() } }
                     } message: { Text(deleteNote(me)) }
             }
+            .task { if !app.cloud.isExpired { try? await app.cloud.refresh() } }
             .manageSubscriptionsSheet(isPresented: $managing)
             .onChange(of: managing) { _, open in if !open { Task { try? await app.cloud.refresh() } } }
         }

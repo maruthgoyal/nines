@@ -13,6 +13,7 @@ struct PlansView: View {
     @State private var busy = false
     @State private var problem: String?
     @State private var redeeming = false
+    @State private var asked = false
 
     init(start: (() async throws -> Void)? = nil) { self.start = start }
 
@@ -30,7 +31,7 @@ struct PlansView: View {
                     ForEach(app.shop.plans.reversed()) { option($0.id, isYearly($0) ? .navy : .sky, isYearly($0) ? "Yearly" : "Monthly", detail($0), $0.displayPrice) }
                 }
                 if app.shop.plans.isEmpty {
-                    if let p = app.shop.problem { VStack(alignment: .leading, spacing: Space.m) { Text(p); Button("Try again") { Task { await app.shop.load() } }.buttonStyle(QuietButton(height: 50)) }.card() } else { ProgressView().frame(maxWidth: .infinity, minHeight: 120) }
+                    if asked, let p = app.shop.problem { VStack(alignment: .leading, spacing: Space.m) { Text(p); Button("Try again") { Task { await app.shop.load() } }.buttonStyle(QuietButton(height: 50)) }.card() } else { ProgressView().frame(maxWidth: .infinity, minHeight: 120) }
                 }
                 if let problem { Text(problem).font(.ui(.subheadline, .medium)) }
                 Button { go() } label: { if busy { ProgressView().tint(.canvas) } else { Text(label) } }
@@ -51,7 +52,12 @@ struct PlansView: View {
             .padding(.horizontal, Space.page).padding(.vertical, Space.xl)
         }
         .onCanvas()
-        .task { await app.shop.load() }
+        .task {
+            // They may have been given a plan since the app last asked. Then there's nothing to pick, and this closes.
+            if start == nil { try? await app.cloud.refresh() }
+            if start != nil || app.cloud.me?.plan.isPaid != true { await app.shop.load() }
+            asked = true
+        }
         // Apple's own sheet, the only way an app may take codes. What it gives comes in like any purchase.
         .offerCodeRedemption(isPresented: $redeeming) { r in
             switch r {
