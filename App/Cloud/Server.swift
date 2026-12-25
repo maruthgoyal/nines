@@ -63,7 +63,7 @@ struct ServerError: LocalizedError, Equatable {
 /// The account as the server last described it.
 struct Me: Codable, Equatable {
     struct Plan: Codable, Equatable {
-        /// "apple", "stripe" or "trial".
+        /// "apple" or "trial".
         var source: String
         var product: String?
         var valid_until: Date?
@@ -83,7 +83,6 @@ struct Me: Codable, Equatable {
     var plan: Plan
     var usage: Usage
     var consented: Bool
-    var web_checkout: Bool
     /// The newest change in the backup. Zero means there is none.
     var rev: Int
 

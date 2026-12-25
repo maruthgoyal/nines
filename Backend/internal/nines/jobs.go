@@ -91,7 +91,7 @@ func (s *Server) runJob(ctx context.Context, kind string, box []byte) error {
 		if err := json.Unmarshal(b, &f); err != nil {
 			return err
 		}
-		return s.sayFarewell(ctx, f)
+		return s.appleRevoke(ctx, f.AppleRefresh)
 	default:
 		return fmt.Errorf("no job called %s", kind)
 	}
@@ -115,11 +115,9 @@ func (s *Server) housekeeping(ctx context.Context) {
 		s.m.jobsWaiting.Set(waiting)
 		s.m.oldestJob.Set(oldest)
 	}
-	for _, p := range []string{"apple", "stripe"} {
-		var n float64
-		if err := s.db.QueryRow(ctx, `select count(distinct user_id) from subscriptions where provider = $1 and valid_until > now() and not sandbox`, p).Scan(&n); err == nil {
-			s.m.subscribers.WithLabelValues(p).Set(n)
-		}
+	var n float64
+	if err := s.db.QueryRow(ctx, `select count(distinct user_id) from subscriptions where valid_until > now() and not sandbox`).Scan(&n); err == nil {
+		s.m.subscribers.Set(n)
 	}
 }
 

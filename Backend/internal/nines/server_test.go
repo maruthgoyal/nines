@@ -2,9 +2,6 @@ package nines
 
 import (
 	"context"
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -17,12 +14,6 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 )
-
-func stripeSignature(body, secret string, at time.Time) string {
-	m := hmac.New(sha256.New, []byte(secret))
-	fmt.Fprintf(m, "%d.%s", at.Unix(), body)
-	return fmt.Sprintf("t=%d,v1=%s", at.Unix(), hex.EncodeToString(m.Sum(nil)))
-}
 
 func want[T comparable](t *testing.T, what string, got, want T) {
 	t.Helper()
@@ -100,17 +91,18 @@ func TestSessionsLastAsLongAsTheyreUsed(t *testing.T) {
 	want(t, "expired", w.send("GET", "/v1/account", p.token, nil, nil).status, 401)
 }
 
-func TestDeletingRemovesEverythingAndTellsAppleAndStripe(t *testing.T) {
+func TestDeletingRemovesEverythingAndTellsApple(t *testing.T) {
 	w := newWorld(t)
 	p := w.person("ana")
-	w.s.db.Exec(context.Background(), `update users set stripe_customer_id = 'cus_' || id`)
-	w.customers["cus_"+p.id] = true
-	w.setStripe("sub_1", p.id, "active", time.Now(), time.Now().Add(time.Hour), false)
-	w.stripeEvent("customer.subscription.created", `{"id":"sub_1"}`)
+	receipt := w.receipt("1", p.id, time.Now().Add(time.Hour), time.Now(), nil)
+	w.storeNews("SUBSCRIBED", receipt, nil)
+	want(t, "paying", p.account().Plan.Source, "apple")
 	p.ask(nil)
 	w.send("POST", "/v1/sync/push", p.token, `{"changes":[{"kind":"food","key":"1","payload":{"a":1}}]}`, nil)
 
-	w.stripeDown = true
+	w.mu.Lock()
+	w.appleDown = true
+	w.mu.Unlock()
 	want(t, "deleted", w.send("DELETE", "/v1/account", p.token, nil, nil).status, 204)
 	for _, table := range []string{"users", "sessions", "records", "subscriptions", "usage_months", "usage_holds"} {
 		want(t, table, w.one(`select count(*) from `+table), 0)
@@ -120,16 +112,16 @@ func TestDeletingRemovesEverythingAndTellsAppleAndStripe(t *testing.T) {
 	must(t, err)
 	want(t, "tried", did, true)
 	want(t, "kept for later", w.one(`select count(*) from jobs where attempts = 1 and run_at > now()`), 1)
-	w.stripeDown = false
+	w.mu.Lock()
+	w.appleDown = false
+	w.mu.Unlock()
 	w.s.db.Exec(context.Background(), `update jobs set run_at = now()`)
 	_, err = w.s.workOnce(context.Background())
 	must(t, err)
 	want(t, "done", w.one(`select count(*) from jobs`), 0)
-	want(t, "customer gone", len(w.customers), 0)
-	want(t, "subscription ended", w.subs["sub_1"]["status"].(string), "canceled")
 	want(t, "Apple told", w.revoked[len(w.revoked)-1], "refresh-code-ana")
 	// Late news about someone who left is fine.
-	want(t, "late news", w.stripeEvent("customer.subscription.deleted", `{"id":"sub_1"}`), 200)
+	want(t, "late news", w.storeNews("EXPIRED", receipt, nil), 200)
 }
 
 func TestDeletingDoesntRestartTheTrial(t *testing.T) {
@@ -409,89 +401,20 @@ func TestTestPurchasesGetATrialsWorth(t *testing.T) {
 
 func TestLostNewsIsFound(t *testing.T) {
 	w := newWorld(t)
-	a, b := w.person("ana"), w.person("bo")
+	a := w.person("ana")
 	now := time.Now()
 	w.storeNews("SUBSCRIBED", w.receipt("1", a.id, now.Add(-time.Minute), now.Add(-3*time.Hour), nil), jwt.MapClaims{"autoRenewStatus": 1, "signedDate": now.Add(-3 * time.Hour).UnixMilli()})
 	w.mu.Lock()
 	w.storeSays = map[string]any{"data": []any{map[string]any{"lastTransactions": []any{map[string]any{"originalTransactionId": "1",
 		"signedTransactionInfo": w.receipt("1", a.id, now.Add(720*time.Hour), now, nil), "signedRenewalInfo": w.store.sign(t, jwt.MapClaims{"autoRenewStatus": 1, "signedDate": now.UnixMilli()})}}}}}
 	w.mu.Unlock()
-	w.s.db.Exec(context.Background(), `update users set stripe_customer_id = 'cus_' || id where id = $1`, b.id)
-	w.setStripe("sub_1", b.id, "active", now.Add(-720*time.Hour), now.Add(-7*time.Hour), false)
-	w.stripeEvent("customer.subscription.updated", `{"id":"sub_1"}`)
-	w.s.db.Exec(context.Background(), `update subscriptions set as_of = now() - interval '2 hours' where provider = 'stripe'`)
-	w.setStripe("sub_1", b.id, "active", now, now.Add(720*time.Hour), false)
 	want(t, "ana ran out", a.account().Plan.Source, "trial")
-	want(t, "bo ran out", b.account().Plan.Source, "trial")
 	w.s.recheckSubscriptions(context.Background())
 	want(t, "ana", a.account().Plan.Source, "apple")
-	want(t, "bo", b.account().Plan.Source, "stripe")
 }
 
 func TestAppleRootIsTheRealOne(t *testing.T) {
 	want(t, "fingerprint", certFingerprint(t), "63343abfb89a6a03ebb57e9b3f5fa7be7c4f5c756f3017b3a8c488c3653e9179")
-}
-
-// MARK: Stripe
-
-func TestWebCheckoutAndItsWholeLife(t *testing.T) {
-	w := newWorld(t)
-	p := w.person("ana")
-	buy := func(store string) answer {
-		return w.send("POST", "/v1/billing/stripe/checkout", p.token, map[string]string{"plan": "monthly", "storefront": store}, nil)
-	}
-	want(t, "outside the US", buy("DEU").status, 403)
-	want(t, "no plan to manage", w.send("POST", "/v1/billing/stripe/portal", p.token, nil, nil).status, 404)
-	a := buy("USA")
-	want(t, "US", a.status, 200)
-	if !strings.Contains(a.body, "https://checkout.stripe.com/") {
-		t.Error(a.body)
-	}
-	want(t, "price", w.checkouts[0]["line_items[0][price]"], "price_m")
-	want(t, "whose", w.checkouts[0]["subscription_data[metadata][user_id]"], p.id)
-
-	now := time.Now()
-	w.setStripe("sub_1", p.id, "active", now, now.Add(720*time.Hour), false)
-	want(t, "paid", w.stripeEvent("checkout.session.completed", `{"id":"cs_1","object":"checkout.session","subscription":"sub_1"}`), 200)
-	want(t, "source", p.account().Plan.Source, "stripe")
-	want(t, "only one plan", buy("USA").kind(), "already_subscribed")
-	want(t, "portal", w.send("POST", "/v1/billing/stripe/portal", p.token, nil, nil).status, 200)
-
-	w.setStripe("sub_1", p.id, "active", now, now.Add(720*time.Hour), true)
-	w.stripeEvent("customer.subscription.updated", `{"id":"sub_1"}`)
-	cancelled := p.account().Plan
-	want(t, "cancelled, still works", cancelled.Source+" "+cancelled.Product, "stripe monthly")
-	want(t, "renews", cancelled.Renews, false)
-	want(t, "until", cancelled.ValidUntil.Unix(), now.Add(720*time.Hour).Unix())
-
-	w.setStripe("sub_1", p.id, "past_due", now, now.Add(720*time.Hour), false)
-	w.stripeEvent("customer.subscription.updated", `{"id":"sub_1"}`)
-	until := *p.account().Plan.ValidUntil
-	want(t, "a week to fix the card", until.Sub(now).Round(time.Hour), 7*24*time.Hour)
-
-	// An old "it's active" arriving last changes nothing, because Stripe is asked again.
-	w.setStripe("sub_1", p.id, "canceled", now, now.Add(720*time.Hour), false)
-	w.stripeEvent("customer.subscription.updated", `{"id":"sub_1","status":"active"}`)
-	want(t, "ended", p.account().Plan.Source, "trial")
-}
-
-func TestStripeNewsMustBeSigned(t *testing.T) {
-	w := newWorld(t)
-	body := `{"type":"customer.subscription.updated","data":{"object":{"id":"sub_1"}}}`
-	for name, sig := range map[string]string{
-		"nothing": "", "wrong secret": stripeSignature(body, "other", time.Now()), "old": stripeSignature(body, "whsec", time.Now().Add(-10*time.Minute)), "another body": stripeSignature("{}", "whsec", time.Now()),
-	} {
-		want(t, name, w.send("POST", "/webhooks/stripe", "", body, map[string]string{"stripe-signature": sig}).status, 400)
-	}
-	w.stripeDown = true
-	want(t, "Stripe should try again", w.stripeEvent("customer.subscription.updated", `{"id":"sub_1"}`), 500)
-}
-
-func TestTheWebCheckoutHasASwitch(t *testing.T) {
-	w := newWorld(t, func(c *Config) { c.Stripe.LinkInApp = false })
-	p := w.person("ana")
-	want(t, "app doesn't show it", p.account().WebCheckout, false)
-	want(t, "server refuses it", w.send("POST", "/v1/billing/stripe/checkout", p.token, `{"plan":"monthly","storefront":"USA"}`, nil).status, 404)
 }
 
 // MARK: Backup
@@ -602,10 +525,6 @@ func TestConfigRefusesAHalfSetUpServer(t *testing.T) {
 	env = map[string]string{"NINES_ENV": "development", "PUBLIC_URL": "http://localhost:8080", "DATABASE_URL": "x", "ANTHROPIC_API_KEY": "x", "SUPPORT_EMAIL": "x", "LEGAL_NAME": "x", "DEV_LOGIN": "1",
 		"MASTER_KEYS": "1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="}
 	want(t, "development", load(), "")
-	env["STRIPE_SECRET_KEY"] = "sk"
-	if !strings.Contains(load(), "STRIPE_WEBHOOK_SECRET") {
-		t.Error("half of Stripe should be refused")
-	}
 	env["NINES_ENV"] = "production"
 	for _, s := range []string{"DEV_LOGIN", "https"} {
 		if !strings.Contains(load(), s) {
@@ -641,7 +560,7 @@ func TestLimiter(t *testing.T) {
 
 func TestPagesAndHealthAndMetrics(t *testing.T) {
 	w := newWorld(t)
-	for _, p := range []string{"/", "/privacy", "/terms", "/support", "/billing/done", "/billing/cancelled"} {
+	for _, p := range []string{"/", "/privacy", "/terms", "/support"} {
 		a := w.send("GET", p, "", nil, nil)
 		if a.status != 200 || !strings.Contains(a.body, "</html>") {
 			t.Errorf("%s: %d", p, a.status)

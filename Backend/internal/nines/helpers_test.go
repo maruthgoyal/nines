@@ -30,7 +30,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// world is the server with a real database, and stand-ins for Apple, Stripe and Claude.
+// world is the server with a real database, and stand-ins for Apple and Claude.
 type world struct {
 	t    *testing.T
 	s    *Server
@@ -43,11 +43,6 @@ type world struct {
 	revoked   []string
 	store     storeSigner
 	storeSays map[string]any // what the App Store Server API answers
-
-	customers  map[string]bool
-	subs       map[string]map[string]any
-	stripeDown bool
-	checkouts  []map[string]string
 
 	claude   http.HandlerFunc
 	claudeIn []map[string]any
@@ -85,10 +80,10 @@ func newWorld(t *testing.T, change ...func(*Config)) *world {
 	must(t, err)
 	must(t, Migrate(ctx, db))
 
-	w := &world{t: t, logs: &syncBuffer{}, customers: map[string]bool{}, subs: map[string]map[string]any{}, store: newStoreSigner(t, true)}
+	w := &world{t: t, logs: &syncBuffer{}, store: newStoreSigner(t, true)}
 	w.appleKey, err = rsa.GenerateKey(rand.Reader, 2048)
 	must(t, err)
-	apple, stripe, claude := httptest.NewServer(http.HandlerFunc(w.apple)), httptest.NewServer(http.HandlerFunc(w.stripe)), httptest.NewServer(http.HandlerFunc(w.anthropic))
+	apple, claude := httptest.NewServer(http.HandlerFunc(w.apple)), httptest.NewServer(http.HandlerFunc(w.anthropic))
 	w.claude = reply(tokens{Input: 1000, Output: 500})
 	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	must(t, err)
@@ -99,7 +94,6 @@ func newWorld(t *testing.T, change ...func(*Config)) *world {
 		Apple: AppleConfig{TeamID: "TEAM", SignInKeyID: "K1", SignInKey: k, StoreKeyID: "K2", StoreIssuer: "iss", StoreKey: k,
 			Products: []string{"com.maruthgoyal.nines.monthly", "com.maruthgoyal.nines.yearly"},
 			JWKSURL:  apple.URL + "/keys", TokenURL: apple.URL + "/token", RevokeURL: apple.URL + "/revoke", StoreURL: apple.URL + "/store", StoreTestURL: apple.URL + "/store"},
-		Stripe: StripeConfig{Key: "sk_test", WebhookSecret: "whsec", PriceMonthly: "price_m", PriceYearly: "price_y", LinkInApp: true, BaseURL: stripe.URL},
 		Claude: ClaudeConfig{Key: "sk-ant-secret", BaseURL: claude.URL, Models: []string{"claude-opus-5-6"}, TrialMicros: 2_000_000, MonthlyMicros: 12_000_000},
 	}
 	for _, c := range change {
@@ -113,7 +107,6 @@ func newWorld(t *testing.T, change ...func(*Config)) *world {
 	t.Cleanup(func() {
 		front.Close()
 		claude.Close()
-		stripe.Close()
 		apple.Close()
 		db.Close()
 		admin.Exec(ctx, "drop database "+name+" with (force)")
@@ -166,64 +159,6 @@ func (w *world) identityToken(sub, nonce string, change func(jwt.MapClaims)) str
 	s, err := t.SignedString(w.appleKey)
 	must(w.t, err)
 	return s
-}
-
-func (w *world) stripe(rw http.ResponseWriter, r *http.Request) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	r.ParseForm()
-	refuse := func(status int) {
-		rw.WriteHeader(status)
-		io.WriteString(rw, `{"error":{"type":"invalid_request_error","message":"no"}}`)
-	}
-	if w.stripeDown {
-		refuse(500)
-		return
-	}
-	if r.Header.Get("authorization") != "Bearer sk_test" || r.Header.Get("stripe-version") != stripeVersion {
-		refuse(401)
-		return
-	}
-	id := r.URL.Path[strings.LastIndex(r.URL.Path, "/")+1:]
-	switch {
-	case r.Method == "POST" && r.URL.Path == "/v1/customers":
-		id = "cus_" + r.PostForm.Get("metadata[user_id]")
-		w.customers[id] = true
-		json.NewEncoder(rw).Encode(map[string]string{"id": id})
-	case r.Method == "POST" && r.URL.Path == "/v1/checkout/sessions":
-		f := map[string]string{}
-		for k := range r.PostForm {
-			f[k] = r.PostForm.Get(k)
-		}
-		w.checkouts = append(w.checkouts, f)
-		io.WriteString(rw, `{"id":"cs_1","url":"https://checkout.stripe.com/c/cs_1"}`)
-	case r.Method == "POST" && r.URL.Path == "/v1/billing_portal/sessions":
-		io.WriteString(rw, `{"url":"https://billing.stripe.com/p/1"}`)
-	case r.Method == "DELETE" && w.customers[id]:
-		delete(w.customers, id)
-		for _, s := range w.subs {
-			if s["customer"] == id {
-				s["status"] = "canceled"
-			}
-		}
-		io.WriteString(rw, `{"deleted":true}`)
-	case r.Method == "GET" && w.subs[id] != nil:
-		json.NewEncoder(rw).Encode(w.subs[id])
-	default:
-		refuse(404)
-	}
-}
-
-func (w *world) setStripe(id, uid, status string, start, end time.Time, cancel bool) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	w.subs[id] = map[string]any{"id": id, "status": status, "customer": "cus_" + uid, "cancel_at_period_end": cancel, "livemode": true,
-		"items": map[string]any{"data": []any{map[string]any{"current_period_start": start.Unix(), "current_period_end": end.Unix(), "price": map[string]string{"id": "price_m"}}}}}
-}
-
-func (w *world) stripeEvent(kind, object string) int {
-	body := fmt.Sprintf(`{"id":"evt_1","type":%q,"data":{"object":%s}}`, kind, object)
-	return w.send("POST", "/webhooks/stripe", "", body, map[string]string{"stripe-signature": stripeSignature(body, "whsec", time.Now())}).status
 }
 
 func (w *world) anthropic(rw http.ResponseWriter, r *http.Request) {

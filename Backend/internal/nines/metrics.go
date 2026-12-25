@@ -22,7 +22,7 @@ type metrics struct {
 	crashes      *prometheus.CounterVec
 	jobsWaiting  prometheus.Gauge
 	oldestJob    prometheus.Gauge
-	subscribers  *prometheus.GaugeVec
+	subscribers  prometheus.Gauge
 }
 
 func newMetrics(db *pgxpool.Pool) *metrics {
@@ -45,13 +45,13 @@ func newMetrics(db *pgxpool.Pool) *metrics {
 		claudeTokens: count("claude_tokens_total", "Tokens by kind.", "kind"),
 		claudeCost:   count("claude_cost_usd_total", "What Claude costs, by list price.").WithLabelValues(),
 		turnedAway:   count("coach_refusals_total", "Coach requests turned away before Claude.", "reason"),
-		webhooks:     count("webhooks_total", "Billing news received.", "provider", "outcome"),
+		webhooks:     count("webhooks_total", "News from Apple.", "source", "outcome"),
 		jobs:         count("jobs_total", "Background jobs by outcome.", "kind", "outcome"),
 		crashes:      count("app_crashes_total", "Crash reports from phones.", "app_version"),
 		inFlight:     gauge("claude_in_flight", "Replies being written now.").WithLabelValues(),
 		jobsWaiting:  gauge("jobs_waiting", "Jobs not done yet.").WithLabelValues(),
 		oldestJob:    gauge("jobs_oldest_seconds", "Age of the oldest job not done yet.").WithLabelValues(),
-		subscribers:  gauge("subscribers", "People with a working plan.", "provider"),
+		subscribers:  gauge("subscribers", "People with a working plan.").WithLabelValues(),
 		seconds: prometheus.NewHistogramVec(prometheus.HistogramOpts{Name: "nines_http_seconds", Help: "Time to answer, except coach replies.",
 			Buckets: []float64{.005, .01, .025, .05, .1, .25, .5, 1, 2.5, 5, 10}}, []string{"route"}),
 		firstByte: prometheus.NewHistogram(prometheus.HistogramOpts{Name: "nines_claude_first_byte_seconds", Help: "Time until Claude starts answering.",

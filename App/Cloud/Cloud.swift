@@ -79,14 +79,6 @@ final class Cloud {
     // MARK: Plans
 
     func bought(_ transaction: String) async throws { try take(await call("POST", "/v1/billing/apple", ["signed_transaction": .string(transaction)])) }
-    func webCheckout(yearly: Bool, storefront: String) async throws -> URL {
-        try link(await call("POST", "/v1/billing/stripe/checkout", ["plan": yearly ? "yearly" : "monthly", "storefront": .string(storefront)]))
-    }
-    func webBilling() async throws -> URL { try link(await call("POST", "/v1/billing/stripe/portal")) }
-    private func link(_ d: Data) throws -> URL {
-        guard let s = try JSON(parsing: d)["url"]?.string, let u = URL(string: s), u.scheme == "https" else { throw StoreError("The payment page wouldn't open. Try again.") }
-        return u
-    }
 
     /// Everything the server keeps about them, as a file to save or share.
     func export() async throws -> URL {
@@ -98,7 +90,7 @@ final class Cloud {
     #if DEBUG
     /// Someone made up, for tests.
     static func pretend() {
-        var me = Me(id: "3f6c1d1e-0000-4000-8000-000000000001", email: "sam@example.com", plan: .init(source: "trial", renews: false), usage: .init(used: 0.2), consented: true, web_checkout: false, rev: 0)
+        var me = Me(id: "3f6c1d1e-0000-4000-8000-000000000001", email: "sam@example.com", plan: .init(source: "trial", renews: false), usage: .init(used: 0.2), consented: true, rev: 0)
         FakeServer.set(&me)
         Keychain.set(SignedIn(token: "nines_made-up", account: me))
     }

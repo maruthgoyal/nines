@@ -60,8 +60,8 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "max by (provider) (nines_subscribers)",
-     "legendFormat": "{{provider}}"
+     "expr": "max(nines_subscribers)",
+     "legendFormat": "subscribers"
     }
    ]
   },
@@ -340,8 +340,8 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "sum by (provider, outcome) (increase(nines_webhooks_total[1h]))",
-     "legendFormat": "{{provider}} {{outcome}}"
+     "expr": "sum by (source, outcome) (increase(nines_webhooks_total[1h]))",
+     "legendFormat": "{{source}} {{outcome}}"
     }
    ]
   },

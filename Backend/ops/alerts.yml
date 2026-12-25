@@ -28,13 +28,13 @@ groups:
         labels: { severity: look }
         annotations: { summary: Claude cost more than $25 in an hour., do: Compare with sign-ups. Raise this number as the app grows. }
       - alert: BillingNewsFailing
-        expr: sum by (provider) (increase(nines_webhooks_total{outcome!="ok"}[30m])) > 5
+        expr: sum by (source) (increase(nines_webhooks_total{outcome!="ok"}[30m])) > 5
         labels: { severity: look }
-        annotations: { summary: "News from {{ $labels.provider }} isn't getting through.", do: Check the webhook secret and the logs. Stripe and Apple try again for days and the server looks again by itself. }
+        annotations: { summary: "News from Apple ({{ $labels.source }}) isn't getting through.", do: Check the logs. Apple tries again for days and the server looks again by itself. }
       - alert: JobsStuck
         expr: max(nines_jobs_oldest_seconds) > 86400
         labels: { severity: look }
-        annotations: { summary: "Apple or Stripe hasn't been told about a deleted account for a day.", do: See last_error in the jobs table. }
+        annotations: { summary: "Apple hasn't been told about a deleted account for a day.", do: See last_error in the jobs table. }
       - alert: DatabaseBusy
         expr: nines_db_connections_used / nines_db_connections_max > 0.9
         for: 5m

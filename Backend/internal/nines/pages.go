@@ -16,7 +16,6 @@ func (s *Server) pages(open func(string, handler)) {
 	t := template.Must(template.ParseFS(web, "web/*.html"))
 	for path, p := range map[string][2]string{
 		"/{$}": {"home.html", "Reliability coach"}, "/privacy": {"privacy.html", "Privacy"}, "/terms": {"terms.html", "Terms"}, "/support": {"support.html", "Support"},
-		"/billing/done": {"done.html", "Done"}, "/billing/cancelled": {"cancelled.html", "No plan yet"},
 	} {
 		open("GET "+path, func(w http.ResponseWriter, r *http.Request) error {
 			w.Header().Set("content-type", "text/html; charset=utf-8")

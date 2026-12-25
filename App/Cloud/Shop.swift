@@ -8,8 +8,6 @@ final class Shop {
     static let ids = ["com.maruthgoyal.nines.monthly", "com.maruthgoyal.nines.yearly"]
 
     private(set) var plans: [Product] = []
-    /// Their App Store's country, for the one place Apple allows a link to the web checkout.
-    private(set) var storefront: String?
     private(set) var problem: String?
 
     @ObservationIgnored private let cloud: Cloud
@@ -28,7 +26,6 @@ final class Shop {
 
     func load() async {
         problem = nil
-        storefront = await Storefront.current?.countryCode
         do {
             plans = try await Product.products(for: Self.ids).sorted { $0.price < $1.price }
             if plans.isEmpty { problem = "The App Store has no plans to show right now. Try again in a bit." }

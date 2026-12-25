@@ -26,7 +26,6 @@ type Config struct {
 
 	BundleID string
 	Apple    AppleConfig
-	Stripe   StripeConfig
 	Claude   ClaudeConfig
 
 	SupportEmail string
@@ -48,19 +47,6 @@ type AppleConfig struct {
 	StoreURL     string
 	StoreTestURL string
 }
-
-type StripeConfig struct {
-	Key           string
-	WebhookSecret string
-	PriceMonthly  string
-	PriceYearly   string
-	AutomaticTax  bool
-	// The switch for the web checkout button. Apple allows it on the US storefront only, and may change that.
-	LinkInApp bool
-	BaseURL   string
-}
-
-func (s StripeConfig) on() bool { return s.Key != "" }
 
 type ClaudeConfig struct {
 	Key           string
@@ -141,15 +127,6 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 			StoreURL:     "https://api.storekit.itunes.apple.com",
 			StoreTestURL: "https://api.storekit-sandbox.itunes.apple.com",
 		},
-		Stripe: StripeConfig{
-			Key:           e.str("STRIPE_SECRET_KEY", ""),
-			WebhookSecret: e.str("STRIPE_WEBHOOK_SECRET", ""),
-			PriceMonthly:  e.str("STRIPE_PRICE_MONTHLY", ""),
-			PriceYearly:   e.str("STRIPE_PRICE_YEARLY", ""),
-			AutomaticTax:  e.flag("STRIPE_AUTOMATIC_TAX"),
-			LinkInApp:     e.flag("STRIPE_LINK_IN_APP"),
-			BaseURL:       "https://api.stripe.com",
-		},
 		Claude: ClaudeConfig{
 			Key:           e.must("ANTHROPIC_API_KEY"),
 			BaseURL:       e.str("ANTHROPIC_BASE_URL", "https://api.anthropic.com"),
@@ -185,9 +162,6 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		if c.Apple.StoreKey == nil || c.Apple.StoreKeyID == "" || c.Apple.StoreIssuer == "" {
 			e.missing = append(e.missing, "APPLE_STORE_KEY, APPLE_STORE_KEY_ID and APPLE_STORE_ISSUER_ID")
 		}
-	}
-	if c.Stripe.on() && (c.Stripe.WebhookSecret == "" || c.Stripe.PriceMonthly == "" || c.Stripe.PriceYearly == "") {
-		e.missing = append(e.missing, "STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_MONTHLY and STRIPE_PRICE_YEARLY (needed with STRIPE_SECRET_KEY)")
 	}
 	if len(e.missing) > 0 {
 		e.errs = append(e.errs, fmt.Errorf("not set: %s", strings.Join(e.missing, "; ")))

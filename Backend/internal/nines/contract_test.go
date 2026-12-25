@@ -21,7 +21,7 @@ func TestContractWithTheApp(t *testing.T) {
 	kinds := slices.Sorted(maps.Keys(syncedKinds))
 	c := map[string]any{
 		"new":  signInResponse{"nines_x", account{ID: "3f6c1d1e-0000-4000-8000-000000000001", Plan: plan{Source: "trial"}}},
-		"paid": account{ID: "3f6c1d1e-0000-4000-8000-000000000001", Email: "sam@example.com", Plan: plan{Source: "apple", Product: "com.maruthgoyal.nines.yearly", ValidUntil: &until, Renews: true}, Usage: usage{Used: .25, ResetsAt: &resets}, Consented: true, WebCheckout: true, Rev: 12},
+		"paid": account{ID: "3f6c1d1e-0000-4000-8000-000000000001", Email: "sam@example.com", Plan: plan{Source: "apple", Product: "com.maruthgoyal.nines.yearly", ValidUntil: &until, Renews: true}, Usage: usage{Used: .25, ResetsAt: &resets}, Consented: true, Rev: 12},
 		"pull": map[string]any{"changes": []record{{Kind: "chat", Key: "a", Order: 1.5, Payload: json.RawMessage(`{"text":"hi <3"}`), Rev: 11}, {Kind: "food", Key: "b", Rev: 12}}, "rev": 12, "more": false},
 		"messages": map[string]any{
 			"fields": slices.Sorted(maps.Keys(allowedFields)), "betas": slices.Sorted(maps.Keys(allowedBetas)), "max_tokens": mostTokens, "models": []string{"claude-opus-5-6"},

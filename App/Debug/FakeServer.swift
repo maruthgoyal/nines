@@ -3,7 +3,7 @@ import Foundation
 
 /// Nines' server, made up, for tests that tap through the app. `Tests/Fixtures/contract.json` holds both to the same shapes.
 ///
-/// `-cloud new|trial|out|apple|stripe|web|expired|broken` is how the account stands. Leave it out for a trial that's just begun.
+/// `-cloud new|trial|out|apple|expired|broken` is how the account stands. Leave it out for a trial that's just begun.
 /// The coach's own replies come from `BadNetwork`.
 final class FakeServer: URLProtocol {
     static let state = UserDefaults.standard.string(forKey: "cloud") ?? "trial"
@@ -13,16 +13,15 @@ final class FakeServer: URLProtocol {
         me.consented = state != "new"
         switch state {
         case "out": me.usage.used = 1
-        case "apple", "stripe":
-            me.plan = .init(source: state, product: state == "apple" ? "com.maruthgoyal.nines.yearly" : "yearly", valid_until: .now.addingTimeInterval(200 * 86400), renews: true)
+        case "apple":
+            me.plan = .init(source: "apple", product: "com.maruthgoyal.nines.yearly", valid_until: .now.addingTimeInterval(200 * 86400), renews: true)
             me.usage = .init(used: 0.35, resets_at: .now.addingTimeInterval(9 * 86400))
-        case "web": me.web_checkout = true
         default: break
         }
     }
 
     nonisolated(unsafe) private static var me: Me = {
-        var m = Me(id: "3f6c1d1e-0000-4000-8000-000000000001", email: "sam@example.com", plan: .init(source: "trial", renews: false), usage: .init(used: 0.2), consented: true, web_checkout: false, rev: 0)
+        var m = Me(id: "3f6c1d1e-0000-4000-8000-000000000001", email: "sam@example.com", plan: .init(source: "trial", renews: false), usage: .init(used: 0.2), consented: true, rev: 0)
         set(&m)
         return m
     }()
@@ -56,7 +55,6 @@ final class FakeServer: URLProtocol {
             me.plan = .init(source: "apple", product: "com.maruthgoyal.nines.yearly", valid_until: .now.addingTimeInterval(365 * 86400), renews: true)
             me.usage = .init(used: 0, resets_at: .now.addingTimeInterval(9 * 86400))
             return account()
-        case ("POST", "/v1/billing/stripe/checkout"), ("POST", "/v1/billing/stripe/portal"): return (200, Data(#"{"url":"https://checkout.stripe.com/made-up"}"#.utf8))
         case ("POST", "/v1/sync/push"): me.rev += body["changes"]?.array?.count ?? 0; return (200, JSON.obj(["rev": .num(me.rev)]).data)
         case ("GET", "/v1/sync/pull"): return (200, JSON.obj(["changes": [], "rev": .num(me.rev), "more": false]).data)
         case ("DELETE", _), ("POST", "/v1/auth/signout"), ("POST", "/v1/crashes"): return (204, Data())

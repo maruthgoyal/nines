@@ -4,7 +4,6 @@ import SwiftUI
 /// The account part of Settings: the plan, how much of it is used, the backup, and the ways out.
 struct AccountSettings: View {
     @Environment(AppModel.self) private var app
-    @Environment(\.openURL) private var openURL
     @State private var managing = false
     @State private var leaving = false
     @State private var deleting = false
@@ -41,7 +40,7 @@ struct AccountSettings: View {
                 Button("Sign out") { app.signOut() }
             } message: { Text(signOutNote) }
             .confirmationDialog("Delete your account?", isPresented: $deleting, titleVisibility: .visible) {
-                if me.plan.source == "apple", me.plan.renews { Button("Cancel my subscription first") { managing = true } }
+                if me.plan.isPaid, me.plan.renews { Button("Cancel my subscription first") { managing = true } }
                 Button("Delete everything", role: .destructive) { run { try await app.deleteAccount() } }
             } message: { Text(deleteNote(me)) }
         }
@@ -56,11 +55,7 @@ struct AccountSettings: View {
                 if let d = me.plan.valid_until { Text("\(me.plan.renews ? "Renews" : "Ends") \(d.formatted(.dateTime.month(.wide).day()))").font(.ui(.footnote)).foregroundStyle(.inkSoft) }
             }
             Spacer()
-            switch me.plan.source {
-            case "apple": small("Manage") { managing = true }
-            case "stripe": small("Manage") { run { openURL(try await app.cloud.webBilling()) } }
-            default: small("See plans") { app.sheet = .plans }
-            }
+            if me.plan.isPaid { small("Manage") { managing = true } } else { small("See plans") { app.sheet = .plans } }
         }
     }
 
@@ -102,11 +97,7 @@ struct AccountSettings: View {
     }
     private func deleteNote(_ me: Me) -> String {
         let what = "Your plan, logs, workouts, photos and chat are deleted from this phone and from Nines. This can't be undone. Workouts and food saved to Apple Health stay there."
-        return switch me.plan.source {
-        case "apple" where me.plan.renews: what + " Your App Store subscription keeps charging until you cancel it."
-        case "stripe": what + " Your plan is cancelled too."
-        default: what
-        }
+        return me.plan.isPaid && me.plan.renews ? what + " Your App Store subscription keeps charging until you cancel it." : what
     }
 
     private func run(_ work: @escaping () async throws -> Void) {

@@ -27,7 +27,7 @@ type Server struct {
 	keys   *appleKeys
 	roots  appleRoots
 	claude *http.Client
-	out    *http.Client // Apple and Stripe
+	out    *http.Client // Apple
 	byIP   *limiter
 	byUser *limiter
 	now    func() time.Time
@@ -70,9 +70,6 @@ func (s *Server) Handler() http.Handler {
 	signedIn("DELETE /v1/account", s.deleteAccount)
 
 	signedIn("POST /v1/billing/apple", s.appleTransaction)
-	signedIn("POST /v1/billing/stripe/checkout", s.stripeCheckout)
-	signedIn("POST /v1/billing/stripe/portal", s.stripePortal)
-	open("POST /webhooks/stripe", s.stripeWebhook)
 	open("POST /webhooks/appstore", s.appStoreWebhook)
 	open("POST /webhooks/apple-account", s.appleAccountWebhook)
 

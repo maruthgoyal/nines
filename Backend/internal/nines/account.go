@@ -145,14 +145,12 @@ type account struct {
 	Usage usage  `json:"usage"`
 	// Whether they've agreed to the current text about what goes to Anthropic.
 	Consented bool `json:"consented"`
-	// Whether the app may show the web checkout, on the US storefront only.
-	WebCheckout bool `json:"web_checkout"`
 	// The newest change this account has. Zero means nothing to restore.
 	Rev int64 `json:"rev"`
 }
 
 type plan struct {
-	Source     string     `json:"source"` // "apple", "stripe" or "trial"
+	Source     string     `json:"source"` // "apple" or "trial"
 	Product    string     `json:"product,omitempty"`
 	ValidUntil *time.Time `json:"valid_until,omitempty"`
 	Renews     bool       `json:"renews"`
@@ -171,7 +169,7 @@ type rower interface {
 
 func (s *Server) plan(ctx context.Context, db rower, uid string) (plan, error) {
 	var p plan
-	err := db.QueryRow(ctx, `select provider, product, valid_until, auto_renew, sandbox from subscriptions
+	err := db.QueryRow(ctx, `select 'apple', product, valid_until, auto_renew, sandbox from subscriptions
 		where user_id = $1 and valid_until > now() order by sandbox, valid_until desc limit 1`, uid).Scan(&p.Source, &p.Product, &p.ValidUntil, &p.Renews, &p.sandbox)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return plan{Source: "trial"}, nil
@@ -188,7 +186,7 @@ func (s *Server) budget(p plan) int64 {
 }
 
 func (s *Server) account(ctx context.Context, uid string) (account, error) {
-	a := account{ID: uid, WebCheckout: s.cfg.Stripe.on() && s.cfg.Stripe.LinkInApp}
+	a := account{ID: uid}
 	var consent int
 	var trial, month int64
 	if err := s.db.QueryRow(ctx, `select coalesce(email, ''), consent_version, rev, trial_micros,
@@ -272,8 +270,7 @@ func (s *Server) export(w http.ResponseWriter, r *http.Request, u user) error {
 // MARK: Deleting
 
 type farewell struct {
-	AppleRefresh   string `json:"apple_refresh,omitempty"`
-	StripeCustomer string `json:"stripe_customer,omitempty"`
+	AppleRefresh string `json:"apple_refresh"`
 }
 
 func (s *Server) deleteAccount(w http.ResponseWriter, r *http.Request, u user) error {
@@ -285,15 +282,14 @@ func (s *Server) deleteAccount(w http.ResponseWriter, r *http.Request, u user) e
 	return nil
 }
 
-// erase deletes everything here at once. Telling Apple and Stripe happens in a job that keeps trying,
-// so their bad day can't leave someone's data behind, or their card being charged.
+// erase deletes everything here at once. Telling Apple happens in a job that keeps trying,
+// so its bad day can't leave someone's data behind.
 func (s *Server) erase(ctx context.Context, uid string) error {
 	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		var sub *string
 		var sealed []byte
-		var f farewell
 		var trial int64
-		err := tx.QueryRow(ctx, `select apple_sub, apple_refresh_token, coalesce(stripe_customer_id, ''), trial_micros from users where id = $1 for update`, uid).Scan(&sub, &sealed, &f.StripeCustomer, &trial)
+		err := tx.QueryRow(ctx, `select apple_sub, apple_refresh_token, trial_micros from users where id = $1 for update`, uid).Scan(&sub, &sealed, &trial)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
@@ -305,10 +301,7 @@ func (s *Server) erase(ctx context.Context, uid string) error {
 			if err != nil {
 				return err
 			}
-			f.AppleRefresh = string(b)
-		}
-		if f != (farewell{}) {
-			if err := s.enqueue(ctx, tx, "farewell", f); err != nil {
+			if err := s.enqueue(ctx, tx, "farewell", farewell{string(b)}); err != nil {
 				return err
 			}
 		}
@@ -321,17 +314,6 @@ func (s *Server) erase(ctx context.Context, uid string) error {
 		_, err = tx.Exec(ctx, `delete from users where id = $1`, uid)
 		return err
 	})
-}
-
-func (s *Server) sayFarewell(ctx context.Context, f farewell) error {
-	var errs []error
-	if f.StripeCustomer != "" {
-		errs = append(errs, s.stripeForget(ctx, f.StripeCustomer))
-	}
-	if f.AppleRefresh != "" {
-		errs = append(errs, s.appleRevoke(ctx, f.AppleRefresh))
-	}
-	return errors.Join(errs...)
 }
 
 // appleAccountWebhook hears from Apple when someone stops using their Apple Account here, or deletes it.

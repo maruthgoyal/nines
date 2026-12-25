@@ -11,7 +11,6 @@ create table users (
     consent_version int not null default 0,
     consent_at timestamptz,
     trial_micros bigint not null default 0,
-    stripe_customer_id text unique,
     created_at timestamptz not null default now(),
     last_seen_at timestamptz not null default now()
 );
@@ -33,8 +32,8 @@ create table used_nonces (
 );
 
 create table subscriptions (
-    provider text not null check (provider in ('apple', 'stripe')),
-    external_id text not null,
+    -- Apple's id for the subscription, the same through every renewal.
+    id text primary key,
     user_id uuid not null references users on delete cascade,
     product text not null,
     status text not null,
@@ -42,9 +41,8 @@ create table subscriptions (
     valid_until timestamptz not null,
     auto_renew boolean not null,
     sandbox boolean not null default false,
-    -- When the provider said this. Older news never overwrites newer.
-    as_of timestamptz not null,
-    primary key (provider, external_id)
+    -- When Apple said this. Older news never overwrites newer.
+    as_of timestamptz not null
 );
 create index on subscriptions (user_id);
 create index on subscriptions (valid_until);

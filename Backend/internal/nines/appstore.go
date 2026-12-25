@@ -122,7 +122,7 @@ func (s *Server) readTransaction(token string) (storeTransaction, error) {
 }
 
 func (t storeTransaction) subscription(uid string, renewal *storeRenewal) subscription {
-	sub := subscription{provider: "apple", id: t.OriginalID, user: uid, product: t.ProductID, status: "active",
+	sub := subscription{id: t.OriginalID, user: uid, product: t.ProductID, status: "active",
 		until: t.Expires.time(), renews: true, sandbox: t.Environment != "Production", asOf: t.Signed.time(), receiptOnly: renewal == nil}
 	if renewal != nil {
 		sub.renews = renewal.AutoRenew == 1
@@ -152,7 +152,7 @@ func (s *Server) appleTransaction(w http.ResponseWriter, r *http.Request, u user
 		return &apiError{Status: 400, Type: "invalid_request_error", Message: "The App Store's receipt didn't check out.", cause: err}
 	}
 	var owner string
-	err = s.db.QueryRow(r.Context(), `select user_id from subscriptions where provider = 'apple' and external_id = $1`, t.OriginalID).Scan(&owner)
+	err = s.db.QueryRow(r.Context(), `select user_id from subscriptions where id = $1`, t.OriginalID).Scan(&owner)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
@@ -219,7 +219,7 @@ func (s *Server) appStoreWebhook(w http.ResponseWriter, r *http.Request) error {
 // saveStoreNews finds whose subscription it is: whoever has it already, or else the account it was bought from.
 func (s *Server) saveStoreNews(ctx context.Context, t storeTransaction, renewal *storeRenewal) error {
 	var uid string
-	err := s.db.QueryRow(ctx, `select user_id from subscriptions where provider = 'apple' and external_id = $1
+	err := s.db.QueryRow(ctx, `select user_id from subscriptions where id = $1
 		union all select id from users where id::text = lower($2) limit 1`, t.OriginalID, t.Account).Scan(&uid)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil // nobody here yet; the phone sends the receipt itself
@@ -290,13 +290,13 @@ func (s *Server) checkStore(ctx context.Context, id string, sandbox bool) error 
 	return errors.New("the App Store doesn't know this subscription")
 }
 
-// MARK: Both kinds
+// MARK: Keeping it
 
 type subscription struct {
-	provider, id, user, product, status string
-	until                               time.Time
-	renews, sandbox                     bool
-	asOf                                time.Time
+	id, user, product, status string
+	until                     time.Time
+	renews, sandbox           bool
+	asOf                      time.Time
 	// A receipt from the phone doesn't say whether the plan renews or is in its grace period.
 	receiptOnly bool
 }
@@ -307,42 +307,37 @@ type execer interface {
 
 // saveSubscription keeps the newest news. An old receipt can't bring a refunded plan back.
 func (s *Server) saveSubscription(ctx context.Context, db execer, n subscription) error {
-	_, err := db.Exec(ctx, `insert into subscriptions as old (provider, external_id, user_id, product, status, valid_until, auto_renew, sandbox, as_of)
-		values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-		on conflict (provider, external_id) do update set product = excluded.product, status = excluded.status,
+	_, err := db.Exec(ctx, `insert into subscriptions as old (id, user_id, product, status, valid_until, auto_renew, sandbox, as_of)
+		values ($1, $2, $3, $4, $5, $6, $7, $8)
+		on conflict (id) do update set product = excluded.product, status = excluded.status,
 			valid_until = excluded.valid_until, auto_renew = excluded.auto_renew, as_of = excluded.as_of
 		where old.as_of <= excluded.as_of and old.user_id = excluded.user_id
-			and (not $10 or excluded.valid_until > old.valid_until or excluded.status = 'refunded')`,
-		n.provider, n.id, n.user, n.product, n.status, n.until, n.renews, n.sandbox, n.asOf, n.receiptOnly)
+			and (not $9 or excluded.valid_until > old.valid_until or excluded.status = 'refunded')`,
+		n.id, n.user, n.product, n.status, n.until, n.renews, n.sandbox, n.asOf, n.receiptOnly)
 	return err
 }
 
 // recheckSubscriptions looks again at plans that just ran out or are about to, in case news of a renewal got lost.
 func (s *Server) recheckSubscriptions(ctx context.Context) {
-	rows, err := s.db.Query(ctx, `select provider, external_id, sandbox from subscriptions
+	rows, err := s.db.Query(ctx, `select id, sandbox from subscriptions
 		where auto_renew and valid_until between now() - interval '3 days' and now() + interval '6 hours' and as_of < now() - interval '1 hour' order by valid_until limit 200`)
 	if err != nil {
 		return
 	}
 	due, err := pgx.CollectRows(rows, pgx.RowToStructByPos[struct {
-		Provider, ID string
-		Sandbox      bool
+		ID      string
+		Sandbox bool
 	}])
 	if err != nil {
 		s.log.Error("recheck", "error", err.Error())
 		return
 	}
 	for _, d := range due {
-		if d.Provider == "stripe" {
-			err = s.checkStripe(ctx, d.ID)
-		} else {
-			err = s.checkStore(ctx, d.ID, d.Sandbox)
-		}
 		outcome := "ok"
-		if err != nil {
+		if err := s.checkStore(ctx, d.ID, d.Sandbox); err != nil {
 			outcome = "failed"
-			s.log.Warn("recheck", "provider", d.Provider, "error", err.Error())
+			s.log.Warn("recheck", "error", err.Error())
 		}
-		s.m.jobs.WithLabelValues("recheck_"+d.Provider, outcome).Inc()
+		s.m.jobs.WithLabelValues("recheck", outcome).Inc()
 	}
 }

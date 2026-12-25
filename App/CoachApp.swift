@@ -17,11 +17,6 @@ struct CoachApp: App {
         WindowGroup {
             RootView().environment(app).font(.ui(.body)).tint(.ink)
                 .task { CrashReports.shared.start(); app.shop.listen { app.resumeCoach() } }
-                // Back from the web checkout.
-                .onOpenURL { u in
-                    guard u.host() == "billing", app.mode == .live else { return }
-                    Task { try? await app.cloud.refresh(); app.sheet = .settings; app.resumeCoach() }
-                }
                 #if DEBUG
                 .task { await DebugLaunch.run(app); await DebugPort.run(app) }
                 #endif

@@ -176,7 +176,7 @@ final class CloudTests: XCTestCase {
         let shop = try SKTestSession(configurationFileNamed: "Nines")
         shop.resetToDefaultState(); shop.disableDialogs = true; shop.clearTransactions()
         let s = Shop(cloud: Cloud()); await s.load()
-        XCTAssertNil(s.problem); XCTAssertEqual(s.plans.map(\.id), Shop.ids); XCTAssertEqual(s.storefront, "USA")
+        XCTAssertNil(s.problem); XCTAssertEqual(s.plans.map(\.id), Shop.ids)
         let me = UUID(), result = try await s.plans[0].purchase(options: [.appAccountToken(me)])
         guard case .success(let t) = result else { return XCTFail("\(result)") }
         XCTAssertEqual(t.unsafePayloadValue.appAccountToken, me); XCTAssertEqual(t.jwsRepresentation.split(separator: ".").count, 3)

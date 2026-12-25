@@ -35,7 +35,6 @@
         "used": 0
       },
       "consented": false,
-      "web_checkout": false,
       "rev": 0
     }
   },
@@ -53,7 +52,6 @@
       "resets_at": "2027-01-01T00:00:00Z"
     },
     "consented": true,
-    "web_checkout": true,
     "rev": 12
   },
   "products": [

@@ -39,7 +39,6 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NinesServer: $(NINES_SERVER)
-        CFBundleURLTypes: [{ CFBundleURLName: com.maruthgoyal.nines, CFBundleURLSchemes: [nines] }]
         UIAppFonts: [Gabarito.ttf]
         UILaunchScreen: { UIColorName: LaunchBackground }
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
