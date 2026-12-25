@@ -57,7 +57,7 @@ struct FormCheckView: View {
                 index = stills.indices.min { (stills[$0].angles["left knee"] ?? 180) < (stills[$1].angles["left knee"] ?? 180) } ?? 0
             }
             #endif
-            .fullScreenCover(isPresented: $camera) { CameraPicker(onVideo: { u in Task { await analyze(u) } }).ignoresSafeArea() }
+            .camera(isPresented: $camera) { CameraPicker(onVideo: { u in Task { await analyze(u) } }) }
         }
     }
 

@@ -1,3 +1,4 @@
+import AVFoundation
 import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
@@ -665,7 +666,7 @@ struct Composer: View {
         .fileImporter(isPresented: $pickingFile, allowedContentTypes: Media.fileTypes) { r in
             do { attachments.append(try Media.file(r.get())) } catch { problem = error.localizedDescription }
         }
-        .fullScreenCover(isPresented: $camera) { CameraPicker { if let a = try? Media.photo($0) { attachments.append(a) } }.ignoresSafeArea() }
+        .camera(isPresented: $camera) { CameraPicker { if let a = try? Media.photo($0) { attachments.append(a) } } }
         .onChange(of: voice.text) { _, t in if voice.isListening { text = t } }
         .onAppear { take() }
         .onChange(of: app.composerText) { take() }
@@ -691,6 +692,18 @@ struct Composer: View {
         } else {
             Task { await voice.start() }
         }
+    }
+}
+
+extension View {
+    /// Once they've said no to the camera, iOS shows a black one without a word. This says why, and where to change it.
+    func camera(isPresented: Binding<Bool>, _ picker: @escaping () -> CameraPicker) -> some View {
+        let off = [.denied, .restricted].contains(AVCaptureDevice.authorizationStatus(for: .video))
+        return fullScreenCover(isPresented: Binding { isPresented.wrappedValue && !off } set: { isPresented.wrappedValue = $0 }) { picker().ignoresSafeArea() }
+            .alert("The camera is off for Nines", isPresented: Binding { isPresented.wrappedValue && off } set: { isPresented.wrappedValue = $0 }) {
+                Button("Open iPhone Settings") { UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!) }
+                Button("Not now", role: .cancel) {}
+            } message: { Text("You can turn it on in iPhone Settings, or pick from your photos instead.") }
     }
 }
 

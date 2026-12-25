@@ -83,7 +83,7 @@ struct FoodSheet: View {
                     picked = nil
                 }
             }
-            .fullScreenCover(isPresented: $camera) { CameraPicker(onImage: { photo = try? Media.photo($0, name: "Meal") }).ignoresSafeArea() }
+            .camera(isPresented: $camera) { CameraPicker(onImage: { photo = try? Media.photo($0, name: "Meal") }) }
         }
     }
 
