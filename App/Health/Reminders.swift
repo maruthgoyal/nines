@@ -39,6 +39,8 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
     /// What to play, asked each time something is booked. Nothing plays without the notification permission.
     var prefs: () -> Prefs = { Prefs() }
     var messageSound: UNNotificationSound? { prefs().playsMessageSound && !Sound.isQuiet ? Sound.message.notification : nil }
+    /// They've moved to the new app. Timers still ring.
+    var isOff: () -> Bool = { false }
     var timerSound: UNNotificationSound? { prefs().sounds && !Sound.isQuiet ? Sound.timer.notification : nil }
 
     private let alerts: AlertCenter
@@ -97,6 +99,7 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
 
     func sync(_ checkIns: [CheckIn]) {
         inOrder(.checkIns) { [self] in
+            let checkIns = isOff() ? [] : checkIns
             // iOS keeps 64 pending notifications per app. Repeats are laid out ahead of time.
             var times: [(CheckIn, Int, Date)] = []
             for c in checkIns where !c.delivered {
@@ -132,6 +135,7 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
 
     func post(_ text: String) {
         inOrder(.text) { [self] in
+            guard !isOff() else { return }
             let c = UNMutableNotificationContent()
             c.title = "Coach"
             c.body = text

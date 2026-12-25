@@ -62,5 +62,25 @@
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
 	</array>
+	<key>UTImportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Everything from Nines</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.maruthgoyal.nines.move</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>ninesmove</string>
+				</array>
+			</dict>
+		</dict>
+	</array>
 </dict>
 </plist>
