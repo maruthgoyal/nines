@@ -94,6 +94,7 @@ type meter struct {
 	done    bool
 	refused bool  // stopped by Claude's safety checks
 	written int64 // bytes of reply, for when it breaks off before Claude says how much it was
+	since   time.Time
 }
 
 func (m *meter) read(line []byte) {
@@ -124,7 +125,7 @@ func (m *meter) read(line []byte) {
 	}
 	switch e.Type {
 	case "message_start":
-		m.started, m.model = true, e.Message.Model
+		m.started, m.model, m.since = true, e.Message.Model, time.Now()
 		m.merge(e.Message.Usage)
 	case "message_delta":
 		m.refused = e.Delta.StopReason == "refusal"
@@ -143,7 +144,8 @@ func (m *meter) merge(raw json.RawMessage) {
 
 func (m *meter) total() tokens {
 	if m.started && !m.done {
-		m.t.Output = max(m.t.Output, m.written/3)
+		// Thinking isn't shown but costs the same, so time counts too: about 100 tokens a second.
+		m.t.Output = max(m.t.Output, m.written/3, int64(time.Since(m.since).Seconds()*100))
 	}
 	return m.t
 }
@@ -154,27 +156,27 @@ func (s *Server) anthropicID(uid string) string {
 }
 
 // inputTokens guesses high at how much Claude has to read. A document counts for as much as anyone may send,
-// because nothing here can tell how many pages are in it.
-func inputTokens(v any) (words, documents int64) {
+// because nothing here can tell how many pages are in it. Photos and documents only count as such where Claude looks
+// for them, in a message's content. Anywhere else, like in a tool call, the same shape is plain text.
+func inputTokens(v any, plain bool) (words, documents int64) {
 	switch v := v.(type) {
 	case string:
 		return int64(len(v))/3 + 1, 0
 	case []any:
 		for _, x := range v {
-			w, d := inputTokens(x)
+			w, d := inputTokens(x, plain)
 			words, documents = words+w, documents+d
 		}
 	case map[string]any:
 		media, _ := v["media_type"].(string)
-		switch v["type"] {
-		case "base64", "url":
+		if v["type"] == "base64" && !plain {
 			if strings.HasPrefix(media, "image/") {
 				return 5000, 0
 			}
 			return 0, mostInput
 		}
 		for k, x := range v {
-			w, d := inputTokens(x)
+			w, d := inputTokens(x, plain || (k != "content" && k != "source"))
 			words, documents = words+w+int64(len(k))/3, documents+d
 		}
 	default:
@@ -231,7 +233,7 @@ func (s *Server) prepare(body []byte, uid string) ([]byte, int64, error) {
 	for _, k := range []string{"system", "tools", "messages"} {
 		var v any
 		json.Unmarshal(in[k], &v)
-		w, d := inputTokens(v)
+		w, d := inputTokens(v, k != "messages")
 		words, documents = words+w, documents+d
 	}
 	if words > mostInput {
@@ -327,6 +329,10 @@ func (s *Server) settle(uid, hold string, trial bool, t tokens, model string) (i
 
 func (s *Server) settleOnce(ctx context.Context, uid, hold string, trial bool, t tokens, cost int64, again bool) error {
 	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		// Whoever deletes their account meanwhile holds this lock too, and counts what was set aside.
+		if _, err := tx.Exec(ctx, `select 1 from users where id = $1 for update`, uid); err != nil {
+			return err
+		}
 		gone, err := tx.Exec(ctx, `delete from usage_holds where id = $1`, hold)
 		if err != nil {
 			return err
@@ -337,7 +343,7 @@ func (s *Server) settleOnce(ctx context.Context, uid, hold string, trial bool, t
 		var found int
 		err = tx.QueryRow(ctx, `update users set trial_micros = trial_micros + $2 where id = $1 returning 1`, uid, map[bool]int64{true: cost}[trial]).Scan(&found)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return nil // deleted meanwhile
+			return nil // deleted meanwhile, see erase
 		}
 		if err != nil {
 			return err
@@ -355,9 +361,13 @@ func (s *Server) settleOnce(ctx context.Context, uid, hold string, trial bool, t
 			on conflict (user_id, day) do update set cost_micros = d.cost_micros + excluded.cost_micros, requests = d.requests + 1`, uid, s.today(), cost); err != nil || !trial {
 			return err
 		}
-		_, err = tx.Exec(ctx, `insert into trial_days as d (day, micros) values ($1, $2) on conflict (day) do update set micros = d.micros + excluded.micros`, s.today(), cost)
-		return err
+		return s.addTrialDay(ctx, tx, cost)
 	})
+}
+
+func (s *Server) addTrialDay(ctx context.Context, tx pgx.Tx, micros int64) error {
+	_, err := tx.Exec(ctx, `insert into trial_days as d (day, micros) values ($1, $2) on conflict (day) do update set micros = d.micros + excluded.micros`, s.today(), micros)
+	return err
 }
 
 // trialFree keeps what the trial used out of the first paid month.
@@ -394,6 +404,9 @@ func (s *Server) messages(w http.ResponseWriter, r *http.Request, u user) error 
 		return &apiError{Status: 400, Type: "invalid_request_error", Message: "The request broke off.", cause: err}
 	}
 	rc.SetReadDeadline(time.Time{})
+	if tooManyValues(body) {
+		return fail(400, "invalid_request_error", "The request couldn't be read.")
+	}
 	body, most, err := s.prepare(body, u.id)
 	if err != nil {
 		s.m.turnedAway.WithLabelValues("invalid").Inc()
@@ -403,9 +416,7 @@ func (s *Server) messages(w http.ResponseWriter, r *http.Request, u user) error 
 		}
 		return err
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), longestReply)
-	defer cancel()
-	hold, trial, err := s.reserve(ctx, u.id, most)
+	hold, trial, err := s.reserve(r.Context(), u.id, most)
 	if err != nil {
 		var e *apiError
 		if errors.As(err, &e) {
@@ -426,6 +437,10 @@ func (s *Server) messages(w http.ResponseWriter, r *http.Request, u user) error 
 		}
 	}()
 
+	// Hanging up doesn't stop the reply. Claude charges for what it wrote either way, and only says how much at the end.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), longestReply)
+	defer cancel()
+	defer context.AfterFunc(s.life, cancel)()
 	req, err := http.NewRequestWithContext(ctx, "POST", s.cfg.Claude.BaseURL+"/v1/messages", nil)
 	if err != nil {
 		return err
@@ -472,15 +487,14 @@ func (s *Server) messages(w http.ResponseWriter, r *http.Request, u user) error 
 	w.Header().Set("x-accel-buffering", "no")
 	w.WriteHeader(200)
 	rc.Flush()
-	lines := bufio.NewReaderSize(res.Body, 64<<10)
+	lines, gone := bufio.NewReaderSize(res.Body, 64<<10), false
 	for {
 		line, err := lines.ReadBytes('\n')
 		m.read(line)
-		if len(line) > 0 {
+		if len(line) > 0 && !gone {
 			rc.SetWriteDeadline(time.Now().Add(30 * time.Second))
 			if _, werr := w.Write(line); werr != nil {
-				s.m.claude.WithLabelValues("hung_up").Inc()
-				return nil
+				gone = true
 			}
 			// A blank line ends an event.
 			if len(line) <= 2 {
@@ -490,9 +504,9 @@ func (s *Server) messages(w http.ResponseWriter, r *http.Request, u user) error 
 		if err != nil {
 			rc.Flush()
 			switch {
-			case m.done:
+			case m.done && !gone:
 				s.m.claude.WithLabelValues("ok").Inc()
-			case r.Context().Err() != nil:
+			case gone || r.Context().Err() != nil:
 				s.m.claude.WithLabelValues("hung_up").Inc()
 			default:
 				s.m.claude.WithLabelValues("broke_off").Inc()

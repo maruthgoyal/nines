@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -121,10 +122,19 @@ func (s *Server) finishSignIn(w http.ResponseWriter, r *http.Request, sub, email
 			if err := tx.QueryRow(ctx, `select gen_random_uuid()`).Scan(&uid); err != nil {
 				return err
 			}
+			// What an earlier account here used this month.
+			var month *time.Time
+			var used int64
+			if err := tx.QueryRow(ctx, `select month, month_micros from spent_trials where sub_hash = $1`, s.cfg.keyed("trial", sub)).Scan(&month, &used); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
 			_, err = tx.Exec(ctx, `with was as (delete from spent_trials where sub_hash = $5 returning micros, banned_at, expires_at), before as (select * from was where expires_at > now())
 				insert into users (id, apple_sub, email, data_key, network, anthropic_id, trial_micros, banned_at, ban_reason) values ($1, $2, nullif($3, ''), $4, $6, $8,
 				coalesce((select micros from before), $7), (select banned_at from before), (select 'Closed earlier, then deleted and made again' from before where banned_at is not null))`,
 				uid, sub, email, s.cfg.wrap(randomBytes(32), "data:"+uid), s.cfg.keyed("trial", sub), s.network(s.ip(r)), map[bool]int64{true: s.cfg.Claude.TrialMicros}[hadTrial], s.anthropicID(uid))
+			if err == nil && month != nil && used > 0 {
+				_, err = tx.Exec(ctx, `insert into usage_months (user_id, month, cost_micros) values ($1, $2, $3)`, uid, month, used)
+			}
 		}
 		if err != nil {
 			return err
@@ -137,7 +147,7 @@ func (s *Server) finishSignIn(w http.ResponseWriter, r *http.Request, sub, email
 		if len(device) > 60 {
 			device = device[:60]
 		}
-		_, err = tx.Exec(ctx, `insert into sessions (token_hash, user_id, device, expires_at) values ($1, $2, $3, $4)`, hash(token), uid, []byte(device), s.now().Add(sessionLife))
+		_, err = tx.Exec(ctx, `insert into sessions (token_hash, user_id, device, expires_at) values ($1, $2, $3, $4)`, s.cfg.keyed("session", token), uid, []byte(strings.ToValidUTF8(device, "")), s.now().Add(sessionLife))
 		return err
 	})
 	if err != nil {
@@ -348,10 +358,29 @@ func (s *Server) erase(ctx context.Context, uid string) error {
 				return err
 			}
 		}
+		// Replies still being written count in full, because by the time they end there's nobody left to count them for.
+		var held, month int64
+		if err := tx.QueryRow(ctx, `select (select coalesce(sum(micros), 0) from usage_holds where user_id = $1 and expires_at > now())::bigint,
+			(select coalesce(sum(cost_micros), 0) from usage_months where user_id = $1 and month = $2)::bigint`, uid, s.month()).Scan(&held, &month); err != nil {
+			return err
+		}
+		p, err := s.plan(ctx, tx, uid)
+		if err != nil {
+			return err
+		}
+		if p.Source == "trial" {
+			trial += held
+			if err := s.addTrialDay(ctx, tx, held); err != nil {
+				return err
+			}
+		} else {
+			month += held
+		}
 		// Also when they used none of it, or the mark on their phone would take away a trial they never had.
 		if sub != nil {
-			if _, err := tx.Exec(ctx, `insert into spent_trials (sub_hash, micros, banned_at, expires_at) values ($1, $2, $3, now() + interval '1 year')
-				on conflict (sub_hash) do update set micros = excluded.micros, banned_at = excluded.banned_at, expires_at = excluded.expires_at`, s.cfg.keyed("trial", *sub), trial, banned); err != nil {
+			if _, err := tx.Exec(ctx, `insert into spent_trials (sub_hash, micros, banned_at, month, month_micros, expires_at) values ($1, $2, $3, $4, $5, now() + interval '1 year')
+				on conflict (sub_hash) do update set micros = excluded.micros, banned_at = excluded.banned_at,
+					month = excluded.month, month_micros = excluded.month_micros, expires_at = excluded.expires_at`, s.cfg.keyed("trial", *sub), trial, banned, s.month(), month); err != nil {
 				return err
 			}
 		}

@@ -38,7 +38,7 @@ App Store ── webhooks ─────────────────> �
 
 - So nobody can cost more than they pay, before tax and hosting. **At Apple's standard 30%, the yearly plan would lose
   money for someone who uses all of it**, so join the Small Business Program first, or lower `MONTHLY_BUDGET_USD`.
-- A trial costs at most about $2 per Apple Account, and deleting the account doesn't start a new one.
+- A trial costs at most about $2 per Apple Account, and deleting the account starts neither the trial nor the month again.
   The last reply can go slightly over a limit, since its cost is only known at the end.
 - What a normal person uses isn't known yet. The admin page shows it. Check it before a big launch.
 
@@ -197,7 +197,7 @@ It isn't end-to-end encrypted. Say so if someone asks.
 |---|---|
 | Someone with a copy of the database | Emails, plans, usage, and which kinds of things were logged and when. Not what's in them |
 | Neon | The same |
-| The admin page | The same, and it has no key to the rest |
+| The admin page | The same, and it has no key to the rest. Its database login can change anything, though, so guard it like the server |
 | Whoever controls the Google project | Everything: the server there holds `MASTER_KEYS`. Turn on two-step login for Google, Neon, Apple, GitHub and the Claude Console |
 | Anthropic | What people send their coach |
 
@@ -205,7 +205,7 @@ It isn't end-to-end encrypted. Say so if someone asks.
 - The database has to prove its name before the server sends it anything, even if its address only says `sslmode=require`.
 - Each account's backup stops at 50 MB and all crash reports together at 20 MB. The chores raise an alert when the database passes `DATABASE_ALERT_MB`.
 - Big requests wait their turn, so a few people can't fill the server's memory.
-- Nobody but its author has reviewed any of this yet. Have that done before strangers get in.
+- A separate review on 2026-12-25 found five holes that mattered, all fixed. What it found that still stands is under [Not in it yet](#not-in-it-yet).
 
 ## Not in it yet
 
@@ -213,5 +213,7 @@ It isn't end-to-end encrypted. Say so if someone asks.
 - Push notifications from the server. The personal server is getting them first.
 - App Attest, which would prove a request comes from the real app. Budgets and rate limits cap the damage until then.
 - Photos in the backup.
+- A database login for the admin page that can only do what the page does, and checking the signature on Google's login.
+- Limits on slow uploads and on requests from people who aren't signed in. Enough of them could keep others waiting, but reach nothing.
 - Limits on rapid tries that hold across machines. Each counts its own, and at most two run.
 - Two phones used at the same moment: the last change wins.

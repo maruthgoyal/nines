@@ -286,12 +286,16 @@ func TestWhatARequestCouldCost(t *testing.T) {
 	read := func(text string) [2]int64 {
 		var v any
 		must(t, json.Unmarshal([]byte(text), &v))
-		w, d := inputTokens(v)
+		w, d := inputTokens(v, false)
 		return [2]int64{w, d}
 	}
 	photo := read(`[{"type":"image","source":{"type":"base64","media_type":"image/jpeg","data":"` + strings.Repeat("A", 3_000_000) + `"}}]`)
 	if photo[0] > 6000 || photo[1] != 0 {
 		t.Error("a photo isn't text", photo)
+	}
+	hidden := read(`[{"type":"tool_use","input":{"type":"base64","media_type":"image/x","content":[{"type":"image","source":{"type":"base64","media_type":"image/x","data":"` + strings.Repeat("A", 3_000_000) + `"}}]}}]`)
+	if hidden[0] < 1_000_000 {
+		t.Error("text dressed up as a photo is still text", hidden)
 	}
 	want(t, "a document", read(`{"type":"document","source":{"type":"base64","media_type":"application/pdf","data":"AAAA"}}`)[1], mostInput)
 }
@@ -303,7 +307,7 @@ func TestRoom(t *testing.T) {
 	if _, err := r.take("ana", 1); err == nil {
 		t.Error("one person took more than their share")
 	}
-	for _, who := range []string{"ben", "cat"} {
+	for _, who := range []string{"ben", "cat", "eva", "fay", "gus"} {
 		_, err = r.take(who, mostRoomEach)
 		must(t, err)
 	}
@@ -339,32 +343,89 @@ func TestStorageHasALimit(t *testing.T) {
 func TestHangingUpStillCounts(t *testing.T) {
 	w := newWorld(t)
 	p := w.person("ana")
+	for name, began := range map[string]bool{"before the first word": false, "while Claude thinks": true} {
+		w.sql(`update users set trial_micros = 0`)
+		asked, left := make(chan bool), make(chan bool)
+		w.setClaude(func(rw http.ResponseWriter, r *http.Request) {
+			if began {
+				event(rw, "ping", `{"type":"ping"}`)
+				rw.(http.Flusher).Flush()
+			}
+			close(asked)
+			<-left
+			reply(tokens{Input: 1000, Output: 500})(rw, r)
+		})
+		ctx, hangUp := context.WithCancel(context.Background())
+		req, _ := http.NewRequestWithContext(ctx, "POST", w.url+"/v1/messages", strings.NewReader(`{"model":"claude-opus-5-6","max_tokens":100,"stream":true,"messages":[]}`))
+		req.Header.Set("authorization", "Bearer "+p.token)
+		req.Header.Set("anthropic-version", "2026-10-21")
+		go http.DefaultClient.Do(req)
+		<-asked
+		hangUp()
+		time.Sleep(50 * time.Millisecond)
+		close(left)
+		waitFor(t, func() bool { return w.one(`select count(*) from usage_holds`) == 0 })
+		want(t, name, w.one(`select trial_micros from users`), 4000+10000)
+	}
+}
+
+func TestHiddenThinkingCountsWhenAReplyBreaksOff(t *testing.T) {
+	m := meter{model: "claude-opus-5-6", started: true, since: time.Now().Add(-time.Minute)}
+	if n := m.total().Output; n < 6000 || n > 6100 {
+		t.Error("a minute of thinking", n)
+	}
+}
+
+func TestDeletingDoesntRestartTheMonth(t *testing.T) {
+	w := newWorld(t)
+	p := w.person("ana")
+	buy := func(p phone) {
+		want(t, "bought", w.send("POST", "/v1/billing/apple", p.token, map[string]string{"signed_transaction": w.receipt("1", p.id, time.Now().Add(time.Hour), time.Now(), nil)}, nil).status, 200)
+	}
+	buy(p)
+	w.setClaude(reply(tokens{Output: 600_000}))
+	want(t, "all of it", p.ask(nil).status, 200)
+	for range 2 {
+		w.send("DELETE", "/v1/account", p.token, nil, nil)
+		p = w.person("ana")
+		buy(p)
+		want(t, "still used up", p.ask(nil).kind(), "budget_reached")
+	}
+}
+
+func TestDeletingDuringAReplyStillCounts(t *testing.T) {
+	w := newWorld(t)
+	p := w.person("ana")
+	started, finish := make(chan bool), make(chan bool)
 	w.setClaude(func(rw http.ResponseWriter, r *http.Request) {
-		event(rw, "message_start", `{"type":"message_start","message":{"model":"claude-opus-5-6","usage":{"input_tokens":1000,"output_tokens":1}}}`)
-		for r.Context().Err() == nil {
-			event(rw, "content_block_delta", `{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"`+strings.Repeat("la ", 100)+`"}}`)
-			rw.(http.Flusher).Flush()
-			time.Sleep(5 * time.Millisecond)
-		}
+		close(started)
+		<-finish
+		reply(tokens{Input: 1000, Output: 500})(rw, r)
 	})
-	ctx, hangUp := context.WithCancel(context.Background())
-	req, _ := http.NewRequestWithContext(ctx, "POST", w.url+"/v1/messages", strings.NewReader(`{"model":"claude-opus-5-6","max_tokens":100,"stream":true,"messages":[]}`))
-	req.Header.Set("authorization", "Bearer "+p.token)
-	req.Header.Set("anthropic-version", "2026-10-21")
-	res, err := http.DefaultClient.Do(req)
-	must(t, err)
-	io.ReadFull(res.Body, make([]byte, 4000))
-	hangUp()
-	for range 200 {
-		if w.one(`select count(*) from usage_holds`) == 0 {
-			break
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-	want(t, "holds", w.one(`select count(*) from usage_holds`), 0)
-	if c := w.one(`select trial_micros from users`); c < 4000+20*900 || c > 1_000_000 {
-		t.Errorf("counted %d", c)
-	}
+	done := make(chan answer)
+	go func() { done <- p.ask(nil) }()
+	<-started
+	held := w.one(`select micros from usage_holds`)
+	want(t, "deleted", w.send("DELETE", "/v1/account", p.token, nil, nil).status, 204)
+	close(finish)
+	<-done
+	w.person("ana")
+	want(t, "trial", w.one(`select trial_micros from users`), held)
+	want(t, "all trials", w.one(`select micros from trial_days`), held)
+}
+
+func TestTinyValuesCantFillTheMemory(t *testing.T) {
+	w := newWorld(t)
+	p := w.person("ana")
+	many := strings.TrimSuffix(strings.Repeat("{},", mostValues+1), ",")
+	want(t, "message", w.send("POST", "/v1/messages", p.token, `{"messages":[`+many+`]}`, nil).status, 400)
+	want(t, "backup", w.send("POST", "/v1/sync/push", p.token, `{"changes":[`+many+`]}`, nil).status, 413)
+	want(t, "commas in text are fine", tooManyValues([]byte(`"\"`+strings.Repeat(",", mostValues+1)+`"`)), false)
+}
+
+func TestTextTheDatabaseCantHoldIsTheirMistake(t *testing.T) {
+	w := newWorld(t)
+	want(t, "status", w.send("POST", "/v1/crashes", "", `{"app_version":"1\u0000","os_version":"x","report":{}}`, nil).status, 400)
 }
 
 func TestOurProblemsWithClaudeStayOurs(t *testing.T) {
@@ -572,7 +633,9 @@ func TestBeingStoppedCutsRepliesOffButCountsThem(t *testing.T) {
 	cancel()
 	must(t, <-done)
 	want(t, "began", (<-asked).status, 200)
-	want(t, "counted", w.one(`select trial_micros from users`), 4020)
+	if c := w.one(`select trial_micros from users`); c < 4020 || c > 20_000 {
+		t.Errorf("counted %d", c)
+	}
 	want(t, "nothing set aside", w.one(`select count(*) from usage_holds`), 0)
 }
 

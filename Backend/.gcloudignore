@@ -1,0 +1,7 @@
+# Only this goes to Google when the server is built. A local .env never does.
+/*
+!/Dockerfile
+!/go.mod
+!/go.sum
+!/cmd
+!/internal

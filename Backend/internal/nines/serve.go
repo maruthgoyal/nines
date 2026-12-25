@@ -50,6 +50,7 @@ func (s *Server) serve(stop context.Context, l net.Listener, finish, count time.
 	defer cancel()
 	requests, cutOff := context.WithCancel(context.Background())
 	defer cutOff()
+	s.life = requests
 	api := &http.Server{Handler: s.Handler(), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 60 * time.Second, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 32 << 10,
 		BaseContext: func(net.Listener) context.Context { return requests }}
 	failed := make(chan error, 2)
