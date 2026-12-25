@@ -2,6 +2,8 @@
 # Asks each of the app's models for one word straight from this Mac, with a real pass from Apple and Anthropic. Costs less than a cent.
 # Needs macOS 27, someone logged in, and this Mac registered as a device in the Apple account.
 #   Tools/direct.sh             check
+#   Tools/direct.sh chat [model]   a made-up chat with the whole prompt and every tool, and a look at whether to text first. About 50 cents.
+#                               Wants the file that testTheServerAcceptsWhatTheCoachSends writes with TEST_RUNNER_REQUESTS=<here>/build/direct/requests
 #   Tools/direct.sh register    also let Xcode register this Mac and make its profile. Once
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -11,7 +13,7 @@ one() { sed -nE "s/^ *static let $1 = \"([^\"]+)\".*/\1/p" App/Coach/ClaudeClien
 
 auth=()
 if [ "${1:-}" = register ]; then
-  key=$(ls ~/.appstoreconnect/private_keys/AuthKey_*.p8) && [ "$(wc -l <<< "$key")" = 1 ] || stop "Keep one key in ~/.appstoreconnect/private_keys."
+  key=$(ls ~/.appstoreconnect/private_keys/AuthKey_*.p8) && [ "$(wc -l <<< "$key")" -eq 1 ] || stop "Keep one key in ~/.appstoreconnect/private_keys."
   issuer=$(sed -nE 's/^ *ASC_ISSUER_ID *= *([0-9a-fA-F-]{36}).*/\1/p' Config/Local.xcconfig)
   id=${key##*/AuthKey_}
   auth=(-allowProvisioningUpdates -allowProvisioningDeviceRegistration -authenticationKeyPath "$key" -authenticationKeyID "${id%.p8}" -authenticationKeyIssuerID "$issuer")
@@ -24,7 +26,12 @@ xcodebuild build -project Tools/direct/Direct.xcodeproj -scheme Direct -configur
   -derivedDataPath "$out/made" ${auth[@]+"${auth[@]}"} > "$out/build.log" 2>&1 || { tail -40 "$out/build.log"; exit 1; }
 
 : > "$out/said"
-open -W -n --stdout "$out/said" --stderr "$out/errors" --env VERSION="$(one version)" --env BETAS="$(one betas)" \
-  "$out/made/Build/Products/Release/Direct.app" --args "$(one model)" "$(one spare)"
+asked=("$(one model)" "$(one spare)") input=/dev/null
+if [ "${1:-}" = chat ]; then
+  input=$out/requests; asked=(chat "${2:-$(one model)}")
+  [ -s "$input" ] || stop "Write the chat first, see above."
+fi
+open -W -n --stdin "$input" --stdout "$out/said" --stderr "$out/errors" --env VERSION="$(one version)" --env BETAS="$(one betas)" \
+  "$out/made/Build/Products/Release/Direct.app" --args "${asked[@]}"
 cat "$out/said"
 grep -qx 'Every model answered.' "$out/said"
