@@ -42,6 +42,14 @@ struct AdmitButton: ButtonStyle {
 }
 
 extension View {
+    /// Behind the buttons that stay at the bottom of a page. What scrolls under them fades out just above, so nothing is cut in half.
+    func pinned() -> some View {
+        background {
+            Color.canvas.ignoresSafeArea(edges: .bottom)
+                .overlay(alignment: .top) { LinearGradient(colors: [.canvas.opacity(0), .canvas], startPoint: .top, endPoint: .bottom).frame(height: 24).offset(y: -24) }
+                .allowsHitTesting(false)
+        }
+    }
     /// Every page: ink on canvas, so nothing falls back to pure black or white.
     func onCanvas() -> some View { foregroundStyle(Color.ink).background(Color.canvas.ignoresSafeArea()) }
 }

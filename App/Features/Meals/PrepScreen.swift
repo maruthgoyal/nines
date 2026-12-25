@@ -102,7 +102,7 @@ struct PrepScreen: View {
                 }
                 .frame(minHeight: 48) }
             }
-            .padding(.horizontal, Space.page).padding(.top, Space.s).padding(.bottom, Space.s).background(Color.canvas)
+            .padding(.horizontal, Space.page).padding(.top, Space.s).padding(.bottom, Space.s).pinned()
         }
     }
 
@@ -214,7 +214,7 @@ struct PrepScreen: View {
                 Button { change { $0.heard(bell.id) } } label: { Label("It's ready", systemImage: "checkmark") }.buttonStyle(.cloth(cloth)).accessibilityIdentifier("prep-seen")
             } else if let step {
                 Button("Skip") { change { $0.skip(step.id) }; Haptics.soft() }.buttonStyle(.quiet).containerRelativeFrame(.horizontal) { w, _ in w * 0.27 }
-                Button { change { $0.finish(step.id) }; Haptics.success() } label: { Label(step.minutes.map { "Done, start \($0) min" } ?? "Done", systemImage: "checkmark") }.buttonStyle(.cloth(cloth)).accessibilityIdentifier("prep-done")
+                Button { change { $0.finish(step.id) }; Haptics.success() } label: { Label(step.minutes.map { "Done, start \(Fmt.minutes($0))" } ?? "Done", systemImage: "checkmark") }.buttonStyle(.cloth(cloth)).accessibilityIdentifier("prep-done")
             } else {
                 if s.running().isEmpty { Button("Finish") { finish() }.buttonStyle(.cloth(cloth)).accessibilityIdentifier("prep-finish") }
                 // Finishing turns the timers off, so it says so.

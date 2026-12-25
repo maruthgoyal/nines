@@ -53,7 +53,8 @@ final class LiveActivityController {
         let alone = step?.countsUp == true && step?.exercise.sets.count == 1
         return .init(mode: mode, setID: step?.id ?? "", exercise: step?.exercise.name ?? "All sets done",
                      position: step.map { alone ? "" : "Set \($0.number) of \($0.exercise.sets.count)" } ?? "Open the app to finish",
-                     target: set?.summary ?? "", plates: step.flatMap { profile.plates(set!, of: $0.exercise) }, plateChange: s.timer.flatMap { $0.kind == .rest ? profile.plateChange(in: s, after: $0.setID) : nil }, last: last, countsUp: step?.countsUp == true ? true : nil, timerStart: s.timer?.startedAt, timerEnd: s.timer?.endsAt,
+                     // While one of several repeats runs, which one it is and how fast matter most.
+                     target: mode == .count && !alone ? set?.label ?? "" : set?.summary ?? "", plates: step.flatMap { profile.plates(set!, of: $0.exercise) }, plateChange: s.timer.flatMap { $0.kind == .rest ? profile.plateChange(in: s, after: $0.setID) : nil }, last: last, countsUp: step?.countsUp == true ? true : nil, timerStart: s.timer?.startedAt, timerEnd: s.timer?.endsAt,
                      pausedText: s.timer.flatMap { t in t.pausedElapsed.map { Fmt.clock(Int($0)) } ?? t.pausedRemaining.map { Fmt.clock(Int($0.rounded(.up))) } },
                      next: after, done: s.doneCount, missed: s.missedCount, total: s.totalCount, isTimed: step.map { $0.set.isHold || $0.countsUp } ?? false,
                      cabin: s.cabin, cloth: step.flatMap { s.cloths[$0.exercise.id] } ?? .teal)

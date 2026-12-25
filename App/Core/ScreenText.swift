@@ -29,8 +29,8 @@ extension String {
     /// A title has no full stop, also when an old note ends in one. Three of them mean something else.
     var asTitle: String { hasSuffix(".") && !hasSuffix("..") ? String(dropLast()) : self }
 
-    /// Numbers stay on the same line as their unit: "51 g", "2 h 46 min". Only for showing, never for saving or reading back.
-    var tied: String { replacing(/([0-9½¼¾⅓⅔⅛]) (?=(?:g|kg|mg|mcg|lb|oz|ml|l|km|mi|m|yd|cm|ft|h|min|s|kcal|cal|cups?|tbsp|tsp|cans?|hours?|days?|sets?|steps?|bpm)\b)/) { "\($0.1)\u{A0}" } }
+    /// Numbers stay on the same line as their unit: "51 g", "2 h 46". Only for showing, never for saving or reading back.
+    var tied: String { replacing(/([0-9½¼¾⅓⅔⅛]) (?=(?:g|kg|mg|mcg|lb|oz|ml|l|km|mi|m|yd|cm|ft|h|min|s|kcal|cal|cups?|tbsp|tsp|cans?|hours?|days?|sets?|steps?|bpm)\b)/) { "\($0.1)\u{A0}" }.replacing(/([0-9]\u{A0}h) (?=[0-5]?[0-9]\b)/) { "\($0.1)\u{A0}" } }
 
     /// For a name, which has to say something: its first sentence or part of one, or as many whole words as fit.
     func label(_ limit: Int = Limit.exercise) -> String { name(limit).asTitle }

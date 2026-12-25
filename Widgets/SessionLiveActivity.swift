@@ -69,11 +69,9 @@ private struct Names: View {
         if isStale { return "Open the app to carry on" }
         return switch state.mode {
         case .rest: state.last.map { "Last one: \($0)" } ?? "Next: \(state.upNext)"
-        // The clock takes most of the line, and the block beside it shows which set this is.
-        case .count: state.target.isEmpty ? state.position : state.target
         case .hold: "\(state.position), hold"
         case .paused: state.position.isEmpty ? "Paused" : "\(state.position), paused"
-        case .set: [state.position, state.target].filter { !$0.isEmpty }.joined(separator: ", ")
+        case .set, .count: [state.position, state.target].filter { !$0.isEmpty }.joined(separator: ", ")
         case .finished: "Open the app to finish"
         }
     }

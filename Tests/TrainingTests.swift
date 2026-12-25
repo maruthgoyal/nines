@@ -88,7 +88,7 @@ final class TrainingTests: XCTestCase {
         XCTAssertEqual(due(0...30), [1, 3, 6])
         XCTAssertEqual(store.plan?.planned("run", on: day(6))?.title, "Long run")
         await ok("plan_sessions", ["sessions": [["id": .string(id), "seconds": 5400, "target": ""]]])
-        XCTAssertEqual(store.plan?.planned("run", on: day(6))?.outline, "1 h 30 min", "a new amount takes the old one's place, and empty text clears")
+        XCTAssertEqual(store.plan?.planned("run", on: day(6))?.outline, "1 h 30", "a new amount takes the old one's place, and empty text clears")
         await ok("plan_sessions", ["remove_ids": [.string(id)]])
         XCTAssertEqual(due(0...30), [1, 3])
         // It's all on disk, days with nothing planned included.
@@ -214,7 +214,8 @@ final class TrainingTests: XCTestCase {
         XCTAssertEqual(WorkSet(seconds: 1500, meters: 5000, label: "zone 2").summary, "5 km, 25 min, zone 2")
         XCTAssertEqual(WorkSet(meters: 42164.8, distanceUnit: .mi).summary, "26.2 mi")
         XCTAssertEqual(WorkSet(meters: 91.44, distanceUnit: .yd).summary, "100 yd")
-        XCTAssertEqual([45, 90, 125, 3540, 3600, 5400, 5405].map(Fmt.duration), ["45s", "1:30", "2:05", "59 min", "1 h", "1 h 30 min", "1:30:05"])
+        XCTAssertEqual([45, 90, 125, 3540, 3600, 5400, 5405].map(Fmt.duration), ["45s", "1:30", "2:05", "59 min", "1 h", "1 h 30", "1:30:05"])
+        XCTAssertEqual([5, 60, 166].map(Fmt.minutes), ["5 min", "1 h", "2 h 46"])
         XCTAssertEqual([59, 600, 5400].map(Fmt.clock), ["0:59", "10:00", "1:30:00"])
     }
 

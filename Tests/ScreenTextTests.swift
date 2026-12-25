@@ -125,7 +125,7 @@ final class ScreenTextTests: XCTestCase {
         XCTAssertEqual("Protein first.".label(), "Protein first"); XCTAssertEqual(Guideline("Protein first.\nThen the rest.").heading, "Protein first")
         XCTAssertEqual(Guideline("Protein first. Then the rest of it, whatever that may be.").heading, "Protein first")
         XCTAssertEqual("Wait...".label(), "Wait..."); XCTAssertEqual("Ready?".label(), "Ready?")
-        XCTAssertEqual("About 51 g protein".tied, "About 51\u{A0}g protein"); XCTAssertEqual("2 h 46 min, 28.9 km".tied, "2\u{A0}h 46\u{A0}min, 28.9\u{A0}km")
+        XCTAssertEqual("About 51 g protein".tied, "About 51\u{A0}g protein"); XCTAssertEqual("2 h 46, 28.9 km".tied, "2\u{A0}h\u{A0}46, 28.9\u{A0}km")
         XCTAssertEqual("½ cup oats, 2 gala apples, Set 3 of 6".tied, "½\u{A0}cup oats, 2 gala apples, Set 3 of 6")
     }
     func testAnOutlineStaysALine() {

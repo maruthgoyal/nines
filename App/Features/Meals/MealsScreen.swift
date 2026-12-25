@@ -32,7 +32,7 @@ struct MealsScreen: View {
                 Button("Use it") { do { try app.store.useMeals(p.id); Haptics.success(); if inSheet { app.sheet = nil } } catch { problem = error.localizedDescription } }
                     .buttonStyle(.primary).padding(.horizontal, Space.page).padding(.vertical, Space.s)
                     // The list fades out above it, or its next title reads as the button's own.
-                    .background { Color.canvas.ignoresSafeArea(edges: .bottom).overlay(alignment: .top) { LinearGradient(colors: [.canvas.opacity(0), .canvas], startPoint: .top, endPoint: .bottom).frame(height: 24).offset(y: -24) }.allowsHitTesting(false) }
+                    .pinned()
             }
         }
     }
@@ -444,7 +444,7 @@ struct RecipeScreen: View {
                         } else { Button("Cook this") { cook(r) }.buttonStyle(.cloth(r.cloth ?? .teal)).accessibilityIdentifier("cook-this") }
                     }
                 }
-                .padding(.horizontal, Space.page).padding(.vertical, Space.s).background(Color.canvas)
+                .padding(.horizontal, Space.page).padding(.vertical, Space.s).pinned()
             }
         }
         .sheet(item: $changing) { m in MealSwap(planID: planID, mealID: m.id).environment(app) }
@@ -578,7 +578,7 @@ struct MealSwap: View {
                 TextField("Or say what you fancy", text: $fancy).padding(.leading, Space.l).frame(minHeight: 52).onSubmit(say)
                 Button(action: say) { Image(systemName: "arrow.up").font(.icon(17, .bold)).foregroundStyle(.canvas).frame(width: 44, height: 44).background(Color.ink, in: .circle) }.buttonStyle(.plain).padding(Space.xs).accessibilityLabel("Send").disabled(fancy.isEmpty).opacity(fancy.isEmpty ? 0.35 : 1)
             }
-            .background(Color.surface, in: .capsule).padding(.horizontal, Space.l).padding(.vertical, Space.s).background(Color.canvas)
+            .background(Color.surface, in: .capsule).padding(.horizontal, Space.l).padding(.vertical, Space.s).pinned()
         }
     }
 

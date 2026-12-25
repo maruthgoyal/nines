@@ -39,6 +39,11 @@ struct RoadLayout: Equatable {
         width = x
     }
 
+    /// Where an event's star goes: over its week, and clear of the tallest cloth it reaches over.
+    func star(over i: Int, r: CGFloat, gap: CGFloat) -> CGPoint {
+        let x = min(max(frames[i].midX, r), max(width - r, r)), under = frames.filter { $0.minX < x + r && $0.maxX > x - r }.map(\.minY).min() ?? baseline
+        return CGPoint(x: x, y: max(r, min(under, baseline - 2) - gap - r))
+    }
     func week(at x: CGFloat) -> Int? { frames.indices.min { abs(frames[$0].midX - x) < abs(frames[$1].midX - x) } }
 }
 
@@ -59,8 +64,9 @@ struct RoadStrip: View, Animatable {
             for (i, w) in road.weeks.enumerated() where !w.events.isEmpty { star(g, over: i, past: w.events.allSatisfy { $0.day < road.today }) }
             if !small, names { stretches(g) }
             if let chosen, layout.frames.indices.contains(chosen) {
-                let f = layout.frames[chosen]
-                g.stroke(Path(CGRect(x: f.minX, y: min(f.minY, layout.baseline - 8), width: f.width, height: max(f.height, 8)).insetBy(dx: -2, dy: -3)), with: .color(.ink), lineWidth: 3)
+                let f = layout.frames[chosen], top = min(f.minY, layout.baseline - 8) - 3
+                // Its outer edge ends 3 points above the thread, so the needle can be seen.
+                g.stroke(Path(CGRect(x: f.minX - 2, y: top, width: f.width + 4, height: layout.baseline + 1.5 - top)), with: .color(.ink), lineWidth: 3)
             }
         }
         .accessibilityHidden(true)
@@ -140,8 +146,7 @@ struct RoadStrip: View, Animatable {
     }
 
     private func star(_ g: GraphicsContext, over i: Int, past: Bool) {
-        let r: CGFloat = small ? 6 : 11, f = layout.frames[i]
-        let c = CGPoint(x: min(max(f.midX, r), max(layout.width - r, r)), y: max(r, min(f.minY, layout.baseline - 2) - (small ? 3 : 7) - r))
+        let r: CGFloat = small ? 6 : 11, c = layout.star(over: i, r: r, gap: small ? 3 : 7)
         g.fill(Self.star(c, r: r), with: .color(past ? .inkSoft : .ink))
         g.fill(Path(CGRect(x: c.x - r * 0.225, y: c.y - r * 0.225, width: r * 0.45, height: r * 0.45)), with: .color(small ? Color.surface : .canvas))
     }

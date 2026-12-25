@@ -88,7 +88,7 @@ struct PlanView: View {
                         SmallCabin(cabin: Session(workout: w).cabin).frame(width: 48, height: 48)
                         VStack(alignment: .leading, spacing: Space.xs) {
                             Text(w.title.label()).font(.ui(.headline))
-                            Text([w.minutes.map { "\($0) min" }, w.focus?.glance(Limit.line)].compactMap { $0 }.joined(separator: ", ").tied).font(.ui(.subheadline)).foregroundStyle(.inkSoft)
+                            Text([w.minutes.map(Fmt.minutes), w.focus?.glance(Limit.line)].compactMap { $0 }.joined(separator: ", ").tied).font(.ui(.subheadline)).foregroundStyle(.inkSoft)
                         }
                         Spacer()
                         Image(systemName: "chevron.right").font(.ui(.subheadline, .semibold)).foregroundStyle(.inkFaint)
@@ -150,7 +150,7 @@ struct WorkoutDetail: View {
                 VStack(alignment: .leading, spacing: Space.xxl) {
                     VStack(alignment: .leading, spacing: Space.xs) {
                         Text(w.title.label()).display(30)
-                        Text([w.minutes.map { "\($0) min" }, w.focus?.glance(Limit.line)].compactMap { $0 }.joined(separator: ", ").tied).foregroundStyle(.inkSoft)
+                        Text([w.minutes.map(Fmt.minutes), w.focus?.glance(Limit.line)].compactMap { $0 }.joined(separator: ", ").tied).foregroundStyle(.inkSoft)
                     }
                     .padding(.horizontal, Space.xs)
                     ForEach(w.blocks) { b in
@@ -169,7 +169,7 @@ struct WorkoutDetail: View {
                 .padding(.horizontal, Space.l).padding(.bottom, Space.xl)
             }
             .onCanvas()
-            .safeAreaInset(edge: .bottom) { Button("Start workout") { app.start(w) }.buttonStyle(.cloth(app.store.commitments.first { $0.workoutID == w.id }?.cloth ?? .teal)).padding(.horizontal, Space.page).padding(.bottom, Space.s) }
+            .safeAreaInset(edge: .bottom) { Button("Start workout") { app.start(w) }.buttonStyle(.cloth(app.store.commitments.first { $0.workoutID == w.id }?.cloth ?? .teal)).padding(.horizontal, Space.page).padding(.vertical, Space.s).pinned() }
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Change this workout", systemImage: "square.and.pencil") { app.ask("In \(w.title.label()), I'd like to ") } } }
         }
     }
