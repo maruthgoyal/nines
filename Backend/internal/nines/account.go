@@ -188,7 +188,7 @@ type account struct {
 }
 
 type plan struct {
-	Source     string     `json:"source"` // "apple" or "trial"
+	Source     string     `json:"source"` // "apple", "free" or "trial"
 	Product    string     `json:"product,omitempty"`
 	ValidUntil *time.Time `json:"valid_until,omitempty"`
 	Renews     bool       `json:"renews"`
@@ -213,14 +213,28 @@ func (s *Server) plan(ctx context.Context, db rower, uid string) (plan, error) {
 	err := db.QueryRow(ctx, `select 'apple', product, valid_until, auto_renew, sandbox from subscriptions
 		where user_id = $1 and (valid_until > now() or (sandbox and status <> 'refunded' and $2)) order by sandbox, valid_until desc limit 1`,
 		uid, s.now().Before(friends)).Scan(&p.Source, &p.Product, &p.ValidUntil, &p.Renews, &p.sandbox)
-	if errors.Is(err, pgx.ErrNoRows) {
+	none := errors.Is(err, pgx.ErrNoRows)
+	if err != nil && !none {
+		return p, err
+	}
+	// Someone who was given a plan has all of it, also while trying out Apple's test purchases.
+	if none || p.sandbox {
+		var free *time.Time
+		if err := db.QueryRow(ctx, `select free_until from users where id = $1`, uid).Scan(&free); err != nil {
+			return p, err
+		}
+		if free != nil && s.now().Before(*free) {
+			return plan{Source: "free", ValidUntil: free}, nil
+		}
+	}
+	if none {
 		return plan{Source: "trial"}, nil
 	}
-	if err == nil && p.sandbox && s.now().Before(friends) {
+	if p.sandbox && s.now().Before(friends) {
 		// TestFlight ends every test plan after a week, whatever its length.
 		p.friend, p.Renews, p.ValidUntil = true, false, &friends
 	}
-	return p, err
+	return p, nil
 }
 
 // budget is what Claude may cost for this plan. Apple's test purchases are free, so they get no more than a trial's worth,

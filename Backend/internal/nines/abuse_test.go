@@ -265,6 +265,31 @@ func TestAdminPage(t *testing.T) {
 	want(t, "still open", p.ask(nil).status, 200)
 }
 
+func TestAFreePlan(t *testing.T) {
+	w := newWorld(t)
+	a, p := w.admin(), w.person("ana")
+	_, page := a.do("GET", "/", nil, nil)
+	has(t, "newest", page, "/person/"+p.id)
+	press := func(do string) { t.Helper(); a.do("POST", "/person/"+p.id, url.Values{"do": {do}}, nil) }
+
+	w.sql(`update users set trial_micros = 2000000 where id = $1`, p.id)
+	want(t, "trial used up", p.ask(nil).status, 402)
+	press("free")
+	want(t, "source", p.account().Plan.Source, "free")
+	want(t, "works", p.ask(nil).status, 200)
+	w.send("POST", "/v1/billing/apple", p.token, map[string]string{"signed_transaction": w.receipt("2000001", p.id, time.Now().Add(time.Hour), time.Now(), map[string]any{"environment": "Sandbox"})}, nil)
+	want(t, "a test purchase doesn't take it away", p.account().Plan.Source, "free")
+	_, page = a.do("GET", "/person/"+p.id, nil, nil)
+	has(t, "log", page, "made free for a year")
+
+	w.sql(`delete from subscriptions where user_id = $1`, p.id)
+	w.s.now = func() time.Time { return time.Now().Add(367 * 24 * time.Hour) }
+	want(t, "ends", p.account().Plan.Source, "trial")
+	w.s.now = time.Now
+	press("unfree")
+	want(t, "stopped", p.ask(nil).status, 402)
+}
+
 func TestAdminPageNeedsALogin(t *testing.T) {
 	w := newWorld(t, func(c *Config) { c.Env = "production" })
 	a := w.admin()

@@ -7,12 +7,14 @@
 {{if .BannedAt}}<form method="post"><button class="main" name="do" value="unban">Open the account again</button></form>
 {{else}}<form method="post" class="wide"><input name="why" required maxlength="1000" aria-label="Why close it" placeholder="Why? Only you see it"><button class="danger" name="do" value="ban">Close account</button></form>
 {{if .Why}}<form method="post"><button name="do" value="fine">Looks fine</button></form>{{end}}{{end}}
+{{if eq .Plan.Source "free"}}<form method="post"><button name="do" value="unfree">End the free plan</button></form>
+{{else}}<form method="post"><button name="do" value="free">Give a free year</button></form>{{end}}
 {{if .Phones}}<form method="post"><button name="do" value="signout">Sign out everywhere</button></form>{{end}}
 </div>
 <p class="soft">Closing stops the coach and the backup at once. They can still sign in, take their data and delete the account. Apple keeps charging for a plan until they cancel it, and the app tells them so.</p>
 <h2>Plan and use</h2>
 <ul class="numbers">
-<li><b>{{if eq .Plan.Source "trial"}}Free trial{{else}}Paid{{end}}</b><span>{{with .Plan.ValidUntil}}{{if $.Plan.Renews}}Renews{{else}}Ends{{end}} {{day .}}{{else}}No plan{{end}}</span></li>
+<li><b>{{if eq .Plan.Source "trial"}}Free trial{{else if eq .Plan.Source "free"}}Free plan{{else}}Paid{{end}}</b><span>{{with .Plan.ValidUntil}}{{if $.Plan.Renews}}Renews{{else}}Ends{{end}} {{day .}}{{else}}No plan{{end}}</span></li>
 <li><b>{{usd .Trial}}</b><span>Of the free trial used</span></li>
 <li><b>{{printf "%.0f" .UsedPercent}}%</b><span>Of the limit used</span></li>
 </ul>

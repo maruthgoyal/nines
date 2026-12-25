@@ -143,11 +143,18 @@ func (s *Server) adminHome(w http.ResponseWriter, r *http.Request, _ string) err
 	if err != nil {
 		return err
 	}
+	if rows, err = s.db.Query(ctx, `select id, coalesce(email, ''), banned_at is not null, 0::bigint from users order by created_at desc limit 10`); err != nil {
+		return err
+	}
+	newest, err := pgx.CollectRows(rows, pgx.RowToStructByPos[personRow])
+	if err != nil {
+		return err
+	}
 	log, err := s.adminNotes(ctx, `order by id desc limit 10`)
 	if err != nil {
 		return err
 	}
-	return s.show(w, 200, "home", map[string]any{"N": n, "Look": look, "Top": top, "Log": log})
+	return s.show(w, 200, "home", map[string]any{"N": n, "Look": look, "Top": top, "Newest": newest, "Log": log})
 }
 
 func (s *Server) adminNotes(ctx context.Context, which string, args ...any) ([]adminNote, error) {
@@ -295,7 +302,7 @@ func collect[T any](into *[]T) func(pgx.Rows) error {
 	}
 }
 
-// adminAct closes an account, opens it again, signs its phones out, or marks it as fine.
+// adminAct closes an account, opens it again, gives it a plan for nothing, signs its phones out, or marks it as fine.
 func (s *Server) adminAct(w http.ResponseWriter, r *http.Request, who string) error {
 	ctx, id := r.Context(), r.PathValue("id")
 	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
@@ -319,6 +326,10 @@ func (s *Server) adminAct(w http.ResponseWriter, r *http.Request, who string) er
 		sql = `update users set banned_at = null, ban_reason = null, reviewed_at = now() where id = $1`
 	case "fine":
 		sql = `update users set reviewed_at = now() where id = $1`
+	case "free":
+		sql = `update users set free_until = now() + interval '1 year' where id = $1`
+	case "unfree":
+		sql = `update users set free_until = null where id = $1`
 	case "signout":
 		sql = `with gone as (delete from sessions where user_id = $1) select 1 from users where id = $1`
 	default:

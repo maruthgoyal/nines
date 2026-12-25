@@ -96,7 +96,10 @@ The admin page is on :8081. Then run the app in the simulator with `-server http
 
 `MASTER_KEYS`: make it with `nines newkey` and keep a copy outside the host. **Losing it loses every backup.**
 
-## Free codes for friends
+## Free plans and codes
+
+**Any time**, for you or a few friends: once they've signed in, open them on the admin page (under "Newest accounts") and press
+"Give a free year". No code needed, and it works before launch. It costs up to `MONTHLY_BUDGET_USD` a month each.
 
 Apple doesn't let an app unlock anything with codes of its own (3.1.1), so the codes are Apple's.
 

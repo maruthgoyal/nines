@@ -51,11 +51,11 @@ struct AccountSettings: View {
     private func plan(_ me: Me) -> some View {
         HStack {
             VStack(alignment: .leading, spacing: Space.hair) {
-                Text(me.plan.isPaid ? (me.plan.isYearly ? "Yearly plan" : "Monthly plan") : "Free trial")
+                Text(me.plan.isFree ? "Free plan" : me.plan.isPaid ? (me.plan.isYearly ? "Yearly plan" : "Monthly plan") : "Free trial")
                 if let d = me.plan.valid_until { Text("\(me.plan.renews ? "Renews" : "Ends") \(d.formatted(.dateTime.month(.wide).day()))").font(.ui(.footnote)).foregroundStyle(.inkSoft) }
             }
             Spacer()
-            if me.plan.isPaid { small("Manage") { managing = true } } else { small("See plans") { app.sheet = .plans } }
+            if me.plan.isFree { EmptyView() } else if me.plan.isPaid { small("Manage") { managing = true } } else { small("See plans") { app.sheet = .plans } }
         }
     }
 
