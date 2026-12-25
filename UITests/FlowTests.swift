@@ -708,6 +708,14 @@ final class FlowTests: XCTestCase {
         see(app.navigationBars["Your coach"], 20)
     }
 
+    func testTheChatSaysWhenTheTrialIsNearlyUsedUp() {
+        launch(demo: nil, ["-mode", "live", "-filled", "1", "-screen", "coach", "-cloud", "low", "-net", "script"], store: "uitest-filled")
+        let box = see(app.descendants(matching: .any)["composer"].firstMatch)
+        box.tap(); box.typeText("What now?"); send()
+        see(text("85% of your free trial"), 20); snap("trial-nearly-over")
+        see(button("See plans")).tap(); see(text("Keep your coach"))
+    }
+
     func testTheEndOfTheTrialOffersPlans() throws {
         // A made-up App Store with our two plans.
         let shop = try SKTestSession(configurationFileNamed: "Nines")

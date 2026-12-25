@@ -89,6 +89,8 @@ struct Me: Codable, Equatable {
     var rev: Int
 
     var isOut: Bool { usage.used >= 1 }
+    /// Most of the free trial is gone, but not all of it.
+    var isNearlyOut: Bool { !plan.isPaid && usage.used >= 0.8 && !isOut }
 }
 
 struct SignedIn: Codable, Equatable {

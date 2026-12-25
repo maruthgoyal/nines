@@ -93,6 +93,12 @@ struct ChatView: View {
                     .padding(Space.l).background(Color.raised, in: .corner(.bubble))
                     .overlay { RoundedRectangle(cornerRadius: Corner.bubble.rawValue).inset(by: 1).stroke(Color.ink.opacity(0.75), style: Stroke.admit) }
                     .frame(maxWidth: 280, alignment: .leading).padding(.leading, gutter).padding(.top, Space.s)
+                } else if !compact, !busy, !all.isEmpty, !app.store.isDemo, let me = app.cloud.me, me.isNearlyOut {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("You've used \(Int(me.usage.used * 100))% of your free trial.").font(.ui(.footnote)).foregroundStyle(.inkSoft)
+                        Button("See plans") { app.sheet = .plans }.font(.ui(.footnote, .semibold)).foregroundStyle(.ink).frame(minHeight: 44).buttonStyle(.plain)
+                    }
+                    .padding(.leading, gutter).padding(.top, Space.m)
                 }
             }
             // Without messages it would be no wider than nothing, and so would the greeting over it.
@@ -118,6 +124,10 @@ struct ChatView: View {
             guard !following else { return }
             following = true
             position.scrollTo(edge: .bottom)
+        }
+        // Each reply uses some of the trial, and they should hear about it before it's gone.
+        .onChange(of: app.coach.isWorking) { _, working in
+            if !working, !app.store.isDemo, !app.cloud.isExpired, app.cloud.me?.plan.isPaid == false { Task { try? await app.cloud.refresh() } }
         }
         // Outside the chat's own scrolling, or this would open at its end as well.
         .overlay {

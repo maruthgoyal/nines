@@ -3,7 +3,7 @@ import Foundation
 
 /// Nines' server, made up, for tests that tap through the app. `Tests/Fixtures/contract.json` holds both to the same shapes.
 ///
-/// `-cloud new|newout|trial|out|given|apple|free|expired|broken` is how the account stands. Leave it out for a trial that's just begun.
+/// `-cloud new|newout|trial|low|out|given|apple|free|expired|broken` is how the account stands. Leave it out for a trial that's just begun.
 /// `given` is a used-up trial the first time the app asks, and a free plan after that.
 /// The coach's own replies come from `BadNetwork`.
 final class FakeServer: URLProtocol {
@@ -13,6 +13,7 @@ final class FakeServer: URLProtocol {
     static func set(_ me: inout Me) {
         me.consented = !state.hasPrefix("new")
         switch state {
+        case "low": me.usage.used = 0.85
         case "out", "newout", "given": me.usage.used = 1
         case "apple":
             me.plan = .init(source: "apple", product: "com.maruthgoyal.nines.yearly", valid_until: .now.addingTimeInterval(200 * 86400), renews: true)
