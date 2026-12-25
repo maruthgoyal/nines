@@ -368,7 +368,9 @@ func scene(_ g: CGContext, _ i: Int, _ look: Reel.Look?, _ t: Double) {
     case "end":
         let (lift, _) = sewing(local + lead)
         landed(g, full, lift: lift, k: 3) { g.setFillColor(paint(page)); g.fill(full.insetBy(dx: 0, dy: 0)) }
-        lockup(g, local, top: 620, every: 0.078, tagline: "The coach that\ncounts showing up.")
+        // Once the words are in, the quilt comes back round them, a piece every half beat. It's all sewn by 78.5 s.
+        for (i, n) in [1, 4, 3, 6, 5, 8, 7].enumerated() { piece(g, opening[n].outline, opening[n].cloth, k: 3, t: local - 0.9375 - Double(i) * 0.3125 + lead) }
+        lockup(g, local, top: 745, every: 0.078, tagline: "The coach that\ncounts showing up.")
     default:
         let cloth = s.cloth ?? .teal
         piece(g, box(full), cloth, k: 3, t: local + lead, seam: 0)
