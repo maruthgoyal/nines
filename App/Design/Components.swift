@@ -62,12 +62,16 @@ struct SectionTitle: View {
     var detail: String?
     init(_ title: String, detail: String? = nil) { self.title = title; self.detail = detail }
     var body: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(title).display(22).accessibilityAddTraits(.isHeader)
-            Spacer()
-            if let detail { Text(detail).font(.ui(.subheadline)).foregroundStyle(.inkSoft).monospacedDigit() }
+        // Side by side while there's room, else one above the other.
+        if type.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: Space.hair) { name; more }.frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            HStack(alignment: .firstTextBaseline) { name; Spacer(); more }
         }
     }
+    @Environment(\.dynamicTypeSize) private var type
+    private var name: some View { Text(title).display(22).accessibilityAddTraits(.isHeader) }
+    @ViewBuilder private var more: some View { if let detail { Text(detail).font(.ui(.subheadline)).foregroundStyle(.inkSoft).monospacedDigit() } }
 }
 
 /// A screen's name, big and to the left, with room for something on the right.
@@ -75,15 +79,28 @@ struct ScreenTitle<Trailing: View>: View {
     let title: String
     @ViewBuilder var trailing: Trailing
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: Space.m) {
+        // Next to each other they'd leave no room for the name at the largest sizes.
+        let layout = type.isAccessibilitySize && Trailing.self != EmptyView.self ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.s)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Space.m))
+        layout {
             Text(title).display(36).lineLimit(1).minimumScaleFactor(0.45).accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 0)
+            if !type.isAccessibilitySize { Spacer(minLength: 0) }
             trailing
         }
-        .frame(minHeight: 48)
+        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
     }
+    @Environment(\.dynamicTypeSize) private var type
 }
 extension ScreenTitle where Trailing == EmptyView { init(_ title: String) { self.init(title: title) { EmptyView() } } }
+
+/// Two buttons next to each other, or one above the other once the words are too big for half a row.
+struct Pair<Content: View>: View {
+    @ViewBuilder var content: Content
+    @Environment(\.dynamicTypeSize) private var type
+    var body: some View {
+        let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: Space.s)) : AnyLayout(HStackLayout(spacing: Space.s))
+        layout { content }
+    }
+}
 
 /// Top right of anything that's laid over the app.
 struct CloseButton: View {

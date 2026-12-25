@@ -117,6 +117,26 @@ final class MealTests: XCTestCase {
         }
     }
 
+    /// Whatever happens to a planned meal, the reliability score and everything it's counted from stay as they were.
+    @MainActor func testPlannedMealsNeverTouchReliability() async throws {
+        let s = Store(records: try RecordStore(name: nil), isDemo: true); _ = await Toolbox(store: s, services: ToolServices()).call("set_plan", DemoData.due(on: Day.today.weekday)); DemoData.seedHistory(s)
+        // Eating is still food, so a promise about protein may be kept by it. That one is left out.
+        func all() -> [Occurrence] { s.engine().occurrences(in: Day.today.adding(-27)...Day.today.adding(7)).filter { !$0.id.contains("protein") } }
+        func score() -> [String] { all().map { "\($0)" } }
+        let before = score(), rate = Reliability(all()).rate
+        XCTAssertGreaterThan(before.count, 50); XCTAssertNotNil(rate)
+        func same(_ what: String) { XCTAssertEqual(score(), before, what); XCTAssertEqual(Reliability(all()).rate, rate, what) }
+        for state in ["suggested", "open", "prep", "active", "frozen", "missed", "shopped"] { await DemoMeals.fill(s, state); same(state) }
+        await DemoMeals.fill(s, "active")
+        let next = try XCTUnwrap(s.mealPlan).meals.filter(\.isWaiting)
+        try s.skipMeal(next[0].id); same("skipped")
+        try s.replaced(next[1].id, with: nil); same("had something else")
+        try s.leaveOpen(next[2].id); same("left open")
+        XCTAssertThrowsError(try s.moveMeal(next[3].id, to: Day.today.adding(9)), "past what the fridge allows"); same("not moved")
+        let count = s.engine().commitments.count
+        s.endMeals(); same("ended"); XCTAssertEqual(s.engine().commitments.count, count, "a plan makes no promises")
+    }
+
     @MainActor func testAPrepThatDidntHappenMovesToTonight() async throws {
         let s = Store(records: try RecordStore(name: nil)); await DemoMeals.fill(s, "missed")
         let prep = try XCTUnwrap(s.missedPrep)

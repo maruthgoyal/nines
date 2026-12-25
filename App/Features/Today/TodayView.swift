@@ -166,6 +166,7 @@ struct TargetBar: View {
     /// Only when a promise tracks this number. Otherwise it's just a number.
     var cloth: Cloth?
 
+    @Environment(\.dynamicTypeSize) private var type
     private var goal: Double { max(target.min ?? target.max ?? 1, 1) }
     private var range: String {
         switch (target.min, target.max) {
@@ -177,9 +178,10 @@ struct TargetBar: View {
     }
     var body: some View {
         VStack(alignment: .leading, spacing: Space.s) {
-            HStack(alignment: .firstTextBaseline) {
+            let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.hair)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
+            layout {
                 Text(target.label).display(17, .bold)
-                Spacer()
+                if !type.isAccessibilitySize { Spacer() }
                 Text("\(Fmt.number(value.rounded())) of \(range) \(target.unit)").font(.ui(.footnote)).foregroundStyle(.inkSoft).monospacedDigit()
             }
             GeometryReader { g in

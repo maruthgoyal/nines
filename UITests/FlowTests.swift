@@ -807,7 +807,7 @@ final class FlowTests: XCTestCase {
         see(button("recipe-bowl")); snap("meals-screen"); scroll(to: button("recipe-bowl")); button("recipe-bowl").tap()
         see(text("For ")); snap("recipe")
         XCTAssertFalse(button("tab-today").exists); XCTAssertTrue(button("Cook again").isHittable)
-        button("More portions").tap(); see(text("Your list now has")); snap("recipe-more")
+        button("More portions").tap(); see(text("Now on your list")); snap("recipe-more")
         button("Swap it").tap(); see(text("Have this instead")); snap("swap")
         app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'idea-'")).firstMatch.tap()
         see(button("Back")).tap(); scroll(to: see(button("groceries"))); button("groceries").tap()
@@ -886,8 +886,14 @@ final class FlowTests: XCTestCase {
     }
 
     func testMealsAtTheLargestText() {
-        for state in ["active", "missed", "frozen"] { meals(state, "today", Self.largest + ["-evening", "1"]); see(button("Plan")); sleep(2); app.swipeUp(); snap("xxxl-today-\(state)") }
+        for state in ["active", "missed", "frozen"] { meals(state, "today", Self.largest + ["-evening", "1"]); see(button("tab-plan")); sleep(1)
+            let first = button(["active": "ate-it", "missed": "Cook tonight", "frozen": "Moved it"][state]!)
+            for _ in 0..<12 where !first.exists || !first.isHittable || first.frame.maxY > app.windows.firstMatch.frame.maxY - 110 { app.swipeUp(velocity: .slow) }
+            snap("xxxl-today-\(state)"); XCTAssertTrue(first.isHittable, state) }
         meals("open", "plan", Self.largest); openMeals(); snap("xxxl-meals")
+        let recipe = app.buttons.matching(NSPredicate(format: "label CONTAINS 'burrito bowl'")).firstMatch
+        scroll(to: recipe); recipe.tap(); see(button("More portions")); snap("xxxl-recipe"); button("Back").tap()
+        see(button("Change it"))
         scroll(to: button("groceries")); button("groceries").tap(); sleep(1); snap("xxxl-groceries"); button("Back").tap()
         scroll(to: button("prep")); button("prep").tap()
         see(button("prep-done")); snap("xxxl-prep"); XCTAssertTrue(button("prep-done").isHittable); XCTAssertTrue(button("Skip").isHittable)

@@ -265,7 +265,7 @@ struct MissedPrep: View {
                 Text("\(prep.day.date.formatted(.dateTime.weekday(.wide))) got away from you").display(20)
                 Text(problem ?? "Cook \(n == 1 ? "one thing" : "\(["two", "three", "four", "five"].indices.contains(n - 2) ? ["two", "three", "four", "five"][n - 2] : "\(n)") things") tonight, or go simpler this week.").font(.ui(.subheadline)).foregroundStyle(.inkSoft)
             }
-            HStack(spacing: Space.s) {
+            Pair {
                 Button("Cook tonight") { do { try app.store.prepTonight(prep.id); app.sheet = nil; app.openPrep = prep.id } catch { problem = error.localizedDescription } }.buttonStyle(SolidButton(height: 50)).accessibilityIdentifier("cook-tonight")
                 Button("Go simpler") { app.sheet = nil; app.tab = .coach; app.coach.send("\(prep.title) didn't happen. Can you make the rest of the week simpler?") }.buttonStyle(QuietButton(height: 50))
             }
@@ -312,6 +312,7 @@ extension String { var lowercasedFirst: String { prefix(1).lowercased() + dropFi
 
 struct RecipeScreen: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var type
     @Environment(\.dismiss) private var dismiss
     let planID: String, recipeID: String
     @State private var problem: String?
@@ -379,9 +380,9 @@ struct RecipeScreen: View {
             if p.state == .active {
                 VStack(spacing: Space.s) {
                     if let problem { Text(problem).font(.ui(.footnote)).foregroundStyle(.inkSoft) }
-                    HStack(spacing: Space.s) {
+                    Pair {
                         if let m = ready {
-                            Button("Cook again") { cook(r) }.buttonStyle(.quiet).containerRelativeFrame(.horizontal) { w, _ in w * 0.36 }
+                            Button("Cook again") { cook(r) }.buttonStyle(.quiet).containerRelativeFrame(.horizontal) { w, _ in type.isAccessibilitySize ? w - 2 * Space.page : w * 0.36 }
                             Button("Ate \(m.day == .today ? "today" : m.day.date.formatted(.dateTime.weekday(.wide)))'s") { do { try app.store.ate(m.id); Haptics.success() } catch { problem = error.localizedDescription } }.buttonStyle(.cloth(p.cloth(m)))
                         } else { Button("Cook this") { cook(r) }.buttonStyle(.cloth(r.cloth ?? .teal)).accessibilityIdentifier("cook-this") }
                     }
@@ -406,7 +407,7 @@ struct RecipeScreen: View {
             let after = try app.store.changeMeals(p.id) { $0.recipes[$0.recipes.firstIndex { $0.id == r.id }!].cook = n }.groceries
             Haptics.tick()
             let changed = after.items.filter { i in i.recipes.contains(r.id) && before.items.first { $0.id == i.id }?.amount != i.amount }
-            said = changed.isEmpty ? nil : "Your list now has \(changed.prefix(3).compactMap { i in i.amount.map { "\($0) \(i.name.lowercased())" } }.formatted(.list(type: .and).locale(Locale(identifier: "en_US"))))\(changed.count > 3 ? " and more" : "")."
+            said = changed.isEmpty ? nil : "Now on your list: \(changed.prefix(3).compactMap { i in i.amount.map { "\(i.name.lowercased()) (\($0))" } }.formatted(.list(type: .and).locale(Locale(identifier: "en_US"))))\(changed.count > 3 ? " and more" : "")."
         } catch { problem = error.localizedDescription }
     }
 
@@ -501,7 +502,7 @@ struct MealSwap: View {
                 if let left = p.leftover(m) { Text(left).foregroundStyle(.inkSoft) }
                 if let problem { Text(problem).font(.ui(.subheadline, .medium)) }
                 if m.state != .open {
-                    HStack(spacing: Space.s) {
+                    Pair {
                         Button("Move it") { moving = true }.buttonStyle(.quiet)
                         Button("Leave it open") { attempt { try app.store.leaveOpen(m.id) } }.buttonStyle(.quiet)
                     }
@@ -606,7 +607,7 @@ struct TodayMeal: View {
             }
             .buttonStyle(.plain).accessibilityHint("Opens your meals")
             if let problem { Text(problem).font(.ui(.footnote)).foregroundStyle(.inkSoft) }
-            HStack(spacing: Space.s) {
+            Pair {
                 if old { Button("Binned it") { do { try app.store.skipMeal(m.id) } catch { problem = error.localizedDescription } }.buttonStyle(SolidButton(height: 54)) }
                 else { Button("Ate it") { ate(p, m) }.buttonStyle(SolidButton(cloth: cloth, height: 54)).accessibilityIdentifier("ate-it") }
                 Button("Something else") { app.replacing = m.id; app.sheet = .food }.buttonStyle(QuietButton(height: 54)).accessibilityIdentifier("ate-something-else")
@@ -618,7 +619,7 @@ struct TodayMeal: View {
     private func thaw(_ p: MealPlan, _ m: PlannedMeal) -> some View {
         VStack(alignment: .leading, spacing: Space.m) {
             VStack(alignment: .leading, spacing: Space.hair) { Text("\(p.title(m)) is still frozen").display(20); Text("It's for tomorrow. Move it to the fridge tonight.").font(.ui(.subheadline)).foregroundStyle(.inkSoft) }
-            HStack(spacing: Space.s) {
+            Pair {
                 Button("Moved it") { do { try app.store.thaw(m.id); Haptics.success() } catch { problem = error.localizedDescription } }.buttonStyle(SolidButton(height: 50))
                 Button("Swap it") { changing = m }.buttonStyle(QuietButton(height: 50))
             }
