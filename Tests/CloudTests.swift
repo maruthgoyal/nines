@@ -190,6 +190,17 @@ final class CloudTests: XCTestCase {
         XCTAssertEqual(b.records.one(.profile, as: Profile.self)?.name, "New"); XCTAssertEqual(b.records.waiting, 0)
     }
 
+    /// With a key these records don't know yet, nothing is even tried. That has to be said too, or it reads "Saving" for as long as there's no connection.
+    func testABackupThatCantStartSaysSo() async throws {
+        let shelf = Shelf(), (a, ab) = try phone(shelf)
+        a.updateProfile { $0.name = "Sam" }; a.records.lockedWith = nil
+        ab.missed(URLError(.notConnectedToInternet)); XCTAssertNotNil(ab.problem)
+        await ab.send(); XCTAssertNotNil(ab.problem); XCTAssertGreaterThan(a.records.waiting, 0)
+        // Once it can send, sending decides.
+        ab.use(Self.lock, isNew: true); await ab.send(); XCTAssertNil(ab.problem); XCTAssertEqual(a.records.waiting, 0)
+        ab.missed(URLError(.notConnectedToInternet)); XCTAssertNil(ab.problem)
+    }
+
     func testAnotherPhonesKeyComesFirst() async throws {
         let shelf = Shelf(), (a, ab) = try phone(shelf), (b, bb) = try phone(shelf, Lock())
         a.updateProfile { $0.name = "A" }; await ab.send()

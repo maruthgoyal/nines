@@ -1453,9 +1453,10 @@ final class FlowTests: XCTestCase {
         let recipe = app.buttons.matching(NSPredicate(format: "label CONTAINS 'burrito bowl'")).firstMatch
         scroll(to: recipe); recipe.tap(); see(button("More portions")); snap("xxxl-recipe"); goBack()
         see(button("Change it"))
-        scroll(to: button("groceries")); button("groceries").tap(); snap("xxxl-groceries", after: 1); goBack()
+        // In the order they come in, as the page is only scrolled down.
         scroll(to: button("prep")); button("prep").tap()
-        see(button("prep-done")); snap("xxxl-prep"); XCTAssertTrue(button("prep-done").isHittable); XCTAssertTrue(button("Skip").isHittable)
+        see(button("prep-done")); snap("xxxl-prep"); XCTAssertTrue(button("prep-done").isHittable); XCTAssertTrue(button("Skip").isHittable); goBack()
+        scroll(to: button("groceries")); button("groceries").tap(); see(app.staticTexts["Produce"].firstMatch); snap("xxxl-groceries", after: 1)
     }
 
     // MARK: Accessibility
