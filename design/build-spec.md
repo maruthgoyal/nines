@@ -744,3 +744,11 @@ Maruth asked to tap any day in Plan, see that day's promises, and go on into the
 - Largest text: a swatch goes above its title in every list. One pinned button at most, except Missed and Done. Pinned buttons stand on solid canvas with a 12 pt fade. Chat bubbles run to the right margin with the coach's block above.
 - A list of days opens at today.
 - Text over four lines folds to four with "Read all of it", underlined.
+
+## The 3D figure, additions (2026-12-25)
+
+- **The pose matches the written steps.** Where they differ, the pose is wrong. Every new built-in exercise is checked against its own steps at both ends.
+- **Dashed path**: one per exercise, for the joint that leads. Rounded corners, dashes the same length on screen from every angle, hidden when shorter than 24 pt on screen.
+- **Lines on the body**: both sides always, the near side solid, the far side at 40%.
+- **Walls, counters and chair backs** use the mat's lighter green. Between the camera and the body they fade in 0.2 s to an 8% fill with a 2 pt outline in the open tint. The body stays black.
+- **Water** fills the stage from its surface to the bottom and side edges. No floor circle.
