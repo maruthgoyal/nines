@@ -80,10 +80,12 @@ The admin page is on :8081. Then run the app in the simulator with `-server http
    - An In-App Purchase key: `APPLE_STORE_KEY`, `APPLE_STORE_KEY_ID`, `APPLE_STORE_ISSUER_ID`.
    - Server notifications, version 2, for production and sandbox: `https://<domain>/webhooks/appstore`.
 3. **Claude Console**: a workspace and key only for this, with a monthly spend limit.
-4. **Neon**: a Postgres 17 project in AWS Oregon, growing to at most 1 CU. Copy the direct address, the one without
+4. **Neon**: a Postgres 18 project in AWS Oregon, growing to at most 1 CU. Copy the direct address, the one without
    `-pooler`: the server sets time limits that a pooled connection would pass on to others.
-5. **Google Cloud**: a project with billing on and a budget alert. Fill in `Backend/cloudrun/env.yaml`, then run
-   `Tools/deploy-server.sh setup`. It asks for the five secrets and does the rest. After that, add your email to the alert.
+5. **Google Cloud**: a project with billing on. Fill in `Backend/cloudrun/env.yaml`, then run
+   `Tools/deploy-server.sh setup`. It asks for the five secrets and does the rest, with a budget that emails at $25 a month.
+   Google can't stop spending at a limit, so the server never runs on more than two machines. Both
+   busy every second of the month would be about $140. After that, add your email to the alert.
    Without a Google Workspace, the admin page's login has to be turned on once by hand; the script prints the link.
 6. **A domain**, so the host can change without an app update. Cloud Run can map one for free, but Google calls that a
    preview and not ready for production. Its load balancer is, for about $18 a month. Starting with the first and moving
@@ -188,5 +190,5 @@ Apple's DeviceCheck would tie trials to the phone itself. It needs one more Appl
 - DeviceCheck, so each phone gets one free trial. See "Bad actors".
 - App Attest, which would prove a request comes from the real app. Budgets and rate limits cap the damage until then.
 - Photos in the backup.
-- Limits on rapid tries that hold across machines. Each counts its own, and at most five run. Spending limits are exact.
+- Limits on rapid tries that hold across machines. Each counts its own, and at most two run. Spending limits are exact.
 - Two phones used at the same moment: the last change wins.

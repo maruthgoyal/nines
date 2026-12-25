@@ -23,16 +23,17 @@ deploy() {
   gcloud builds submit --region "$region" --tag "$image" .
   gcloud run jobs deploy nines-migrate "${common[@]}" --args migrate --max-retries 0 --execute-now --wait
   gcloud run jobs deploy nines-chores "${common[@]}" --args chores --max-retries 1 --task-timeout 10m
-  # A coach reply may take 15 minutes. Two dozen database connections stay well under the smallest Neon's 105.
+  # A coach reply may take 15 minutes. Google has no spending limit, so the most machines is what caps the bill:
+  # two can write 160 replies at once. Raise it when more people come. Each also takes a few of the smallest Neon's 105 connections.
   gcloud run deploy nines "${common[@]}" --allow-unauthenticated --timeout 960 --cpu 1 --memory 1Gi --concurrency 80 \
-    --min-instances 0 --max-instances 5 --cpu-throttling --cpu-boost
+    --min-instances 0 --max-instances 2 --cpu-throttling --cpu-boost
   # Google asks who it is before anyone reaches this one.
   gcloud run deploy nines-admin "${common[@]}" --args admin --no-allow-unauthenticated --iap --cpu 1 --memory 512Mi --min-instances 0 --max-instances 1
 }
 
 setup() {
   gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com secretmanager.googleapis.com \
-    cloudscheduler.googleapis.com iap.googleapis.com monitoring.googleapis.com
+    cloudscheduler.googleapis.com billingbudgets.googleapis.com iap.googleapis.com monitoring.googleapis.com
   gcloud artifacts repositories create nines --repository-format docker --location "$region"
   gcloud iam service-accounts create nines-server
   gcloud iam service-accounts create nines-scheduler
@@ -52,6 +53,10 @@ setup() {
   gcloud beta services identity create --service iap.googleapis.com
   gcloud run services add-iam-policy-binding nines-admin --region "$region" --member "serviceAccount:service-$number@gcp-sa-iap.iam.gserviceaccount.com" --role roles/run.invoker
   gcloud iap web add-iam-policy-binding --region "$region" --resource-type cloud-run --service nines-admin --member "user:$me" --role roles/iap.httpsResourceAccessor
+  # Emails whoever owns the billing account. It doesn't stop anything.
+  gcloud billing budgets create --billing-account "$(gcloud billing projects describe "$project" --format 'value(billingAccountName.basename())')" \
+    --display-name "Nines" --budget-amount 25 --filter-projects "projects/$project" \
+    --threshold-rule percent=0.5 --threshold-rule percent=0.9 --threshold-rule percent=1.0
   gcloud monitoring policies create --policy-from-file cloudrun/alert.yaml
   echo "Without a Google Workspace, turn the admin page's login on once by hand (Security, Identity-Aware Proxy):"
   echo "  https://console.cloud.google.com/run/detail/$region/nines-admin/security?project=$project"

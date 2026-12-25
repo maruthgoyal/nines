@@ -2,9 +2,9 @@
 # Server on :8080, admin page on :8081, Grafana on :3000, Prometheus on :9090.
 services:
   db:
-    image: postgres:17
+    image: postgres:18
     environment: { POSTGRES_USER: nines, POSTGRES_PASSWORD: nines, POSTGRES_DB: nines }
-    volumes: [db:/var/lib/postgresql/data]
+    volumes: [db:/var/lib/postgresql]
     healthcheck: { test: pg_isready -U nines, interval: 2s, retries: 30 }
   migrate:
     build: .
