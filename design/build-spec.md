@@ -547,7 +547,7 @@ Maruth asked for "natural abstractions for things like marathon/triathlon/runnin
 - **More done than planned** just makes the week taller. The numbers say "5 h of 4 h 30". No mark, no praise.
 - **Nothing planned yet**: a dashed inkSoft line on the baseline, 1.6 pt. An empty week in the past looks the same.
 - **The thread**, 3 pt under the cloth: ink stitches up to today (2.6 pt, dash 7, gap 5), then a needle 22 pt long with its point on today, then faint dots to the end. Card: 2 pt, 4.5 and 3.5, needle 14 pt.
-- **Events**: an eight-pointed star block in ink, 22 pt across (12 on the card), floating 7 pt above its week (3 on the card). Square centre with a canvas-colored hole. Past events are inkSoft. Two in one week share one star. Keep the whole star inside the edges.
+- **Events**: an eight-pointed star block in ink, 22 pt across (12 on the card), floating 7 pt above the tallest week it overlaps (3 on the card). Square centre with a canvas-colored hole. Past events are inkSoft. Two in one week share one star. Keep the whole star inside the edges.
 - **Stretch names**: Gabarito 15 under the thread, at the first week of the stretch, current one 800 in ink, the rest 600 in inkSoft. Leave out a name that doesn't fit. The week card always says it. At accessibility text sizes leave them all out.
 - **The chosen week** has a 3 pt ink outline.
 - **How many weeks.** From the earliest to the latest stretch, event or session. On the screen a week is never narrower than 14 pt, then the strip scrolls sideways and opens with this week a third of the way in. The card always fits every week. Past 60 weeks the card shows the 60 around today.
@@ -630,7 +630,7 @@ Screens: SetDistance, SetRepeats, CountUp, HowFar, each with a `Night` version. 
 - **The target is a label**: a 38 pt outlined tag, 1.7 pt in ink, radius 4, Gabarito 19, in the coach's words. It isn't a button and has no color of its own, so "zone 2" never looks like a zone chart. Limit 24 characters. Past 14 it goes on its own line under the number.
 - `load` that isn't a number ("Red band") takes the weight's place at Gabarito 24, with no plus and minus.
 - Hours show as "1:30:00" in timers, "1 h 30" in text.
-- Buttons: Missed, and Start instead of Done. "Already did it" at the bottom left opens HowFar with the plan filled in, for people whose watch did the work. A single-set exercise leaves out "Set 1 of 1".
+- Buttons: Missed, and Start instead of Done. "Already did it" at the bottom left opens HowFar with the plan filled in, for people whose watch did the work. Time-only sets have it too, with the time first and distance optional. It never disappears at any text size. A single-set exercise leaves out "Set 1 of 1".
 
 ### Counting up (CountUp)
 
@@ -678,5 +678,5 @@ Screens: FeltScale, FeltOptions, FeltStates.
 - The timer never waits. Skip rest, or rest ending, counts as skipping. A skipped question isn't asked again in that workout, and nothing says it was skipped.
 - The app never gives advice from the number. If the coach has something to say, it arrives as a normal message, straight away when the person reported pain.
 - **Unasked** (FeltStates): "Say how it felt" in the three dots on the set, rest and end screens. Pain, Effort, Energy, Other, then where, 0 to 10, a note, Save. Only the first is needed.
-- **Largest text**: the numbers become a grid, four to a row, 60 pt tall, ends written as a sentence. The countdown goes under the card and the screen scrolls, with Skip rest pinned at the bottom.
+- **Largest text**: the numbers become a grid, four to a row, 60 pt tall, ends written as a sentence. While the question is open the countdown sits in the top row, Gabarito 34, between the chevron and the three dots, without the cabin. The card scrolls, with Skip rest pinned at the bottom under a 24 pt fade.
 - VoiceOver: one adjustable item, "Left knee, 0 no pain, 10 worst it gets", and "Not answered" until it is.
