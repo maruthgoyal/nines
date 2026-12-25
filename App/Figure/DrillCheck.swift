@@ -255,6 +255,8 @@ struct DrillCheck {
     private func sole(_ s: Skeleton, _ f: Float) -> [V3] { [V3(0, -Body.ankle, -0.05), V3(0, -Body.ankle, 0.12), V3(0, -Body.ankle + 0.015, 0.18)].map { s[f > 0 ? .footL : .footR].point($0) } }
 
     private mutating func ground(_ p: Pose, _ s: Skeleton, _ when: String) {
+        // Water holds them up.
+        if movement.props.contains(where: { if case .water = $0 { true } else { false } }) { return }
         let feet = [Float(1), -1].map { f in sole(s, f).filter { rests($0, 0) || beside($0, 0, p, s) < Allowed.contact } }
         let hands = [p.handL.at, p.handR.at].filter { h in rests(h, 0.036) || beside(h, 0.036, p, s) < Allowed.contact || movement.props.contains { if case .overheadBar(let y, let z) = $0 { simd_length(V3(0, h.y - y, h.z - z)) < 0.05 } else { false } } }
         let knees = [s[.shinL].origin, s[.shinR].origin].filter { rests($0, 0.055) }, elbows = [s[.forearmL].origin, s[.forearmR].origin].filter { rests($0, 0.045) }

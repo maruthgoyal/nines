@@ -38,7 +38,7 @@ struct Drill: Codable, Equatable {
     /// A part of the body, a point in the room, or a point measured from a part.
     struct Place: Codable, Equatable { var on: String?, at: [Float]? }
     struct Gear: Codable, Equatable {
-        enum Kind: String, Codable, CaseIterable { case landmine, barbell, shortBar = "short_bar", barbellOnBack = "barbell_on_back", barbellOnHips = "barbell_on_hips", dumbbells, dumbbell, kettlebell, goblet, ball, pullUpBar = "pull_up_bar", cable, wall, box, bench, mat, chair, band, rod, disc, sphere, block }
+        enum Kind: String, Codable, CaseIterable { case landmine, barbell, shortBar = "short_bar", barbellOnBack = "barbell_on_back", barbellOnHips = "barbell_on_hips", dumbbells, dumbbell, kettlebell, goblet, ball, pullUpBar = "pull_up_bar", cable, wall, box, bench, mat, chair, band, rod, disc, sphere, block, ring, water }
         var type: Kind
         /// Which way a dumbbell's handle runs.
         var axis: [Float]?
@@ -145,7 +145,7 @@ extension Drill.Gear {
 
     /// What's missing or can't be read, in words the coach can act on.
     var problem: String? {
-        let least = [.band: 2, .rod: 2, .disc: 1, .sphere: 1, .block: 1][type] ?? 0
+        let least = [.band: 2, .rod: 2, .disc: 1, .sphere: 1, .block: 1, .ring: 1][type] ?? 0
         if spots.count != (path ?? []).count { return "A place in the \(type.rawValue)'s path needs on, a part of the body, or at, three numbers." }
         if spots.count < least || (least > 0 && type != .band && spots.count > least) { return "A \(type.rawValue) needs \(type == .band ? "at least 2" : "\(least)") place\(least == 1 ? "" : "s") in path." }
         if type == .band, spots.count > 8 { return "A band's path has 8 places at most." }
@@ -175,6 +175,8 @@ extension Drill.Gear {
         case .disc: spots.first.map { .disc(at: $0, axis: vec(axis, V3(1, 0, 0)), radius: thick(0.2, 1)) }
         case .sphere: spots.first.map { .sphere(at: $0, radius: thick(0.12, 0.5)) }
         case .block: spots.first.map { .block(at: $0, size: simd_clamp(vec(size, V3(0.3, 0.1, 0.3)), V3(repeating: 0.01), V3(repeating: 2.5)), turn: angle) }
+        case .ring: spots.first.map { .ring(at: $0, axis: vec(axis, V3(1, 0, 0)), radius: thick(0.3, 1)) }
+        case .water: .water(y: simd_clamp(vec(at, V3(0, 1, 0)).y, 0.1, 2))
         }
     }
 }
@@ -214,6 +216,8 @@ extension Drill {
             case .disc(let at, let axis, let radius): Gear(type: .disc, axis: a(axis, 1), path: [place(at)], radius: r(radius))
             case .sphere(let at, let radius): Gear(type: .sphere, path: [place(at)], radius: r(radius))
             case .block(let at, let size, let turn): Gear(type: .block, size: a(size, 1), path: [place(at)], turn: turn == 0 ? nil : r(turn))
+            case .ring(let at, let axis, let radius): Gear(type: .ring, axis: a(axis, 1), path: [place(at)], radius: r(radius))
+            case .water(let y): Gear(type: .water, at: [0, r(y), 0])
             case .incline, .footplate: nil
             }
         }

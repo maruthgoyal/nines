@@ -141,7 +141,19 @@ extension MovementLibrary {
 
     // MARK: With a band
 
+    /// A loop just above the knees, which the knees push out against on the way down.
+    private static func bandSquat(_ depth: Float) -> [(seconds: Float, pose: Pose)] {
+        func knees(_ p: Pose, _ out: Float) -> Pose { var p = held(p); p.footL.bend.x = out; p.footR.bend.x = -out; return p }
+        let up = knees(squatTop, 0.1), down = knees(.mix(squatTop, squatBottom, depth), 0.55)
+        return [(0.8, up), (1.7, down), (0.5, down), (1.1, up)]
+    }
     private static let bandMoves: [Movement] = [
+        Movement(id: "band-squat", name: "Band squat", aliases: ["Band squats", "Banded squat", "Banded squats", "Loop band squat", "Mini band squat", "Banded bodyweight squat", "Slow band squat"], primary: [.quads, .glutes], secondary: [.core],
+                 steps: ["Band just above your knees, feet a little wider than your hips.", "Sit down and back, pushing your knees out against the band.", "Stand up tall and keep the band tight."],
+                 props: [.band(Band(path: [.on(.leftKnee), .on(.rightKnee)], loop: true))], keys: bandSquat(1), view: 28),
+        Movement(id: "band-half-squat", name: "Half band squat", aliases: ["Band half squat", "Banded half squat", "Mini band half squat"], primary: [.quads, .glutes], secondary: [.core],
+                 steps: ["Band just above your knees, feet a little wider than your hips.", "Sit halfway down, pushing your knees out against the band.", "Stand up tall and keep the band tight."],
+                 props: [.band(Band(path: [.on(.leftKnee), .on(.rightKnee)], loop: true))], keys: bandSquat(0.55), view: 28),
         Movement(id: "band-pull-apart", name: "Band pull-apart", aliases: ["Band pull apart", "Band pull-aparts", "Resistance band pull-apart"], primary: [.upperBack], secondary: [.shoulders],
                  steps: ["Hold the band at chest height, arms long.", "Open your arms until it meets your chest.", "Come back slowly. Shoulders stay low."],
                  props: [.band(Band(path: [.on(.leftHand), .on(.rightHand)]))], keys: {

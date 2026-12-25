@@ -25,7 +25,7 @@ final class MovementCheckTests: XCTestCase {
     private static let straight: Set<String> = ["deadlift", "romanian-deadlift", "kettlebell-swing", "bulgarian-split-squat", "dead-bug", "bird-dog", "mountain-climber", "cat-cow", "childs-pose", "arm-circles", "standing-forward-fold", "jumping-jack", "band-pull-apart"]
     /// Arms that bend, and come out straight at one end.
     private static let reaches: Set<String> = ["freestyle-swim", "rowing-machine", "bodyweight-squat", "bench-press", "dumbbell-bench-press", "incline-dumbbell-press", "push-up", "overhead-press", "dumbbell-shoulder-press", "barbell-row", "pull-up", "lat-pulldown", "seated-cable-row", "one-arm-dumbbell-row", "biceps-curl", "triceps-pushdown", "band-chest-press", "band-biceps-curl", "seated-side-bend", "wall-push-up"]
-    private static let bent: Set<String> = ["running", "walking", "cycling", "back-squat", "goblet-squat", "reverse-lunge", "wall-sit", "calf-raise", "hip-thrust", "glute-bridge", "lateral-raise", "plank", "side-plank", "leg-raise", "crunch", "hip-flexor-stretch",
+    private static let bent: Set<String> = ["running", "walking", "cycling", "back-squat", "goblet-squat", "band-squat", "band-half-squat", "reverse-lunge", "wall-sit", "calf-raise", "hip-thrust", "glute-bridge", "lateral-raise", "plank", "side-plank", "leg-raise", "crunch", "hip-flexor-stretch",
                                             "sit-to-stand", "seated-march", "seated-knee-extension", "seated-heel-toe-raise", "seated-cat-cow", "seated-twist", "seated-hamstring-stretch", "seated-arm-raise", "seated-band-row", "band-external-rotation", "seated-band-hip-abduction", "seated-band-leg-press", "band-side-step", "supported-heel-raise", "supported-hip-abduction", "supported-hip-extension", "supported-knee-curl", "supported-mini-squat", "single-leg-stand", "tandem-stand", "wall-calf-stretch", "pendulum", "heel-slide", "straight-leg-raise", "clamshell"]
 
     func testArmsAreStraightWhereTheExerciseNeedsThem() {
@@ -127,7 +127,7 @@ final class MovementCheckTests: XCTestCase {
             "seated-band-leg-press": [.footR], "single-leg-stand": [.footR], "clamshell": [.footR, .shinR],
             "heel-slide": feet + [.pelvis, .spine, .chest, .neck, .head, .handL, .handR], "straight-leg-raise": [.pelvis, .spine, .chest, .neck, .head, .handL, .handR],
         ]
-        for id in ["back-squat", "goblet-squat", "bodyweight-squat", "wall-sit", "deadlift", "romanian-deadlift", "kettlebell-swing", "hip-thrust", "bench-press", "dumbbell-bench-press", "incline-dumbbell-press", "overhead-press", "dumbbell-shoulder-press", "lateral-raise", "barbell-row", "lat-pulldown", "biceps-curl", "triceps-pushdown", "arm-circles", "standing-forward-fold",
+        for id in ["back-squat", "goblet-squat", "band-squat", "band-half-squat", "bodyweight-squat", "wall-sit", "deadlift", "romanian-deadlift", "kettlebell-swing", "hip-thrust", "bench-press", "dumbbell-bench-press", "incline-dumbbell-press", "overhead-press", "dumbbell-shoulder-press", "lateral-raise", "barbell-row", "lat-pulldown", "biceps-curl", "triceps-pushdown", "arm-circles", "standing-forward-fold",
                    "sit-to-stand", "seated-heel-toe-raise", "seated-cat-cow", "seated-twist", "seated-side-bend", "seated-hamstring-stretch", "seated-arm-raise", "band-pull-apart", "band-chest-press", "band-biceps-curl", "band-external-rotation",
                    "seated-band-hip-abduction", "supported-heel-raise", "supported-mini-squat", "tandem-stand", "wall-push-up", "wall-calf-stretch", "pendulum"] { out[id] = feet }
         return out
@@ -210,6 +210,34 @@ final class MovementCheckTests: XCTestCase {
             let p = m.pose(at: 0), s = p.solve()
             if p.handL.aim != nil, p.handL.at.y < 0.05 { XCTAssertLessThan(simd_distance(FigureScene.lineEnd(s, .forearmL, .handL), s[.handL].origin), 0.005, m.id) }
         }
+    }
+
+    /// A band that hangs loose or never gets longer teaches nothing.
+    func testEveryBandIsDrawnAndGetsLonger() {
+        let named = MovementLibrary.all.filter { $0.id.contains("band") }
+        XCTAssertGreaterThan(named.count, 9)
+        for m in named {
+            let bands = m.props.compactMap { if case .band(let b) = $0 { b } else { nil } }
+            XCTAssertFalse(bands.isEmpty, "\(m.id) has no band")
+            for b in bands {
+                let long = stride(from: 0.0, to: 1, by: 0.05).map { t -> Float in
+                    let p = m.pose(at: t * Double(m.duration)), r = b.run(p, p.solve())
+                    return zip(r.points, r.points.dropFirst()).map { simd_distance($0, $1) }.reduce(0, +)
+                }
+                XCTAssertGreaterThan(long.max()!, long.min()! * 1.15, "\(m.id): the band doesn't stretch")
+            }
+        }
+    }
+    /// "Land under your hips, not out in front."
+    func testARunnerLandsUnderTheHips() {
+        let m = MovementLibrary.movement("running")!
+        var was = m.pose(at: 0).footL.at.y, landed = 0
+        for i in 1...200 {
+            let p = m.pose(at: Double(i) / 200 * Double(m.duration)), y = p.footL.at.y
+            if was > 0.1, y <= 0.1 { landed += 1; XCTAssertLessThan(p.footL.at.z - p.pelvis.z, 0.12, "It lands out in front") }
+            was = y
+        }
+        XCTAssertEqual(landed, 1)
     }
 
     func testStraightArmsInTheStepsAreStraightInTheFigure() throws {
