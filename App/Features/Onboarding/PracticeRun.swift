@@ -75,7 +75,7 @@ struct PracticeRun: View {
                 }
                 .padding(.bottom, Space.m)
             }
-            .scrollBounceBehavior(.basedOnSize)
+            .scrollBounceBehavior(.basedOnSize).fades()
             // At the largest sizes the thing to tap may be further down.
             .task(id: at) { try? await Task.sleep(for: .seconds(0.4)); if type.isAccessibilitySize { withAnimation(.standard) { scroll.scrollTo(step == .keep ? keep : step == .cant ? cant ?? "" : step == .cooked ? "cooked" : "top", anchor: .center) } } }
             }

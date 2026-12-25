@@ -163,14 +163,15 @@ extension MovementLibrary {
         Movement(id: "seated-band-row", name: "Seated band row", aliases: ["Chair band row", "Band row", "Resistance band row"], primary: [.upperBack, .lats], secondary: [.biceps],
                  steps: ["Loop the band under both feet and sit tall.", "Pull your elbows back past your ribs.", "Squeeze your shoulder blades, then let go slowly."],
                  props: [chair, .band(Band(path: [.on(.leftHand), .on(.leftFoot), .on(.rightFoot), .on(.rightHand)]))], keys: {
-                     func at(_ y: Float, _ z: Float, _ lean: Float) -> Pose {
+                     /// Without a place for the hands, the arms are long and reach for the feet.
+                     func at(_ hand: (y: Float, z: Float)?, _ lean: Float) -> Pose {
                          seated { p in
                              p.pitch = lean
                              p.feet { s in Limb(at: V3(0.1 * s, 0.1, 0.68), bend: V3(0.03 * s, 1, 0.5), pitch: -28) }
-                             p.hands { p, s in Limb(at: V3(0.2 * s, y, z), bend: V3(0.4 * s, -0.4, -1)) }
+                             p.hands { p, s in Limb(at: hand.map { V3(0.2 * s, $0.y, $0.z) } ?? p.long(s, V3(0, -0.42, 1)), bend: V3(0.4 * s, -0.4, -1)) }
                          }
                      }
-                     return [(0.4, at(0.72, 0.5, 5)), (1.1, at(0.73, 0.14, -2)), (0.5, at(0.73, 0.14, -2)), (1.5, at(0.72, 0.5, 5))]
+                     return [(0.4, at(nil, 5)), (1.1, at((0.73, 0.14), -2)), (0.5, at((0.73, 0.14), -2)), (1.5, at(nil, 5))]
                  }(), view: 72),
         Movement(id: "band-chest-press", name: "Seated band chest press", aliases: ["Band chest press", "Resistance band chest press", "Chair band chest press"], primary: [.chest, .triceps], secondary: [.shoulders],
                  steps: ["Band flat across your back, under your arms.", "Press both hands forward at chest height.", "Bring them back slowly, elbows a little low."],
@@ -206,15 +207,16 @@ extension MovementLibrary {
                  }(), view: 18),
         Movement(id: "seated-band-leg-press", name: "Seated band leg press", aliases: ["Band leg press", "Chair band leg press"], primary: [.quads, .glutes], secondary: [.calves],
                  steps: ["Band under one foot, an end in each hand.", "Press that foot away until your leg is long.", "Bend the knee again slowly. Then switch."],
-                 props: [chair, .band(Band(path: [.on(.leftHand), .on(.leftFoot), .on(.rightHand)]))], keys: {
+                 props: [chair, .band(Band(path: [.on(.leftHand), .on(.rightFoot), .on(.rightHand)]))], keys: {
+                     // The right leg works: it's the one that faces you.
                      func at(_ ankle: V3, _ pitch: Float) -> Pose {
                          seated { p in
-                             p.footL = Limb(at: ankle, bend: V3(0.05, 1, 0.3), pitch: pitch)
+                             p.footR = Limb(at: ankle, bend: V3(-0.05, 1, 0.3), pitch: pitch)
                              p.hands { p, s in Limb(at: V3(0.2 * s, 0.76, 0.13), bend: V3(0.7 * s, -0.4, -1)) }
                          }
                      }
-                     return [(0.4, at(V3(0.11, 0.42, 0.42), -40)), (1.2, at(V3(0.10, 0.40, 0.80), -62)), (0.5, at(V3(0.10, 0.40, 0.80), -62)), (1.5, at(V3(0.11, 0.42, 0.42), -40))]
-                 }(), view: 72),
+                     return [(0.4, at(V3(-0.11, 0.42, 0.42), -40)), (1.2, at(V3(-0.10, 0.40, 0.80), -62)), (0.5, at(V3(-0.10, 0.40, 0.80), -62)), (1.5, at(V3(-0.11, 0.42, 0.42), -40))]
+                 }(), view: -72),
         Movement(id: "band-side-step", name: "Band side step", aliases: ["Lateral band walk", "Band lateral walk", "Banded side step", "Banded lateral walk", "Monster walk"], primary: [.glutes], secondary: [.quads],
                  steps: ["Band above your knees, knees soft.", "Step to the side and keep the band tight.", "Follow with the other foot. Then go back."],
                  props: [.band(Band(path: [.on(.leftKnee), .on(.rightKnee)], loop: true))], keys: {

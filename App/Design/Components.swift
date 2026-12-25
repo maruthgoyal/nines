@@ -42,16 +42,29 @@ struct AdmitButton: ButtonStyle {
 }
 
 extension View {
-    /// Behind the buttons that stay at the bottom of a page. What scrolls under them fades out just above, so nothing is cut in half.
-    func pinned() -> some View {
-        background {
-            Color.canvas.ignoresSafeArea(edges: .bottom)
-                .overlay(alignment: .top) { LinearGradient(colors: [.canvas.opacity(0), .canvas], startPoint: .top, endPoint: .bottom).frame(height: 24).offset(y: -24) }
-                .allowsHitTesting(false)
-        }
-    }
+    /// Behind the buttons that stay at the bottom of a page. What scrolls there needs `fades()`.
+    func pinned() -> some View { background { Color.canvas.ignoresSafeArea(edges: .bottom).allowsHitTesting(false) } }
+    /// On the scroll view above pinned buttons, before its safe area inset. The last lines fade out while there's more below, so nothing is cut in half.
+    func fades(_ on: Bool = true) -> some View { modifier(FadesBelow(on: on)) }
     /// Every page: ink on canvas, so nothing falls back to pure black or white.
     func onCanvas() -> some View { foregroundStyle(Color.ink).background(Color.canvas.ignoresSafeArea()) }
+}
+
+struct FadesBelow: ViewModifier {
+    let on: Bool
+    @State private var more = false
+
+    /// How far down the content is still to come, past a rounding error.
+    static func isMore(content: CGFloat, offset: CGFloat, height: CGFloat, inset: CGFloat) -> Bool { content - (offset + height - inset) > 1 }
+
+    func body(content: Content) -> some View {
+        content
+            .onScrollGeometryChange(for: Bool.self) { Self.isMore(content: $0.contentSize.height, offset: $0.contentOffset.y, height: $0.containerSize.height, inset: $0.contentInsets.bottom) } action: { more = $1 }
+            .overlay(alignment: .bottom) {
+                LinearGradient(colors: [.canvas.opacity(0), .canvas], startPoint: .top, endPoint: .bottom).frame(height: 24)
+                    .opacity(on && more ? 1 : 0).animation(.quick, value: more).allowsHitTesting(false).accessibilityHidden(true)
+            }
+    }
 }
 
 private extension View {

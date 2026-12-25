@@ -27,7 +27,7 @@ struct MealsScreen: View {
         .onCanvas().toolbarVisibility(.hidden, for: .navigationBar)
         .sheet(item: $changing) { m in if let p = plan { MealSwap(planID: p.id, mealID: m.id).environment(app) } }
         .fullScreenCover(item: $cooking) { PrepScreen(prepID: $0.id).environment(app) }
-        .safeAreaInset(edge: .bottom) {
+        .fades(plan?.state == .suggested).safeAreaInset(edge: .bottom) {
             if let p = plan, p.state == .suggested {
                 Button("Use it") { do { try app.store.useMeals(p.id); Haptics.success(); if inSheet { app.sheet = nil } } catch { problem = error.localizedDescription } }
                     .buttonStyle(.primary).padding(.horizontal, Space.page).padding(.vertical, Space.s)
@@ -432,7 +432,7 @@ struct RecipeScreen: View {
             .padding(.top, Space.s).padding(.bottom, Space.xl)
         }
         .onCanvas().toolbarVisibility(.hidden, for: .navigationBar)
-        .safeAreaInset(edge: .bottom) {
+        .fades(p.state == .active).safeAreaInset(edge: .bottom) {
             if p.state == .active {
                 VStack(spacing: Space.s) {
                     if let problem { Text(problem).font(.ui(.footnote)).foregroundStyle(.inkSoft) }
@@ -576,7 +576,7 @@ struct MealSwap: View {
         .confirmationDialog("Move it to", isPresented: $moving, titleVisibility: .visible) {
             ForEach((0..<7).map(Day.today.adding).filter { $0 != m.day }, id: \.self) { d in Button(d.date.formatted(.dateTime.weekday(.wide))) { attempt { try app.store.moveMeal(m.id, to: d) } } }
         }
-        .safeAreaInset(edge: .bottom) {
+        .fades().safeAreaInset(edge: .bottom) {
             HStack(spacing: 0) {
                 TextField("Or say what you fancy", text: $fancy).padding(.leading, Space.l).frame(minHeight: 52).onSubmit(say)
                 Button(action: say) { Image(systemName: "arrow.up").font(.icon(17, .bold)).foregroundStyle(.canvas).frame(width: 44, height: 44).background(Color.ink, in: .circle) }.buttonStyle(.plain).padding(Space.xs).accessibilityLabel("Send").disabled(fancy.isEmpty).opacity(fancy.isEmpty ? 0.35 : 1)

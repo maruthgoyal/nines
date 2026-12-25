@@ -128,13 +128,12 @@ struct HowFarView: View {
     @State private var touched = false
     @State private var selection: TextSelection?
     @FocusState private var typing: Bool
+    @Environment(\.dynamicTypeSize) private var type
+
+    private var big: Bool { type >= .accessibility1 }
 
     private var cloth: Cloth { session.cloths[step.exercise.id] ?? .teal }
-    private var unit: DistanceUnit {
-        if let u = step.set.distanceUnit { return u }
-        if let m = step.set.meters { return m >= 1000 ? .km : .m }
-        return ["swimming", "rowing"].contains { Sport.same($0, step.exercise.sport ?? "") } ? .m : app.store.profile.distance
-    }
+    private var unit: DistanceUnit { app.store.unit(of: step, in: session) }
     private var jump: Double { switch unit { case .km, .mi: (hasDistance ? 0.1 : 1) * unit.meters; case .m: 50; case .yd: 25 * unit.meters } }
     private var hasDistance: Bool { step.set.meters != nil }
     /// Only a time was planned. Their watch often knows the distance too, so there's room for it, but nobody has to fill it in.
@@ -172,18 +171,20 @@ struct HowFarView: View {
                 Text(hasDistance ? "How far did you go?" : "How long was it?").display(28).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader)
                 if !hasDistance { time }
                 if hasDistance || mayAdd {
-                    if mayAdd { Text("How far?").display(28).frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader) }
-                    VStack(spacing: Space.xs) {
-                        HStack(spacing: Space.m) {
-                            nudge("minus", "Less", -jump)
-                            TextField("", text: $typed, selection: $selection, prompt: Text("0").foregroundStyle(.inkSoft.opacity(0.6))).display(84, .black).monospacedDigit().multilineTextAlignment(.center).keyboardType(.decimalPad).focused($typing).minimumScaleFactor(0.4)
-                                .accessibilityLabel("Distance in \(unit.rawValue)").accessibilityIdentifier("how-far")
-                                // Typing replaces the number, wherever they tapped it.
-                                .onChange(of: typing) { _, now in if now, !typed.isEmpty { selection = .init(range: typed.startIndex..<typed.endIndex) } }
-                                .onChange(of: typed) { _, t in if typing { meters = Self.number(t) * unit.meters; touched = true; source = nil } }
-                            nudge("plus", "More", jump)
+                    VStack(spacing: big ? Space.xs : Space.xl) {
+                        if mayAdd { Text("How far?").display(28).frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader) }
+                        VStack(spacing: Space.xs) {
+                            HStack(spacing: Space.m) {
+                                nudge("minus", "Less", -jump)
+                                TextField("", text: $typed, selection: $selection, prompt: Text("0").foregroundStyle(.inkSoft.opacity(0.6))).display(big ? 56 : 84, .black).monospacedDigit().multilineTextAlignment(.center).keyboardType(.decimalPad).focused($typing).minimumScaleFactor(0.4)
+                                    .accessibilityLabel("Distance in \(unit.rawValue)").accessibilityIdentifier("how-far")
+                                    // Typing replaces the number, wherever they tapped it.
+                                    .onChange(of: typing) { _, now in if now, !typed.isEmpty { selection = .init(range: typed.startIndex..<typed.endIndex) } }
+                                    .onChange(of: typed) { _, t in if typing { meters = Self.number(t) * unit.meters; touched = true; source = nil } }
+                                nudge("plus", "More", jump)
+                            }
+                            Text(source.map { "\(unit.rawValue), from \($0)" } ?? (mayAdd && meters <= 0 ? "\(unit.rawValue), if you know it" : "\(unit.rawValue), tap to type")).font(.ui(.subheadline)).foregroundStyle(.inkSoft)
                         }
-                        Text(source.map { "\(unit.rawValue), from \($0)" } ?? (mayAdd && meters <= 0 ? "\(unit.rawValue), if you know it" : "\(unit.rawValue), tap to type")).font(.ui(.subheadline)).foregroundStyle(.inkSoft)
                     }
                     if let m = step.set.meters {
                         FlowLayout {
@@ -198,7 +199,7 @@ struct HowFarView: View {
             .padding(.horizontal, Space.page).padding(.vertical, Space.xl)
         }
         .scrollBounceBehavior(.basedOnSize).scrollDismissesKeyboard(.interactively)
-        .safeAreaInset(edge: .bottom) {
+        .fades().safeAreaInset(edge: .bottom) {
             Button("Save") { save(meters > 0 ? meters : nil) }.buttonStyle(.cloth(cloth)).disabled(hasDistance ? meters <= 0 : seconds <= 0).padding(.horizontal, Space.page).padding(.vertical, Space.s).pinned().accessibilityIdentifier("save-effort")
         }
         .foregroundStyle(Color.ink)
@@ -210,7 +211,7 @@ struct HowFarView: View {
                 VStack(spacing: Space.m) {
                     Button { typing = false; withAnimation(.quick) { editsTime.toggle() } } label: { LabelRow("Time") { Text(seconds > 0 ? Fmt.clock(seconds) : "Add it").display(19, .bold).monospacedDigit() }.contentShape(.rect) }.buttonStyle(.plain).frame(minHeight: 32).accessibilityIdentifier("effort-time")
                     if editsTime { TimeWheels(seconds: $seconds).onChange(of: seconds) { touched = true } }
-                    if let p = Pace.text(step.exercise.sport, meters: meters, seconds: Double(seconds), home: app.store.profile.distance, unit: unit) {
+                    if let p = Pace.text(step.exercise.sport, meters: meters, seconds: Double(seconds), home: app.store.home(for: step.exercise.sport, in: session), unit: unit) {
                         Divider()
                         LabelRow(Sport.same(step.exercise.sport ?? "", "cycling") ? "Speed" : "Pace") { Text(p).display(19, .bold).monospacedDigit().foregroundStyle(.inkSoft) }.accessibilityElement(children: .combine)
                     }

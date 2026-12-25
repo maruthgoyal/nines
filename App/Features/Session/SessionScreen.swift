@@ -57,7 +57,7 @@ struct SessionScreen: View {
         .confirmationDialog("End this workout?", isPresented: $confirmEnd, titleVisibility: .visible) {
             Button("Finish and log it") { finish() }
             Button("Discard it", role: .destructive) { app.store.discardSession(); app.showSession = false }
-        } message: { Text("\(s.doneCount) of \(s.totalCount) sets done.") }
+        } message: { Text(s.totalCount == 1 && s.doneCount == 1 ? "All done." : "\(s.doneCount) of \(s.totalCount) sets done.") }
     }
 
     private func minimise() { app.showSession = false }
@@ -113,7 +113,13 @@ struct CabinTile: View {
 }
 
 extension Session {
-    var spoken: String { "\(doneCount) of \(totalCount) sets done" + (missedCount > 0 ? ", \(missedCount) missed" : "") }
+    var spoken: String {
+        // One run or ride isn't "1 of 1 sets".
+        if totalCount == 1, doneCount == 1 { return "all done" }
+        return "\(doneCount) of \(totalCount) sets done" + (missedCount > 0 ? ", \(missedCount) missed" : "")
+    }
+    /// The same, for what's sewn into the block.
+    var pieces: String { totalCount == 1 && doneCount == 1 ? "One piece" : "\(doneCount) of \(totalCount) pieces" }
     var minutes: Int { max(1, Int((endedAt ?? .now).timeIntervalSince(startedAt) / 60)) }
 }
 
@@ -482,7 +488,7 @@ private struct RestView<MenuButton: View>: View {
     private var next: Session.Step? { session.current }
     private var scrolls: Bool { big && (!questions.isEmpty || last != nil || versions) }
     private var versions: Bool { next.map { VersionRow.isNeeded($0.exercise) } == true }
-    private func scrolling(@ViewBuilder _ content: () -> some View) -> some View { ScrollView { VStack(spacing: 0) { content() }.padding(.bottom, Space.xl) } }
+    private func scrolling(@ViewBuilder _ content: () -> some View) -> some View { ScrollView { VStack(spacing: 0) { content() }.padding(.bottom, Space.xl) }.fades() }
     /// The repeat they just did, with its real time.
     private var last: String? {
         guard let s = session.step(timer.setID), s.countsUp, s.set.status == .done, let t = s.set.actualSeconds else { return nil }
@@ -602,7 +608,7 @@ private struct AllDone<MenuButton: View>: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack { Minimise(run: minimise); Spacer(); menu }.padding(.horizontal, Space.s)
-            if big { ScrollView { middle.padding(.top, Space.m).padding(.bottom, Space.xl) }.scrollBounceBehavior(.basedOnSize) } else { middle.padding(.vertical, Space.m); Spacer(minLength: 0) }
+            if big { ScrollView { middle.padding(.top, Space.m).padding(.bottom, Space.xl) }.scrollBounceBehavior(.basedOnSize).fades() } else { middle.padding(.vertical, Space.m); Spacer(minLength: 0) }
             HStack(spacing: Space.m) {
                 Button("Undo") { try? app.store.updateSession { $0.undo() }; Haptics.soft() }.buttonStyle(.quiet).containerRelativeFrame(.horizontal) { w, _ in w * 0.29 }.accessibilityIdentifier("undo-last")
                 Button("Finish", action: finish).buttonStyle(.primary).accessibilityIdentifier("finish-workout")
@@ -642,7 +648,7 @@ private struct SessionSummary: View {
     /// What's in the block, including what was missed and where it went.
     private var story: String {
         let missed = session.steps.filter { $0.set.status == .missed }, names = Set(missed.map(\.exercise.name)), left = session.totalCount - session.doneCount - session.missedCount
-        var out = "\(session.doneCount) of \(session.totalCount) pieces, \(session.minutes) minute\(session.minutes == 1 ? "" : "s")."
+        var out = "\(session.pieces), \(session.minutes) minute\(session.minutes == 1 ? "" : "s")."
         if missed.count == 1 { out += " The \(names.first!.lowercased()) you missed is in there too, stitched in plain cloth." }
         else if missed.count > 1 { out += " The \(missed.count) you missed are in there too, stitched in plain cloth." }
         if left > 0 { out += " \(left) you didn't get to \(left == 1 ? "is" : "are") left open." }
@@ -676,7 +682,7 @@ private struct SessionSummary: View {
         }
         .animation(.standard, value: texts.count)
         .task {
-            let r = ImageRenderer(content: SharePicture(cabin: session.cabin, title: session.title.label(), story: "\(session.doneCount) of \(session.totalCount) pieces"))
+            let r = ImageRenderer(content: SharePicture(cabin: session.cabin, title: session.title.label(), story: session.pieces))
             r.scale = 3
             picture = r.uiImage.map(Image.init(uiImage:))
         }

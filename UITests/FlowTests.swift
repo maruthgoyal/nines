@@ -829,7 +829,7 @@ final class FlowTests: XCTestCase {
         see(button("groceries")); snap("meals-week")
     }
 
-    private var largeText: Bool { UIScreen.main.traitCollection.preferredContentSizeCategory.isAccessibilityCategory }
+    private var largeText: Bool { UIApplication.shared.preferredContentSizeCategory.isAccessibilityCategory }
     /// In the top half at ordinary text sizes. Cards grow with larger text, but all of it still has to be clear of the tab bar.
     private func seenWithoutScrolling(_ e: XCUIElement, line: UInt = #line) {
         let end = largeText ? button("tab-plan").frame.minY : app.windows.firstMatch.frame.height * 0.45
@@ -1176,7 +1176,7 @@ final class FlowTests: XCTestCase {
             button("already-did-it").tap()
             XCTAssertTrue(see(text("How long was it?")).frame.minY < see(app.textFields["how-far"].firstMatch).frame.minY, "The time comes first"); snap("time-late\(size.isEmpty ? "" : "-largest")")
             onScreen(button("save-effort")); XCTAssertTrue(button("save-effort").isEnabled, "Nobody has to know how far it was")
-            button("save-effort").tap(); see(button("finish-workout")); wait(app.descendants(matching: .any)["Your block"].firstMatch, value: "1 of 1")
+            button("save-effort").tap(); see(button("finish-workout")); wait(app.descendants(matching: .any)["Your block"].firstMatch, value: "all done")
         }
     }
 

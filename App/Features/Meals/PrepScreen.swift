@@ -89,7 +89,7 @@ struct PrepScreen: View {
                     }
                     .background(alignment: .top) { after.fixedSize(horizontal: false, vertical: true).hidden().accessibilityHidden(true).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { line = $0 } }
                 }
-                .scrollBounceBehavior(.basedOnSize)
+                .scrollBounceBehavior(.basedOnSize).fades()
             }
             VStack(spacing: Space.m) {
                 actions(s, step, bell, cloth)

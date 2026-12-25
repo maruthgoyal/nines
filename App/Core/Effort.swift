@@ -142,7 +142,7 @@ extension Store {
             let r = PlannedSession.credit(s.fraction(meters: meters, seconds: seconds))
             guard r.status != .missed, meters ?? 1 > 0 || seconds > 0 else { return nil }
             let from = mine.reduce(into: [String]()) { if !$0.contains($1.source) { $0.append($1.source) } }.joined(separator: " and ")
-            let amount = meters.flatMap { $0 > 0 ? Fmt.distance(($0 / 10).rounded() * 10, s.distanceUnit ?? .fitting($0, home: profile.distance)) + " in " + Fmt.clock(seconds) : nil } ?? Fmt.duration(max(60, seconds / 60 * 60))
+            let amount = meters.flatMap { $0 > 0 ? Fmt.distance(($0 / 10).rounded() * 10, s.distanceUnit ?? .fitting($0, home: home(for: s.sport))) + " in " + Fmt.clock(seconds) : nil } ?? Fmt.duration(max(60, seconds / 60 * 60))
             let note = "\(amount), \(from)"
             if let old = entry(s.promiseID, on: day), old.status == r.status, old.note == note { return nil }
             log(s.promiseID, on: day, r.status, fraction: r.fraction, note: note, source: "health", seconds: seconds, meters: meters)

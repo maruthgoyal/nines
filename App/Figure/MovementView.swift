@@ -58,7 +58,7 @@ struct MovementView: View {
         // `-at 0.5` or `-at hardest`: held at one moment, for pictures.
         .onAppear { if let s = UserDefaults.standard.string(forKey: "at") { held = Double(s) ?? movement.hardest * (s == "middle" ? 0.5 : 1) } }
         #endif
-        .safeAreaInset(edge: .bottom) {
+        .fades().safeAreaInset(edge: .bottom) {
             Button { app.sheet = .formCheck(exercise: movement.name) } label: { Label("Check my form", systemImage: "camera") }
                 .buttonStyle(.cloth(cloth)).padding(.horizontal, Space.page).padding(.vertical, Space.s).pinned()
         }
