@@ -22,6 +22,7 @@ type Config struct {
 	PublicURL   string
 	DatabaseURL string
 	MasterKeys  []MasterKey // the first encrypts, all decrypt
+	AdminHeader string      // set by the login in front of the admin page: who it is
 	IPHeader    string      // set by the host's proxy; empty means the connection's own address
 	// Cloud Run stops the machine between requests, so nothing runs in the background and metrics can't be collected.
 	Serverless bool
@@ -58,6 +59,8 @@ type ClaudeConfig struct {
 	Models        []string
 	TrialMicros   int64
 	MonthlyMicros int64
+	// What all free trials together may cost in a day. Zero stops them.
+	TrialDayMicros int64
 }
 
 type env struct {
@@ -126,6 +129,7 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		PublicURL:    strings.TrimRight(e.must("PUBLIC_URL"), "/"),
 		DatabaseURL:  e.must("DATABASE_URL"),
 		IPHeader:     e.str("CLIENT_IP_HEADER", ""),
+		AdminHeader:  e.str("ADMIN_USER_HEADER", "X-Goog-Authenticated-User-Email"),
 		Serverless:   e.str("K_SERVICE", "") != "",
 		BundleID:     e.str("APPLE_BUNDLE_ID", "com.maruthgoyal.nines"),
 		SupportEmail: e.must("SUPPORT_EMAIL"),
@@ -147,11 +151,12 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 			StoreTestURL: "https://api.storekit-sandbox.itunes.apple.com",
 		},
 		Claude: ClaudeConfig{
-			Key:           e.must("ANTHROPIC_API_KEY"),
-			BaseURL:       e.str("ANTHROPIC_BASE_URL", "https://api.anthropic.com"),
-			Models:        strings.Split(e.str("CLAUDE_MODELS", "claude-opus-5-6"), ","),
-			TrialMicros:   e.dollars("TRIAL_BUDGET_USD", "2"),
-			MonthlyMicros: e.dollars("MONTHLY_BUDGET_USD", "12"),
+			Key:            e.must("ANTHROPIC_API_KEY"),
+			BaseURL:        e.str("ANTHROPIC_BASE_URL", "https://api.anthropic.com"),
+			Models:         strings.Split(e.str("CLAUDE_MODELS", "claude-opus-5-6"), ","),
+			TrialMicros:    e.dollars("TRIAL_BUDGET_USD", "2"),
+			MonthlyMicros:  e.dollars("MONTHLY_BUDGET_USD", "12"),
+			TrialDayMicros: e.dollars("TRIAL_DAILY_USD", "50"),
 		},
 	}
 	for _, part := range strings.Split(e.must("MASTER_KEYS"), ",") {

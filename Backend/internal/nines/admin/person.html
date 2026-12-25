@@ -1,0 +1,29 @@
+{{define "person"}}{{template "head"}}
+<h1>{{or .Email "No email address"}}</h1>
+<p class="soft">Joined {{day .Joined}}. Last seen {{day .LastSeen}}.</p>
+{{if .BannedAt}}<div class="card"><span class="stop">Closed {{day .BannedAt}}</span><br>{{.BanReason}}</div>{{end}}
+{{if .Why}}<div class="card"><b>Worth a look</b><ul>{{range .Why}}<li>{{.}}: {{.N}}</li>{{end}}</ul></div>{{end}}
+<div class="actions">
+{{if .BannedAt}}<form method="post"><button class="main" name="do" value="unban">Open the account again</button></form>
+{{else}}<form method="post" class="wide"><input name="why" required maxlength="1000" aria-label="Why close it" placeholder="Why? Only you see it"><button class="danger" name="do" value="ban">Close account</button></form>
+{{if .Why}}<form method="post"><button name="do" value="fine">Looks fine</button></form>{{end}}{{end}}
+{{if .Phones}}<form method="post"><button name="do" value="signout">Sign out everywhere</button></form>{{end}}
+</div>
+<p class="soft">Closing stops the coach and the backup at once. They can still sign in, take their data and delete the account. Apple keeps charging for a plan until they cancel it, and the app tells them so.</p>
+<h2>Plan and use</h2>
+<ul class="numbers">
+<li><b>{{if eq .Plan.Source "trial"}}Free trial{{else}}Paid{{end}}</b><span>{{with .Plan.ValidUntil}}{{if $.Plan.Renews}}Renews{{else}}Ends{{end}} {{day .}}{{else}}No plan{{end}}</span></li>
+<li><b>{{usd .Trial}}</b><span>Of the free trial used</span></li>
+<li><b>{{printf "%.0f" .UsedPercent}}%</b><span>Of the limit used</span></li>
+</ul>
+{{if .Plans}}{{range .Plans}}<div class="card">{{.Product}}{{if .Sandbox}} (test){{end}}<br>{{.Status}} until {{day .Until}}{{if .Renews}}, renews{{end}}<br><span class="soft">Apple's ID: <code>{{.ID}}</code></span></div>{{end}}{{end}}
+<h2>Coaching by day</h2>
+{{if .Days}}<table><tr><th>Day</th><th class="n">Requests</th><th class="n">Cost</th></tr>{{range .Days}}<tr><td>{{day .Day}}</td><td class="n">{{.Requests}}</td><td class="n">{{usd .Cost}}</td></tr>{{end}}</table>{{else}}<p class="soft">None in the last 90 days.</p>{{end}}
+<h2>Odd things in the last year</h2>
+{{if .Signals}}<table>{{range .Signals}}<tr><td>{{.}}</td><td class="n">{{.N}}</td></tr>{{end}}</table>{{else}}<p class="soft">None.</p>{{end}}
+{{if .SameNetwork}}<h2>Other new accounts from the same network</h2><p class="soft">Could be one person, or a family, an office or a phone company.</p>{{range .SameNetwork}}<div class="card">{{template "name" .}}</div>{{end}}{{end}}
+<h2>Phones signed in</h2>
+{{if .Phones}}<table><tr><th>Phone</th><th>Since</th><th>Last used</th></tr>{{range .Phones}}<tr><td>{{or .Device "Unknown"}}</td><td>{{day .Since}}</td><td>{{day .LastOn}}</td></tr>{{end}}</table>{{else}}<p class="soft">None.</p>{{end}}
+<h2>What was done here</h2>
+{{template "log" .Log}}
+<h2>IDs</h2><p>Account: <code>{{.ID}}</code><br>At Anthropic: <code>{{.AnthropicID}}</code></p>{{template "foot"}}{{end}}

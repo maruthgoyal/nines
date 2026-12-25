@@ -40,6 +40,9 @@ func (s *Server) Work(ctx context.Context) {
 			}
 		case <-house.C:
 			s.housekeeping(ctx)
+			if err := s.flag(ctx); err != nil && ctx.Err() == nil {
+				s.log.Error("flag", "error", err.Error())
+			}
 		}
 	}
 }
@@ -79,6 +82,9 @@ func (s *Server) Chores(ctx context.Context) error {
 	s.log.Info("chores done", "subscribers", subscribers, "claude_usd_this_month", cost, "jobs_waiting", waiting)
 	if oldest > 86400 {
 		s.log.Error("Apple hasn't been told about a deleted account for a day. See last_error in the jobs table.")
+	}
+	if err := s.flag(ctx); err != nil {
+		return err
 	}
 	rows, err := s.db.Query(ctx, `select app_version from crash_reports where created_at > now() - interval '1 day' group by 1 having count(*) > 20`)
 	if err != nil {
@@ -145,6 +151,10 @@ func (s *Server) housekeeping(ctx context.Context) {
 		`delete from used_nonces where expires_at < now()`,
 		`delete from usage_holds where expires_at < now()`,
 		`delete from spent_trials where expires_at < now()`,
+		`update users set network = null where network is not null and created_at < now() - interval '30 days'`,
+		`delete from usage_days where day < now() - interval '90 days'`,
+		`delete from trial_days where day < now() - interval '90 days'`,
+		`delete from signals where day < now() - interval '1 year'`,
 		`delete from crash_reports where created_at < now() - interval '90 days'`,
 	} {
 		if _, err := s.db.Exec(ctx, q); err != nil && ctx.Err() == nil {

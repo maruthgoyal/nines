@@ -94,9 +94,10 @@ func (s *Server) finishSignIn(w http.ResponseWriter, r *http.Request, sub, email
 			if err := tx.QueryRow(ctx, `select gen_random_uuid()`).Scan(&uid); err != nil {
 				return err
 			}
-			_, err = tx.Exec(ctx, `insert into users (id, apple_sub, email, data_key, trial_micros) values ($1, $2, nullif($3, ''), $4,
-				coalesce((select micros from spent_trials where sub_hash = $5 and expires_at > now()), 0))`,
-				uid, sub, email, s.cfg.wrap(randomBytes(32), "data:"+uid), s.cfg.keyed("trial", sub))
+			_, err = tx.Exec(ctx, `with was as (delete from spent_trials where sub_hash = $5 returning micros, banned_at, expires_at), before as (select * from was where expires_at > now())
+				insert into users (id, apple_sub, email, data_key, network, trial_micros, banned_at, ban_reason) values ($1, $2, nullif($3, ''), $4, $6,
+				coalesce((select micros from before), 0), (select banned_at from before), (select 'Closed earlier, then deleted and made again' from before where banned_at is not null))`,
+				uid, sub, email, s.cfg.wrap(randomBytes(32), "data:"+uid), s.cfg.keyed("trial", sub), s.network(s.ip(r)))
 		}
 		if err != nil {
 			return err
@@ -298,7 +299,8 @@ func (s *Server) erase(ctx context.Context, uid string) error {
 		var sub *string
 		var sealed []byte
 		var trial int64
-		err := tx.QueryRow(ctx, `select apple_sub, apple_refresh_token, trial_micros from users where id = $1 for update`, uid).Scan(&sub, &sealed, &trial)
+		var banned *time.Time
+		err := tx.QueryRow(ctx, `select apple_sub, apple_refresh_token, trial_micros, banned_at from users where id = $1 for update`, uid).Scan(&sub, &sealed, &trial, &banned)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
@@ -314,11 +316,14 @@ func (s *Server) erase(ctx context.Context, uid string) error {
 				return err
 			}
 		}
-		if sub != nil && trial > 0 {
-			if _, err := tx.Exec(ctx, `insert into spent_trials (sub_hash, micros, expires_at) values ($1, $2, now() + interval '1 year')
-				on conflict (sub_hash) do update set micros = excluded.micros, expires_at = excluded.expires_at`, s.cfg.keyed("trial", *sub), trial); err != nil {
+		if sub != nil && (trial > 0 || banned != nil) {
+			if _, err := tx.Exec(ctx, `insert into spent_trials (sub_hash, micros, banned_at, expires_at) values ($1, $2, $3, now() + interval '1 year')
+				on conflict (sub_hash) do update set micros = excluded.micros, banned_at = excluded.banned_at, expires_at = excluded.expires_at`, s.cfg.keyed("trial", *sub), trial, banned); err != nil {
 				return err
 			}
+		}
+		if _, err := tx.Exec(ctx, `update admin_log set user_id = null, note = '' where user_id = $1`, uid); err != nil {
+			return err
 		}
 		_, err = tx.Exec(ctx, `delete from users where id = $1`, uid)
 		return err

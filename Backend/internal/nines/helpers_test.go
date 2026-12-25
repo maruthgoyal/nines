@@ -89,12 +89,12 @@ func newWorld(t *testing.T, change ...func(*Config)) *world {
 	must(t, err)
 
 	cfg := Config{
-		Env: "development", PublicURL: "https://nines.test", BundleID: "com.maruthgoyal.nines", SupportEmail: "help@nines.test", LegalName: "Nines Test", DevLogin: true,
+		Env: "development", PublicURL: "https://nines.test", AdminHeader: "X-Goog-Authenticated-User-Email", BundleID: "com.maruthgoyal.nines", SupportEmail: "help@nines.test", LegalName: "Nines Test", DevLogin: true,
 		MasterKeys: []MasterKey{{1, randomBytes(32)}},
 		Apple: AppleConfig{TeamID: "TEAM", SignInKeyID: "K1", SignInKey: k, StoreKeyID: "K2", StoreIssuer: "iss", StoreKey: k,
 			Products: []string{"com.maruthgoyal.nines.monthly", "com.maruthgoyal.nines.yearly"},
 			JWKSURL:  apple.URL + "/keys", TokenURL: apple.URL + "/token", RevokeURL: apple.URL + "/revoke", StoreURL: apple.URL + "/store", StoreTestURL: apple.URL + "/store"},
-		Claude: ClaudeConfig{Key: "sk-ant-secret", BaseURL: claude.URL, Models: []string{"claude-opus-5-6"}, TrialMicros: 2_000_000, MonthlyMicros: 12_000_000},
+		Claude: ClaudeConfig{Key: "sk-ant-secret", BaseURL: claude.URL, Models: []string{"claude-opus-5-6"}, TrialMicros: 2_000_000, MonthlyMicros: 12_000_000, TrialDayMicros: 50_000_000},
 	}
 	for _, c := range change {
 		c(&cfg)

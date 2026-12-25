@@ -42,6 +42,9 @@ func about(uid, kind, key string) string { return "record:" + uid + ":" + kind +
 
 // push saves changes from the phone. The last one to arrive wins, and sending the same ones twice does no harm.
 func (s *Server) push(w http.ResponseWriter, r *http.Request, u user) error {
+	if u.banned {
+		return s.errClosed()
+	}
 	if u.consent < consentVersion {
 		return errConsent
 	}

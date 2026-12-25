@@ -1,5 +1,6 @@
 // Command nines runs the server. `nines migrate` updates the database and stops, `nines newkey` makes a master key.
 // `nines chores` does one round of the background work, for hosts where nothing runs between requests.
+// `nines admin` serves the admin page, which must have a login in front of it.
 package main
 
 import (
@@ -52,6 +53,8 @@ func run() error {
 		return nines.Migrate(stop, db)
 	case "chores":
 		return nines.New(cfg, db, log).Chores(stop)
+	case "admin":
+		return nines.New(cfg, db, log).ServeAdmin(stop)
 	case "serve":
 		return nines.New(cfg, db, log).Serve(stop)
 	default:

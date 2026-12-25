@@ -40,7 +40,7 @@ App Store ── webhooks ─────────────────> �
   money for someone who uses all of it**, so join the Small Business Program first, or lower `MONTHLY_BUDGET_USD`.
 - A trial costs at most about $2 per Apple Account, and deleting the account doesn't start a new one.
   The last reply can go slightly over a limit, since its cost is only known at the end.
-- What a normal person uses isn't known yet. The chores log what Claude has cost this month. Check it before a big launch.
+- What a normal person uses isn't known yet. The admin page shows it. Check it before a big launch.
 
 **Hosting** starts at about nothing and grows with use:
 
@@ -64,7 +64,7 @@ cp Backend/.env.example Backend/.env      # fill in MASTER_KEYS and a Claude key
 cd Backend && docker compose up --build   # server :8080, Grafana :3000, Prometheus :9090
 ```
 
-Then run the app in the simulator with `-server http://localhost:8080 -devlogin Sam`, and tap "Sign in for testing".
+The admin page is on :8081. Then run the app in the simulator with `-server http://localhost:8080 -devlogin Sam`, and tap "Sign in for testing".
 `Tools/server-test.sh` tests the server against a real Postgres. `Tools/test.sh` tests the app.
 
 ## Going live, once
@@ -84,6 +84,7 @@ Then run the app in the simulator with `-server http://localhost:8080 -devlogin 
    `-pooler`: the server sets time limits that a pooled connection would pass on to others.
 5. **Google Cloud**: a project with billing on and a budget alert. Fill in `Backend/cloudrun/env.yaml`, then run
    `Tools/deploy-server.sh setup`. It asks for the five secrets and does the rest. After that, add your email to the alert.
+   Without a Google Workspace, the admin page's login has to be turned on once by hand; the script prints the link.
 6. **A domain**, so the host can change without an app update. Cloud Run can map one for free, but Google calls that a
    preview and not ready for production. Its load balancer is, for about $18 a month. Starting with the first and moving
    later doesn't change the address. The load balancer needs another `CLIENT_IP_HEADER`; see the note in `env.yaml`.
@@ -134,19 +135,57 @@ Without it, a test purchase only gets as much coach as the free trial.
 | Change the master key | Put the new one first: `MASTER_KEYS=2:new,1:old`. Keep the old one: older backups still need it |
 | Stop spending | Lower the limit in the Claude Console. The app then says the coach is out for a moment, and logging still works |
 | Restore the database | Restore to a new one, point `DATABASE_URL` at it. Phones notice that it's behind and send everything again |
+| Look at who's misusing it | The admin page: `gcloud run services describe nines-admin --region us-west1 --format 'value(status.url)'` |
 | Practise a restore | Before launch, then every few months |
 
 On Cloud Run, one alert covers everything the server logs as an error: failing requests, Claude refusing the key, usage
 that wasn't saved, Apple not hearing about a deletion for a day, and an app version that crashes a lot. Google's own
-Cloud Run page has requests, speed and errors. On an ordinary host, `Backend/ops` has nine alerts and a dashboard.
+Cloud Run page has requests, speed and errors. On an ordinary host, `Backend/ops` has eleven alerts and a dashboard.
 
 When Google stops a machine in the middle of a reply, it gives it ten seconds. What the reply cost is still counted, and
 the person has to ask again. That should be rare: a new version lets running replies finish.
+
+## Bad actors
+
+**The admin page** is a second service, `nines-admin`. It isn't on the public address, and Google's login (Identity-Aware
+Proxy) lets in only the people you name. It works on a phone. It shows:
+
+- What Claude cost today and this month, free trials against their daily limit, paying people, refunds and crashes.
+- Accounts worth a look, and why. Everything that was done, and by whom.
+- One person's plan, daily cost, phones and odd events. Find them by email, account ID, Apple's subscription ID, or the ID
+  Anthropic would name if it ever reports someone. **It never shows what people log or say.** That's encrypted.
+
+**What gets someone on the list**
+
+| Sign | From |
+|---|---|
+| Requests the app never makes, or made-up receipts | 5 in 30 days |
+| Replies that Claude's safety checks stopped | 5 in 30 days |
+| Using a subscription that belongs to another account | 3 in 30 days |
+| Refunds from Apple | 2 in a year |
+| Phones used on one account | 6 in a week |
+| New accounts from the same network | 4 in a week |
+| Coaching used in one day | Half a month's |
+
+These are first guesses, in `abuse.go`. All of them have innocent causes, so nobody is closed automatically. You get
+one alert per person until you've looked, checked four times a day.
+
+**What you can do**: close an account with a reason, open it again, sign out every phone, or mark it as fine. Closing stops
+the coach and the backup at once. They can still sign in, take their data and delete the account, which Apple and privacy
+law expect. Deleting and signing up again with the same Apple Account stays closed for a year. Only they can cancel
+the plan with Apple, and the app tells them to.
+
+**What caps the damage meanwhile**: each trial is $2, each plan $12 a month, and all free trials together stop at
+`TRIAL_DAILY_USD` ($50) a day until midnight UTC. That one raises an alert too. Raise it before a big launch. `"0"` stops all trials.
+
+**What gets past it**: someone with several Apple Accounts gets a trial with each, and a closed person can come back with another.
+Apple's DeviceCheck would tie trials to the phone itself. It needs one more Apple key and a small app change.
 
 ## Not in it yet
 
 - Paying on the web. It was built with Stripe and taken out again; commit `34b81f6` still has it.
 - Push notifications from the server. The personal server is getting them first.
+- DeviceCheck, so each phone gets one free trial. See "Bad actors".
 - App Attest, which would prove a request comes from the real app. Budgets and rate limits cap the damage until then.
 - Photos in the backup.
 - Limits on rapid tries that hold across machines. Each counts its own, and at most five run. Spending limits are exact.

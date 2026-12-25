@@ -1,5 +1,5 @@
 # The whole thing on one computer: copy .env.example to .env, fill it in, then `docker compose up --build`.
-# Server on :8080, Grafana on :3000, Prometheus on :9090.
+# Server on :8080, admin page on :8081, Grafana on :3000, Prometheus on :9090.
 services:
   db:
     image: postgres:17
@@ -16,6 +16,13 @@ services:
     env_file: .env
     ports: ["8080:8080"]
     stop_grace_period: 5m
+    depends_on: { migrate: { condition: service_completed_successfully } }
+  admin:
+    build: .
+    command: admin
+    env_file: .env
+    # Only on this computer: there's no login in front of it here.
+    ports: ["127.0.0.1:8081:8080"]
     depends_on: { migrate: { condition: service_completed_successfully } }
   prometheus:
     image: prom/prometheus:v3.5.0

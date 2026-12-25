@@ -26,11 +26,13 @@ deploy() {
   # A coach reply may take 15 minutes. Two dozen database connections stay well under the smallest Neon's 105.
   gcloud run deploy nines "${common[@]}" --allow-unauthenticated --timeout 960 --cpu 1 --memory 1Gi --concurrency 80 \
     --min-instances 0 --max-instances 5 --cpu-throttling --cpu-boost
+  # Google asks who it is before anyone reaches this one.
+  gcloud run deploy nines-admin "${common[@]}" --args admin --no-allow-unauthenticated --iap --cpu 1 --memory 512Mi --min-instances 0 --max-instances 1
 }
 
 setup() {
   gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com secretmanager.googleapis.com \
-    cloudscheduler.googleapis.com monitoring.googleapis.com
+    cloudscheduler.googleapis.com iap.googleapis.com monitoring.googleapis.com
   gcloud artifacts repositories create nines --repository-format docker --location "$region"
   gcloud iam service-accounts create nines-server
   gcloud iam service-accounts create nines-scheduler
@@ -44,7 +46,15 @@ setup() {
   # Four times a day. Plans are looked at again six hours before they lapse, so none is missed.
   gcloud scheduler jobs create http nines-chores --location "$region" --schedule "17 */6 * * *" --oauth-service-account-email "$starter" \
     --uri "https://run.googleapis.com/v2/projects/$project/locations/$region/jobs/nines-chores:run"
+  local me number
+  me=$(gcloud config get-value account 2> /dev/null)
+  number=$(gcloud projects describe "$project" --format 'value(projectNumber)')
+  gcloud beta services identity create --service iap.googleapis.com
+  gcloud run services add-iam-policy-binding nines-admin --region "$region" --member "serviceAccount:service-$number@gcp-sa-iap.iam.gserviceaccount.com" --role roles/run.invoker
+  gcloud iap web add-iam-policy-binding --region "$region" --resource-type cloud-run --service nines-admin --member "user:$me" --role roles/iap.httpsResourceAccessor
   gcloud monitoring policies create --policy-from-file cloudrun/alert.yaml
+  echo "Without a Google Workspace, turn the admin page's login on once by hand (Security, Identity-Aware Proxy):"
+  echo "  https://console.cloud.google.com/run/detail/$region/nines-admin/security?project=$project"
   echo "Now add your email to the alert: https://console.cloud.google.com/monitoring/alerting?project=$project"
 }
 

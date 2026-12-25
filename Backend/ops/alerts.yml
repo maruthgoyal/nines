@@ -27,6 +27,14 @@ groups:
         expr: sum(increase(nines_claude_cost_usd_total[1h])) > 25
         labels: { severity: look }
         annotations: { summary: Claude cost more than $25 in an hour., do: Compare with sign-ups. Raise this number as the app grows. }
+      - alert: TrialsFull
+        expr: increase(nines_coach_refusals_total{reason="trials_full"}[10m]) > 0
+        labels: { severity: look }
+        annotations: { summary: Free trials reached their daily limit., do: "Look at new accounts on the admin page. If they're real people, raise TRIAL_DAILY_USD." }
+      - alert: PossibleAbuse
+        expr: max(nines_suspects) > 0
+        labels: { severity: look }
+        annotations: { summary: "{{ $value }} accounts are worth a look.", do: "Open the admin page. Close the account, or mark it as fine." }
       - alert: BillingNewsFailing
         expr: sum by (source) (increase(nines_webhooks_total{outcome!="ok"}[30m])) > 5
         labels: { severity: look }
