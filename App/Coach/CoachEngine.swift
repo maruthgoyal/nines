@@ -32,8 +32,9 @@ final class CoachEngine {
 
     /// Past this many tokens the next turn starts a fresh thread, carried over by memory and a recap.
     static let rolloverTokens = 150_000
-    /// After a break Claude has to load the whole thread again at full price, so a long one starts fresh sooner.
-    static let tokensAfterBreak = 50_000
+    /// After a break Claude has to load the whole thread again at full price, so a long one could start fresh sooner.
+    /// 50,000 is the idea. It waits until RememberTests showed that the coach still knows what matters.
+    static var tokensAfterBreak = rolloverTokens
     /// How long Claude keeps a thread loaded.
     static let breakLength: TimeInterval = 5 * 60
     /// How many of the latest messages come along to a fresh thread.
