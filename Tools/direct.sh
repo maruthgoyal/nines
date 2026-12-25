@@ -19,8 +19,8 @@ fi
 
 out=$PWD/build/direct
 mkdir -p "$out"
-xcodegen generate --quiet --spec Tools/direct/project.yml --project "$out"
-xcodebuild build -project "$out/Direct.xcodeproj" -scheme Direct -configuration Release -destination 'platform=macOS' \
+xcodegen generate --quiet --spec Tools/direct/project.yml
+xcodebuild build -project Tools/direct/Direct.xcodeproj -scheme Direct -configuration Release -destination 'platform=macOS' \
   -derivedDataPath "$out/made" ${auth[@]+"${auth[@]}"} > "$out/build.log" 2>&1 || { tail -40 "$out/build.log"; exit 1; }
 
 : > "$out/said"
