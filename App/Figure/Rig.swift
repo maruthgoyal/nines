@@ -8,6 +8,8 @@ enum Bone: Int, CaseIterable {
     case pelvis, spine, chest, neck, head
     case upperArmL, forearmL, handL, upperArmR, forearmR, handR
     case thighL, shinL, footL, thighR, shinR, footR
+    /// For the skin only, so shoulders and hips bend gradually. The first of each turns half as far as the limb, the second all the way but without the limb's twist, the third with half of it.
+    case shoulderL, armTopL, armMidL, shoulderR, armTopR, armMidR, hipL, legTopL, legMidL, hipR, legTopR, legMidR
 }
 
 enum Body {
@@ -49,6 +51,9 @@ struct Pose: Equatable {
     var footL = Limb(at: V3(0.11, Body.ankle, 0), bend: V3(0.1, 0, 1), yaw: 8)
     var footR = Limb(at: V3(-0.11, Body.ankle, 0), bend: V3(-0.1, 0, 1), yaw: 8)
 
+    /// Whether the shoulders go up with the arms.
+    var rises = true
+
     static func mix(_ a: Pose, _ b: Pose, _ t: Float) -> Pose {
         func m(_ x: Float, _ y: Float) -> Float { x + (y - x) * t }
         func limb(_ x: Limb, _ y: Limb) -> Limb {
@@ -57,7 +62,7 @@ struct Pose: Equatable {
         }
         var p = Pose(pelvis: simd_mix(a.pelvis, b.pelvis, V3(repeating: t)), pitch: m(a.pitch, b.pitch), roll: m(a.roll, b.roll), yaw: m(a.yaw, b.yaw),
                     spine: m(a.spine, b.spine), twist: m(a.twist, b.twist), neck: m(a.neck, b.neck),
-                    handL: limb(a.handL, b.handL), handR: limb(a.handR, b.handR), footL: limb(a.footL, b.footL), footR: limb(a.footR, b.footR))
+                    handL: limb(a.handL, b.handL), handR: limb(a.handR, b.handR), footL: limb(a.footL, b.footL), footR: limb(a.footR, b.footR), rises: a.rises && b.rises)
         p.handL.at = p.swing(1, a, b, a.handL, b.handL, t) ?? p.handL.at
         p.handR.at = p.swing(-1, a, b, a.handR, b.handR, t) ?? p.handR.at
         return p
@@ -68,7 +73,7 @@ struct Pose: Equatable {
         guard simd_distance(x.at, y.at) > 1e-3 else { return nil }
         let aim = (side > 0 ? handL : handR).aim.map(simd_normalize)
         // The arm itself ends at the wrist when the hand points its own way.
-        func way(_ p: Pose, _ l: Limb) -> V3 { l.at - (aim == nil ? .zero : simd_normalize(l.aim ?? x.aim ?? y.aim!) * Body.grip) - p.shoulder(side) }
+        func way(_ p: Pose, _ l: Limb) -> V3 { let end = l.at - (aim == nil ? .zero : simd_normalize(l.aim ?? x.aim ?? y.aim!) * Body.grip); return end - p.shoulder(side, reaching: end - p.shoulder(side)) }
         let u = way(a, x), v = way(b, y), long = Body.arm - (aim == nil ? 0 : Body.grip), lu = simd_length(u), lv = simd_length(v)
         guard min(lu, lv) > long * 0.9 else { return nil }
         let l = lu + (lv - lu) * t, to: V3
@@ -83,7 +88,7 @@ struct Pose: Equatable {
             guard angle > 1e-3, angle < 3.1 else { return nil }
             to = (p * sin((1 - t) * angle) + q * sin(t * angle)) / sin(angle) * l
         }
-        return shoulder(side) + to + (aim ?? .zero) * Body.grip
+        return shoulder(side, reaching: to) + to + (aim ?? .zero) * Body.grip
     }
 }
 
@@ -114,7 +119,13 @@ private func basis(_ dir: V3, _ front: V3) -> simd_quatf {
     return simd_quatf(simd_float3x3(simd_cross(y, z), y, z))
 }
 
-private func twoBone(_ root: V3, _ target: V3, _ a: Float, _ b: Float, bend: V3) -> (mid: V3, end: V3) {
+/// Orientation whose Y runs along `dir`, turned about the elbow's or knee's own hinge. Leaning toward where the joint points instead would spin the limb half a turn when it passes that direction.
+private func basis(_ dir: V3, hinge: V3) -> simd_quatf {
+    let y = simd_normalize(dir)
+    return simd_quatf(simd_float3x3(hinge, y, simd_cross(hinge, y)))
+}
+
+private func twoBone(_ root: V3, _ target: V3, _ a: Float, _ b: Float, bend: V3) -> (mid: V3, end: V3, hinge: V3) {
     let to = target - root
     let far = simd_length(to)
     let d = min(max(far, abs(a - b) + 1e-3), a + b - 1e-3)
@@ -123,7 +134,7 @@ private func twoBone(_ root: V3, _ target: V3, _ a: Float, _ b: Float, bend: V3)
     side = simd_length(side) > 1e-4 ? simd_normalize(side) : simd_normalize(simd_cross(dir, V3(1, 0, 0)))
     let along = (a * a - b * b + d * d) / (2 * d)
     let out = max(0, a * a - along * along).squareRoot()
-    return (root + dir * along + side * out, root + dir * d)
+    return (root + dir * along + side * out, root + dir * d, simd_cross(dir, side))
 }
 
 extension Pose {
@@ -140,12 +151,29 @@ extension Pose {
         let t = torso
         return t.mid + t.chest.act(V3(Body.shoulderWidth * side, Body.shoulderUp - 0.05, 0))
     }
+    /// How far a shoulder has risen, up and a little in, for an upper arm that points this way. It starts at shoulder height and is all there just short of straight up.
+    private func lift(_ side: Float, _ way: V3) -> V3 {
+        guard rises else { return .zero }
+        let chest = torso.chest
+        return chest.act(V3(-0.014 * side, 0.045, 0) * simd_smoothstep(0, 0.95, simd_dot(simd_normalize(way), chest.act(V3(0, 1, 0)))))
+    }
+    /// Where that shoulder is once the arm reaches this far from its resting place. With the hand close by, the upper arm still hangs, so nothing rises.
+    func shoulder(_ side: Float, reaching way: V3) -> V3 {
+        let far = simd_length(way)
+        return far < 1e-4 ? shoulder(side) : shoulder(side) + lift(side, way) * simd_smoothstep(0.36, 0.53, far)
+    }
     /// Where the grip is with that arm straight, pointing this way.
-    func long(_ side: Float, _ way: V3) -> V3 { shoulder(side) + simd_normalize(way) * Body.arm }
+    func long(_ side: Float, _ way: V3) -> V3 { let w = simd_normalize(way) * Body.arm; return shoulder(side, reaching: w) + w }
     /// Where a straight arm hangs, or reaches up, to be this far out and forward.
     func long(_ side: Float, x: Float, z: Float, up: Bool = false) -> V3 {
-        let s = shoulder(side), a = x * side - s.x, b = z - s.z
-        return V3(x * side, s.y + max(0, Body.arm * Body.arm - a * a - b * b).squareRoot() * (up ? 1 : -1), z)
+        var s = shoulder(side), at = s
+        // The shoulder rises with the arm, which then has to point a little differently.
+        for _ in 0..<4 {
+            let a = x * side - s.x, b = z - s.z
+            at = V3(x * side, s.y + max(0, Body.arm * Body.arm - a * a - b * b).squareRoot() * (up ? 1 : -1), z)
+            s = shoulder(side, reaching: at - s)
+        }
+        return at
     }
     var chestFrame: Frame { let t = torso; return Frame(origin: t.mid, rotation: t.chest) }
     var pelvisFrame: Frame { Frame(origin: pelvis, rotation: torso.pelvis) }
@@ -162,37 +190,66 @@ extension Pose {
         out[Bone.head.rawValue] = Frame(origin: t.neck + n.act(V3(0, Body.neck, 0)), rotation: h)
 
         for (side, hand, ids) in [(Float(1), handL, [Bone.upperArmL, .forearmL, .handL]), (-1, handR, [.upperArmR, .forearmR, .handR])] {
-            let root = shoulder(side)
+            var root = shoulder(side)
+            // Which way the upper arm goes says how far the shoulder rises.
+            let first = twoBone(root, hand.aim.map { hand.at - simd_normalize($0) * Body.grip } ?? hand.at, Body.upperArm, hand.aim == nil ? Body.forearm + Body.grip : Body.forearm, bend: hand.bend)
+            root += lift(side, first.mid - root)
             // The hand reaches past the wrist, so aim the wrist short of the grip.
             var wrist: V3
-            var mid: V3
+            var mid: V3, hinge: V3
             if let aim = hand.aim {
                 wrist = hand.at - simd_normalize(aim) * Body.grip
-                (mid, wrist) = twoBone(root, wrist, Body.upperArm, Body.forearm, bend: hand.bend)
+                (mid, wrist, hinge) = twoBone(root, wrist, Body.upperArm, Body.forearm, bend: hand.bend)
                 let tip = wrist + simd_normalize(aim) * Body.grip
                 error = max(error, simd_distance(tip, hand.at))
                 out[ids[2].rawValue] = Frame(origin: wrist, rotation: basis(-aim, -hand.bend))
             } else {
                 let end: V3
-                (mid, end) = twoBone(root, hand.at, Body.upperArm, Body.forearm + Body.grip, bend: hand.bend)
+                (mid, end, hinge) = twoBone(root, hand.at, Body.upperArm, Body.forearm + Body.grip, bend: hand.bend)
                 error = max(error, simd_distance(end, hand.at))
                 wrist = mid + simd_normalize(end - mid) * Body.forearm
-                out[ids[2].rawValue] = Frame(origin: wrist, rotation: basis(wrist - end, -hand.bend))
+                out[ids[2].rawValue] = Frame(origin: wrist, rotation: basis(wrist - end, hinge: hinge))
             }
             // Limb bones point their Y back up the limb, matching the rest pose.
-            out[ids[0].rawValue] = Frame(origin: root, rotation: basis(root - mid, -hand.bend))
-            out[ids[1].rawValue] = Frame(origin: mid, rotation: basis(mid - wrist, -hand.bend))
+            out[ids[0].rawValue] = Frame(origin: root, rotation: basis(root - mid, hinge: hinge))
+            out[ids[1].rawValue] = Frame(origin: mid, rotation: basis(mid - wrist, hinge: hinge))
         }
         for (side, foot, ids) in [(Float(1), footL, [Bone.thighL, .shinL, .footL]), (-1, footR, [.thighR, .shinR, .footR])] {
             let root = pelvis + t.pelvis.act(V3(Body.hipWidth * side, -Body.hipDrop, 0))
-            let (mid, end) = twoBone(root, foot.at, Body.thigh, Body.shin, bend: foot.bend)
+            let (mid, end, hinge) = twoBone(root, foot.at, Body.thigh, Body.shin, bend: foot.bend)
             error = max(error, simd_distance(end, foot.at))
-            out[ids[0].rawValue] = Frame(origin: root, rotation: basis(root - mid, foot.bend))
-            out[ids[1].rawValue] = Frame(origin: mid, rotation: basis(mid - end, foot.bend))
+            out[ids[0].rawValue] = Frame(origin: root, rotation: basis(root - mid, hinge: -hinge))
+            out[ids[1].rawValue] = Frame(origin: mid, rotation: basis(mid - end, hinge: -hinge))
             out[ids[2].rawValue] = Frame(origin: end, rotation: quat(foot.yaw * side, V3(0, 1, 0)) * quat(foot.pitch, V3(1, 0, 0)))
+        }
+        for (limb, half, top, middle, from) in Self.joints {
+            let parent = from == .chest ? t.chest : t.pelvis, f = out[limb.rawValue]
+            let was = Self.restWay[limb]!, way = parent.inverse.act(f.rotation.act(V3(0, -1, 0)))
+            let swing = simd_dot(was, way) < -0.9999 ? simd_quatf(angle: .pi, axis: V3(0, 0, 1)) : simd_quatf(from: was, to: way)
+            out[half.rawValue] = Frame(origin: f.origin, rotation: parent * simd_slerp(simd_quatf(ix: 0, iy: 0, iz: 0, r: 1), swing, 0.5))
+            // What's left after the swing is a turn about the limb itself.
+            var left = (parent * swing * Self.restTurn[limb]!).inverse * f.rotation
+            if left.real < 0 { left = simd_quatf(vector: -left.vector) }
+            out[top.rawValue] = Frame(origin: f.origin, rotation: parent * swing)
+            out[middle.rawValue] = Frame(origin: f.origin, rotation: parent * swing * Self.restTurn[limb]! * simd_slerp(simd_quatf(ix: 0, iy: 0, iz: 0, r: 1), left, 0.5))
         }
         return Skeleton(bones: out, error: error)
     }
+
+    private static let joints: [(Bone, Bone, Bone, Bone, Bone)] = [(.upperArmL, .shoulderL, .armTopL, .armMidL, .chest), (.upperArmR, .shoulderR, .armTopR, .armMidR, .chest),
+                                                                   (.thighL, .hipL, .legTopL, .legMidL, .pelvis), (.thighR, .hipR, .legTopR, .legMidR, .pelvis)]
+    /// Which way each limb points in the stance the skin was modelled in.
+    private static let restWay: [Bone: V3] = {
+        var out: [Bone: V3] = [:]
+        for side: Float in [1, -1] {
+            out[side > 0 ? .upperArmL : .upperArmR] = simd_normalize(V3(0.62 * side, -0.78, 0))
+            let hip = bind.pelvis + V3(Body.hipWidth * side, -Body.hipDrop, 0), foot = V3(0.15 * side, Body.ankle, 0)
+            out[side > 0 ? .thighL : .thighR] = simd_normalize(twoBone(hip, foot, Body.thigh, Body.shin, bend: V3(0, 0, 1)).mid - hip)
+        }
+        return out
+    }()
+
+    private static let restTurn: [Bone: simd_quatf] = Dictionary(uniqueKeysWithValues: restWay.map { ($0, basis(-$1, V3(0, 0, 1))) })
 
     /// The neutral stance the skin was modelled in: arms a little out, feet apart.
     static let bind: Pose = {

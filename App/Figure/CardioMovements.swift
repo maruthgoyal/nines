@@ -116,9 +116,9 @@ extension MovementLibrary {
             p.pelvis = V3(0, water, 0); p.pitch = 88; p.twist = -30 * roll; p.neck = -12
             p.feet { s in Limb(at: V3(0.075 * s, water + 0.075 * s * cos(t * 6 * .pi), -Body.hipDrop - (Body.thigh + Body.shin) * 0.99), bend: V3(0.05 * s, -1, -0.2), pitch: 158 + 8 * cos(t * 6 * .pi) * s, yaw: 0) }
             p.hands { p, s in
-                let h = path(t + (s > 0 ? 0 : 0.5), stroke), sh = p.shoulder(s)
+                let h = path(t + (s > 0 ? 0 : 0.5), stroke), way = V3(h.z * s, -h.y, h.x)
                 // Face down, the head points along z and the chest looks at the floor. The elbow stays higher than the hand, in the water and over it.
-                return Limb(at: sh + V3(h.z * s, -h.y, h.x), bend: V3(0.45 * s, 1, 0))
+                return Limb(at: p.shoulder(s, reaching: way) + way, bend: V3(0.45 * s, 1, 0))
             }
         }
     }

@@ -133,7 +133,7 @@ extension MovementLibrary {
                  steps: ["Sit tall, arms by your sides.", "Lift both arms in front, as high as is comfortable.", "Lower slowly. Ribs stay down."],
                  props: [chair], keys: {
                      func at(_ deg: Float) -> Pose {
-                         seated { p in p.hands { p, s in let a = deg * .pi / 180; return Limb(at: p.shoulder(s) + simd_normalize(V3(0.17 * s, -cos(a), sin(a))) * 0.605, bend: V3(0.7 * s, -0.4, -0.4)) } }
+                         seated { p in p.hands { p, s in let a = deg * .pi / 180; let way = simd_normalize(V3(0.17 * s, -cos(a), sin(a))) * 0.605; return Limb(at: p.shoulder(s, reaching: way) + way, bend: V3(0.7 * s, -0.4, -0.4)) } }
                      }
                      return [(1.6, at(158)), (0.5, at(158)), (1.8, at(12)), (0.4, at(12))]
                  }(), view: 70),

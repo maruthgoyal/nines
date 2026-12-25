@@ -125,7 +125,8 @@ extension Session {
 
 extension Session.Step {
     /// "Set 3 of 4, each side, aim for 8 to 10. Knees out, chest tall."
-    var line: String { [place, hint].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ") }
+    /// The place alone is a label, so it takes no full stop.
+    var line: String { hint.map { [place, $0].filter { !$0.isEmpty }.joined(separator: " ") } ?? (place.hasSuffix(".") ? String(place.dropLast()) : place) }
     /// A note from before there were limits is all there under All exercises.
     var hint: String? { (exercise.when ?? exercise.cue ?? block.note).map { $0.glance(Limit.line) ?? "There's a note in your exercises" }.map { $0 + ($0.last?.isPunctuation == true ? "" : ".") } }
     var place: String {

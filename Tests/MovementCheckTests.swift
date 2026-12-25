@@ -76,7 +76,71 @@ final class MovementCheckTests: XCTestCase {
         }
     }
 
+    /// Points of skin that touch when standing stay together: a shoulder or hip bends, it never tears. The first body tore by 136 mm at the shoulders and 63 mm at the hips.
+    func testTheSkinNeverTears() throws {
+        let skin = try XCTUnwrap(FigureScene.skin), rest = Pose.bind.solve().bones.map { $0.matrix.inverse }
+        var pairs = Set<SIMD2<UInt32>>()
+        for t in stride(from: 0, to: skin.indices.count, by: 3) { for k in 0..<3 { let a = skin.indices[t + k], b = skin.indices[t + (k + 1) % 3]; pairs.insert(SIMD2(min(a, b), max(a, b))) } }
+        // Only skin shared by two bones can be pulled apart.
+        let near = pairs.map { (Int($0.x), Int($0.y)) }.filter { a, b in skin.weights[a] != skin.weights[b] || skin.joints[a] != skin.joints[b] }
+        let long = near.map { simd_distance(skin.positions[$0.0], skin.positions[$0.1]) }
+        for m in try MovementLibrary.all + drills() {
+            var worst: Float = 0, at = V3.zero, when = 0.0
+            walk(m, 8) { t, _, s in
+                let turn = zip(s.bones, rest).map { $0.matrix * $1 }
+                let now = skin.positions.indices.map { v in
+                    let j = skin.joints[v], w = skin.weights[v], p = SIMD4(skin.positions[v], 1)
+                    var q = turn[Int(j[0])] * p * w[0]
+                    for k in 1..<4 where w[k] > 0 { q += turn[Int(j[k])] * p * w[k] }
+                    return q
+                }
+                for (i, e) in near.enumerated() { let d = simd_distance(now[e.0], now[e.1]) - long[i]; if d > worst { worst = d; at = skin.positions[e.0]; when = t } }
+            }
+            XCTAssertLessThan(worst, 0.046, "\(m.id): the skin comes apart by \(Int(worst * 1000)) mm near \(at) at \(when)")
+        }
+    }
+
+    /// An arm or leg turns with its elbow or knee. It never spins half a turn between one drawing and the next.
+    func testLimbsNeverSpin() throws {
+        for m in try MovementLibrary.all + drills() {
+            var last: Skeleton?
+            walk(m, Int(m.duration * 30)) { t, _, s in
+                if let last { for b in [Bone.upperArmL, .forearmL, .upperArmR, .forearmR, .thighL, .shinL, .thighR, .shinR] {
+                    let turned = 2 * acos(min(1, abs((last[b].rotation.inverse * s[b].rotation).real))) * 180 / .pi
+                    XCTAssertLessThan(turned, 60, "\(m.id): \(b) spins at \(t)")
+                } }
+                last = s
+            }
+        }
+    }
+
     /// The skin as it's drawn: nothing sinks into the floor, and a bar never goes into the body.
+    /// Overhead, the shoulder blade turns and takes the shoulder up. Without that the arm seems to grow out of the chest.
+    func testShouldersRiseWithTheArms() {
+        var last: V3?, before: Float?
+        for deg in stride(from: Float(0), through: 180, by: 1) {
+            let a = deg * .pi / 180
+            var p = Pose()
+            for s: Float in [1, -1] { let l = Limb(at: p.long(s, V3(0.05 * s, -cos(a), sin(a))), bend: V3(0.4 * s, -0.5, -1)); if s > 0 { p.handL = l } else { p.handR = l } }
+            let b = p.solve(), up = b[.upperArmL].origin - p.shoulder(1), other = b[.upperArmR].origin - p.shoulder(-1)
+            XCTAssertLessThan(b.error, 0.004, "\(deg)°: the hand moved")
+            XCTAssertLessThan(simd_distance(up * V3(-1, 1, 1), other), 1e-4, "\(deg)°: both sides alike")
+            if deg <= 90 { XCTAssertLessThan(simd_length(up), 1e-4, "\(deg)°: at shoulder height or lower it rests") }
+            if let last {
+                let step = simd_distance(up, last)
+                XCTAssertLessThan(step, 0.0015, "\(deg)°: it jumps")
+                if let before { XCTAssertLessThan(abs(step - before), 0.0002, "\(deg)°: it starts or stops with a jerk") }
+                before = step
+            }
+            last = up
+        }
+        XCTAssertEqual(last!.y, 0.045, accuracy: 0.003); XCTAssertEqual(last!.x, -0.014, accuracy: 0.004)
+        // A bar at the chin is held with the upper arms down, however high the hands are.
+        var chin = Pose()
+        chin.handL = Limb(at: chin.shoulder(1) + V3(0.05, 0.1, 0.12), bend: V3(0.3, -1, 0.2))
+        XCTAssertLessThan(simd_distance(chin.solve()[.upperArmL].origin, chin.shoulder(1)), 1e-4)
+    }
+
     func testTheDrawnBodyStaysOutOfTheFloorAndTheBar() throws {
         let skin = try XCTUnwrap(FigureScene.skin), rest = Pose.bind.solve().bones.map { $0.matrix.inverse }, some = Array(stride(from: 0, to: skin.positions.count, by: 5))
         for m in MovementLibrary.all {
@@ -99,6 +163,18 @@ final class MovementCheckTests: XCTestCase {
         }
     }
 
+    /// The skin's own joints count as the part of the body they're in.
+    private static let part: [Int] = Bone.allCases.map { b in
+        switch b {
+        case .shoulderL, .shoulderR: Bone.chest.rawValue
+        case .armTopL, .armMidL: Bone.upperArmL.rawValue
+        case .armTopR, .armMidR: Bone.upperArmR.rawValue
+        case .hipL, .hipR: Bone.pelvis.rawValue
+        case .legTopL, .legMidL: Bone.thighL.rawValue
+        case .legTopR, .legMidR: Bone.thighR.rawValue
+        default: b.rawValue
+        }
+    }
     /// Skin heights by bone, at one moment.
     private func heights(_ s: Skeleton, _ skin: Skin, _ rest: [simd_float4x4], _ some: [Int]) -> [Float] {
         let turn = zip(s.bones, rest).map { $0.matrix * $1 }
@@ -107,7 +183,8 @@ final class MovementCheckTests: XCTestCase {
             let j = skin.joints[v], w = skin.weights[v], at = SIMD4(skin.positions[v], 1)
             var q: Float = 0
             for k in 0..<4 where w[k] > 0 { q += (turn[Int(j[k])] * at).y * w[k] }
-            y[Int(j[0])] = min(y[Int(j[0])], q)
+            let part = Self.part[Int(j[0])]
+            y[part] = min(y[part], q)
         }
         return y
     }
@@ -158,7 +235,7 @@ final class MovementCheckTests: XCTestCase {
         // Skin to skin.
         let turn = zip(c.bones, rest).map { $0.matrix * $1 }
         func skinOf(_ bones: Set<Bone>) -> [V3] {
-            all.filter { bones.contains(Bone(rawValue: Int(skin.joints[$0][0]))!) }.map { v in
+            all.filter { bones.contains(Bone(rawValue: Self.part[Int(skin.joints[$0][0])])!) }.map { v in
                 var q = SIMD4<Float>.zero
                 for k in 0..<4 where skin.weights[v][k] > 0 { q += turn[Int(skin.joints[v][k])] * SIMD4(skin.positions[v], 1) * skin.weights[v][k] }
                 return V3(q.x, q.y, q.z)

@@ -422,7 +422,7 @@ enum MovementLibrary {
                              p.hands { p, s in Limb(at: V3(0.28 * s, 2.2, 0.03), bend: V3(0.8 * s, -1, 0.1)) }
                          }
                      }
-                     return [(0.5, at(1.197, 0.02, 0)), (1.1, at(1.535, -0.13, -14)), (0.3, at(1.535, -0.13, -14)), (1.5, at(1.197, 0.02, 0))]
+                     return [(0.5, at(1.153, 0.02, 0)), (1.1, at(1.535, -0.13, -14)), (0.3, at(1.535, -0.13, -14)), (1.5, at(1.153, 0.02, 0))]
                  }(), view: 145),
         Movement(id: "lat-pulldown", name: "Lat pulldown", aliases: ["Wide grip lat pulldown", "Cable lat pulldown"], primary: [.lats], secondary: [.biceps, .upperBack],
                  steps: ["Sit tall with your thighs locked in.", "Pull the bar to your upper chest, elbows down.", "Let it back up slowly until your arms are long."],
@@ -565,7 +565,7 @@ enum MovementLibrary {
                              p.pelvis = V3(0, 0.115, 0); p.pitch = -90; p.neck = -8
                              let a = deg * .pi / 180
                              p.feet { s in Limb(at: V3(0.06 * s, 0.115 + sin(a) * 0.848, 0.04 + cos(a) * 0.848), bend: V3(0, cos(a), -sin(a)), pitch: -90 - deg + 130) }
-                             p.hands { p, s in Limb(at: V3(0.27 * s, 0.05, 0.1), bend: V3(1 * s, 0, 0)) }
+                             p.hands { p, s in Limb(at: V3(0.27 * s, 0.05, 0.1), bend: V3(1 * s, -0.15, 0)) }
                          }
                      }
                      // On the arc a straight leg makes. In a straight line from end to end the knees would bend.
@@ -628,7 +628,7 @@ enum MovementLibrary {
                  props: [.mat], keys: breathing(pose { p in
                      p.pelvis = V3(0, 0.222, -0.44); p.pitch = 86; p.spine = 17; p.neck = -7
                      p.feet { s in Limb(at: V3(0.1 * s, 0.055, -0.5), bend: V3(0.35 * s, -0.25, 1), pitch: 166) }
-                     p.hands { p, s in Limb(at: V3(0.17 * s, 0.035, 0.562), bend: V3(1 * s, 0.5, 0), aim: V3(0, -0.05, 1)) }
+                     p.hands { p, s in Limb(at: V3(0.17 * s, 0.035, 0.606), bend: V3(1 * s, 0.5, 0), aim: V3(0, -0.05, 1)) }
                  }), view: 70),
         Movement(id: "hip-flexor-stretch", name: "Half-kneeling hip flexor stretch", aliases: ["Hip flexor stretch", "Kneeling hip flexor stretch"], primary: [.hipFlexors], secondary: [.quads],
                  steps: ["One knee down, other foot in front.", "Tuck your tailbone and squeeze that glute.", "Ease forward until you feel the front of your hip."],

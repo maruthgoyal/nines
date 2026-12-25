@@ -81,22 +81,29 @@ struct PlanView: View {
             if ahead.isRest { SleeperCrop(days: quilt) }
             else { SmallDay(pieces: p, day: d, seam: 1.8, ahead: ahead.set).background(p.isEmpty ? Color.restCloth.opacity(0.5) : .clear) }
         }
+        let chevron = Image(systemName: "chevron.right").font(.icon(14, .semibold)).foregroundStyle(.inkFaint)
+        // Large words need the width more than the cloth and the chevron do.
+        let width: CGFloat = big ? 44 : 74
         let row = HStack(alignment: big ? .top : .center, spacing: Space.l) {
             // As tall as the words, which decide the row's height.
-            if big { Color.clear.frame(width: 74, height: 72) } else { cloth.frame(width: 74, height: 72) }
+            if big { Color.clear.frame(width: width, height: 72) } else { cloth.frame(width: width, height: 72) }
             VStack(alignment: .leading, spacing: Space.hair) {
                 if big { Text(d.date.formatted(.dateTime.weekday(.wide))).font(.ui(.subheadline, .semibold)).foregroundStyle(.inkSoft) }
                 Text(name).display(20)
                 Text(detail.tied).font(.ui(.subheadline)).foregroundStyle(.inkSoft)
             }
             .multilineTextAlignment(.leading)
-            Spacer(minLength: 0)
-            HStack(spacing: Space.s) {
-                if !big { Text(d.date.formatted(.dateTime.weekday(.abbreviated))).font(.ui(.subheadline, .semibold)).foregroundStyle(.inkSoft) }
-                Image(systemName: "chevron.right").font(.icon(14, .semibold)).foregroundStyle(.inkFaint)
+            if !big {
+                Spacer(minLength: 0)
+                HStack(spacing: Space.s) {
+                    Text(d.date.formatted(.dateTime.weekday(.abbreviated))).font(.ui(.subheadline, .semibold)).foregroundStyle(.inkSoft)
+                    chevron
+                }
             }
         }
-        .background(alignment: .leading) { if big { cloth.frame(width: 74) } }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(alignment: .leading) { if big { cloth.frame(width: width) } }
+        .overlay(alignment: .topTrailing) { if big { chevron } }
         .padding(.trailing, Space.page).contentShape(.rect).accessibilityElement(children: .combine)
         return NavigationLink(value: PlanPage.day(d)) { row }.buttonStyle(.plain).accessibilityHint("Shows what's due").accessibilityIdentifier("day-\(d.key)")
     }
@@ -167,13 +174,20 @@ struct WorkoutDetail: View {
     let id: String
     /// What the coach said about it on the day it was opened from.
     var note: String?
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         if let w = app.store.workout(id) ?? app.store.plan?.sessions?.first(where: { PlannedSession.prefix + $0.id == id }).flatMap(app.store.workout(of:)) {
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.xxl) {
                     VStack(alignment: .leading, spacing: Space.xs) {
-                        Text(w.title.label()).display(30)
+                        HStack {
+                            BackButton { dismiss() }
+                            Spacer()
+                            Button { app.ask("In \(w.title.label()), I'd like to ") } label: { Image(systemName: "square.and.pencil").font(.icon(20, .semibold)).frame(width: 44, height: 44, alignment: .trailing).contentShape(.rect) }.buttonStyle(.plain).accessibilityLabel("Change this workout")
+                        }
+                        .padding(.bottom, -Space.xs)
+                        Text(w.title.label()).display(32).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                         WholeName(w.title)
                         Text(w.outline.tied).foregroundStyle(.inkSoft)
                         if let f = w.focus, f.count > Limit.line { Folded(f, Limit.line).font(.ui(.subheadline)).foregroundStyle(.inkSoft) }
@@ -192,13 +206,12 @@ struct WorkoutDetail: View {
                         }
                     }
                 }
-                .padding(.horizontal, Space.page).padding(.bottom, Space.xl)
+                .padding(.horizontal, Space.page).padding(.top, Space.s).padding(.bottom, Space.xl)
             }
-            .onCanvas()
+            .onCanvas().toolbarVisibility(.hidden, for: .navigationBar)
             // High enough to reach a card when the space between two of them is what ends up here.
-            .fades(height: 72).safeAreaInset(edge: .bottom, spacing: 0) { Button("Start workout") { app.start(w) }.buttonStyle(.cloth(app.store.commitments.first { $0.workoutID == w.id }?.cloth ?? .teal)).padding(.horizontal, Space.page).padding(.top, Space.s).padding(.bottom, Space.m).pinned() }
+            .fades(height: 72).safeAreaInset(edge: .bottom, spacing: 0) { Button("Start workout") { app.start(w) }.buttonStyle(SolidButton(cloth: app.store.commitments.first { $0.workoutID == w.id }?.cloth ?? .teal, most: 34)).padding(.horizontal, Space.page).padding(.top, Space.s).padding(.bottom, Space.m).pinned() }
             .underBar()
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Change this workout", systemImage: "square.and.pencil") { app.ask("In \(w.title.label()), I'd like to ") } } }
         }
     }
 
@@ -240,12 +253,12 @@ struct WeekLineRow: View {
     var body: some View {
         let big = type >= .accessibility1
         Button { app.ask(line.ask) } label: {
-            HStack(alignment: big ? .firstTextBaseline : .center, spacing: inCard ? Space.m : Space.s) {
-                Swatch(cloth: line.commitment.cloth ?? .teal, sewn: .open, size: 20).frame(width: inCard ? (big ? 26 : 32) : 20)
+            let above = big && inCard, layout = above ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.xs)) : AnyLayout(HStackLayout(alignment: big ? .firstTextBaseline : .center, spacing: inCard ? Space.m : Space.s))
+            layout {
+                Swatch(cloth: line.commitment.cloth ?? .teal, sewn: .open, size: above ? 32 : 20).frame(width: inCard ? 32 : 20)
                 Text(line.text).font(.ui(.subheadline)).foregroundStyle(.inkSoft).multilineTextAlignment(.leading)
-                Spacer(minLength: 0)
             }
-            .padding(.horizontal, inCard ? Space.l : Space.page).frame(minHeight: 44).contentShape(.rect)
+            .padding(.horizontal, inCard ? Space.l : Space.page).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(.rect)
         }
         .buttonStyle(.plain).accessibilityHint("Asks your coach to pick days").accessibilityIdentifier("any-day-\(line.id)")
     }

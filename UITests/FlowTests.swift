@@ -640,8 +640,12 @@ final class FlowTests: XCTestCase {
         let train = see(day("Full body")); scroll(to: train); let was = train.frame.minY
         train.tap(); see(button("due-train")); snap("day-workout"); button("due-train").tap(); see(button("Start workout"))
         app.buttons.matching(NSPredicate(format: "label CONTAINS 'Bodyweight squat'")).firstMatch.tap(); see(button("Check my form")); snap("day-exercise"); button("Close").tap()
-        see(button("Start workout")); app.navigationBars.buttons.firstMatch.tap(); see(button("due-train")); button("Back").tap()
+        see(button("Start workout")); button("Back").tap(); see(button("due-train")); button("Back").tap()
         see(train); XCTAssertEqual(train.frame.minY, was, accuracy: 2, "Plan is where it was")
+        // A swipe from the edge goes back too, though the pages draw their own chevron.
+        train.tap(); see(button("due-train")).tap(); see(button("Start workout"))
+        app.coordinate(withNormalizedOffset: .init(dx: 0, dy: 0.5)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: .init(dx: 0.9, dy: 0.5)))
+        see(button("due-train")); button("Back").tap(); see(train)
         train.tap(); let change = see(button("change-day")); scroll(to: change); change.tap()
         let field = see(app.descendants(matching: .any)["composer"].firstMatch); XCTAssertTrue((field.value as? String ?? "").contains("I'd like to"), "\(field.value ?? "")")
     }
@@ -672,11 +676,11 @@ final class FlowTests: XCTestCase {
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.32)).tap()
         see(button("tab-plan")).tap(); endIsClear(last, "after typing in chat")
         // A page pushed on top, and back.
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Full body B'")).firstMatch.tap(); see(button("Start workout"))
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Full body B, 40 min'")).firstMatch.tap(); see(button("Start workout"))
         XCTAssertLessThanOrEqual(button("Start workout").frame.maxY, button("tab-plan").frame.minY, "Start workout is behind the bar"); snap("end-pushed")
         button("Start workout").tap(); let less = see(button("Minimise")); less.tap()
         let running = see(button("Back to workout")); snap("end-pushed-running")
-        app.navigationBars.buttons.firstMatch.tap(); endIsClear(last, "with a workout running", bar: running)
+        button("Back").tap(); endIsClear(last, "with a workout running", bar: running)
     }
 
     func testSettings() {

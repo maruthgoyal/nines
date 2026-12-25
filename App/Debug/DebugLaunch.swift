@@ -106,12 +106,13 @@ enum DebugLaunch {
         if let w = arg("wordy") { LongText.fillAll(app.store, atLimits: w == "limits") }
         // `-weekly 4`: they train so many times a week, on any days.
         let weekly = UserDefaults.standard.integer(forKey: "weekly")
-        if weekly > 0 { app.store.changePlan(reason: "Train on any days", versioned: false) { p in for i in p.commitments.indices where p.commitments[i].isWorkout { p.commitments[i].setSchedule(.timesPerWeek(weekly), from: .today) } } }
+        if weekly > 0 { app.store.changePlan(reason: "Train on any days", versioned: false) { p in for i in p.commitments.indices where p.commitments[i].isWorkout { p.commitments[i].plannedFrom = nil; p.commitments[i].setSchedule(.timesPerWeek(weekly), from: .today) }; p.settleSessions(today: .today) } }
         // `-rest 1`: nothing is due today. `-rest new`: and nothing was ever kept. `-rest text`: and the coach said something. `-rest tomorrow`: nothing is due then.
         if let r = arg("rest") {
             let off = Day.today.adding(r == "tomorrow" ? 1 : 0)
             app.store.changePlan(reason: "Rest today", versioned: false) { p in
-                for i in p.commitments.indices {
+                p.sessions?.removeAll { $0.day >= .today && $0.day.weekday == off.weekday }; p.settleSessions(today: .today)
+                for i in p.commitments.indices where p.commitments[i].plannedFrom == nil {
                     var days = Set(1...7)
                     if case .weekdays(let d)? = p.commitments[i].schedule(on: .today) { days = d }
                     p.commitments[i].setSchedule(.weekdays(days.subtracting([off.weekday])), from: .today)
@@ -132,17 +133,45 @@ enum DebugLaunch {
         if UserDefaults.standard.bool(forKey: "changed") { app.store.changePlan(reason: "Moved your legs to Friday since Thursday's your late one.") { $0.summary += " " } }
         // `-changed day`: the coach gave their next training day another workout.
         if arg("changed") == "day" {
-            app.store.changePlan(reason: "Swapped one day for the hinge workout.") { p in
-                guard let i = p.commitments.firstIndex(where: \.isWorkout) else { return }
-                let c = p.commitments[i], days = (0..<14).map(Day.today.adding).filter { d in if case .weekdays(let w)? = c.schedule(on: d) { w.contains(d.weekday) } else { false } }
-                let next = days.first { $0 > .today }
-                p.commitments[i].plannedFrom = .today; p.commitments[i].setSchedule(.dates([]), from: .today)
-                p.sessions = days.map { PlannedSession(promiseID: c.id, day: $0, title: $0 == next ? "Full body B" : "Full body A", workoutID: $0 == next ? "full-b" : "full-a") }
-                p.settleSessions(today: .today)
+            app.store.changePlan(reason: "Swapped one day for the other workout.") { p in
+                guard let i = p.sessions?.firstIndex(where: { $0.day > .today }), let other = p.workouts.first(where: { $0.id != p.sessions![i].workoutID }) else { return }
+                p.sessions![i].title = other.title; p.sessions![i].workoutID = other.id
             }
         }
         // `-avoid "nuts, dairy"`: an allergy they only mention once there's a plan.
         if let a = arg("avoid") { app.store.updateProfile { $0.avoid = Avoid.split([.init(name: a, allergy: true)]) } }
+        // `-began 10`: they started ten days ago, so there's nothing from before.
+        if let b = arg("began").flatMap(Int.init) {
+            let first = Day.today.adding(-b)
+            app.store.changePlan(reason: "Began", versioned: false) { p in
+                for i in p.commitments.indices {
+                    p.commitments[i].phases[0].from = first
+                    if p.commitments[i].phases.count > 1, p.commitments[i].phases[1].from <= first { p.commitments[i].phases.removeFirst() }
+                }
+            }
+            for c in app.store.commitments { for n in b + 1..<90 { app.store.clearLog(c.id, on: Day.today.adding(-n)) } }
+            for s in app.store.sessions where s.day < first { app.store.deleteSession(s.id) }
+            for m in app.store.measurements where Day(containing: m.at) < first { app.store.deleteMeasurement(m.id) }
+            for f in app.store.foods where f.day < first { app.store.deleteFood(f.id) }
+            for m in app.store.chat where Day(containing: m.at) < first { app.store.removeChat(m.id) }
+        }
+        // `-log walk:kept,protein:missed`: how today went so far.
+        for l in (arg("log") ?? "").split(separator: ",").map({ $0.split(separator: ":").map(String.init) }) where l.count == 2 {
+            if let s = LogEntry.Status(rawValue: l[1]) { app.store.log(l[0], on: .today, s, fraction: s == .partial ? 0.5 : nil) }
+        }
+        // `-attach 1`: they sent a photo, then a file. Both are drawn here.
+        if UserDefaults.standard.bool(forKey: "attach") {
+            let plate = UIGraphicsImageRenderer(size: .init(width: 900, height: 700)).image { c in
+                UIColor(red: 0.8, green: 0.7, blue: 0.55, alpha: 1).setFill(); c.fill(.init(x: 0, y: 0, width: 900, height: 700))
+                for (r, u) in [(CGRect(x: 170, y: 70, width: 560, height: 560), UIColor.white), (.init(x: 260, y: 170, width: 230, height: 200), .systemOrange), (.init(x: 430, y: 300, width: 220, height: 220), .systemGreen), (.init(x: 280, y: 370, width: 180, height: 160), .systemBrown)] { u.setFill(); c.cgContext.fillEllipse(in: r) }
+            }
+            let pdf = FileManager.default.temporaryDirectory.appending(path: "Blood test.pdf")
+            try? UIGraphicsPDFRenderer(bounds: .init(x: 0, y: 0, width: 400, height: 560)).pdfData { c in c.beginPage(); ("Made up" as NSString).draw(at: .init(x: 40, y: 40)) }.write(to: pdf)
+            if let a = try? Media.photo(plate, name: "Lunch") { app.store.appendChat(ChatMessage(role: .user, text: "Lunch", attachments: [a])) }
+            app.store.appendChat(ChatMessage(role: .coach, text: "Looks like about 40 g of protein. Nice plate."))
+            if let a = try? Media.file(pdf) { app.store.appendChat(ChatMessage(role: .user, text: "And my blood test from last week", attachments: [a])) }
+            app.store.appendChat(ChatMessage(role: .coach, text: "Got it. Iron's a bit low, so we'll work some lentils in."))
+        }
         // `-newchat 1`: nobody has said anything yet.
         if UserDefaults.standard.bool(forKey: "newchat") { for m in app.store.chat { app.store.removeChat(m.id) } }
         guard let s = arg("screen") else { return }

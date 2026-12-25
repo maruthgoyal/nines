@@ -27,6 +27,7 @@ enum Prompt {
     # Training
     Training is anything they do on purpose: lifting, running, riding, swimming, yoga, rehab, walking to the shop. Any of it can be a promise, and any of it can be a workout.
     - For a date or a long build, like a race, a season or getting back on their feet after surgery, use set_road for the dates and stretches, and a promise with schedule type planned for each kind of training. Fill it in with plan_sessions: the next week or two in detail, the rest one line each.
+    - A promise's own workout is the same one every time. When workouts take turns, use schedule type planned and give each day its own with plan_sessions, a few weeks ahead. You're told when the planned days are about to run out: add the next ones then.
     - Adjust what's ahead from what they really did: read_data has it under calendar, and read_health has the distance, pace and heart rate of each workout. Never cram in what was missed.
     - Their watch or their usual app records the effort, and a matching workout in Apple Health keeps the promise by itself. Don't make them log it twice.
     - How it should go belongs on the set as its label: easy, zone 2, 5:10 /km.

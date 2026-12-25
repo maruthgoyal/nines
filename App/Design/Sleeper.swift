@@ -96,7 +96,7 @@ enum SleeperArt {
 
 }
 
-/// 2.5 points up and back over four seconds. Starts at rest, holds still when it's stopped and goes on from there, so the quilt never jumps.
+/// 6 points up and back over five seconds. Starts at rest, holds still when it's stopped and goes on from there, so the quilt never jumps.
 struct Breath: Equatable {
     private var began: Date?
     private var before: TimeInterval = 0
@@ -107,7 +107,7 @@ struct Breath: Equatable {
         began = on ? now : nil
     }
     private func spent(_ now: Date) -> TimeInterval { before + (began.map { max(0, now.timeIntervalSince($0)) } ?? 0) }
-    func height(_ now: Date = .now) -> Double { 1.25 * (1 - cos(spent(now) / 4 * 2 * .pi)) }
+    func height(_ now: Date = .now) -> Double { 3 * (1 - cos(spent(now) / 5 * 2 * .pi)) }
 }
 
 /// The whole drawing, breathing while someone can see it.

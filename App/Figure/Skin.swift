@@ -103,48 +103,67 @@ struct Skin {
             return simd_normalize(V3(g(V3(e, 0, 0)), g(V3(0, e, 0)), g(V3(0, 0, e))))
         }
 
-        func weights(_ p: V3) -> [(Bone, Float)] {
+        /// How much this point belongs to each limb (left arm, right arm, left leg, right leg) before the joints are softened.
+        func owners(_ p: V3) -> SIMD4<Float> {
             func ramp(_ x: Float, _ a: Float, _ b: Float) -> Float { simd_smoothstep(a, b, x) }
-            let left = p.x >= 0
-            let t = distance(.torso, p)
+            let left = p.x >= 0, t = distance(.torso, p)
             let arm = distance(left ? .armL : .armR, p), leg = distance(left ? .legL : .legR, p)
             let limb = min(arm, leg), isArm = arm < leg
-            let ids: [Bone] = isArm ? (left ? [.upperArmL, .forearmL, .handL] : [.upperArmR, .forearmR, .handR]) : (left ? [.thighL, .shinL, .footL] : [.thighR, .shinR, .footR])
-            let root = bones[ids[0]].origin, mid = bones[ids[1]].origin, end = bones[ids[2]].origin
-            let along = simd_dot(p - root, simd_normalize(end - root))
-            let lenA = simd_distance(root, mid), lenAll = simd_distance(root, end)
-
-            // Torso, by height.
-            var out: [(Bone, Float)] = []
-            let y = p.y - Pose.bind.pelvis.y
-            let cuts: [(Bone, Float, Float)] = [(.spine, 0.02, 0.12), (.chest, 0.15, 0.27), (.neck, 0.47, 0.54), (.head, 0.58, 0.63)]
-            var rest: Float = 1
-            var torso: [(Bone, Float)] = []
-            for c in cuts.reversed() {
-                let w = ramp(y, c.1, c.2) * rest
-                torso.append((c.0, w))
-                rest -= w
-            }
-            torso.append((.pelvis, rest))
-
-            // How much this point belongs to the limb: wide blend at the joint, all limb further out.
+            let ids: (Bone, Bone) = isArm ? (left ? (.upperArmL, .handL) : (.upperArmR, .handR)) : (left ? (.thighL, .footL) : (.thighR, .footR))
+            let along = simd_dot(p - bones[ids.0].origin, simd_normalize(bones[ids.1].origin - bones[ids.0].origin))
             var own = ramp(t - limb, isArm ? -0.03 : -0.035, isArm ? 0.035 : 0.05)
             // Past the joint a point is either limb or torso. Ribs beside an arm must stay ribs.
             let past = ramp(along, isArm ? 0.05 : 0.09, isArm ? 0.12 : 0.2)
             own = own * (1 - past) + ramp(t - limb, -0.004, 0.008) * past
-            if along < (isArm ? -0.05 : -0.07) { own = 0 }
-            let soft: Float = isArm ? 0.035 : 0.05
-            let w2 = ramp(along, lenA - soft, lenA + soft), w3 = ramp(along, lenAll - (isArm ? 0.02 : 0.035), lenAll + (isArm ? 0.02 : 0.02))
-            out += torso.map { ($0.0, $0.1 * (1 - own)) }
-            out += [(ids[0], own * (1 - w2)), (ids[1], own * w2 * (1 - w3)), (ids[2], own * w3)]
-            let top = out.filter { $0.1 > 0.001 }.sorted { $0.1 > $1.1 }.prefix(4)
-            let sum = top.reduce(0) { $0 + $1.1 }
-            return top.map { ($0.0, $0.1 / sum) }
+            own *= ramp(along, isArm ? -0.07 : -0.1, isArm ? 0 : 0.01)
+            var out = SIMD4<Float>()
+            out[(isArm ? 0 : 2) + (left ? 0 : 1)] = own
+            return out
+        }
+
+        func weights(_ p: V3, _ own: SIMD4<Float>) -> [(Bone, Float)] {
+            func ramp(_ x: Float, _ a: Float, _ b: Float) -> Float { simd_smoothstep(a, b, x) }
+            // Torso, by height.
+            var out: [Bone: Float] = [:]
+            let y = p.y - Pose.bind.pelvis.y
+            let cuts: [(Bone, Float, Float)] = [(.spine, 0.02, 0.12), (.chest, 0.15, 0.27), (.neck, 0.47, 0.54), (.head, 0.58, 0.63)]
+            // From the torso through the half-turned joint to the limb.
+            let half = 1 - simd_abs(2 * own - 1), full = simd_max(2 * own - 1, SIMD4())
+            var rest = max(0, 1 - half.sum() - full.sum())
+            for c in cuts.reversed() {
+                let w = ramp(y, c.1, c.2) * rest
+                out[c.0, default: 0] += w
+                rest -= w
+            }
+            out[.pelvis, default: 0] += rest
+            let limbs: [[Bone]] = [[.shoulderL, .armTopL, .armMidL, .upperArmL, .forearmL, .handL], [.shoulderR, .armTopR, .armMidR, .upperArmR, .forearmR, .handR],
+                                   [.hipL, .legTopL, .legMidL, .thighL, .shinL, .footL], [.hipR, .legTopR, .legMidR, .thighR, .shinR, .footR]]
+            for (n, ids) in limbs.enumerated() where own[n] > 0 {
+                let isArm = n < 2, root = bones[ids[3]].origin, mid = bones[ids[4]].origin, end = bones[ids[5]].origin
+                let along = simd_dot(p - root, simd_normalize(end - root)), lenA = simd_distance(root, mid), lenAll = simd_distance(root, end)
+                let soft: Float = isArm ? 0.035 : 0.05
+                let w2 = ramp(along, lenA - soft, lenA + soft), w3 = ramp(along, lenAll - (isArm ? 0.02 : 0.035), lenAll + 0.02)
+                // The limb's own twist comes in on the way down.
+                let twist = ramp(along, isArm ? 0.02 : 0.04, isArm ? 0.24 : 0.36)
+                // The armpit folds in when the arm goes up, and so does the crease under the seat when the thigh does. Turned half way like the rest of the joint, they would stick out as corners.
+                let under = isArm ? ramp(simd_dot(p - root, simd_normalize(V3(n == 0 ? -0.78 : 0.78, -0.62, 0))), -0.01, 0.05) * 0.8
+                    : ramp(simd_dot(p - root, simd_normalize(V3(0, -0.7, -0.7))), 0.02, 0.09) * 0.75
+                out[isArm ? .chest : .pelvis, default: 0] += half[n] * under / 2
+                out[ids[0], default: 0] += half[n] * (1 - under)
+                out[ids[1], default: 0] += half[n] * under / 2 + full[n] * max(0, 1 - 2 * twist) * (1 - w2)
+                out[ids[2], default: 0] += full[n] * (1 - abs(2 * twist - 1)) * (1 - w2)
+                out[ids[3], default: 0] += full[n] * max(0, 2 * twist - 1) * (1 - w2)
+                out[ids[4], default: 0] += full[n] * w2 * (1 - w3)
+                out[ids[5], default: 0] += full[n] * w3
+            }
+            let top = out.filter { $0.value > 0.001 }.sorted { ($0.value, $1.key.rawValue) > ($1.value, $0.key.rawValue) }.prefix(4)
+            let sum = top.reduce(0) { $0 + $1.value }
+            return top.map { ($0.key, $0.value / sum) }
         }
     }
 
     /// Slow. Only the bake tool calls this.
-    static func sculpt(cell: Float = 0.011) -> Skin {
+    static func sculpt(cell: Float = 0.011, softening: Int = 24) -> Skin {
         let s = Sculpt()
         let lo = V3(-0.62, -0.02, -0.22), hi = V3(0.62, 1.82, 0.26)
         let n = SIMD3<Int>(Int((hi.x - lo.x) / cell) + 1, Int((hi.y - lo.y) / cell) + 1, Int((hi.z - lo.z) / cell) + 1)
@@ -179,11 +198,6 @@ struct Skin {
             vertex[id(x, y, z)] = Int32(out.positions.count)
             out.positions.append(p)
             out.normals.append(s.normal(p))
-            let w = s.weights(p)
-            var j = SIMD4<UInt8>(repeating: 0), f = SIMD4<Float>(repeating: 0)
-            for (i, e) in w.enumerated() { j[i] = UInt8(e.0.rawValue); f[i] = e.1 }
-            out.joints.append(j)
-            out.weights.append(f)
         } } }
 
         func quad(_ a: Int, _ b: Int, _ c: Int, _ d: Int, flip: Bool) {
@@ -198,6 +212,25 @@ struct Skin {
             if here != (field[id(x, y + 1, z)] < 0) { quad(id(x - 1, y, z - 1), id(x - 1, y, z), id(x, y, z), id(x, y, z - 1), flip: !here) }
             if here != (field[id(x, y, z + 1)] < 0) { quad(id(x - 1, y - 1, z), id(x, y - 1, z), id(x, y, z), id(x - 1, y, z), flip: !here) }
         } } }
+
+        // Soften the joints along the skin itself, so an arm never pulls on ribs that only happen to be near it.
+        var own = out.positions.map(s.owners)
+        for _ in 0..<softening {
+            var sum = own, n = [Float](repeating: 1, count: own.count)
+            for t in stride(from: 0, to: out.indices.count, by: 3) {
+                for k in 0..<3 {
+                    let a = Int(out.indices[t + k]), b = Int(out.indices[t + (k + 1) % 3])
+                    sum[a] += own[b]; sum[b] += own[a]; n[a] += 1; n[b] += 1
+                }
+            }
+            own = zip(sum, n).map { $0 / $1 }
+        }
+        for (p, o) in zip(out.positions, own) {
+            var j = SIMD4<UInt8>(repeating: 0), f = SIMD4<Float>(repeating: 0)
+            for (i, e) in s.weights(p, o).enumerated() { j[i] = UInt8(e.0.rawValue); f[i] = e.1 }
+            out.joints.append(j)
+            out.weights.append(f)
+        }
         return out
     }
 

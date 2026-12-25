@@ -100,16 +100,20 @@ enum DemoData {
         }
         store.ownBadDay(on: today.adding(-9))
         guard let a = store.workout("full-a"), let b = store.workout("full-b"), let train = store.commitment("train") else { return }
-        for (n, day) in store.engine(today: today).occurrences(of: train, in: start...today.adding(-1)).filter({ if case .kept = $0.outcome { true } else { false } }).map(\.day).enumerated() {
-            var s = Session(workout: n.isMultiple(of: 2) ? a : b, day: day, now: day.date.addingTimeInterval(6 * 3600))
-            for step in s.steps {
+        let trained = store.engine(today: today).occurrences(of: train, in: start...today.adding(-1)).filter { if case .kept = $0.outcome { true } else { false } }.map(\.day)
+        for (n, day) in trained.enumerated() {
+            // They take turns, and the last one done was B.
+            var s = Session(workout: (trained.count - n).isMultiple(of: 2) ? a : b, day: day, now: day.date.addingTimeInterval(6 * 3600))
+            let length = Double.random(in: 34...46, using: &rng) * 60, steps = s.steps
+            for (i, step) in steps.enumerated() {
                 let w = step.set.weight.map { $0 - max(0, Double(16 - n)) * ($0 > 30 ? 1.25 : 0.5) }
-                s.mark(step.id, .done, reps: step.set.reps, weight: w.map { ($0 * 2).rounded() / 2 }, now: s.startedAt.addingTimeInterval(60))
+                s.mark(step.id, .done, reps: step.set.reps, weight: w.map { ($0 * 2).rounded() / 2 }, now: s.startedAt.addingTimeInterval(length * Double(i + 1) / Double(steps.count)))
             }
             s.timer = nil
-            s.endedAt = s.startedAt.addingTimeInterval(Double.random(in: 34...46, using: &rng) * 60)
+            s.endedAt = s.startedAt.addingTimeInterval(length)
             store.importSession(s)
         }
+        takeTurns(store, [a, b], today: today)
         for i in 0..<14 {
             let d = today.adding(-i)
             let meals: [(String, Double, Double, Int)] = i == 0 ? [("Greek yogurt, berries, oats", 430, 34, 8)] : [("Greek yogurt, berries, oats", 430, 34, 8), ("Chicken burrito bowl", 690, 48, 13), ("Salmon, potatoes, greens", 720, 52, 19)]
@@ -126,6 +130,17 @@ enum DemoData {
         }
         store.saveMeasurement(Measurement(name: "body fat", value: 21.8, unit: "%", at: today.adding(-50).date, source: "Demo"))
         store.saveMeasurement(Measurement(name: "body fat", value: 20.9, unit: "%", at: today.adding(-4).date, source: "Demo"))
+    }
+
+    /// Twelve weeks of training days from today, each with the next workout in turn.
+    @MainActor private static func takeTurns(_ store: Store, _ workouts: [Workout], today: Day) {
+        store.changePlan(reason: "Demo sessions", versioned: false) { p in
+            guard let i = p.commitments.firstIndex(where: { $0.id == "train" }) else { return }
+            let c = p.commitments[i], days = (0..<84).map(today.adding).filter { d in if case .weekdays(let w)? = c.schedule(on: d) { w.contains(d.weekday) } else { false } }
+            p.commitments[i].plannedFrom = today; p.commitments[i].setSchedule(.dates([]), from: today)
+            p.sessions = days.enumerated().map { n, d in let w = workouts[n % workouts.count]; return PlannedSession(promiseID: c.id, day: d, title: w.title, workoutID: w.id) }
+            p.settleSessions(today: today)
+        }
     }
 
     struct Seeded: RandomNumberGenerator {

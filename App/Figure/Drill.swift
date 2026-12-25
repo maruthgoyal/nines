@@ -96,8 +96,24 @@ struct Drill: Codable, Equatable {
         return V3(a[0], a[1], a[2])
     }
 
+    /// Hands are placed for shoulders that stay down. Where one hangs from a bar or holds a weight up with a straight arm, a rising shoulder would bend the elbow, so there they stay.
     static func poses(_ keys: [Key]) throws -> [Pose] {
+        let up = try poses(keys, rises: true)
+        func elbow(_ p: Pose, _ ids: [Bone]) -> Float { let s = p.solve(), e = s[ids[1]].origin; return simd_dot(simd_normalize(s[ids[0]].origin - e), simd_normalize(s[ids[2]].origin - e)) }
+        let still = up.map { var p = $0; p.rises = false; return p }
+        // A hand that only a risen shoulder gets to was placed for one.
+        func short(_ p: Pose, _ s: Float, _ h: Limb) -> Bool { simd_distance(p.shoulder(s), h.at - (h.aim.map { simd_normalize($0) * Body.grip } ?? .zero)) > Body.arm + 0.006 - (h.aim == nil ? 0 : Body.grip) }
+        guard !still.contains(where: { short($0, 1, $0.handL) || short($0, -1, $0.handR) }) else { return up }
+        let bends = zip(up, still).contains { p, still in
+            // Straight without it, and no longer with it.
+            return [[Bone.upperArmL, .forearmL, .handL], [.upperArmR, .forearmR, .handR]].contains { elbow(still, $0) < -0.955 && elbow(p, $0) > -0.93 }
+        }
+        return bends ? try poses(keys, rises: false) : up
+    }
+
+    private static func poses(_ keys: [Key], rises: Bool) throws -> [Pose] {
         var left: Hand?, right: Hand?, p = Pose()
+        p.rises = rises
         for s: Float in [1, -1] { p.setHand(s, at: p.shoulder(s) + V3(0.07 * s, -0.608, 0.05), bend: V3(0.3 * s, 0, -1)) }
         return try keys.enumerated().map { i, k in
             let n = "Key \(i + 1)"
@@ -122,7 +138,7 @@ struct Drill: Codable, Equatable {
                 }
                 switch h.from ?? .floor {
                 case .floor: set(at) { $0 }
-                case .shoulder: set(p.shoulder(s) + at) { $0 }
+                case .shoulder: set(p.shoulder(s, reaching: at) + at) { $0 }
                 case .chest: let f = p.chestFrame; set(f.point(at)) { f.rotation.act($0) }
                 case .hips: let f = p.pelvisFrame; set(f.point(at)) { f.rotation.act($0) }
                 }
