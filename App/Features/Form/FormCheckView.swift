@@ -78,8 +78,9 @@ struct FormCheckView: View {
             }
         }
     }
+    @ScaledMetric private var iconWidth: CGFloat = 26
     private func tip(_ s: String, _ t: String) -> some View {
-        HStack(spacing: Space.m) { Image(systemName: s).foregroundStyle(.inkSoft).frame(width: 26); Text(t) }
+        HStack(spacing: Space.m) { Image(systemName: s).foregroundStyle(.inkSoft).frame(width: iconWidth); Text(t) }
     }
 
     private var result: some View {
