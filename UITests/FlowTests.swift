@@ -633,6 +633,20 @@ final class FlowTests: XCTestCase {
         XCTAssertFalse(button("Manage").exists); XCTAssertFalse(button("See plans").exists)
     }
 
+    /// Given a free plan while the app was open, or before it opened: "See plans" has nothing to sell them, so it closes again.
+    func testAFreePlanGivenLaterClosesThePlans() {
+        for cloud in ["given", "free"] {
+            launch(demo: nil, ["-mode", "live", "-filled", "1", "-screen", "coach", "-cloud", cloud, "-net", "trialover"], store: "uitest-filled")
+            let box = see(app.descendants(matching: .any)["composer"].firstMatch)
+            box.tap(); box.typeText("What now?"); send()
+            see(button("See plans"), 20).tap()
+            let empty = text("The App Store has no plans"), title = text("Keep your coach"), end = Date.now.addingTimeInterval(12)
+            while Date.now < end, !empty.exists, title.exists || !button("See plans").exists { usleep(200_000) }
+            XCTAssertFalse(empty.exists, "\(cloud): it says there are no plans to someone who has one")
+            sleep(2); XCTAssertFalse(title.exists, "\(cloud): the plans stay open"); XCTAssertFalse(empty.exists)
+        }
+    }
+
     func testAnEmptyChatFitsWithTheKeyboardOpen() {
         launch(demo: nil, ["-mode", "live", "-filled", "1", "-screen", "coach", "-net", "script"], store: "uitest-filled")
         let screen = app.windows.firstMatch.frame, greeting = see(text("What's on your mind?")); sleep(1); snap("chat-new")
@@ -647,7 +661,11 @@ final class FlowTests: XCTestCase {
         check(from: title.frame.maxY, to: box.frame.minY)
     }
 
-    func testSignInAsksBeforeAnythingIsShared() {
+    func testSignInAsksBeforeAnythingIsShared() async throws {
+        // The App Store can't be reached, so there are no plans to show.
+        let shop = try SKTestSession(configurationFileNamed: "Nines")
+        shop.resetToDefaultState(); shop.clearTransactions()
+        try await shop.setSimulatedError(.generic(.networkError(URLError(.notConnectedToInternet))), forAPI: .loadProducts)
         launch(demo: nil, ["-mode", "none", "-cloud", "new", "-devlogin", "Sam", "-net", "script"], store: "uitest-\(Int(Date.now.timeIntervalSince1970))")
         see(button("Meet your coach")).tap(); see(button("Makes sense")).tap()
         see(text("Save your spot")); see(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Apple'")).firstMatch); snap("sign-in")
@@ -656,8 +674,8 @@ final class FlowTests: XCTestCase {
         XCTAssertFalse(app.navigationBars["Your coach"].exists, "Nothing starts before they agree")
         scroll(to: button("Not now")); button("Not now").tap(); see(button("Sign in for testing")).tap()
         scroll(to: button("I agree")); button("I agree").tap()
-        // The App Store has nothing to show here, and the free trial can be started anyway.
-        see(text("Start free")); see(text("You won't be charged")); snap("start-free-no-plans")
+        // The free trial can be started anyway.
+        see(text("Start free")); see(text("You won't be charged")); see(text("Couldn't reach the App Store")); XCTAssertFalse(option("Yearly").exists); snap("start-free-no-plans")
         XCTAssertFalse(app.navigationBars["Your coach"].exists, "They hear what's free before it starts")
         scroll(to: button("Start my free trial")); button("Start my free trial").tap()
         see(app.navigationBars["Your coach"], 20); snap("signed-in")
