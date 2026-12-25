@@ -1,0 +1,66 @@
+{
+  "identifier": "4E494E45",
+  "nonRenewingSubscriptions": [],
+  "products": [],
+  "settings": {
+    "_storefront": "USA",
+    "_locale": "en_US"
+  },
+  "subscriptionGroups": [
+    {
+      "id": "21500001",
+      "localizations": [],
+      "name": "Nines",
+      "subscriptions": [
+        {
+          "adHocOffers": [],
+          "codeOffers": [],
+          "displayPrice": "149.99",
+          "familyShareable": false,
+          "groupNumber": 1,
+          "internalID": "6500000002",
+          "introductoryOffer": null,
+          "localizations": [
+            {
+              "description": "Your coach, plans and backup",
+              "displayName": "Nines Yearly",
+              "locale": "en_US"
+            }
+          ],
+          "productID": "com.maruthgoyal.nines.yearly",
+          "recurringSubscriptionPeriod": "P1Y",
+          "referenceName": "Nines Yearly",
+          "subscriptionGroupID": "21500001",
+          "type": "RecurringSubscription",
+          "winbackOffers": []
+        },
+        {
+          "adHocOffers": [],
+          "codeOffers": [],
+          "displayPrice": "19.99",
+          "familyShareable": false,
+          "groupNumber": 1,
+          "internalID": "6500000001",
+          "introductoryOffer": null,
+          "localizations": [
+            {
+              "description": "Your coach, plans and backup",
+              "displayName": "Nines Monthly",
+              "locale": "en_US"
+            }
+          ],
+          "productID": "com.maruthgoyal.nines.monthly",
+          "recurringSubscriptionPeriod": "P1M",
+          "referenceName": "Nines Monthly",
+          "subscriptionGroupID": "21500001",
+          "type": "RecurringSubscription",
+          "winbackOffers": []
+        }
+      ]
+    }
+  ],
+  "version": {
+    "major": 4,
+    "minor": 0
+  }
+}

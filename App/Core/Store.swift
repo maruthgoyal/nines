@@ -520,8 +520,7 @@ final class Store {
 
     func wipe() {
         discardSession()
-        // Files are shared by both modes, so clearing the demo only removes what the demo added.
-        if isDemo { AttachmentFiles.delete(chat.flatMap(\.attachments).map(\.id) + foods.compactMap(\.attachmentID)) } else { AttachmentFiles.deleteAll() }
+        AttachmentFiles.deleteAll()
         records.wipe()
         load()
         onCheckIns?([])

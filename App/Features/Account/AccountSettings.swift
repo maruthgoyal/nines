@@ -1,0 +1,120 @@
+import StoreKit
+import SwiftUI
+
+/// The account part of Settings: the plan, how much of it is used, the backup, and the ways out.
+struct AccountSettings: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.openURL) private var openURL
+    @State private var managing = false
+    @State private var leaving = false
+    @State private var deleting = false
+    @State private var busy = false
+    @State private var problem: String?
+    @State private var export: URL?
+
+    var body: some View {
+        if let me = app.cloud.me {
+            VStack(alignment: .leading, spacing: Space.m) {
+                SectionTitle("Account")
+                Rows {
+                    if app.cloud.isExpired {
+                        HStack { Text("You've been signed out"); Spacer(); small("Sign in") { app.sheet = .signIn } }
+                    }
+                    plan(me)
+                    used(me)
+                    HStack { Text("Backup"); Spacer(); Text(backup).foregroundStyle(.inkSoft).multilineTextAlignment(.trailing) }.accessibilityElement(children: .combine)
+                    if let export {
+                        ShareLink(item: export) { row("Save or share your data", "square.and.arrow.up") }.buttonStyle(.plain)
+                    } else {
+                        Button { run { export = try await app.cloud.export() } } label: { row("Get a copy of your data", "arrow.down.doc") }.buttonStyle(.plain).disabled(busy)
+                    }
+                    Button { run { await app.backup?.send(); leaving = true } } label: { row("Sign out", me.email) }.buttonStyle(.plain).disabled(busy)
+                }
+                if let problem { Text(problem).font(.ui(.subheadline, .medium)) }
+                Text("Your coach is Claude, made by Anthropic. It's sent what you share here so it can answer. It isn't a doctor and can be wrong, so check with one about anything medical.").font(.ui(.footnote)).foregroundStyle(.inkSoft)
+                LegalLinks()
+                Button("Delete account") { deleting = true }.buttonStyle(.admit).disabled(busy)
+            }
+            .manageSubscriptionsSheet(isPresented: $managing)
+            .onChange(of: managing) { _, open in if !open { Task { try? await app.cloud.refresh() } } }
+            .confirmationDialog("Sign out?", isPresented: $leaving, titleVisibility: .visible) {
+                Button("Sign out") { app.signOut() }
+            } message: { Text(signOutNote) }
+            .confirmationDialog("Delete your account?", isPresented: $deleting, titleVisibility: .visible) {
+                if me.plan.source == "apple", me.plan.renews { Button("Cancel my subscription first") { managing = true } }
+                Button("Delete everything", role: .destructive) { run { try await app.deleteAccount() } }
+            } message: { Text(deleteNote(me)) }
+        }
+    }
+
+    // MARK: Rows
+
+    private func plan(_ me: Me) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: Space.hair) {
+                Text(me.plan.isPaid ? (me.plan.isYearly ? "Yearly plan" : "Monthly plan") : "Free trial")
+                if let d = me.plan.valid_until { Text("\(me.plan.renews ? "Renews" : "Ends") \(d.formatted(.dateTime.month(.wide).day()))").font(.ui(.footnote)).foregroundStyle(.inkSoft) }
+            }
+            Spacer()
+            switch me.plan.source {
+            case "apple": small("Manage") { managing = true }
+            case "stripe": small("Manage") { run { openURL(try await app.cloud.webBilling()) } }
+            default: small("See plans") { app.sheet = .plans }
+            }
+        }
+    }
+
+    private func used(_ me: Me) -> some View {
+        VStack(alignment: .leading, spacing: Space.s) {
+            HStack { Text("Coach time used"); Spacer(); Text("\(Int(me.usage.used * 100))%").monospacedDigit().foregroundStyle(.inkSoft) }
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: 3).fill(Color.raised)
+                    RoundedRectangle(cornerRadius: 3).fill(Cloth.teal.color).frame(width: g.size.width * me.usage.used)
+                }
+            }
+            .frame(height: 10).accessibilityHidden(true)
+            if let d = me.usage.resets_at { Text("Starts over \(d.formatted(.dateTime.month(.wide).day()))").font(.ui(.footnote)).foregroundStyle(.inkSoft) }
+        }
+        .padding(.vertical, Space.s).accessibilityElement(children: .combine)
+    }
+
+    private var backup: String {
+        if app.backup?.problem != nil { return "Waiting to reach Nines" }
+        return app.store.records.waiting > 0 ? "Saving" : "Up to date"
+    }
+
+    private func row(_ title: String, _ symbol: String) -> some View {
+        HStack { Text(title); Spacer(); if busy { ProgressView() } else { Image(systemName: symbol).foregroundStyle(.inkSoft) } }.frame(minHeight: 44).contentShape(.rect)
+    }
+    private func row(_ title: String, _ detail: String?) -> some View {
+        HStack { Text(title); Spacer(); if let detail { Text(detail).font(.ui(.footnote)).foregroundStyle(.inkSoft).lineLimit(1).truncationMode(.middle) } }.frame(minHeight: 44).contentShape(.rect)
+    }
+    private func small(_ title: String, _ run: @escaping () -> Void) -> some View {
+        Button(action: run) { Text(title).font(.ui(.subheadline, .semibold)).foregroundStyle(.ink).padding(.horizontal, Space.m).frame(minHeight: 40).background(Color.raised, in: .corner(.button)).frame(minHeight: 44).contentShape(.rect) }.buttonStyle(.plain).disabled(busy)
+    }
+
+    // MARK: Words
+
+    private var signOutNote: String {
+        let n = app.store.records.waiting
+        return n > 0 ? "\(n) change\(n == 1 ? " hasn't" : "s haven't") been backed up yet. They stay on this phone and are saved when you sign in here again." : "Everything's backed up. What's on this phone stays here for when you sign in again."
+    }
+    private func deleteNote(_ me: Me) -> String {
+        let what = "Your plan, logs, workouts, photos and chat are deleted from this phone and from Nines. This can't be undone. Workouts and food saved to Apple Health stay there."
+        return switch me.plan.source {
+        case "apple" where me.plan.renews: what + " Your App Store subscription keeps charging until you cancel it."
+        case "stripe": what + " Your plan is cancelled too."
+        default: what
+        }
+    }
+
+    private func run(_ work: @escaping () async throws -> Void) {
+        busy = true
+        problem = nil
+        Task {
+            do { try await work() } catch { problem = error.spoken }
+            busy = false
+        }
+    }
+}

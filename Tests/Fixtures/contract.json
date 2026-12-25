@@ -1,0 +1,99 @@
+{
+  "messages": {
+    "betas": [
+      "server-side-fallback-2026-07-01"
+    ],
+    "fields": [
+      "cache_control",
+      "container",
+      "fallbacks",
+      "max_tokens",
+      "messages",
+      "model",
+      "output_config",
+      "stream",
+      "system",
+      "thinking",
+      "tools"
+    ],
+    "max_tokens": 32000,
+    "models": [
+      "claude-opus-5-6"
+    ]
+  },
+  "most_changes": 500,
+  "most_record": 524288,
+  "new": {
+    "token": "nines_x",
+    "account": {
+      "id": "3f6c1d1e-0000-4000-8000-000000000001",
+      "plan": {
+        "source": "trial",
+        "renews": false
+      },
+      "usage": {
+        "used": 0
+      },
+      "consented": false,
+      "web_checkout": false,
+      "rev": 0
+    }
+  },
+  "paid": {
+    "id": "3f6c1d1e-0000-4000-8000-000000000001",
+    "email": "sam@example.com",
+    "plan": {
+      "source": "apple",
+      "product": "com.maruthgoyal.nines.yearly",
+      "valid_until": "2027-01-24T05:48:43Z",
+      "renews": true
+    },
+    "usage": {
+      "used": 0.25,
+      "resets_at": "2027-01-01T00:00:00Z"
+    },
+    "consented": true,
+    "web_checkout": true,
+    "rev": 12
+  },
+  "products": [
+    "com.maruthgoyal.nines.monthly",
+    "com.maruthgoyal.nines.yearly"
+  ],
+  "pull": {
+    "changes": [
+      {
+        "kind": "chat",
+        "key": "a",
+        "order": 1.5,
+        "payload": {
+          "text": "hi \u003c3"
+        },
+        "rev": 11
+      },
+      {
+        "kind": "food",
+        "key": "b",
+        "order": 0,
+        "rev": 12
+      }
+    ],
+    "more": false,
+    "rev": 12
+  },
+  "synced_kinds": [
+    "chat",
+    "checkIn",
+    "drill",
+    "entry",
+    "food",
+    "honestDay",
+    "mealPlan",
+    "measurement",
+    "plan",
+    "planVersion",
+    "prefs",
+    "profile",
+    "session"
+  ]
+}

@@ -19,6 +19,8 @@ final class CoachEngine {
     /// Counts replies, so an update that turns up late can't bring back text that's already been posted.
     @ObservationIgnored private var replies = 0
     private(set) var failure: String?
+    /// What they can do about it, when trying again won't help.
+    private(set) var fix: ClaudeError.Fix?
 
     @ObservationIgnored let store: Store
     @ObservationIgnored let client: ModelClient
@@ -98,7 +100,7 @@ final class CoachEngine {
 
     func retry() {
         guard failure != nil, !isWorking else { return }
-        failure = nil
+        failure = nil; fix = nil
         if queue.isEmpty, wire.last?["role"]?.string != "user", let m = unanswered { queue.append(Turn(text: m.text, attachments: m.attachments)) }
         run()
     }
@@ -127,7 +129,7 @@ final class CoachEngine {
     private func enqueue(_ t: Turn) {
         queue.append(t)
         saveQueue()
-        failure = nil
+        failure = nil; fix = nil
         if !isWorking { run() }
     }
 
@@ -145,6 +147,7 @@ final class CoachEngine {
                 } catch let e as URLError where e.code == .cancelled {
                     break
                 } catch {
+                    fix = (error as? ClaudeError)?.fix
                     failure = Self.describe(error)
                     break
                 }
@@ -161,7 +164,7 @@ final class CoachEngine {
             return switch e.code {
             case .notConnectedToInternet, .dataNotAllowed: "You're offline. Try again when you're back."
             case .networkConnectionLost, .timedOut: "The connection dropped before the reply finished."
-            default: "Couldn't reach Claude. Check your connection and try again."
+            default: "Couldn't reach your coach. Check your connection and try again."
             }
         }
         return e.localizedDescription

@@ -2,15 +2,15 @@ import SwiftUI
 
 struct WelcomeView: View {
     @State private var path: [Step] = []
-    enum Step { case idea, connect }
+    enum Step { case idea, signIn }
 
     var body: some View {
         NavigationStack(path: $path) {
             Hero { path.append(.idea) }
                 .navigationDestination(for: Step.self) { s in
                     switch s {
-                    case .idea: Idea { path.append(.connect) }
-                    case .connect: ConnectBrain()
+                    case .idea: Idea { path.append(.signIn) }
+                    case .signIn: SignInView()
                     }
                 }
         }
@@ -147,87 +147,5 @@ private struct Idea: View {
                 Text(detail).font(.ui(.subheadline)).foregroundStyle(.inkSoft)
             }
         }
-    }
-}
-
-struct ConnectBrain: View {
-    @Environment(AppModel.self) private var app
-    @State private var key = ""
-    @State private var checking = false
-    @State private var problem: String?
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Space.xl) {
-                Text("Wake up your coach").display(30)
-                Text("Your coach is Claude. It runs on your own Anthropic API key, which you pay for by use.").foregroundStyle(.inkSoft)
-                KeyField(key: $key)
-                if let problem { Text(problem).font(.ui(.subheadline)).foregroundStyle(Color.ink) }
-                Button { connect() } label: { if checking { ProgressView().tint(.canvas) } else { Text("Meet my coach") } }
-                    .buttonStyle(.primary).disabled(key.count < 20 || checking)
-                VStack(alignment: .leading, spacing: Space.m) {
-                    note("lock.fill", "The key stays in this iPhone's Keychain.")
-                    note("arrow.up.forward", "What you share with your coach goes to Anthropic to get a reply: messages, photos, files, logs, and Health summaries if you connect Health.")
-                    note("iphone", "Everything else stays on this phone.")
-                }
-                .card()
-                Button("Look around with a demo coach") { app.start(.demo) }.buttonStyle(.quiet)
-                if app.mode == nil, Keychain.claudeKey != nil {
-                    Button("Continue with the key on this phone") { app.start(.live) }.buttonStyle(.quiet)
-                }
-            }
-            .padding(Space.xl)
-        }
-        .scrollDismissesKeyboard(.interactively)
-        .onCanvas()
-    }
-
-    private func note(_ symbol: String, _ text: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: Space.m) {
-            Image(systemName: symbol).font(.ui(.footnote)).foregroundStyle(.inkSoft).frame(width: 18)
-            Text(text).font(.ui(.subheadline)).foregroundStyle(.inkSoft)
-        }
-    }
-
-    private func connect() {
-        checking = true
-        problem = nil
-        Task {
-            problem = await KeyField.save(key)
-            checking = false
-            if problem == nil { app.start(.live) }
-        }
-    }
-}
-
-struct KeyField: View {
-    @Binding var key: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Space.s) {
-            HStack {
-                SecureField(text: $key, prompt: Text("sk-ant-…").foregroundStyle(.inkSoft)) { EmptyView() }.textContentType(.none).autocorrectionDisabled().textInputAutocapitalization(.never).font(.code)
-                PasteButton(payloadType: String.self) { s in Task { @MainActor in key = (s.first ?? "").trimmingCharacters(in: .whitespacesAndNewlines) } }.labelStyle(.iconOnly).buttonBorderShape(.capsule).tint(.inkSoft)
-            }
-            .padding(.leading, Space.l).padding(.trailing, Space.s).frame(minHeight: 54).background(Color.surface, in: .corner(.button))
-            Link("Get a key from the Claude Console", destination: URL(string: "https://platform.claude.com/settings/keys")!).font(.ui(.subheadline)).padding(.leading, Space.xs)
-        }
-    }
-
-    /// Checks the key with a free request before keeping it.
-    static func save(_ key: String) async -> String? {
-        let key = key.trimmingCharacters(in: .whitespacesAndNewlines)
-        var r = URLRequest(url: URL(string: "https://api.anthropic.com/v1/models/\(ClaudeClient.model)")!)
-        r.setValue(key, forHTTPHeaderField: "x-api-key")
-        r.setValue(ClaudeClient.version, forHTTPHeaderField: "anthropic-version")
-        do {
-            let (data, response) = try await URLSession(configuration: .ephemeral).data(for: r)
-            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-            guard status != 401 else { return "That key didn't work. Check you copied all of it." }
-            guard status == 200 else {
-                return ClaudeError.http(status: status, type: "", message: (try? JSON(parsing: data))?["error"]?["message"]?.string ?? "Something went wrong.").errorDescription
-            }
-            return Keychain.setClaudeKey(key) ? nil : "Couldn't save the key to the Keychain."
-        } catch { return "Couldn't reach Anthropic. Check your connection and try again." }
     }
 }

@@ -74,6 +74,9 @@ final class DrillMaker {
         want(Order(name: store.drill(name)?.name ?? name, again: store.drill(name)?.keys != nil, complaint: complaint), now: true)
     }
 
+    /// Whatever kept the coach from making these is sorted out.
+    func forgiveAll() { problems = problems.filter { $0.value != .noCoach } }
+
     func stop() { task?.cancel(); task = nil; orders = []; monitor?.cancel(); monitor = nil }
     func settle() async { await task?.value }
 
@@ -102,7 +105,7 @@ final class DrillMaker {
             return
         }
         talks[o.key] = nil
-        if let e = error as? ClaudeError, e == .noKey { problems[o.key] = .noCoach; return }
+        if let e = error as? ClaudeError, e.fix != nil { problems[o.key] = .noCoach; return }
         problems[o.key] = .failed
         // Remembered, so it isn't tried and paid for again until they ask. A busy server is no reason to give up on it for good.
         guard !(error is ClaudeError), var d = store.drill(o.name) else { return }
@@ -139,7 +142,7 @@ final class DrillMaker {
     // MARK: The conversation
 
     private func make(_ o: Order) async throws {
-        guard let client else { throw ClaudeError.noKey }
+        guard let client else { throw ClaudeError.signedOut }
         var talk = talks[o.key]?.said ?? [["role": "user", "content": .array(opening(o))]]
         var passed = talks[o.key]?.passed, wrote = store.drill(o.name)?.steps.isEmpty == false && (o.again || talk.count > 1)
         var rounds = talk.filter { $0["role"]?.string == "assistant" }.count

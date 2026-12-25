@@ -16,6 +16,12 @@ struct CoachApp: App {
     var body: some Scene {
         WindowGroup {
             RootView().environment(app).font(.ui(.body)).tint(.ink)
+                .task { CrashReports.shared.start(); app.shop.listen { app.resumeCoach() } }
+                // Back from the web checkout.
+                .onOpenURL { u in
+                    guard u.host() == "billing", app.mode == .live else { return }
+                    Task { try? await app.cloud.refresh(); app.sheet = .settings; app.resumeCoach() }
+                }
                 #if DEBUG
                 .task { await DebugLaunch.run(app); await DebugPort.run(app) }
                 #endif
@@ -23,7 +29,7 @@ struct CoachApp: App {
         .onChange(of: phase) { _, p in
             app.awayChanged(p == .background)
             if p == .active { Pictures.setUpEarly(); Task { await app.wake() }; app.drills.resume() }
-            if p == .background { AppModel.scheduleBackgroundWake() }
+            if p == .background { AppModel.scheduleBackgroundWake(); app.putAway() }
         }
         .backgroundTask(.appRefresh(AppModel.backgroundTask)) {
             await AppModel.scheduleBackgroundWake()
@@ -136,6 +142,8 @@ struct SheetContent: View {
         case .movement(let k): ExerciseScreen(which: k)
         case .sessionChat: SessionChat()
         case .meals(let id): MealsSheet(id: id)
+        case .plans: PlansView()
+        case .signIn: SignInAgain()
         }
     }
 }

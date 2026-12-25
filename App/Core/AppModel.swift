@@ -7,17 +7,21 @@ import SwiftUI
 final class AppModel {
     enum Mode: String { case demo, live }
     enum Sheet: Identifiable, Equatable {
-        case settings, food, formCheck(exercise: String?), movement(String), sessionChat, meals(String?)
+        case settings, food, formCheck(exercise: String?), movement(String), sessionChat, meals(String?), plans, signIn
         var id: String { String(describing: self) }
     }
 
-    static let backgroundTask = "com.maruthgoyal.coach.checkin"
+    static let backgroundTask = "com.maruthgoyal.nines.checkin"
 
     private(set) var mode: Mode?
     private(set) var store: Store
     private(set) var coach: CoachEngine
     private(set) var drills: DrillMaker
     private(set) var storageProblem: String?
+    let cloud: Cloud
+    let shop: Shop
+    /// Only for someone signed in. The demo is never sent anywhere.
+    private(set) var backup: Backup?
 
     var tab = Screen.today
     var sheet: Sheet?
@@ -46,8 +50,12 @@ final class AppModel {
 
     init(handsFree: HandsFree? = nil) {
         self.handsFree = handsFree ?? .make()
-        let saved = Sandbox.mode.flatMap(Mode.init)
-        let (records, problem) = Self.open(saved)
+        let cloud = Cloud()
+        self.cloud = cloud
+        shop = Shop(cloud: cloud)
+        // A phone restored from a backup has the data but not the sign-in, so they sign in again and it's all there.
+        let saved = Sandbox.mode.flatMap(Mode.init).flatMap { $0 == .live && cloud.me == nil ? nil : $0 }
+        let (records, problem) = Self.open(saved, cloud.me)
         let store = Store(records: records, isDemo: saved == .demo)
         self.store = store
         coach = CoachEngine(store: store, client: DemoModel())
@@ -57,25 +65,53 @@ final class AppModel {
         connect()
     }
 
-    private static func open(_ mode: Mode?) -> (RecordStore, String?) {
+    private static func open(_ mode: Mode?, _ me: Me?) -> (RecordStore, String?) {
         guard let mode else { return (try! RecordStore(name: nil), nil) }
-        do { return (try RecordStore(name: database(mode)), nil) } catch {
+        // Each account on this phone has its own database and files.
+        let name = mode == .demo ? "demo" : "account-\(me?.id ?? "none")"
+        if Sandbox.name == nil { AttachmentFiles.use(name) }
+        do { return (try RecordStore(name: Sandbox.name.map { "test-\($0)" } ?? name), nil) } catch {
             // Never overwrite a database that won't open. Run in memory and say so.
             return (try! RecordStore(name: nil), "Your saved data wouldn't open, so nothing you do right now will be kept. Your data hasn't been deleted. Restarting the app may fix it.")
         }
     }
 
-    private static func database(_ mode: Mode) -> String {
-        if let s = Sandbox.name { return "test-\(s)" }
-        return mode == .demo ? "demo" : "coach"
+    /// After signing in: brings back what's in their account, then opens it.
+    func enter() async throws {
+        guard let me = cloud.me else { return }
+        backup?.stop()
+        let opened = Self.open(.live, me)
+        if opened.1 == nil {
+            let b = Backup(records: opened.0, call: { [cloud] in try await cloud.call($0, $1, raw: $2) })
+            defer { b.stop() }
+            do { _ = try await b.fetch(upTo: me.rev) } catch {
+                // With their things already here they can go on, and the rest follows later.
+                if opened.0.rev == 0 { throw error }
+            }
+        }
+        start(.live, opened)
     }
 
-    func start(_ m: Mode) {
+    /// Everything stays on this phone, under their account, for when they come back.
+    func signOut() {
+        backup?.stop()
+        cloud.signOut()
+        leave()
+    }
+
+    func deleteAccount() async throws {
+        try await cloud.delete()
+        backup?.stop()
+        store.wipe()
+        leave()
+    }
+
+    func start(_ m: Mode, _ opened: (RecordStore, String?)? = nil) {
         coach.stop()
         if store.activeSession != nil { activity.sync(nil) }
         prepActivity.sync(nil, in: nil)
         Sandbox.mode = m.rawValue
-        let (records, problem) = Self.open(m)
+        let (records, problem) = opened ?? Self.open(m, cloud.me)
         store = Store(records: records, isDemo: m == .demo)
         storageProblem = problem
         mode = m
@@ -84,7 +120,7 @@ final class AppModel {
         if !store.profile.onboarded, store.chat.isEmpty { coach.notify("Someone new just opened the app for the first time. Say hi in one or two short texts, then ask your first question.") }
     }
 
-    /// Back to the welcome screen. The other mode's data stays where it is.
+    /// Back to the welcome screen. What's saved for an account stays where it is.
     func leave() {
         coach.stop()
         handsFree.stop()
@@ -102,6 +138,15 @@ final class AppModel {
     }
 
     private func connect() {
+        backup?.stop()
+        backup = nil
+        if mode == .live, storageProblem == nil, let id = cloud.me?.id {
+            backup = Backup(records: store.records, call: { [cloud] method, path, body in
+                // Someone else may have signed in since. Their account never gets this person's data.
+                guard cloud.me?.id == id else { throw CancellationError() }
+                return try await cloud.call(method, path, raw: body)
+            })
+        }
         let health = health, calendar = calendar
         let services = ToolServices(
             open: { [weak self] in self?.open($0) },
@@ -114,7 +159,7 @@ final class AppModel {
                 guard let self else { return }
                 if complaint != nil { drills.again(name, complaint: complaint) } else if let e = store.exercise(named: name) { drills.want(e, now: true) } else { drills.want(.init(name: name), now: true) }
             })
-        let claude = ClaudeClient(key: { Keychain.claudeKey })
+        let claude = ClaudeClient(token: cloud.currentToken)
         coach = CoachEngine(store: store, client: store.isDemo ? DemoModel() : claude, services: services)
         drills.stop()
         drills = DrillMaker(store: store, client: store.isDemo || mode == nil ? nil : claude)
@@ -395,6 +440,36 @@ final class AppModel {
         }
     }
 
+    // MARK: The account
+
+    /// Asks how the account stands, brings in what another phone saved, and sends what this one did.
+    func sync() async {
+        guard mode == .live, let backup, !cloud.isExpired else { return }
+        try? await cloud.refresh()
+        // Never underneath a workout, or while the coach is changing things.
+        if let me = cloud.me, me.consented, me.rev > store.records.rev, store.activeSession == nil, store.activePrep == nil, !coach.isWorking,
+           (try? await backup.fetch(upTo: me.rev)) == true, backup === self.backup {
+            store = Store(records: store.records)
+            connect()
+        }
+        await self.backup?.send()
+    }
+
+    /// The last changes still get out when the app is put away.
+    func putAway() {
+        guard let backup, store.records.waiting > 0 else { return }
+        var id = UIBackgroundTaskIdentifier.invalid
+        func end() { if id != .invalid { UIApplication.shared.endBackgroundTask(id); id = .invalid } }
+        id = UIApplication.shared.beginBackgroundTask { MainActor.assumeIsolated(end) }
+        Task { await backup.send(); end() }
+    }
+
+    /// They have a plan now, or a fresh sign-in, so the coach picks up where it stopped.
+    func resumeCoach() {
+        drills.forgiveAll()
+        if coach.fix != nil { coach.retry() }
+    }
+
     // MARK: Thinking ahead
 
     /// Called whenever the app comes forward, and by iOS in the background when it allows.
@@ -409,7 +484,8 @@ final class AppModel {
         deliver(quietly: true)
         // The demo coach shares this app's alerts, and iOS can drop them. Book them again.
         reminders.sync(store.checkIns)
-        guard !store.isDemo, store.profile.onboarded, store.prefs.proactive, store.activeSession == nil, !coach.isWorking, Keychain.claudeKey != nil else { return }
+        await sync()
+        guard !store.isDemo, store.profile.onboarded, store.prefs.proactive, store.activeSession == nil, !coach.isWorking, !cloud.isExpired, cloud.me?.isOut == false else { return }
         let last = store.prefs.lastHeartbeat ?? .distantPast
         guard Day(containing: last) != .today, !background || Calendar.current.component(.hour, from: .now) >= 7 else { return }
         store.updatePrefs { $0.lastHeartbeat = .now }

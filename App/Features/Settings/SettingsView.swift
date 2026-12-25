@@ -3,13 +3,7 @@ import SwiftUI
 struct SettingsView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
-    @State private var key = ""
-    @State private var hasKey = Keychain.claudeKey != nil
-    @State private var editingKey = false
-    @State private var checking = false
     @State private var problem: String?
-    @State private var keyProblem: String?
-    @State private var confirmWipe = false
     @State private var confirmLeave = false
     @State private var picking: Picking?
     @State private var showLicence = false
@@ -29,10 +23,7 @@ struct SettingsView: View {
                 sounds
                 connected
                 Memories()
-                if !app.store.isDemo {
-                    brain
-                    Button("Erase everything") { confirmWipe = true }.buttonStyle(.admit)
-                }
+                if !app.store.isDemo { AccountSettings() }
                 if app.store.profile.committed, app.store.activeSession == nil, !app.store.commitments.isEmpty {
                     Button("Show me around") { dismiss(); app.startTour() }.buttonStyle(.quiet).accessibilityIdentifier("show-around")
                 }
@@ -55,10 +46,7 @@ struct SettingsView: View {
         .sheet(item: $picking) { p in ClothPicker(ids: [p.id]) { picking = nil } }
         .confirmationDialog("Leave the demo?", isPresented: $confirmLeave, titleVisibility: .visible) {
             Button("Leave") { dismiss(); app.leave() }
-        } message: { Text("The sample data goes away. You can connect your own coach next.") }
-        .confirmationDialog("Erase everything?", isPresented: $confirmWipe, titleVisibility: .visible) {
-            Button("Erase everything", role: .destructive) { dismiss(); app.store.wipe(); Keychain.setClaudeKey(nil); app.leave() }
-        } message: { Text("Your plan, logs, workouts, photos, chat and Claude key are deleted from this phone. Anything already saved to Apple Health stays there. This can't be undone.") }
+        } message: { Text("The sample data goes away. You can sign in for your own coach next.") }
     }
 
     private var demo: some View {
@@ -180,37 +168,6 @@ struct SettingsView: View {
 
     private func small(_ title: String, _ run: @escaping () -> Void) -> some View {
         Button(action: run) { Text(title).font(.ui(.subheadline, .semibold)).foregroundStyle(.ink).padding(.horizontal, Space.m).frame(minHeight: 40).background(Color.raised, in: .corner(.button)).frame(minHeight: 44).contentShape(.rect) }.buttonStyle(.plain)
-    }
-
-    private var brain: some View {
-        VStack(alignment: .leading, spacing: Space.m) {
-            SectionTitle("Claude key")
-            Rows {
-                if hasKey, !editingKey {
-                    HStack { Text("In your Keychain"); Spacer(); small("Change") { editingKey = true } }
-                } else {
-                    SecureField(text: $key, prompt: Text("sk-ant-…").foregroundStyle(.inkSoft)) { EmptyView() }.textInputAutocapitalization(.never).autocorrectionDisabled().font(.code).accessibilityLabel("Claude key")
-                    HStack(spacing: Space.s) {
-                        if hasKey {
-                            small("Cancel") { key = ""; keyProblem = nil; editingKey = false }
-                            small("Remove") { _ = Keychain.setClaudeKey(nil); hasKey = false; key = "" }
-                        }
-                        Spacer()
-                        Button(checking ? "Checking" : "Save") {
-                            checking = true
-                            Task {
-                                keyProblem = await KeyField.save(key)
-                                checking = false
-                                if keyProblem == nil { key = ""; hasKey = true; editingKey = false }
-                            }
-                        }
-                        .buttonStyle(SolidButton(height: 44)).fixedSize().disabled(key.count < 20 || checking)
-                    }
-                }
-            }
-            if let keyProblem { Text(keyProblem).font(.ui(.subheadline, .medium)) }
-            Text("Your messages, photos, files, logs and any Health summaries your coach reads go to Anthropic with your key.").font(.ui(.footnote)).foregroundStyle(.inkSoft)
-        }
     }
 
     private func pref<T>(_ k: WritableKeyPath<Prefs, T>) -> Binding<T> {

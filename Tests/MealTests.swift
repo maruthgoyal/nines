@@ -172,7 +172,7 @@ final class MealTests: XCTestCase {
         let fine = try await plan("no shellfish. hate mushrooms")
         XCTAssertEqual(fine.avoids.map(\.isAllergy), [true, false]); XCTAssertEqual(fine.suggestedMeals?.prep.count, 1); XCTAssertNil(fine.mealPlan)
         let not = try await plan("allergic to dairy")
-        XCTAssertNil(not.suggestedMeals); XCTAssertEqual(not.avoids.map(\.name), ["dairy"]); XCTAssertTrue(not.chat.last!.text.contains("Claude key"))
+        XCTAssertNil(not.suggestedMeals); XCTAssertEqual(not.avoids.map(\.name), ["dairy"]); XCTAssertTrue(not.chat.last!.text.contains("real coach"))
         let none = try await plan("nope"); XCTAssertNotNil(none.suggestedMeals); XCTAssertEqual(none.profile.avoid, [])
     }
 

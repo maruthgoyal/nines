@@ -1,7 +1,7 @@
 import XCTest
 
 /// Walks the main flows against the scripted coach and a database of its own.
-/// Real data, the real key and the saved mode are out of reach (see `Sandbox`).
+/// Real data, the real account and the saved mode are out of reach (see `Sandbox`).
 @MainActor
 final class FlowTests: XCTestCase {
     private var app: XCUIApplication!
@@ -561,19 +561,65 @@ final class FlowTests: XCTestCase {
         XCTAssertFalse(button("Undo").exists); XCTAssertFalse(button(b).exists)
     }
 
-    func testKeyChangeRemoveAndErase() {
-        launch("settings", demo: nil, ["-mode", "live", "-filled", "1", "-screen", "settings"], store: "uitest-filled")
-        see(text("Settings")); scroll(to: button("Erase everything"))
-        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'sk-ant'")).firstMatch.exists, "No part of the key may show")
-        button("Change").tap(); see(button("Cancel")); snap("key-change"); button("Cancel").tap(); see(button("Change")).tap()
-        see(button("Remove")).tap(); XCTAssertTrue(button("Remove").waitForNonExistence(timeout: 4)); snap("key-removed")
-        scroll(to: button("Erase everything")); button("Erase everything").tap()
-        see(text("This can't be undone")); snap("erase")
-        app.buttons.matching(identifier: "Erase everything").allElementsBoundByIndex.last!.tap()
-        see(button("Meet your coach")); snap("erased")
+    private func account(_ cloud: String, _ extra: [String] = []) {
+        launch("settings", demo: nil, ["-mode", "live", "-filled", "1", "-screen", "settings", "-cloud", cloud] + extra, store: "uitest-filled")
+    }
+
+    func testAccountInSettingsAndDeletingIt() {
+        account("trial")
+        see(text("Settings")); scroll(to: button("Delete account")); snap("account-trial")
+        see(text("Free trial")); see(text("Up to date"), 20)
+        button("Delete account").tap(); see(text("This can't be undone")); snap("account-delete")
+        see(button("Delete everything")).tap()
+        see(button("Meet your coach")); snap("account-deleted")
         // Gone after a restart too.
         launch("settings", demo: nil, ["-mode", "live"], store: "uitest-filled")
-        sleep(4); XCTAssertFalse(button("piece-walk").exists); snap("erased-2")
+        see(button("Meet your coach")); XCTAssertFalse(button("piece-walk").exists)
+    }
+
+    func testSigningOutKeepsEverythingForNextTime() {
+        account("apple")
+        see(text("Settings")); scroll(to: button("Delete account"))
+        see(text("Yearly plan")); see(text("Renews")); snap("account-paid")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Sign out'")).firstMatch.tap()
+        see(text("stays here for when you sign in again")); snap("account-sign-out")
+        app.buttons.matching(identifier: "Sign out").allElementsBoundByIndex.last!.tap()
+        see(button("Meet your coach")).tap(); see(button("Makes sense")).tap(); see(text("Save your spot"))
+        launch(demo: nil, ["-mode", "none", "-devlogin", "Sam"], store: "uitest-filled")
+        see(button("Meet your coach")).tap(); see(button("Makes sense")).tap(); see(button("Sign in for testing")).tap()
+        see(button("Today")); XCTAssertFalse(text("Save your spot").exists)
+    }
+
+    func testSignInAsksBeforeAnythingIsShared() {
+        launch(demo: nil, ["-mode", "none", "-cloud", "new", "-devlogin", "Sam", "-net", "script"], store: "uitest-\(Int(Date.now.timeIntervalSince1970))")
+        see(button("Meet your coach")).tap(); see(button("Makes sense")).tap()
+        see(text("Save your spot")); XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Apple'")).firstMatch.exists); snap("sign-in")
+        button("Sign in for testing").tap()
+        see(text("What your coach sees")); see(text("made by Anthropic")); snap("consent")
+        XCTAssertFalse(app.navigationBars["Your coach"].exists, "Nothing starts before they agree")
+        scroll(to: button("Not now")); button("Not now").tap(); see(button("Sign in for testing")).tap()
+        scroll(to: button("I agree")); button("I agree").tap()
+        see(app.navigationBars["Your coach"], 20); snap("signed-in")
+    }
+
+    func testTheEndOfTheTrialOffersPlans() {
+        launch(demo: nil, ["-mode", "live", "-filled", "1", "-screen", "coach", "-cloud", "out", "-net", "trialover"], store: "uitest-filled")
+        let box = see(app.descendants(matching: .any)["composer"].firstMatch)
+        box.tap(); box.typeText("What now?"); send()
+        see(text("end of the free trial"), 20); snap("trial-over")
+        see(button("See plans")).tap(); see(text("Keep your coach")); sleep(3); snap("plans")
+        XCTAssertTrue(button("Restore purchases").exists); XCTAssertFalse(button("Pay on the web instead").exists, "Only when the server says so")
+    }
+
+    func testBeingSignedOutKeepsTheLogAndSaysSo() {
+        account("expired")
+        see(text("Settings")); scroll(to: button("Delete account")); see(text("You've been signed out")); snap("signed-out")
+        button("Sign in").tap(); see(text("Everything you've logged is still on this phone")); snap("sign-in-again")
+    }
+
+    func testOfflineAccountStillOpens() {
+        account("trial", ["-net", "offline"])
+        see(text("Settings")); scroll(to: button("Delete account")); see(text("Waiting to reach Nines"), 20); snap("account-offline")
     }
 
     func testOnboardingWithTheDemoCoach() {
@@ -764,17 +810,13 @@ final class FlowTests: XCTestCase {
         see(text("You: had eggs"))
     }
 
-    func testBadKeyIsExplained() {
-        launch(demo: nil, ["-mode", "none"])
+    func testAFailedSignInIsExplained() {
+        launch(demo: nil, ["-mode", "none", "-cloud", "broken", "-devlogin", "Sam"])
         see(button("Meet your coach")).tap()
         see(button("Makes sense")).tap()
-        let field = see(app.secureTextFields.firstMatch)
-        field.tap(); field.typeText("sk-ant-not-a-real-key")
-        button("Meet my coach").tap()
-        let said = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'key'"))
-        sleep(6); snap("bad-key")
-        XCTAssertTrue(button("Meet my coach").exists, "A bad key must not get in")
-        XCTAssertGreaterThan(said.count, 0)
+        see(button("Sign in for testing")).tap()
+        see(text("Something went wrong on our side")); snap("sign-in-failed")
+        XCTAssertTrue(button("Sign in for testing").exists, "They can try again")
     }
 
     // MARK: Meals

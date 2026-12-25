@@ -74,6 +74,11 @@ struct ChatView: View {
                 if let f = app.coach.failure {
                     VStack(alignment: .leading, spacing: Space.m) {
                         Text(f)
+                        switch app.coach.fix {
+                        case .plan: Button("See plans") { app.sheet = .plans }.buttonStyle(SolidButton(height: 46)).fixedSize()
+                        case .signIn, .consent: Button("Sign in") { app.sheet = .signIn }.buttonStyle(SolidButton(height: 46)).fixedSize()
+                        case nil: EmptyView()
+                        }
                         Button("Try again") { app.coach.retry() }.buttonStyle(SolidButton(height: 46)).fixedSize()
                     }
                     .padding(Space.l).background(Color.raised, in: .corner(.bubble))

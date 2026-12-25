@@ -24,6 +24,16 @@ final class RecordStore {
         case profile, prefs, plan, planVersion, entry, honestDay, session, food, measurement, checkIn, chat, wire, thread, queue, drill, mealPlan
         /// Untouched copies of records that couldn't be read, made just before something new took their place.
         case unreadable
+        /// Changes the server hasn't got yet, by "kind/key", and how far this phone has read what's there.
+        case outbox, rev
+
+        /// The coach's working notes stay on the phone.
+        var isSynced: Bool {
+            switch self {
+            case .wire, .thread, .queue, .unreadable, .outbox, .rev: false
+            default: true
+            }
+        }
     }
 
     let container: ModelContainer
@@ -69,6 +79,80 @@ final class RecordStore {
         unreadable.remove(id)
     }
 
+    // MARK: Backup
+
+    /// Notes every change for the server, in the same save as the change itself.
+    @ObservationIgnored var isBackedUp = false
+    @ObservationIgnored var onChange: (() -> Void)?
+
+    private func note(_ kind: String, _ key: String) throws {
+        guard isBackedUp, Kind(rawValue: kind)?.isSynced == true else { return }
+        let id = "\(kind)/\(key)", now = Date.now.timeIntervalSinceReferenceDate
+        // Two changes in the same instant still get different stamps.
+        if let r = try fetch(.outbox, key: id) { r.order = max(now, r.order.nextUp) } else { context.insert(Record(kind: Kind.outbox.rawValue, key: id, order: now, payload: Data())) }
+        onChange?()
+    }
+
+    /// The most the server takes for one record. Nothing the app makes comes near it.
+    static let largest = 500_000
+
+    var waiting: Int {
+        let k = Kind.outbox.rawValue
+        return (try? context.fetchCount(FetchDescriptor<Record>(predicate: #Predicate { $0.kind == k }))) ?? 0
+    }
+
+    /// The oldest changes that still have to be sent, as many as fit in one go.
+    func outgoing() throws -> [Change] {
+        let k = Kind.outbox.rawValue
+        var d = FetchDescriptor<Record>(predicate: #Predicate { $0.kind == k }, sortBy: [SortDescriptor(\.order)])
+        d.fetchLimit = 400
+        var out: [Change] = [], size = 0
+        for n in try context.fetch(d) {
+            guard let cut = n.key.firstIndex(of: "/"), let kind = Kind(rawValue: String(n.key[..<cut])) else { context.delete(n); continue }
+            let key = String(n.key[n.key.index(after: cut)...])
+            guard let r = try fetch(kind, key: key) else { out.append(Change(kind: kind, key: key, order: 0, payload: nil, stamp: n.order)); continue }
+            guard r.payload.count <= Self.largest else { context.delete(n); continue }
+            size += r.payload.count
+            if size > 4_000_000, !out.isEmpty { break }
+            out.append(Change(kind: kind, key: key, order: r.order, payload: r.payload, stamp: n.order))
+        }
+        return out
+    }
+
+    /// The server has these. One that changed again since stays noted.
+    func sent(_ all: [Change]) {
+        for c in all { if let n = try? fetch(.outbox, key: "\(c.kind.rawValue)/\(c.key)"), n.order == c.stamp { context.delete(n) } }
+        save()
+    }
+
+    /// Changes from another phone. What was changed here and not sent yet is newer, so it stays.
+    func take(_ all: [Change]) throws -> Bool {
+        var changed = false
+        for c in all where try fetch(.outbox, key: "\(c.kind.rawValue)/\(c.key)") == nil {
+            let r = try fetch(c.kind, key: c.key)
+            if let p = c.payload {
+                if let r {
+                    guard r.payload != p || r.order != c.order else { continue }
+                    r.payload = p; r.order = c.order
+                } else { context.insert(Record(kind: c.kind.rawValue, key: c.key, order: c.order, payload: p)) }
+            } else if let r { context.delete(r) } else { continue }
+            changed = true
+        }
+        try context.save()
+        return changed
+    }
+
+    /// How much of the account's changes this phone has seen.
+    var rev: Int {
+        get { (try? fetch(.rev, key: "me")).map { Int($0.order) } ?? 0 }
+        set {
+            if let r = try? fetch(.rev, key: "me") { r.order = Double(newValue) } else { context.insert(Record(kind: Kind.rev.rawValue, key: "me", order: Double(newValue), payload: Data())) }
+            save()
+        }
+    }
+
+    // MARK: Changing things
+
     func put<T: Encodable>(_ kind: Kind, key: String, order: Double = 0, _ value: T) {
         do {
             let data = try JSON.encoder.encode(value)
@@ -79,6 +163,7 @@ final class RecordStore {
             } else {
                 context.insert(Record(kind: kind.rawValue, key: key, order: order, payload: data))
             }
+            try note(kind.rawValue, key)
             guard !holding else { return }
             try context.save()
             if lastError != nil { lastError = nil }
@@ -91,17 +176,19 @@ final class RecordStore {
         guard let r = try? fetch(kind, key: key) else { return }
         setAside(r)
         context.delete(r)
+        try? note(kind.rawValue, key)
         save()
     }
 
     func deleteAll(_ kind: Kind) {
         let k = kind.rawValue
-        try? context.fetch(FetchDescriptor<Record>(predicate: #Predicate { $0.kind == k })).forEach { setAside($0); context.delete($0) }
+        try? context.fetch(FetchDescriptor<Record>(predicate: #Predicate { $0.kind == k })).forEach { setAside($0); context.delete($0); try? note(k, $0.key) }
         save()
     }
 
-    /// Everything, the copies too: erasing means erasing.
+    /// Everything on this phone, the copies too: erasing means erasing. The server isn't told.
     func wipe() {
+        isBackedUp = false
         unreadable = []; unread = []; unfetched = []; aside = []
         Kind.allCases.forEach(deleteAll)
     }
@@ -169,12 +256,12 @@ extension RecordStore.Kind {
         case .chat: ("a chat message", "chat messages")
         case .drill: ("an exercise animation", "exercise animations")
         case .mealPlan: ("a meal plan", "meal plans")
-        case .wire, .thread, .queue, .unreadable: ("the coach's working notes", "parts of the coach's working notes")
+        case .wire, .thread, .queue, .unreadable, .outbox, .rev: ("the coach's working notes", "parts of the coach's working notes")
         }
     }
 }
 
-/// A name for a separate set of everything saved (database, files, key, mode), so a test can't
+/// A name for a separate set of everything saved (database, files, sign-in, mode), so a test can't
 /// touch the real ones. `-store name` in debug builds; always nil in a release.
 enum Sandbox {
     #if DEBUG
@@ -185,11 +272,8 @@ enum Sandbox {
         // or an empty one, instead of the real one.
         ?? (try? String(contentsOf: parked, encoding: .utf8)).map { $0.isEmpty ? "parked" : $0 }
     static let parked = URL.documentsDirectory.appending(path: "debug/parked")
-    /// `-fakekey 1` also hides the real key from reads.
-    static let hidesKey = name == "unit" || (name != nil && UserDefaults.standard.string(forKey: "store") == nil) || UserDefaults.standard.bool(forKey: "fakekey")
     #else
     static let name: String? = nil
-    static let hidesKey = false
     #endif
     static let suffix = name.map { "-test-\($0)" } ?? ""
 
@@ -205,11 +289,16 @@ enum Sandbox {
 
 /// Photos, PDFs and text files, kept outside the database.
 enum AttachmentFiles {
-    static let directory: URL = {
-        let d = URL.applicationSupportDirectory.appending(path: "attachments" + Sandbox.suffix)
+    private static let folder = Locked(make("attachments" + Sandbox.suffix))
+    static var directory: URL { folder.value }
+
+    /// Each account on this phone has its own, and so does the demo.
+    static func use(_ name: String) { folder.value = make("attachments-" + name) }
+    private static func make(_ name: String) -> URL {
+        let d = URL.applicationSupportDirectory.appending(path: name)
         try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
         return d
-    }()
+    }
 
     static func url(_ id: String) -> URL { directory.appending(path: id) }
     static func data(_ id: String) -> Data? { try? Data(contentsOf: url(id)) }

@@ -1,6 +1,6 @@
 import Foundation
 
-/// A scripted stand-in for Claude, so the app can be explored without a key. It sends
+/// A scripted stand-in for Claude, so the app can be explored without an account. It sends
 /// the same kind of replies through the same agent loop and tools, and never pretends
 /// to have understood something it hasn't.
 struct DemoModel: ModelClient {
@@ -41,7 +41,7 @@ struct DemoModel: ModelClient {
         if isResult(last) {
             let tools = messages.dropLast().last?["content"]?.array?.compactMap { $0["type"]?.string == "tool_use" ? $0["name"]?.string : nil } ?? []
             if last["content"]?.array?.contains(where: { $0["is_error"]?.bool == true }) == true {
-                if tools.contains("suggest_meals") { return Reply(text: "I only have one sample week, and something you avoid is in it, so I won't suggest it\n\nwith a Claude key I'd plan around that") }
+                if tools.contains("suggest_meals") { return Reply(text: "I only have one sample week, and something you avoid is in it, so I won't suggest it\n\nwith your real coach, plans go around that") }
                 return Reply(text: "Hm, that didn't go through. Nothing changed.")
             }
             return Reply(text: followUp(tools))
@@ -78,7 +78,7 @@ struct DemoModel: ModelClient {
         if tools.contains("suggest_meals") { return "cook once today, eat all week\n\nfriday dinner's yours" }
         if tools.contains("ask") || tools.contains("log_promise") { return "" }
         if tools.contains("edit_workout") { return "Sorted. Same muscles, no drama.\n\nIf it still bugs you, stop and tell me." }
-        if tools.contains("log_food") { return "Demo mode can't work out real food, so that's a made-up sample entry. With a Claude key I'd estimate it properly from your photo or description." }
+        if tools.contains("log_food") { return "Demo mode can't work out real food, so that's a made-up sample entry. Your real coach estimates it from your photo or description." }
         if tools.contains("show_card") { return "Drag to spin it round, pinch to zoom." }
         if tools.contains("log_misses") { return "ok, noted. happens\n\nnothing to make up for" }
         return "Done."
@@ -118,7 +118,7 @@ struct DemoModel: ModelClient {
             return asked ? Reply(tools: Self.week) : Reply(text: "yep. any allergies, or stuff you hate?")
         }
         let hasPhoto = last["content"]?.array?.contains { $0["type"]?.string == "image" } ?? false
-        if t.contains("<form_check") || has("form check") { return Reply(text: "I'm the demo coach, so I can't watch video. The angles on the form check screen were measured on your phone and are real.\n\nAdd a Claude key and I'll look at the frames and give you a cue.") }
+        if t.contains("<form_check") || has("form check") { return Reply(text: "I'm the demo coach, so I can't watch video. The angles on the form check screen were measured on your phone and are real.\n\nSign in and your real coach looks at the frames and gives you a cue.") }
         if has("day off", "i'm sick", "feeling sick"), let due = snapshot.split(separator: "\n").first(where: { $0.hasPrefix("Due today: ") }) {
             let ids = due.split(separator: "[").dropFirst().compactMap { $0.split(separator: "]").first.map(String.init) }
             return Reply(text: "Day off it is. Nothing today counts against you.\n\nWe pick it up tomorrow.", tools: ids.map { ("log_promise", ["promise_id": .string($0), "status": "excused"]) })
@@ -142,6 +142,6 @@ struct DemoModel: ModelClient {
         if let m = MovementLibrary.all.first(where: { m in t.contains(m.name.lowercased()) || m.aliases.contains { t.contains($0.lowercased()) } }) {
             return Reply(tools: [("show_card", ["card": "movement", "movement": .string(m.id)])])
         }
-        return Reply(text: "I'm the demo coach, so I'm working from a small script.\n\nTry \"show me a deadlift\", or start a workout and tell me your shoulder hurts or you're short on time.\n\nFor the real thing, add your Claude key in Settings.")
+        return Reply(text: "I'm the demo coach, so I'm working from a small script.\n\nTry \"show me a deadlift\", or start a workout and tell me your shoulder hurts or you're short on time.\n\nFor the real thing, leave the demo in Settings and sign in.")
     }
 }

@@ -2,7 +2,7 @@
 import SwiftUI
 
 /// Lets screenshots and manual checks jump to a screen:
-/// `simctl launch <device> com.maruthgoyal.coach -demo main -screen progress`
+/// `simctl launch <device> com.maruthgoyal.nines -demo main -screen progress`
 /// Only ever touches the demo database.
 enum DebugLaunch {
     private static func arg(_ name: String) -> String? { UserDefaults.standard.string(forKey: name) }
@@ -10,6 +10,8 @@ enum DebugLaunch {
     static func prepare() {
         guard Sandbox.name != nil else { return }
         ClaudeClient.onUsage = DebugPort.record
+        // Someone made up is signed in before the app looks.
+        if FakeServer.isOn, Sandbox.mode == "live", UserDefaults.standard.bool(forKey: "filled") || UserDefaults.standard.bool(forKey: "fresh") { Cloud.pretend() }
         // `-reopen 1`: when iOS starts the app by itself, for a button on the Lock Screen, it opens this same database.
         if let name = arg("store") {
             if UserDefaults.standard.bool(forKey: "reopen") {
@@ -24,10 +26,9 @@ enum DebugLaunch {
     }
 
     @MainActor static func run(_ app: AppModel) async {
-        // `-fakekey 1 -filled 1`: a set-up person in live mode with a key that isn't one, for trying Change, Remove and Erase.
-        if Sandbox.name != nil, Sandbox.hidesKey, UserDefaults.standard.bool(forKey: "filled"), !app.store.isDemo {
+        // `-fakekey 1 -filled 1`: a set-up person in live mode with a made-up account.
+        if Sandbox.name != nil, FakeServer.isOn, UserDefaults.standard.bool(forKey: "filled"), !app.store.isDemo {
             app.store.wipe()
-            Keychain.setClaudeKey("sk-ant-made-up-for-testing-0000")
             app.store.updatePrefs { $0.proactive = false }
             app.store.updateProfile { $0.name = "Sam"; $0.facts = ["Trains at home", "Bad left knee", "Hates mornings"].map { .init(text: $0) }; $0.onboarded = true; $0.committed = true; $0.toured = true }
             _ = await Toolbox(store: app.store, services: ToolServices(open: { _ in })).call("set_plan", DemoData.plan)
@@ -40,10 +41,9 @@ enum DebugLaunch {
             return
         }
         // `-net script -fresh 1`: someone new in live mode, answered by the scripted coach. Leave out `-fresh` to relaunch as them.
-        if Sandbox.name != nil, Sandbox.hidesKey, BadNetwork.mode == "script", UserDefaults.standard.bool(forKey: "fresh"), !app.store.isDemo {
+        if Sandbox.name != nil, FakeServer.isOn, BadNetwork.mode == "script", UserDefaults.standard.bool(forKey: "fresh"), !app.store.isDemo {
             app.coach.stop()
             app.store.wipe()
-            Keychain.setClaudeKey("sk-ant-made-up-for-testing-0000")
             app.start(.live)
             return
         }

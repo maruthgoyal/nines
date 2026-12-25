@@ -21,26 +21,23 @@ struct ModelReply: Sendable {
 }
 
 /// Anything that can take a Messages request and answer it. The real one talks to
-/// Anthropic; demo mode and tests plug in here, so they exercise the same agent loop.
+/// Claude through our server; demo mode and tests plug in here, so they exercise the same agent loop.
 protocol ModelClient: Sendable {
     func send(_ request: JSON, onUpdate: @escaping @Sendable (StreamUpdate) -> Void) async throws -> ModelReply
 }
 
 enum ClaudeError: LocalizedError, Equatable {
-    case noKey
+    case signedOut
     case http(status: Int, type: String, message: String)
     case stream(String)
     case incomplete
 
     var errorDescription: String? {
         switch self {
-        case .noKey: "Add your Claude API key in Settings and I'm all yours."
-        case .http(401, _, _): "That API key didn't work. Check it in Settings."
-        case .http(403, _, let m): "Anthropic refused that key: \(m)"
-        case .http(429, _, _): "Hit the rate limit. Give it a minute and try again."
-        case .http(529, _, _): "Claude's overloaded right now. Try again in a minute."
-        case .http(_, _, let m) where m.contains("credit balance"): "Your Anthropic account is out of API credit."
-        case .http(let s, _, let m): "Claude returned an error (\(s)): \(m)"
+        case .signedOut, .http(401, _, _): "You've been signed out. Sign in again and I'm all yours."
+        // Written by our server, for the person reading it.
+        case .http(402, _, let m), .http(403, _, let m), .http(413, _, let m), .http(429, _, let m), .http(502, _, let m), .http(503, _, let m), .http(529, _, let m): m
+        case .http(let s, _, let m): "Something went wrong on our side (\(s)): \(m)"
         case .stream(let m): "The reply broke off: \(m)"
         case .incomplete: "The connection dropped before the reply finished."
         }
@@ -50,7 +47,18 @@ enum ClaudeError: LocalizedError, Equatable {
         switch self {
         case .http(let s, _, _): s == 408 || s == 409 || s == 429 || s >= 500
         case .stream, .incomplete: true
-        case .noKey: false
+        case .signedOut: false
+        }
+    }
+
+    /// What would get the coach going again, besides trying again.
+    enum Fix { case signIn, plan, consent }
+    var fix: Fix? {
+        switch self {
+        case .signedOut, .http(401, _, _): .signIn
+        case .http(_, "plan_needed", _): .plan
+        case .http(_, "consent_required", _): .consent
+        default: nil
         }
     }
 }
@@ -64,7 +72,8 @@ struct ClaudeClient: ModelClient {
     /// Test runs add up token counts here.
     nonisolated(unsafe) static var onUsage: ((JSON?) -> Void)?
 
-    var key: @Sendable () -> String?
+    /// Who's asking. Our server adds the Claude key, so there isn't one in the app.
+    var token: @Sendable () -> String?
     var session: URLSession = {
         let c = URLSessionConfiguration.ephemeral
         c.timeoutIntervalForRequest = 120   // between bytes; keepalives arrive about once a second
@@ -77,14 +86,10 @@ struct ClaudeClient: ModelClient {
     }()
 
     func send(_ request: JSON, onUpdate: @escaping @Sendable (StreamUpdate) -> Void) async throws -> ModelReply {
-        guard let key = key(), !key.isEmpty else { throw ClaudeError.noKey }
-        var http = URLRequest(url: URL(string: "https://api.anthropic.com/v1/messages")!)
-        http.httpMethod = "POST"
-        http.setValue("application/json", forHTTPHeaderField: "content-type")
-        http.setValue(key, forHTTPHeaderField: "x-api-key")
+        guard let token = token(), !token.isEmpty else { throw ClaudeError.signedOut }
+        var http = Server(token: token).request("POST", "/v1/messages", request.data)
         http.setValue(Self.version, forHTTPHeaderField: "anthropic-version")
         http.setValue(Self.betas, forHTTPHeaderField: "anthropic-beta")
-        http.httpBody = request.data
 
         var attempt = 0
         while true {

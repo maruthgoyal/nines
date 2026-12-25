@@ -23,7 +23,7 @@ targets:
       - target: CoachWidgets
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.maruthgoyal.coach
+        PRODUCT_BUNDLE_IDENTIFIER: com.maruthgoyal.nines
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
@@ -31,19 +31,22 @@ targets:
       path: Config/Coach.entitlements
       properties:
         com.apple.developer.healthkit: true
+        com.apple.developer.applesignin: [Default]
     info:
       path: Config/Coach-Info.plist
       properties:
         CFBundleDisplayName: $(APP_DISPLAY_NAME)
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NinesServer: $(NINES_SERVER)
+        CFBundleURLTypes: [{ CFBundleURLName: com.maruthgoyal.nines, CFBundleURLSchemes: [nines] }]
         UIAppFonts: [Gabarito.ttf]
         UILaunchScreen: { UIColorName: LaunchBackground }
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         ITSAppUsesNonExemptEncryption: false
         NSSupportsLiveActivities: true
         UIBackgroundModes: [fetch, processing, audio]
-        BGTaskSchedulerPermittedIdentifiers: [com.maruthgoyal.coach.checkin]
+        BGTaskSchedulerPermittedIdentifiers: [com.maruthgoyal.nines.checkin]
         NSHealthShareUsageDescription: Your coach reads steps, sleep, heart, body and workout data to shape your plan and check off things you've done.
         NSHealthUpdateUsageDescription: Finished workouts and logged food can be saved to Apple Health.
         NSCameraUsageDescription: Snap a meal to estimate nutrition, or film a set for a form check.
@@ -56,7 +59,7 @@ targets:
     sources: [Widgets, Shared]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.maruthgoyal.coach.widgets
+        PRODUCT_BUNDLE_IDENTIFIER: com.maruthgoyal.nines.widgets
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
     info:
@@ -70,7 +73,7 @@ targets:
   CoachTests:
     type: bundle.unit-test
     platform: iOS
-    sources: [Tests]
+    sources: [Tests, { path: Config/Nines.storekit, buildPhase: resources }]
     dependencies: [{ target: Coach }]
     settings:
       base: { GENERATE_INFOPLIST_FILE: YES }
@@ -84,5 +87,5 @@ targets:
 schemes:
   Coach:
     build: { targets: { Coach: all, CoachTests: [test], CoachUITests: [test] } }
-    run: { config: Debug }
+    run: { config: Debug, storeKitConfiguration: Config/Nines.storekit }
     test: { targets: [CoachTests, CoachUITests] }

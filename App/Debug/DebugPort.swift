@@ -5,7 +5,7 @@ import UIKit
 #endif
 
 /// Lets test scripts talk to the running app through files in its own Documents/debug folder:
-/// put a command in in.json, read what happened from out.json. Never handles the API key.
+/// put a command in in.json, read what happened from out.json. Never handles a sign-in.
 /// Only on when the app is launched against a test database (`-store name`).
 enum DebugPort {
     static let folder = URL.documentsDirectory.appending(path: "debug")

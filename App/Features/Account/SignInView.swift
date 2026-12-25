@@ -1,0 +1,180 @@
+import AuthenticationServices
+import SwiftUI
+
+/// Signing in, saying yes to what leaves the phone, and getting their things back.
+struct SignInView: View {
+    @Environment(AppModel.self) private var app
+    @State private var busy = false
+    @State private var problem: String?
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Space.xl) {
+                if let me = app.cloud.me, !me.consented { Consent(busy: busy, problem: problem, agree: agree) { app.cloud.signOut() } } else { start }
+            }
+            .padding(Space.xl).animation(.reveal, value: app.cloud.me?.id)
+        }
+        .onCanvas()
+    }
+
+    @ViewBuilder private var start: some View {
+        Text("Save your spot").display(34).accessibilityAddTraits(.isHeader)
+        Text("Your account keeps your plan and your quilt safe, so a new phone picks up where you left off.").foregroundStyle(.inkSoft)
+        if app.cloud.me != nil {
+            Button { go {} } label: { if busy { ProgressView().tint(.canvas) } else { Text("Continue") } }.buttonStyle(.primary).disabled(busy)
+            if let e = app.cloud.me?.email { Text("Signed in as \(e)").font(.ui(.footnote)).foregroundStyle(.inkSoft) }
+            Button("Use another account") { app.cloud.signOut() }.buttonStyle(.quiet).disabled(busy)
+        } else {
+            AppleButton(busy: $busy, problem: $problem) { go {} }
+        }
+        if let problem { Text(problem).font(.ui(.subheadline, .medium)) }
+        VStack(alignment: .leading, spacing: Space.m) {
+            Note("sparkles", "Your first stretch with your coach is free. No card needed.")
+            Note("hand.raised.fill", "You see exactly what's shared, and say yes, before anything is.")
+        }
+        .card()
+        Button("Look around with a demo coach") { app.start(.demo) }.buttonStyle(.quiet).disabled(busy)
+    }
+
+    private func agree() { go { try await app.cloud.agree() } }
+
+    /// On to their coach, unless there's something to agree to first.
+    private func go(_ first: @escaping () async throws -> Void) {
+        busy = true
+        problem = nil
+        Task {
+            do {
+                try await first()
+                if app.cloud.me?.consented == true { try await app.enter() }
+            } catch { problem = error.spoken }
+            busy = false
+        }
+    }
+}
+
+/// For someone in the middle of things whose sign-in ran out.
+struct SignInAgain: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+    @State private var busy = false
+    @State private var problem: String?
+    @State private var was: String?
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Space.xl) {
+                ScreenTitle(title: "Sign in again") { CloseButton() }
+                if let me = app.cloud.me, !app.cloud.isExpired, !me.consented {
+                    Consent(busy: busy, problem: problem, agree: { go { try await app.cloud.agree() } }) { dismiss() }
+                } else {
+                    Text("Everything you've logged is still on this phone.").foregroundStyle(.inkSoft)
+                    AppleButton(busy: $busy, problem: $problem) { go {} }
+                    if let problem { Text(problem).font(.ui(.subheadline, .medium)) }
+                }
+            }
+            .padding(.horizontal, Space.page).padding(.vertical, Space.xl)
+        }
+        .onCanvas()
+        .onAppear { was = app.cloud.me?.id }
+    }
+
+    private func go(_ first: @escaping () async throws -> Void) {
+        busy = true
+        Task {
+            do {
+                try await first()
+                if let me = app.cloud.me, me.consented {
+                    dismiss()
+                    // Someone else gets their own things, not these.
+                    if me.id != was { try await app.enter() } else { app.resumeCoach(); await app.sync() }
+                }
+            } catch { problem = error.spoken }
+            busy = false
+        }
+    }
+}
+
+private struct AppleButton: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.colorScheme) private var scheme
+    @Binding var busy: Bool
+    @Binding var problem: String?
+    var done: () -> Void
+    @State private var nonce = Cloud.nonce()
+
+    var body: some View {
+        SignInWithAppleButton(.continue) { r in
+            nonce = Cloud.nonce()
+            r.requestedScopes = [.email]
+            r.nonce = Cloud.hashed(nonce)
+        } onCompletion: { result in
+            switch result {
+            case .success(let a):
+                guard let c = a.credential as? ASAuthorizationAppleIDCredential, let t = c.identityToken.flatMap({ String(data: $0, encoding: .utf8) }) else { problem = "Apple's sign-in came back empty. Try again."; return }
+                run { try await app.cloud.signIn(identity: t, code: c.authorizationCode.flatMap { String(data: $0, encoding: .utf8) }, nonce: nonce) }
+            case .failure(let e):
+                if (e as? ASAuthorizationError)?.code != .canceled { problem = "Apple's sign-in didn't finish. Try again." }
+            }
+        }
+        .signInWithAppleButtonStyle(scheme == .dark ? .white : .black).id(scheme)
+        .frame(height: 60).clipShape(.corner(.button)).opacity(busy ? 0.35 : 1).disabled(busy).overlay { if busy { ProgressView() } }
+        #if DEBUG
+        if UserDefaults.standard.string(forKey: "devlogin") != nil {
+            Button("Sign in for testing") { run { try await app.cloud.signInForDevelopment(UserDefaults.standard.string(forKey: "devlogin")!) } }.buttonStyle(.quiet).disabled(busy)
+        }
+        #endif
+    }
+
+    private func run(_ work: @escaping () async throws -> Void) {
+        busy = true
+        problem = nil
+        Task {
+            do { try await work(); busy = false; done() } catch { busy = false; problem = error.spoken }
+        }
+    }
+}
+
+/// Apple asks for a clear yes before anything personal goes to an AI company. So would we.
+private struct Consent: View {
+    var busy: Bool
+    var problem: String?
+    var agree: () -> Void
+    var notNow: () -> Void
+
+    var body: some View {
+        Text("What your coach sees").display(34).accessibilityAddTraits(.isHeader)
+        VStack(alignment: .leading, spacing: Space.l) {
+            Note("bubble.left.and.text.bubble.right.fill", "Your coach is Claude, an AI made by Anthropic. To answer you, it's sent your messages, photos, files, plan and logs, and Health and calendar details if you connect them.")
+            Note("lock.fill", "Your plan, logs and chat are also backed up to your Nines account, encrypted. Photos aren't backed up.")
+            Note("nosign", "None of it is sold or used for ads.")
+            Note("stethoscope", "It's a coach, not a doctor. It can be wrong. Check with a doctor before a new routine, and about anything medical.")
+        }
+        .card()
+        if let problem { Text(problem).font(.ui(.subheadline, .medium)) }
+        Button(action: agree) { if busy { ProgressView().tint(.canvas) } else { Text("I agree") } }.buttonStyle(.primary).disabled(busy)
+        Button("Not now", action: notNow).buttonStyle(.quiet).disabled(busy)
+        LegalLinks()
+    }
+}
+
+struct Note: View {
+    let symbol: String, text: String
+    init(_ symbol: String, _ text: String) { self.symbol = symbol; self.text = text }
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Space.m) {
+            Image(systemName: symbol).font(.ui(.footnote)).foregroundStyle(.inkSoft).frame(width: 22).accessibilityHidden(true)
+            Text(text).font(.ui(.subheadline)).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+struct LegalLinks: View {
+    var body: some View {
+        HStack(spacing: Space.xl) {
+            Link("Privacy", destination: Server.home.appending(path: "privacy"))
+            Link("Terms", destination: Server.home.appending(path: "terms"))
+            Link("Help", destination: Server.home.appending(path: "support"))
+        }
+        .font(.ui(.footnote, .semibold)).foregroundStyle(.inkSoft).frame(maxWidth: .infinity, minHeight: 44)
+    }
+}

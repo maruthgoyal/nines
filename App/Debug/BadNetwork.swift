@@ -1,9 +1,9 @@
 #if DEBUG
 import Foundation
 
-/// `-net offline|cut|busy|badkey|nocredit|refusal`: Claude's side of the connection goes wrong, without a real request being sent.
+/// `-net offline|cut|busy|signedout|trialover|monthover|refusal`: the coach's side of the connection goes wrong, without a real request being sent.
 ///
-/// `-net script` answers with the demo coach through the real live client, so the whole live path can be tried without a key.
+/// `-net script` answers with the demo coach through the real live client, so the whole live path can be tried without an account.
 /// `-fail offline@3,hang@5` makes the 3rd and 5th different request go wrong until the person tries again.
 /// `-split 1` finishes setup in two steps, the plan first, so it can go wrong in between.
 /// `-stream 1` sends it the way the real API does: uneven pieces, pauses, thinking, searches. In `REPLIES`, `{"type":"pause","seconds":2}`
@@ -13,15 +13,15 @@ import Foundation
 final class BadNetwork: URLProtocol {
     static let mode = UserDefaults.standard.string(forKey: "net")
 
-    override class func canInit(with request: URLRequest) -> Bool { mode != nil && request.url?.host == "api.anthropic.com" }
+    override class func canInit(with request: URLRequest) -> Bool { mode != nil && request.url?.path() == "/v1/messages" }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func stopLoading() {}
 
     override func startLoading() {
         func head(_ status: Int) { client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed) }
         func body(_ s: String) { client?.urlProtocol(self, didLoad: Data(s.utf8)) }
-        func fail(_ status: Int, _ message: String) {
-            head(status); body(#"{"type":"error","error":{"type":"made_up","message":"\#(message)"}}"#); client?.urlProtocolDidFinishLoading(self)
+        func fail(_ status: Int, _ type: String, _ message: String) {
+            head(status); body(#"{"type":"error","error":{"type":"\#(type)","message":"\#(message)"}}"#); client?.urlProtocolDidFinishLoading(self)
         }
         func event(_ json: String) -> String { "event: x\ndata: \(json)\n\n" }
         let start = event(#"{"type":"message_start","message":{"usage":{"input_tokens":1}}}"#)
@@ -48,9 +48,10 @@ final class BadNetwork: URLProtocol {
         case "break":
             head(200); body(start + String(whole.prefix(whole.count / 2))); Thread.sleep(forTimeInterval: 0.3)
             client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
-        case "busy": fail(529, "Overloaded")
-        case "badkey": fail(401, "invalid x-api-key")
-        case "nocredit": fail(400, "Your credit balance is too low to access the Anthropic API.")
+        case "busy": fail(529, "overloaded_error", "Your coach is swamped right now. Try again in a minute.")
+        case "signedout": fail(401, "authentication_error", "Sign in again.")
+        case "trialover": fail(402, "plan_needed", "That's the end of the free trial. Pick a plan to keep going.")
+        case "monthover": fail(402, "budget_reached", "Your coach has done all it can this month. It's back on January 1.")
         case "refusal":
             head(200); body(start + event(#"{"type":"message_delta","delta":{"stop_reason":"refusal"},"usage":{"output_tokens":1}}"#) + event(#"{"type":"message_stop"}"#))
             client?.urlProtocolDidFinishLoading(self)
@@ -74,13 +75,7 @@ final class BadNetwork: URLProtocol {
         })
 
         static func answer(_ r: URLRequest, event: (String) -> String) -> (problem: String?, body: String, pieces: [(wait: Double, event: String)]) {
-            var data = r.httpBody ?? Data()
-            if let s = r.httpBodyStream {
-                s.open(); defer { s.close() }
-                var buffer = [UInt8](repeating: 0, count: 65536)
-                while case let n = s.read(&buffer, maxLength: buffer.count), n > 0 { data.append(contentsOf: buffer[0..<n]) }
-            }
-            guard let request = try? JSON(parsing: data) else { return ("offline", "", []) }
+            guard let request = try? JSON(parsing: r.sentBody) else { return ("offline", "", []) }
             lock.lock(); defer { lock.unlock() }
             let id = request["messages"]?.text ?? ""
             if !seen.contains(id) { seen.append(id) }
