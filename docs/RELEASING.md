@@ -10,10 +10,11 @@ Everything runs on the Mac mini, with Apple's own tools and XcodeGen. GitHub onl
 | `Tools/release.sh` | A signed build goes to TestFlight. If no tests have passed here on this code, every test runs while it builds, and a failure stops it |
 | `Tools/release.sh check` | A signed build that isn't sent, to check the Apple setup |
 
-The tests are shared out over up to six simulators, from "Nines 1" to "Nines 7", with this Mac's newest iOS. They stay on
-between runs, every checkout uses the same ones, and the app is removed from them before each run. A full run
-leaves at least one for a run of a few tests, and a run waits until at least half of the simulators it wants are free.
-Up to five failures get one more go, alone, on a new simulator, and the run says which passed the second time.
+The tests run on up to six simulators, from "Nines 1" to "Nines 7", with this Mac's newest iOS. They stay on between runs,
+every checkout uses the same ones, and the app is removed from them before each run. Each takes the next batch of tests when
+it's free, and a simulator that comes free later joins in. A run that has none gets one from a run that has several, after
+that one's current batch. The app is built meanwhile. Up to five failures get one more go, alone, on a new simulator, and
+the run says which passed the second time. Skipped tests are named, and only the two that make pictures may skip themselves.
 `Tools/test.sh` notes in `build/tested` what passed on which commit. For a release, the logic tests and the tap-through
 tests its changes touch are enough.
 A release is only made from the newest commit on GitHub's `main`, with nothing uncommitted. The build number is the date and time in UTC, so it always goes up, and each version sent
