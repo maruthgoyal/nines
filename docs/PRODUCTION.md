@@ -25,7 +25,7 @@ App Store ── webhooks ─────────────────> �
 - **Nothing runs between requests.** Apple hears about a deleted account before the phone gets its answer. `nines chores`
   runs four times a day for the rest: trying again, checking plans that are about to lapse, and clearing out old rows.
 - **The coach texts first.** With notifications on, the phone sends how things stand, encrypted like the backup. `nines look`
-  runs three times an hour, asks Claude about whoever is due, and sends its text through Apple. It never runs at night on
+  runs twice an hour, asks Claude about whoever is due, and sends its text through Apple. It never runs at night on
   their clock, texts at most three times a day, and takes at most about a quarter of someone's monthly limit. It counts like any
   other reply. Turning it off or signing out erases what the server had for it.
 - **It isn't tied to Google.** The same container runs on any host, where it does its chores by itself
@@ -52,7 +52,7 @@ App Store ── webhooks ─────────────────> �
 |---|---|---|
 | Cloud Run | About 10¢ for each hour it's answering someone, with the first 50 hours a month free | $0 |
 | Neon, free plan | 100 compute hours (400 hours awake at the smallest size) and 1 GB. Can go back 6 hours | $0 |
-| Neon, Launch plan | 2.7¢ for each hour awake, 35¢ per GB a month. Can go back up to 7 days | $1 to $5 |
+| Neon, Launch plan | 2.7¢ for each hour awake, 35¢ per GB a month. Can go back up to 7 days | $5 to $15 with the coach texting first |
 | The same, awake all month | The most it costs at the smallest size | $20 |
 
 Move to the Launch plan before the first paying customer: six hours isn't enough to notice a mistake and undo it.

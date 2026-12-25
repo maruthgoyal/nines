@@ -146,8 +146,8 @@ setup() {
   deploy
   # Four times a day. Plans are looked at again six hours before they lapse, so none is missed.
   every nines-chores "17 */6 * * *"
-  # Three times an hour, for the coach to text first.
-  every nines-look "*/20 * * * *"
+  # Twice an hour, for the coach to text first. Each run keeps Neon awake for five minutes, about 32 compute hours a month in all.
+  every nines-look "*/30 * * * *"
   local me number billing
   me=$(gcloud config get-value account 2> /dev/null)
   number=$(gcloud projects describe "$project" --format 'value(projectNumber)')
