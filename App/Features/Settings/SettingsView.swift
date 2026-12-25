@@ -3,6 +3,7 @@ import SwiftUI
 struct SettingsView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var type
     @State private var key = ""
     @State private var hasKey = Keychain.claudeKey != nil
     @State private var editingKey = false
@@ -226,7 +227,7 @@ struct SettingsView: View {
                                 }
                             }
                         }
-                        .buttonStyle(SolidButton(height: 44)).fixedSize().disabled(typedHost.isEmpty || checkingHost)
+                        .buttonStyle(SolidButton(height: 44)).fixedSize(horizontal: !type.isAccessibilitySize, vertical: true).disabled(typedHost.isEmpty || checkingHost)
                     }
                 }
             }
@@ -260,7 +261,7 @@ struct SettingsView: View {
                                 if keyProblem == nil { key = ""; hasKey = true; editingKey = false }
                             }
                         }
-                        .buttonStyle(SolidButton(height: 44)).fixedSize().disabled(key.count < 20 || checking)
+                        .buttonStyle(SolidButton(height: 44)).fixedSize(horizontal: !type.isAccessibilitySize, vertical: true).disabled(key.count < 20 || checking)
                     }
                 }
             }

@@ -701,16 +701,18 @@ final class FlowTests: XCTestCase {
 
     func testMovingOutAndStoppingReminders() {
         launch("settings", demo: nil, ["-mode", "live", "-filled", "1", "-screen", "settings"], store: "uitest-filled")
-        see(text("Settings")); scroll(to: app.switches["Stop reminders here"])
-        app.swipeUp(velocity: .slow); snap("move"); see(button("move-out")).tap()
+        let off = app.switches["Stop reminders here"].firstMatch
+        // Past more than the usual page of settings, and further with large text.
+        func down() { for _ in 0..<20 where !off.exists || !off.isHittable { app.swipeUp() }; if off.frame.maxY > app.frame.height * 0.7, off.frame.height < 100 { app.swipeUp(velocity: .slow) } }
+        see(text("Settings")); down(); snap("move"); see(button("move-out")).tap()
         // The system's share sheet, with the file in it.
         let share = app.otherElements["ActivityListView"].firstMatch
         see(share, 20); XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Nines'")).firstMatch.appears(within: 10)); snap("move-share", after: 2)
-// On a phone this small it has no button to close it: a tap above it does.
-        app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.1)).tap()
+        // It only has a button to close it when it fills the screen. Else a tap above it does.
+        let x = app.buttons["header.closeButton"].firstMatch
+        if x.exists { x.tap() } else { app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.1)).tap() }
         XCTAssertTrue(share.goesAway(within: 6))
         XCTAssertFalse(text("Stop reminders here?").exists, "Nothing was shared")
-        let off = app.switches["Stop reminders here"].firstMatch
         usleep(600_000)   // iOS ignores taps while it slides away
         button("move-out").tap()
         let files = see(app.cells["Save to Files"].firstMatch, 20); usleep(800_000); files.tap()
@@ -720,7 +722,7 @@ final class FlowTests: XCTestCase {
         choose("Stop reminders here"); wait(off, value: "1"); see(text("No check-ins here")); snap("move-off")
         launch("settings", demo: nil, ["-mode", "live"], store: "uitest-filled")
         see(button("tab-coach")).tap(); see(button("Settings")).tap()
-        see(text("Settings")); scroll(to: off); wait(off, value: "1")
+        see(text("Settings")); down(); wait(off, value: "1")
         flip(off); wait(off, value: "0"); XCTAssertTrue(text("No check-ins here").goesAway(within: 4))
     }
 
