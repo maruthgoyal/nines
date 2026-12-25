@@ -4,15 +4,17 @@ Everything runs on the Mac mini, with Apple's own tools and XcodeGen. GitHub onl
 
 | Command | What it does |
 |---|---|
-| `Tools/test.sh logic` | The logic tests |
-| `Tools/test.sh testEndEarly testKeepUndoAndMiss` | The logic tests and the tap-through tests you name |
 | `Tools/test.sh` | Every test |
+| `Tools/test.sh testEndEarly testSettings` | The logic tests and the tap-through tests you name |
+| `Tools/test.sh logic` | The logic tests |
+| `Tools/release.sh` | A signed build goes to TestFlight. If no tests have passed here on this code, every test runs while it builds, and a failure stops it |
 | `Tools/release.sh check` | A signed build that isn't sent, to check the Apple setup |
-| `Tools/release.sh` | A signed build goes to TestFlight, if tests passed here on this code |
 
-Each run makes its own simulator, with this Mac's newest iOS, and deletes it afterwards.
-For a release, the logic tests and the tap-through tests its changes touch are enough. `Tools/test.sh` notes in
-`build/tested` what passed on which commit, and `Tools/release.sh` stops if nothing did.
+The tests are shared out over up to four simulators, "Nines 1" to "Nines 4", with this Mac's newest iOS. They stay on
+between runs, every checkout uses the same ones, and the app is removed from them before each run. Two runs at once
+share them. Up to five failures get one more go, alone, on a new simulator, and the run says which passed the second time.
+`Tools/test.sh` notes in `build/tested` what passed on which commit. For a release, the logic tests and the tap-through
+tests its changes touch are enough.
 A release is only made from the newest commit on GitHub's `main`, with nothing uncommitted. The build number is the date and time in UTC, so it always goes up, and each version sent
 is tagged `testflight-<build>`. Raise `MARKETING_VERSION` in `project.yml` for a new version.
 

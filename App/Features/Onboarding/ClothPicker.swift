@@ -27,16 +27,16 @@ struct ClothPicker: View {
                     Button { if ids.count > 1, let i = ids.firstIndex(of: c.id) { choice = nil; withAnimation(.quick) { at = i } } } label: {
                         ZStack {
                             ClothPiece(outline: o, cloth: shown, sewn: sewn)
-                            Text(c.title).display(o.bounds.width > 200 ? 26 : 17).foregroundStyle(sewn == .open ? .ink : shown.ink).lineLimit(3).minimumScaleFactor(0.6).multilineTextAlignment(.leading)
+                            Text(c.title.label()).display(o.bounds.width > 200 ? 26 : 17).foregroundStyle(sewn == .open ? .ink : shown.ink).lineLimit(3).minimumScaleFactor(0.6).multilineTextAlignment(.leading)
                                 .padding(o.textInsets).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
                         }
                         .contentShape(o.path).contentShape(.accessibility, o.path)
                     }
-                    .buttonStyle(.plain).accessibilityLabel(c.title).accessibilityValue(shown.rawValue).accessibilityAddTraits(mine ? .isSelected : [])
+                    .buttonStyle(.plain).accessibilityLabel(c.title.label()).accessibilityValue(shown.rawValue).accessibilityAddTraits(mine ? .isSelected : [])
                 }
                 .frame(height: 290)
                 VStack(alignment: .leading, spacing: Space.l) {
-                    Text(current?.title ?? "").display(24).contentTransition(.opacity)
+                    Text((current?.title ?? "").label()).display(24).contentTransition(.opacity)
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Space.l, alignment: .top), count: 4), spacing: Space.l) {
                         ForEach(Cloth.allCases) { c in swatch(c, picked: c == cloth, all) }
                     }
@@ -46,7 +46,7 @@ struct ClothPicker: View {
             .padding(.vertical, Space.l)
         }
         .onCanvas()
-        .safeAreaInset(edge: .bottom) {
+        .fades().safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: Space.xs) {
                 Button("Sew it in") { sew(cloth) }.buttonStyle(.cloth(cloth)).accessibilityIdentifier("sew-cloth")
                 if ids.count > 1 { Button("Keep your picks", action: done).font(.ui(.headline)).foregroundStyle(.inkSoft).frame(minHeight: 44) }

@@ -15,6 +15,7 @@ struct PlanView: View {
                             FoodPlanCard()
                             VStack(alignment: .leading, spacing: Space.s) {
                                 Text(p.title.label()).display(28).fixedSize(horizontal: false, vertical: true)
+                                WholeName(p.title)
                                 Folded(p.summary, Limit.summary).foregroundStyle(.inkSoft)
                             }
                             if !p.workouts.isEmpty { workouts(p.workouts) }
@@ -34,7 +35,7 @@ struct PlanView: View {
                 }
                 .padding(.top, Space.s).padding(.bottom, Space.xxl)
             }
-            .onCanvas()
+            .onCanvas().underBar()
             .toolbarVisibility(.hidden, for: .navigationBar)
             .navigationDestination(for: Workout.self) { WorkoutDetail(id: $0.id) }
             .confirmationDialog("Go back to this plan?", isPresented: Binding(get: { restoring != nil }, set: { if !$0 { restoring = nil } }), titleVisibility: .visible, presenting: restoring) { v in
@@ -45,23 +46,42 @@ struct PlanView: View {
 
     /// The next seven days, each as the block it will be.
     private var week: some View {
-        let recent = app.store.planVersions.last.flatMap { $0.date > .now.addingTimeInterval(-7 * 86400) ? $0.reason : nil }
-        return VStack(alignment: .leading, spacing: Space.l) {
+        VStack(alignment: .leading, spacing: Space.l) {
             ScreenTitle("Next seven days").padding(.horizontal, Space.page)
             VStack(spacing: 10) { MealsRow(); RoadCard() }.padding(.horizontal, Space.page)
-            if let recent = recent?.glance(Limit.summary) { CoachTexts(texts: [recent]).padding(.horizontal, Space.l) }
             // At the largest sizes a day is as tall as the screen, and needs to end somewhere.
-            VStack(spacing: type >= .accessibility1 ? 20 : 1) { ForEach(1..<8, id: \.self) { day(Day.today.adding($0)) } }
+            VStack(spacing: type >= .accessibility1 ? 20 : 1) {
+                let days = (1..<8).map(Day.today.adding), ahead = days.map { app.store.planDay($0) }
+                let quilt = ahead.contains(where: \.isRest) ? app.store.restCloths() : []
+                ForEach(Array(zip(days, ahead)), id: \.0) { d, a in
+                    ForEach(app.store.weekLines(above: d, in: days)) { line($0) }
+                    day(d, a, quilt)
+                }
+            }
         }
     }
 
-    @ViewBuilder private func day(_ d: Day) -> some View {
-        let p = app.store.pieces(on: d), train = p.lazy.compactMap { q in app.store.workout(for: q.commitment, on: d).map { (q.commitment, $0) } }.first, w = train?.1
-        let planned = train.flatMap { app.store.plan?.planned($0.0.id, on: d) }
-        let name = (planned?.title ?? w?.title)?.label() ?? (p.isEmpty ? "Nothing due" : p.first { $0.commitment.isWorkout }?.commitment.title.label() ?? "Rest from training")
-        let detail = (p.isEmpty ? "A day off" : planned?.outline?.glance(Limit.line) ?? "\(p.count) promise\(p.count == 1 ? "" : "s")") + (app.store.isChanged(d) ? ", changed by coach" : "")
+    /// A promise that can go on any day of the week, above the week it counts for.
+    private func line(_ l: WeekLine) -> some View {
+        Button { app.ask(l.ask) } label: {
+            HStack(alignment: type >= .accessibility1 ? .firstTextBaseline : .center, spacing: Space.s) {
+                Swatch(cloth: l.commitment.cloth ?? .teal, sewn: .open, size: 20)
+                Text(l.text).font(.ui(.subheadline)).foregroundStyle(.inkSoft).multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, Space.page).frame(minHeight: 44).contentShape(.rect)
+        }
+        .buttonStyle(.plain).accessibilityHint("Asks your coach to pick days").accessibilityIdentifier("any-day-\(l.id)")
+    }
+
+    @ViewBuilder private func day(_ d: Day, _ ahead: PlanDay, _ quilt: [[Cloth]]) -> some View {
+        let p = ahead.pieces, w = ahead.workout
+        let name = ahead.title, detail = ahead.detail + (app.store.isChanged(d) ? ", changed by coach" : "")
         let big = type >= .accessibility1
-        let cloth = SmallDay(pieces: p, day: d, seam: 1.8, ahead: true).background(p.isEmpty ? Color.restCloth.opacity(0.5) : .clear)
+        let cloth = Group {
+            if ahead.isRest { SleeperCrop(days: quilt) }
+            else { SmallDay(pieces: p, day: d, seam: 1.8, ahead: ahead.set).background(p.isEmpty ? Color.restCloth.opacity(0.5) : .clear) }
+        }
         let row = HStack(alignment: big ? .top : .center, spacing: Space.l) {
             // As tall as the words, which decide the row's height.
             if big { Color.clear.frame(width: 74, height: 72) } else { cloth.frame(width: 74, height: 72) }
@@ -150,7 +170,9 @@ struct WorkoutDetail: View {
                 VStack(alignment: .leading, spacing: Space.xxl) {
                     VStack(alignment: .leading, spacing: Space.xs) {
                         Text(w.title.label()).display(30)
+                        WholeName(w.title)
                         Text([w.minutes.map(Fmt.minutes), w.focus?.glance(Limit.line)].compactMap { $0 }.joined(separator: ", ").tied).foregroundStyle(.inkSoft)
+                        if let f = w.focus, f.count > Limit.line { Folded(f, Limit.line).font(.ui(.subheadline)).foregroundStyle(.inkSoft) }
                     }
                     .padding(.horizontal, Space.xs)
                     ForEach(w.blocks) { b in
@@ -169,7 +191,8 @@ struct WorkoutDetail: View {
                 .padding(.horizontal, Space.l).padding(.bottom, Space.xl)
             }
             .onCanvas()
-            .safeAreaInset(edge: .bottom) { Button("Start workout") { app.start(w) }.buttonStyle(.cloth(app.store.commitments.first { $0.workoutID == w.id }?.cloth ?? .teal)).padding(.horizontal, Space.page).padding(.vertical, Space.s).pinned() }
+            .fades().safeAreaInset(edge: .bottom, spacing: 0) { Button("Start workout") { app.start(w) }.buttonStyle(.cloth(app.store.commitments.first { $0.workoutID == w.id }?.cloth ?? .teal)).padding(.horizontal, Space.page).padding(.top, Space.s).padding(.bottom, Space.m).pinned() }
+            .underBar()
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Change this workout", systemImage: "square.and.pencil") { app.ask("In \(w.title.label()), I'd like to ") } } }
         }
     }

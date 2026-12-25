@@ -67,6 +67,8 @@ struct MainView: View {
     @Environment(AppModel.self) private var app
     @State private var typing = false
     @State private var visited: Set<Screen> = []
+    @State private var bar: CGFloat = 0
+    private var showsBar: Bool { !typing && !(app.onRecipe && app.tab == .plan) }
     private let clock = Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()
 
     var body: some View {
@@ -80,13 +82,15 @@ struct MainView: View {
                 }
             }
         }
+        .environment(\.barHeight, showsBar ? bar : 0)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if !typing, !(app.onRecipe && app.tab == .plan) {
+            if showsBar {
                 VStack(spacing: Space.s) {
                     SessionBar()
                     TabBar(tab: $app.tab)
                 }
                 .padding(.top, Space.xs)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height + $0.safeAreaInsets.bottom } action: { bar = $0 }
                 // Content fades out under the bar instead of showing cut in half around it.
                 // Not on Coach: the message box sits there, and brings its own.
                 .background(alignment: .top) {
@@ -159,7 +163,8 @@ private struct SessionBar: View {
                       if let t = s.timer, t.kind == .count {
                         Group { if let so = t.pausedElapsed { Text(Fmt.clock(Int(so))) } else { Text(timerInterval: t.startedAt...Date.distantFuture, countsDown: false) } }.multilineTextAlignment(type.isAccessibilitySize ? .leading : .trailing).frame(width: type.isAccessibilitySize ? nil : 72, alignment: .trailing)
                       } else if let t = s.timer, t.pausedRemaining == nil, t.endsAt > .now {
-                        Text(timerInterval: Date.now...t.endsAt, countsDown: true).multilineTextAlignment(type.isAccessibilitySize ? .leading : .trailing).frame(width: type.isAccessibilitySize ? nil : 64, alignment: .trailing)
+                        // It can run out between the check and here, and a range that ends before it starts is a crash.
+                        Text(timerInterval: min(.now, t.endsAt)...t.endsAt, countsDown: true).multilineTextAlignment(type.isAccessibilitySize ? .leading : .trailing).frame(width: type.isAccessibilitySize ? nil : 64, alignment: .trailing)
                       } else {
                         Text("\(s.doneCount) of \(s.totalCount)").foregroundStyle(.inkSoft).lineLimit(1)
                       }

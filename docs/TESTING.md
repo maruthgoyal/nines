@@ -101,7 +101,6 @@ New fields in saved models have to be optional. One that isn't makes every older
 
 ## Running the tests
 
-```
-xcodegen generate
-xcodebuild test -project Coach.xcodeproj -scheme Coach -destination 'platform=iOS Simulator,name=iPhone 18 Pro' -parallel-testing-enabled NO
-```
+`Tools/test.sh`, or see `docs/RELEASING.md`. With `TEST_RUNNER_SHOTS=<folder>` set it also saves pictures there, and runs the two tests that only make pictures and notes to read: `testAudits` and `testLargestText`.
+
+To keep them quick, wait with `see`, `wait` and `appears`, which look at once. XCTest's own waits take at least a second each, and `sleep` always takes all of its time. Most tests run with `-motionless 1`, which turns animations off. A test about movement leaves it out.

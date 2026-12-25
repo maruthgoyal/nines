@@ -115,6 +115,12 @@ struct Session: Codable, Equatable, Identifiable {
     var totalCount: Int { steps.count }
     var isComplete: Bool { !steps.isEmpty && current == nil }
     var isActive: Bool { endedAt == nil }
+    /// When the training was over. Someone who forgets to tap Finish until the next day didn't train all night.
+    var stoppedAt: Date? {
+        guard let endedAt else { return nil }
+        guard let last = steps.compactMap(\.set.finishedAt).max(), last > startedAt, endedAt.timeIntervalSince(last) > 1800 else { return endedAt }
+        return last
+    }
 
     /// Showing up and doing most of it counts as kept; less than that is honest partial credit.
     var credit: LogEntry.Status {
@@ -280,6 +286,8 @@ struct Session: Codable, Equatable, Identifiable {
         guard let t = timer, t.kind != .count, t.pausedRemaining == nil, t.endsAt <= now else { return nil }
         if t.kind == .hold {
             mark(t.setID, .done, seconds: Int(t.length.rounded()), now: t.endsAt)
+            // Its set is gone or was settled some other way. Left running, it would ring again and again.
+            if timer == t { timer = nil }
             if let r = timer, r.kind == .rest, r.endsAt <= now { timer = nil }
         } else {
             timer = nil

@@ -124,7 +124,7 @@ final class MovementCheckTests: XCTestCase {
             "reverse-lunge": [], "bird-dog": [], "bulgarian-split-squat": [.footL], "one-arm-dumbbell-row": [.footR], "jumping-jack": [], "pull-up": [], "seated-cable-row": [], "calf-raise": [],
             "running": [], "walking": [], "cycling": [], "freestyle-swim": [], "rowing-machine": [],
             "seated-march": [], "seated-band-row": [], "seated-knee-extension": [], "band-side-step": [], "supported-hip-abduction": [], "supported-hip-extension": [], "supported-knee-curl": [],
-            "seated-band-leg-press": [.footR], "single-leg-stand": [.footR], "clamshell": [.footR, .shinR],
+            "seated-band-leg-press": [.footL], "single-leg-stand": [.footR], "clamshell": [.footR, .shinR],
             "heel-slide": feet + [.pelvis, .spine, .chest, .neck, .head, .handL, .handR], "straight-leg-raise": [.pelvis, .spine, .chest, .neck, .head, .handL, .handR],
         ]
         for id in ["back-squat", "goblet-squat", "band-squat", "band-half-squat", "bodyweight-squat", "wall-sit", "deadlift", "romanian-deadlift", "kettlebell-swing", "hip-thrust", "bench-press", "dumbbell-bench-press", "incline-dumbbell-press", "overhead-press", "dumbbell-shoulder-press", "lateral-raise", "barbell-row", "lat-pulldown", "biceps-curl", "triceps-pushdown", "arm-circles", "standing-forward-fold",
@@ -226,6 +226,29 @@ final class MovementCheckTests: XCTestCase {
                 }
                 XCTAssertGreaterThan(long.max()!, long.min()! * 1.15, "\(m.id): the band doesn't stretch")
             }
+        }
+    }
+    /// When only one leg or arm works, it's the one on the camera's side, or the lines would trace the one that rests.
+    func testTheSideThatWorksFacesTheCamera() {
+        let arms: (Bone, Bone) = (.handL, .handR), legs: (Bone, Bone) = (.footL, .footR)
+        for m in MovementLibrary.all where abs(m.view) >= 40 && abs(m.view) <= 140 {
+            let all = stride(from: 0.0, to: 1, by: 0.05).map { m.pose(at: $0 * Double(m.duration)).solve() }
+            func reach(_ b: Bone) -> Float { all.map { simd_distance($0[b].origin, all[0][b].origin) }.max()! }
+            for (l, r) in [arms, legs] {
+                let a = reach(l), b = reach(r)
+                guard max(a, b) > 0.1, min(a, b) < 0.02 else { continue }
+                for shot in [FigureScene.Shot.stage, .orbit] {
+                    let c = Framing(m, shot).camera(CGSize(width: 300, height: 300)), x = c.at.x - c.target.x
+                    XCTAssertGreaterThan(x * (a > b ? 1 : -1), 0, "\(m.id): the resting side is in front")
+                }
+            }
+        }
+    }
+    func testTheSeatedRowStartsWithLongArms() {
+        let m = MovementLibrary.movement("seated-band-row")!, s = m.keys[0].pose.solve()
+        for (a, b, c) in [(Bone.upperArmL, Bone.forearmL, Bone.handL), (.upperArmR, .forearmR, .handR)] {
+            let up = simd_normalize(s[b].origin - s[a].origin), low = simd_normalize(s[c].origin - s[b].origin)
+            XCTAssertGreaterThan(simd_dot(up, low), 0.94, "The elbow is bent before the pull")
         }
     }
     /// "Land under your hips, not out in front."
