@@ -60,7 +60,7 @@ final class DirectTests: XCTestCase {
         let name = "direct-test", d = UserDefaults(suiteName: name)!
         d.removePersistentDomain(forName: name)
         let time = CoachTime(saved: d)
-        return (ClaudeClient(token: { "nines_x" }, session: Wire.session, pass: pass(), time: time, server: Wire.session), time, d)
+        return (ClaudeClient(token: { "nines_x" }, pass: pass(), time: time, server: Wire.session, session: Wire.session), time, d)
     }
     private func pass(_ kept: Locked<ClaudePass.Saved?> = Locked(nil)) -> ClaudePass {
         let key = Data(repeating: 7, count: 32).base64EncodedString()
