@@ -352,6 +352,12 @@ Maruth asked for "the ability for the coach to give you meal plans and suggested
 2. **Nothing assumes a structure.** A plan is a set of dates, each with any number of meals. No fixed breakfast, lunch and dinner, no required snacks, and a plan can be one meal or ten days. Meals can be left open on purpose.
 3. **Groceries are computed, never written by the coach.** The list is the sum of the ingredients of the planned meals, so it can't disagree with them. Items added by hand are kept apart and survive a change of plan.
 4. **Allergies come first.** Before the first plan the coach asks about allergies and foods they hate, and saves the answer. Every plan, swap and suggestion is checked against the saved list in code as well as by the coach, using ingredient names. If something can't be checked, say so instead of guessing.
+   **"Check the label".** Shown when an ingredient can't be fully checked against a saved allergy. Ink text with an outlined `tag` symbol in ink, SF Medium 15, no red, no yellow, no filled box. It always names the allergy, wraps instead of truncating, and is read out by VoiceOver with the row it belongs to.
+   - Plan card in chat, and the "Look first" screen: under the "18 meals, 13 from one Sunday prep" line and above the buttons, "Check 2 labels for nuts". Tapping it opens "Look first". It never blocks "Use it".
+   - Recipe: the same line under "35 min. About 51 g protein", then a second line in each affected ingredient's row, "Check the label for nuts".
+   - Groceries: the same second line in the item's row, because that is where the label gets read. It stays after the item is ticked.
+   - Swap: the same line under the suggestion.
+   - An ingredient known to contain a saved allergy never appears with this note. The meal isn't suggested at all.
 5. **Nutrition is an estimate.** Say "about". Protein leads, kcal shows only on the recipe, unless the person's own promise is about something else, in which case that leads.
 6. **"Today's cooked" and "Can't" leave planned meals alone.** The coach can move uneaten portions afterwards.
 
