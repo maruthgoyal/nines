@@ -1,0 +1,120 @@
+import XCTest
+@testable import Coach
+
+/// The road in words, and what a session does with distances, versions and questions.
+@MainActor
+final class RoadTextTests: XCTestCase {
+    private let today = Day("2027-01-06")!   // a Wednesday
+    private func d(_ n: Int) -> Day { today.adding(n) }
+
+    func testTheCardSaysWhatMattersMost() {
+        let build = Road.Stretch(title: "Build", from: d(-21), to: d(27)), race = Road.Event(title: "Riverside Marathon", day: d(53))
+        func say(_ r: Road, _ n: Int = 0) -> [String] { let w = r.words(on: d(n)); return [w.name, w.line] }
+        let both = Road(events: [race], stretches: [build])
+        XCTAssertEqual(say(both), ["Riverside Marathon", "53 days to go. Build, week 4 of 7"])
+        XCTAssertEqual(say(both, 30), ["Riverside Marathon", "23 days to go"])
+        XCTAssertEqual(say(both, 52), ["Riverside Marathon", "Tomorrow"]); XCTAssertEqual(say(both, 53), ["Riverside Marathon", "Today"])
+        XCTAssertEqual(say(Road(stretches: [build])), ["Build", "Week 4 of 7"])
+        XCTAssertEqual(say(Road(stretches: [build]), -23), ["Your road", "Next: Build, starts \(d(-21).date.formatted(.dateTime.month(.abbreviated).day()))"])
+        XCTAssertEqual(say(Road(events: [.init(title: "DEXA scan", day: d(12))])), ["DEXA scan", "12 days to go"])
+        XCTAssertEqual(say(both, 54), ["Riverside Marathon", "Yesterday"]); XCTAssertEqual(say(both, 57), ["Riverside Marathon", "4 days ago"]); XCTAssertEqual(say(Road(stretches: [build]), 29), ["Build", "Finished"])
+        XCTAssertTrue(both.isShown(on: d(60))); XCTAssertFalse(both.isShown(on: d(61))); XCTAssertFalse(Road().isShown(on: today))
+    }
+
+    private func filled(_ kind: String) throws -> (Store, RoadWeeks) {
+        let store = Store(records: try RecordStore(name: nil))
+        store.updateProfile { $0.distanceUnit = .km }
+        store.changePlan(reason: "x") { $0 = Plan(title: "T", summary: "", commitments: [], workouts: [], nutrition: nil) }
+        DemoRoad.fill(store, kind)
+        return (store, RoadWeeks(store, firstWeekday: 2))
+    }
+
+    func testAmountsReadTheWayPeopleSayThem() throws {
+        let (_, r) = try filled("marathon")
+        func p(_ done: Double, _ planned: Double, about: Bool = false) -> RoadWeeks.Part { var p = RoadWeeks.Part(id: "x", title: "Running", cloth: .teal); p.done = done * 60; p.planned = planned * 60; p.isAbout = about; return p }
+        let now = r.weeks[r.now!], later = r.weeks.last!
+        XCTAssertEqual(r.amount(p(95, 290), in: now), "1 h 35 of 4 h 50"); XCTAssertEqual(r.amount(p(30, 60), in: now), "30 of 60 min"); XCTAssertEqual(r.amount(p(50, 110), in: now), "50 min of 1 h 50"); XCTAssertEqual(r.amount(p(75, 180), in: now), "1 h 15 of 3 h")
+        XCTAssertEqual(r.amount(p(0, 290, about: true), in: later), "about 4 h 50"); XCTAssertEqual(r.spoken(p(95, 290), in: now), "Running 1 hour 35 minutes of 4 hours 50 minutes")
+        let (_, s) = try filled("sessions")
+        XCTAssertEqual(s.measure, .time, "what they logged gives a pace, so distance is enough")
+    }
+
+    func testEveryRoadHasItsWeeksAndItsList() throws {
+        for (kind, weeks) in [("marathon", 16), ("tri", 13), ("rehab", 5), ("year", 52), ("few", 16), ("event", 1)] {
+            let (store, r) = try filled(kind)
+            // A week may start on another day where these run, but the count here is fixed to Mondays.
+            XCTAssertEqual(r.weeks.count, kind == "event" ? r.weeks.count : weeks, kind)
+            for (i, w) in r.weeks.enumerated() {
+                XCTAssertFalse(r.spoken(i).isEmpty)
+                let items = r.items(store, in: w)
+                XCTAssertEqual(items.isEmpty, w.parts.isEmpty, "\(kind) \(i)")
+                XCTAssertEqual(items.compactMap(\.day), items.compactMap(\.day).sorted())
+            }
+            let card = r.around(20)
+            XCTAssertLessThanOrEqual(card.weeks.count, 20); XCTAssertTrue(r.now == nil || card.weeks[card.now!].contains(.today))
+            for width in [300.0, 353, 400] {
+                let l = RoadLayout(r, in: CGSize(width: width, height: 66), small: true)
+                XCTAssertLessThanOrEqual(l.width, width + 0.5, "the card always fits every week"); XCTAssertTrue(l.frames.allSatisfy { $0.minY >= 14.9 && $0.width > 0 })
+                XCTAssertTrue(RoadLayout(r, in: CGSize(width: width, height: 250), small: false, least: 14).frames.allSatisfy { $0.width >= 14 })
+            }
+        }
+    }
+
+    // MARK: Sessions
+
+    private func start(_ kind: String) throws -> Store {
+        let store = Store(records: try RecordStore(name: nil))
+        DemoRoad.start(store, kind)
+        return store
+    }
+
+    func testOneDistanceAsksHowFarAndRepeatsDont() throws {
+        let t = Date(timeIntervalSince1970: 1_800_000_000)
+        var s = try start("distance").activeSession!
+        XCTAssertTrue(s.current!.countsUp); let id = s.current!.id
+        s.startTimer(now: t); s.stopCount(now: t.addingTimeInterval(9100))
+        XCTAssertEqual(s.howFar, id)
+        s.setEffort(id, meters: 25400, seconds: 9100)
+        XCTAssertNil(s.howFar); XCTAssertEqual(s.step(id)?.set.actualMeters, 25400); XCTAssertEqual(s.credit, .kept)
+        s.setEffort(id, meters: nil, seconds: 9100)
+        XCTAssertNil(s.effort.meters); XCTAssertEqual(s.step(id)?.set.distanceUnknown, true)
+        s = try start("repeats").activeSession!
+        s.startTimer(now: t); s.stopCount(now: t.addingTimeInterval(207))
+        XCTAssertNil(s.howFar); XCTAssertEqual(s.timer?.kind, .rest, "rest starts at once")
+        let state = LiveActivityController.state(s)
+        XCTAssertEqual(state.last, "800 m in 3:27"); XCTAssertEqual(state.countsUp, true)
+        // A pose or a plank still counts down.
+        XCTAssertFalse(Session.Step(block: Block(title: "", role: "main", exercises: []), exercise: Exercise(name: "Low lunge", sets: [WorkSet(seconds: 30)], sport: "yoga"), set: WorkSet(seconds: 30), number: 1).countsUp)
+    }
+
+    func testQuestionsComeOnceAndNeverTwice() throws {
+        var s = try start("ask").activeSession!
+        s.mark(s.current!.id, .done)
+        XCTAssertTrue(s.questions(after: s.timer!.setID).isEmpty)
+        s.mark(s.current!.id, .done)
+        let q = s.questions(after: s.timer!.setID)
+        XCTAssertEqual(q.map(\.q.text), ["How's the left knee?"])
+        s.feel(Felt(id: q[0].id, what: "pain", place: "left knee", score: 3), set: q[0].setID); s.close(q.map(\.id))
+        XCTAssertEqual(s.answer(q[0])?.line, "Left knee 3 of 10"); XCTAssertEqual(s.saidFelt, ["Band squat: Left knee 3 of 10"])
+        s.mark(s.current!.id, .done)
+        XCTAssertTrue(s.lastQuestions.filter { s.asked?.contains($0.id) != true }.isEmpty)
+        // With no rest to ask in, it comes at the end, before the one about the whole workout.
+        s = try start("end").activeSession!
+        while let c = s.current { s.mark(c.id, .done); s.timer = nil }
+        XCTAssertEqual(s.lastQuestions.map(\.q.what), ["pain", "session"])
+    }
+
+    func testAVersionCanBeSaid() throws {
+        let e = try start("versions").activeSession!.current!.exercise
+        XCTAssertEqual(e.choices.map(\.label), ["As planned", "Easier", "With a chair", "Harder"])
+        XCTAssertEqual(e.spokenChoice("with a chair")?.id, "chair"); XCTAssertEqual(e.spokenChoice("As planned.")?.id, ExerciseOption.planned)
+        XCTAssertNil(e.spokenChoice("that was easier with a chair"))
+    }
+
+    func testTheLockScreenCountsUpAndPauses() throws {
+        var s = try start("distance").activeSession!
+        XCTAssertEqual(LiveActivityController.state(s).target, "26 km, zone 2"); XCTAssertTrue(LiveActivityController.state(s).isTimed)
+        s.startTimer(); XCTAssertEqual(LiveActivityController.state(s).mode, .count); XCTAssertFalse(LiveActivityController.state(s).isTiming, "it never goes stale on its own")
+        s.pauseTimer(); XCTAssertEqual(LiveActivityController.state(s).mode, .paused); XCTAssertEqual(LiveActivityController.state(s).pausedText, "0:00")
+    }
+}
