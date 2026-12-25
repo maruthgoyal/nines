@@ -1,0 +1,644 @@
+import SwiftUI
+
+/// The week's food. A plan that's only suggested can be looked through here too.
+struct MealsScreen: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var type
+    /// nil follows the plan in use.
+    var id: String?
+    var inSheet = false
+    @State private var day: Day?
+    @State private var changing: PlannedMeal?
+    @State private var problem: String?
+    @State private var cooking: Cooking?
+
+    struct Cooking: Identifiable, Hashable { let id: String }
+
+    private var plan: MealPlan? { id.map { i in app.store.mealPlans.first { $0.id == i } } ?? app.store.mealPlan }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Space.xl) {
+                if let p = plan { filled(p) } else { VStack(alignment: .leading, spacing: Space.l) { bar(nil); NoMealPlan() }.padding(.horizontal, Space.page) }
+            }
+            .padding(.top, Space.s).padding(.bottom, Space.xxl)
+        }
+        .onCanvas().toolbarVisibility(.hidden, for: .navigationBar)
+        .sheet(item: $changing) { m in if let p = plan { MealSwap(planID: p.id, mealID: m.id).environment(app) } }
+        .fullScreenCover(item: $cooking) { PrepScreen(prepID: $0.id).environment(app) }
+        .safeAreaInset(edge: .bottom) {
+            if let p = plan, p.state == .suggested {
+                Button("Use it") { do { try app.store.useMeals(p.id); Haptics.success(); if inSheet { app.sheet = nil } } catch { problem = error.localizedDescription } }
+                    .buttonStyle(.primary).padding(.horizontal, Space.page).padding(.vertical, Space.s).background(Color.canvas)
+            }
+        }
+    }
+
+    private func bar(_ p: MealPlan?) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button { dismiss() } label: { Image(systemName: inSheet ? "xmark" : "chevron.left").font(.icon(19, .bold)).frame(width: 44, height: 44, alignment: .leading).contentShape(.rect) }
+                .buttonStyle(.plain).accessibilityLabel(inSheet ? "Close" : "Back")
+            ScreenTitle(title: p.map { $0.state == .active ? "Meals" : $0.title } ?? "Meals") {
+                if p?.state == .active { Button("Change it") { app.sheet = nil; app.ask("Can you change my meals: ") }.buttonStyle(QuietButton(height: 46)).fixedSize() }
+            }
+        }
+    }
+
+    @ViewBuilder private func filled(_ p: MealPlan) -> some View {
+        let chosen = day ?? (p.days.contains(.today) ? .today : p.days.first ?? .today)
+        bar(p).padding(.horizontal, Space.page)
+        if let problem { Text(problem).font(.ui(.subheadline, .medium)).padding(.horizontal, Space.page) }
+        if type >= .accessibility1 {
+            ForEach(p.days, id: \.self) { d in if !p.meals(on: d).isEmpty { list(p, d) } }
+        } else {
+            week(p, chosen)
+            list(p, chosen)
+        }
+        if p.state == .active, let s = app.store.missedPrep { MissedPrep(prep: s).padding(.horizontal, Space.page) }
+        if p.state == .active { tiles(p).padding(.horizontal, Space.page) }
+        let blind = p.unchecked(avoiding: app.store.avoids)
+        if !blind.isEmpty { Text("I can't see what's in these, so check the label for allergies: \(blind.joined(separator: ", ").lowercased()).").font(.ui(.subheadline)).foregroundStyle(.inkSoft).padding(.horizontal, Space.page) }
+        recipes(p).padding(.horizontal, Space.page)
+    }
+
+    // MARK: The week
+
+    private func week(_ p: MealPlan, _ chosen: Day) -> some View {
+        let days = p.days
+        return GeometryReader { g in
+            let wide = days.count > 7 ? CGFloat(days.count) * 56 : g.size.width, col = wide / CGFloat(max(days.count, 1))
+            ScrollViewReader { reader in
+                ScrollView(.horizontal) {
+                    VStack(spacing: Space.s) {
+                        HStack(spacing: 0) {
+                            ForEach(days, id: \.self) { d in
+                                Text(d.date.formatted(.dateTime.weekday(.abbreviated))).font(.ui(.footnote, d == chosen ? .bold : .medium)).foregroundStyle(d == chosen ? .ink : .inkSoft).lineLimit(1).minimumScaleFactor(0.6).frame(width: col).id(d)
+                            }
+                        }
+                        .accessibilityHidden(true)
+                        ZStack(alignment: .topLeading) {
+                            WeekCloth(plan: p)
+                            ForEach(WeekCloth.outlines(p, in: .init(width: wide, height: 216), wobble: 0), id: \.meal.id) { m, o in
+                                Button { day = m.day; if m.state == .open { changing = m } } label: {
+                                    ZStack {
+                                        Color.clear
+                                        if m.state == .open { Image(systemName: "plus").font(.icon(15, .semibold)).foregroundStyle(.inkSoft) }
+                                        else if m.isFrozen, m.isWaiting { Image(systemName: "snowflake").font(.icon(15, .semibold)).foregroundStyle(.ink) }
+                                    }
+                                    .contentShape(.rect)
+                                }
+                                .buttonStyle(.plain).frame(width: o.bounds.width, height: o.bounds.height).offset(x: o.bounds.minX, y: o.bounds.minY)
+                                .contextMenu { menu(p, m) }
+                                .accessibilityLabel(p.spoken(m)).accessibilityHint(m.state == .open ? "Asks for ideas" : "Shows the day").accessibilityIdentifier("week-\(m.id)")
+                            }
+                            if let i = days.firstIndex(of: chosen) { Rectangle().strokeBorder(Color.ink, lineWidth: 3).frame(width: col, height: 216).offset(x: CGFloat(i) * col).allowsHitTesting(false).accessibilityHidden(true) }
+                        }
+                        .frame(width: wide, height: 216, alignment: .topLeading)
+                    }
+                }
+                .scrollIndicators(.hidden).scrollDisabled(days.count <= 7).onAppear { reader.scrollTo(chosen, anchor: .center) }
+            }
+        }
+        .frame(height: 244)
+    }
+
+    // MARK: A day
+
+    private func list(_ p: MealPlan, _ d: Day) -> some View {
+        let meals = p.meals(on: d), protein = meals.compactMap { p.recipe($0.recipeID)?.nutrients["protein_g"] }.reduce(0, +)
+        return VStack(alignment: .leading, spacing: Space.m) {
+            SectionTitle(d.date.formatted(.dateTime.weekday(.wide)), detail: protein > 0 ? "about \(Fmt.number(protein.rounded())) g protein" : nil)
+            if meals.isEmpty { Text("Nothing planned.").foregroundStyle(.inkSoft) }
+            else {
+                VStack(spacing: 0) {
+                    ForEach(Array(meals.enumerated()), id: \.element.id) { i, m in
+                        if i > 0 { Divider().padding(.leading, Space.l) }
+                        MealRow(plan: p, meal: m, change: { changing = m }, cook: { cook(p, m) }, failed: { problem = $0 }).contextMenu { menu(p, m) }
+                    }
+                }
+                .background(Color.surface, in: .corner(.card))
+            }
+        }
+        .padding(.horizontal, Space.page)
+    }
+
+    /// The recipe on its own, a step at a time.
+    private func cook(_ p: MealPlan, _ m: PlannedMeal) {
+        guard let r = p.recipe(m.recipeID) else { return }
+        do { cooking = .init(id: try app.store.cookThis(r.id)) } catch { problem = error.localizedDescription }
+    }
+
+    @ViewBuilder private func menu(_ p: MealPlan, _ m: PlannedMeal) -> some View {
+        if p.state == .active {
+            if m.isWaiting || m.state == .open {
+                Button(m.state == .open ? "Get ideas" : "Swap or move", systemImage: "arrow.left.arrow.right") { changing = m }
+                if m.isWaiting { Button("Skip it", systemImage: "xmark") { attempt { try app.store.skipMeal(m.id) } } }
+            } else { Button("Undo", systemImage: "arrow.uturn.backward") { attempt { try app.store.undoMeal(m.id) } } }
+        }
+    }
+    private func attempt(_ run: () throws -> Void) { do { problem = nil; try run(); Haptics.soft() } catch { problem = error.localizedDescription } }
+
+    // MARK: Prep, groceries, recipes
+
+    private func tiles(_ p: MealPlan) -> some View {
+        let g = p.groceries, prep = p.prep.last { $0.finishedAt == nil } ?? p.prep.last, done = prep.map { s in s.steps.count(where: \.isOver) } ?? 0
+        let layout = type >= .accessibility1 ? AnyLayout(VStackLayout(spacing: Space.s)) : AnyLayout(HStackLayout(alignment: .top, spacing: Space.s))
+        return layout {
+            if let s = prep {
+                Button { cooking = .init(id: s.id) } label: {
+                    tile("Prep", s.finishedAt != nil ? "\(s.day.date.formatted(.dateTime.weekday(.wide)))'s is done" : done > 0 ? "\(done) of \(s.steps.count) steps" : "\(s.day.date.formatted(.dateTime.weekday(.wide))), \(s.steps.count) steps", s.finishedAt != nil ? 1 : Double(done) / Double(max(s.steps.count, 1)))
+                }
+                .buttonStyle(.plain).disabled(s.finishedAt != nil).accessibilityIdentifier("prep")
+            }
+            NavigationLink { GroceriesScreen() } label: { tile("Groceries", g.count == 0 ? "Nothing to buy" : g.ticked == g.count ? "All \(g.count) bought" : "\(g.ticked) of \(g.count) bought", g.count == 0 ? 1 : Double(g.ticked) / Double(g.count)) }
+                .buttonStyle(.plain).accessibilityIdentifier("groceries")
+        }
+    }
+    private func tile(_ title: String, _ detail: String, _ progress: Double) -> some View {
+        VStack(alignment: .leading, spacing: Space.xs) {
+            Text(title).display(19, .bold)
+            Text(detail).font(.ui(.footnote)).foregroundStyle(.inkSoft).lineLimit(2).multilineTextAlignment(.leading)
+            Spacer(minLength: Space.xs)
+            StitchRow(progress: progress, width: 3.5)
+        }
+        .frame(maxWidth: .infinity, minHeight: 80, alignment: .leading).card(Space.l).contentShape(.rect)
+    }
+
+    private func recipes(_ p: MealPlan) -> some View {
+        VStack(alignment: .leading, spacing: Space.m) {
+            if !p.recipes.isEmpty {
+                SectionTitle(p.days.count > 1 ? "The recipes" : "The recipe")
+                VStack(spacing: 0) {
+                    ForEach(Array(p.recipes.enumerated()), id: \.element.id) { i, r in
+                        if i > 0 { Divider().padding(.leading, Space.l) }
+                        NavigationLink { RecipeScreen(planID: p.id, recipeID: r.id) } label: {
+                            HStack(spacing: Space.m) {
+                                Text(r.title).font(.ui(.body, .semibold)).multilineTextAlignment(.leading)
+                                Spacer(minLength: Space.s)
+                                HStack(spacing: 3) { ForEach(p.meals.filter { $0.recipeID == r.id }.prefix(7)) { MealSwatch(plan: p, meal: $0, size: 18) } }
+                                Image(systemName: "chevron.right").font(.icon(13, .bold)).foregroundStyle(.inkSoft)
+                            }
+                            .padding(.horizontal, Space.l).frame(minHeight: 60).contentShape(.rect)
+                        }
+                        .buttonStyle(.plain).accessibilityIdentifier("recipe-\(r.id)")
+                    }
+                }
+                .background(Color.surface, in: .corner(.card))
+            }
+        }
+    }
+}
+
+private struct MealRow: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var type
+    let plan: MealPlan, meal: PlannedMeal
+    let change: () -> Void, cook: () -> Void, failed: (String) -> Void
+
+    var body: some View {
+        let layout = type >= .accessibility1 ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.m)) : AnyLayout(HStackLayout(spacing: Space.m))
+        layout {
+            if let r = plan.recipe(meal.recipeID) { NavigationLink { RecipeScreen(planID: plan.id, recipeID: r.id) } label: { words }.buttonStyle(.plain) }
+            else { Button(action: change) { words }.buttonStyle(.plain).disabled(plan.state != .active) }
+            if plan.state == .active { action }
+        }
+        .padding(.horizontal, Space.m).padding(.vertical, Space.m).accessibilityElement(children: .contain)
+    }
+    private var words: some View {
+        HStack(spacing: Space.m) {
+            MealSwatch(plan: plan, meal: meal)
+            VStack(alignment: .leading, spacing: 1) {
+                if let l = meal.label { Text(l).font(.ui(.footnote)).foregroundStyle(.inkSoft) }
+                Text(meal.state == .open ? "Open" : plan.title(meal)).display(18, .bold)
+                Text(plan.standing(meal)).font(.ui(.footnote)).foregroundStyle(.inkSoft)
+            }
+            .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .contentShape(.rect).accessibilityElement(children: .combine)
+    }
+    @ViewBuilder private var action: some View {
+        let cloth = plan.cloth(meal)
+        switch meal.state {
+        case .eaten: Label("Eaten", systemImage: "checkmark").font(.ui(.subheadline, .semibold))
+        case .open: Button("Ideas", action: change).buttonStyle(QuietButton(height: 46)).fixedSize()
+        case .planned:
+            if plan.isTooOld(meal) { Button("Bin it") { do { try app.store.skipMeal(meal.id) } catch { failed(error.localizedDescription) } }.buttonStyle(QuietButton(height: 46)).fixedSize() }
+            else if meal.day > .today { EmptyView() }
+            else if meal.recipeID != nil, meal.place == .toCook { Button("Cook", action: cook).buttonStyle(.cloth(cloth, height: 46)).fixedSize().accessibilityIdentifier("cook-\(meal.id)") }
+            else { Button("Ate it") { do { try app.store.ate(meal.id); Haptics.success() } catch { failed(error.localizedDescription) } }.buttonStyle(.cloth(cloth, height: 46)).fixedSize().accessibilityIdentifier("ate-\(meal.id)") }
+        default: EmptyView()
+        }
+    }
+}
+
+/// Before there's a plan: on Meals, and at the end of Plan.
+struct NoMealPlan: View {
+    @Environment(AppModel.self) private var app
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.m) {
+            VStack(alignment: .leading, spacing: Space.xs) {
+                Text("Food, sorted for the week").display(20)
+                Text("Your coach plans it, you shop once and cook once.").font(.ui(.subheadline)).foregroundStyle(.inkSoft)
+            }
+            HStack(spacing: Space.s) {
+                Button("Plan my week") { ask("Can you plan my meals for the week?") }.buttonStyle(SolidButton(height: 50)).accessibilityIdentifier("plan-meals")
+                Button("Just one meal") { ask("What should I cook next? Just one meal.") }.buttonStyle(QuietButton(height: 50))
+            }
+        }
+        .card()
+    }
+    private func ask(_ s: String) { app.sheet = nil; app.tab = .coach; app.coach.send(s) }
+}
+
+/// No miss and no guilt: what it was for is still to be eaten.
+struct MissedPrep: View {
+    @Environment(AppModel.self) private var app
+    let prep: PrepSession
+    @State private var cooking: MealsScreen.Cooking?
+    @State private var problem: String?
+
+    var body: some View {
+        let n = Set((app.store.mealPlan?.uncooked(prep) ?? []).compactMap(\.recipeID)).count
+        VStack(alignment: .leading, spacing: Space.m) {
+            VStack(alignment: .leading, spacing: Space.hair) {
+                Text("\(prep.day.date.formatted(.dateTime.weekday(.wide))) got away from you").display(20)
+                Text(problem ?? "Cook \(n == 1 ? "one thing" : "\(["two", "three", "four", "five"].indices.contains(n - 2) ? ["two", "three", "four", "five"][n - 2] : "\(n)") things") tonight, or go simpler this week.").font(.ui(.subheadline)).foregroundStyle(.inkSoft)
+            }
+            HStack(spacing: Space.s) {
+                Button("Cook tonight") { do { try app.store.prepTonight(prep.id); cooking = .init(id: prep.id) } catch { problem = error.localizedDescription } }.buttonStyle(SolidButton(height: 50)).accessibilityIdentifier("cook-tonight")
+                Button("Go simpler") { app.sheet = nil; app.tab = .coach; app.coach.send("\(prep.title) didn't happen. Can you make the rest of the week simpler?") }.buttonStyle(QuietButton(height: 50))
+            }
+        }
+        .card()
+        .fullScreenCover(item: $cooking) { PrepScreen(prepID: $0.id).environment(app) }
+    }
+}
+
+struct MealsSheet: View {
+    let id: String?
+    var body: some View { NavigationStack { MealsScreen(id: id, inSheet: true) } }
+}
+
+/// On the Plan tab, under the next seven days.
+struct MealsRow: View {
+    @Environment(AppModel.self) private var app
+    var body: some View {
+        if let p = app.store.mealPlan {
+            NavigationLink { MealsScreen() } label: {
+                HStack(spacing: Space.l) {
+                    WeekCloth(plan: p, seam: 1.2, wobble: 1.5).frame(width: 74, height: 72)
+                    VStack(alignment: .leading, spacing: Space.hair) {
+                        Text("Meals").display(20)
+                        Text(p.meals.first { $0.isWaiting && $0.day >= .today }.map { "Next: \(p.title($0).lowercasedFirst)" } ?? "All eaten").font(.ui(.subheadline)).foregroundStyle(.inkSoft)
+                    }
+                    .multilineTextAlignment(.leading)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right").font(.icon(14, .bold)).foregroundStyle(.inkSoft)
+                }
+                .padding(.trailing, Space.page).contentShape(.rect).accessibilityElement(children: .combine)
+            }
+            .buttonStyle(.plain).accessibilityIdentifier("meals")
+        }
+    }
+}
+
+extension Binding where Value == String? {
+    var identified: Binding<MealsScreen.Cooking?> { .init(get: { wrappedValue.map { .init(id: $0) } }, set: { wrappedValue = $0?.id }) }
+}
+
+extension String { var lowercasedFirst: String { prefix(1).lowercased() + dropFirst() } }
+
+// MARK: - One recipe
+
+struct RecipeScreen: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+    let planID: String, recipeID: String
+    @State private var problem: String?
+    @State private var said: String?
+    @State private var changing: PlannedMeal?
+    @State private var cooking: MealsScreen.Cooking?
+
+    var body: some View {
+        if let p = app.store.mealPlans.first(where: { $0.id == planID }), let r = p.recipe(recipeID) { content(p, r) } else { Color.canvas.onAppear { dismiss() } }
+    }
+
+    private func content(_ p: MealPlan, _ r: Recipe) -> some View {
+        let mine = p.meals.filter { $0.recipeID == r.id }, n = max(p.cooking(r), 1), ready = mine.first { $0.isWaiting && $0.place == .fridge && !p.isTooOld($0) && $0.day <= .today.adding(1) }
+        return ScrollView {
+            VStack(alignment: .leading, spacing: Space.xl) {
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack {
+                        Button { dismiss() } label: { Image(systemName: "chevron.left").font(.icon(19, .bold)).frame(width: 44, height: 44, alignment: .leading).contentShape(.rect) }.buttonStyle(.plain).accessibilityLabel("Back")
+                        Spacer()
+                        if p.state == .active, let next = mine.first(where: { $0.isWaiting && $0.day >= .today }) { Button("Swap it") { changing = next }.buttonStyle(.plain).display(17, .bold).frame(minHeight: 44) }
+                    }
+                    Text(r.title).display(32).accessibilityAddTraits(.isHeader)
+                    Text([r.minutes.map { "\($0) min." }, about(r)].compactMap { $0 }.joined(separator: " ")).foregroundStyle(.inkSoft).padding(.top, Space.xs)
+                }
+                .padding(.horizontal, Space.page)
+                if !mine.isEmpty { strip(p, mine) }
+                VStack(alignment: .leading, spacing: Space.m) {
+                    HStack {
+                        Text("For \(n) portion\(n == 1 ? "" : "s")").display(22)
+                        Spacer()
+                        ForEach([(-1, "minus", "Fewer portions"), (1, "plus", "More portions")], id: \.0) { by, icon, name in
+                            Button { portions(p, r, n + by) } label: { Image(systemName: icon).font(.icon(16, .bold)).frame(width: 48, height: 46).background(Color.raised, in: .corner(.button)) }
+                                .buttonStyle(.plain).disabled(p.state != .active || (by < 0 && n <= max(p.planned(r.id), 1))).opacity(p.state != .active || (by < 0 && n <= max(p.planned(r.id), 1)) ? 0.4 : 1).accessibilityLabel(name)
+                        }
+                    }
+                    if let said { Text(said).font(.ui(.subheadline, .medium)) }
+                    VStack(spacing: 0) {
+                        ForEach(Array(r.ingredients.enumerated()), id: \.offset) { i, g in
+                            if i > 0 { Divider().padding(.leading, Space.l) }
+                            HStack(alignment: .firstTextBaseline) {
+                                Text(g.name.capitalizedFirst)
+                                Spacer(minLength: Space.m)
+                                Text((Amounts(g.amount, g.unit) * (Double(n) / Double(max(r.portions, 1)))).kitchen ?? "").font(.ui(.body, .semibold)).multilineTextAlignment(.trailing)
+                            }
+                            .padding(.horizontal, Space.l).padding(.vertical, Space.s).frame(minHeight: 48).accessibilityElement(children: .combine)
+                        }
+                    }
+                    .background(Color.surface, in: .corner(.card))
+                }
+                .padding(.horizontal, Space.page)
+                VStack(alignment: .leading, spacing: Space.m) {
+                    Text("How").display(22).accessibilityAddTraits(.isHeader)
+                    ForEach(Array(r.steps.enumerated()), id: \.offset) { i, s in
+                        HStack(alignment: .firstTextBaseline, spacing: Space.m) { Text("\(i + 1)").display(20).frame(width: 24, alignment: .leading); Text(s) }.accessibilityElement(children: .combine)
+                    }
+                    if let u = r.source.flatMap(URL.init(string:)) { Link("From \(u.host() ?? "the web")", destination: u).font(.ui(.subheadline, .semibold)).frame(minHeight: 44) }
+                    Text("Nutrition is an estimate.").font(.ui(.footnote)).foregroundStyle(.inkSoft)
+                }
+                .padding(.horizontal, Space.page)
+            }
+            .padding(.top, Space.s).padding(.bottom, Space.xl)
+        }
+        .onCanvas().toolbarVisibility(.hidden, for: .navigationBar)
+        .safeAreaInset(edge: .bottom) {
+            if p.state == .active {
+                VStack(spacing: Space.s) {
+                    if let problem { Text(problem).font(.ui(.footnote)).foregroundStyle(.inkSoft) }
+                    HStack(spacing: Space.s) {
+                        if let m = ready {
+                            Button("Cook again") { cook(r) }.buttonStyle(.quiet).containerRelativeFrame(.horizontal) { w, _ in w * 0.36 }
+                            Button("Ate \(m.day == .today ? "today" : m.day.date.formatted(.dateTime.weekday(.wide)))'s") { do { try app.store.ate(m.id); Haptics.success() } catch { problem = error.localizedDescription } }.buttonStyle(.cloth(p.cloth(m)))
+                        } else { Button("Cook this") { cook(r) }.buttonStyle(.cloth(r.cloth ?? .teal)).accessibilityIdentifier("cook-this") }
+                    }
+                }
+                .padding(.horizontal, Space.page).padding(.vertical, Space.s).background(Color.canvas)
+            }
+        }
+        .sheet(item: $changing) { m in MealSwap(planID: planID, mealID: m.id).environment(app) }
+        .fullScreenCover(item: $cooking) { PrepScreen(prepID: $0.id).environment(app) }
+    }
+
+    private func about(_ r: Recipe) -> String? {
+        let parts = [r.nutrients["protein_g"].map { "\(Fmt.number($0.rounded())) g protein" }, r.nutrients["kcal"].map { "\(Fmt.number($0.rounded())) kcal" }].compactMap { $0 }
+        return parts.isEmpty ? nil : "About \(parts.joined(separator: " and ")) each"
+    }
+    private func cook(_ r: Recipe) { do { cooking = .init(id: try app.store.cookThis(r.id)) } catch { problem = error.localizedDescription } }
+
+    private func portions(_ p: MealPlan, _ r: Recipe, _ n: Int) {
+        let before = p.groceries
+        do {
+            let after = try app.store.changeMeals(p.id) { $0.recipes[$0.recipes.firstIndex { $0.id == r.id }!].cook = n }.groceries
+            Haptics.tick()
+            let changed = after.items.filter { i in i.recipes.contains(r.id) && before.items.first { $0.id == i.id }?.amount != i.amount }
+            said = changed.isEmpty ? nil : "Your list now has \(changed.prefix(3).compactMap { i in i.amount.map { "\($0) \(i.name.lowercased())" } }.formatted(.list(type: .and).locale(Locale(identifier: "en_US"))))\(changed.count > 3 ? " and more" : "")."
+        } catch { problem = error.localizedDescription }
+    }
+
+    /// The cloth, cut into its portions.
+    private func strip(_ p: MealPlan, _ meals: [PlannedMeal]) -> some View {
+        VStack(alignment: .leading, spacing: Space.s) {
+            GeometryReader { g in
+                ZStack(alignment: .topLeading) {
+                    Canvas { c, s in
+                        for (i, m) in meals.enumerated() { c.sew(piece(i, meals.count, s), p.cloth(m), m.sewn, seam: 2.4) }
+                    }
+                    HStack(spacing: 0) {
+                        ForEach(meals) { m in
+                            VStack(alignment: .leading, spacing: Space.xs) {
+                                Spacer()
+                                if m.state == .eaten { Image(systemName: "checkmark") } else if m.isFrozen, m.isWaiting { Image(systemName: "snowflake") }
+                                Text(m.day.date.formatted(.dateTime.weekday(.abbreviated))).display(16, .bold).lineLimit(1).minimumScaleFactor(0.6)
+                            }
+                            .font(.icon(15, .bold)).foregroundStyle(m.state == .eaten ? p.cloth(m).ink : .ink).padding(.leading, 12).padding(.bottom, 14).frame(width: g.size.width / CGFloat(meals.count), alignment: .leading)
+                            .accessibilityElement(children: .ignore).accessibilityLabel(p.spoken(m))
+                        }
+                    }
+                }
+            }
+            .frame(height: 150).dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            let r = p.recipe(meals[0].recipeID)!, frozen = meals.filter { $0.isFrozen && $0.isWaiting }
+            Text("Keeps \(r.fridgeDays) day\(r.fridgeDays == 1 ? "" : "s").\(frozen.isEmpty ? "" : " \(frozen.map { $0.day.date.formatted(.dateTime.weekday(.wide)) }.formatted(.list(type: .and).locale(Locale(identifier: "en_US"))))'s \(frozen[0].cookedOn == nil ? "goes" : "is") in the freezer.")").font(.ui(.subheadline)).foregroundStyle(.inkSoft).padding(.horizontal, Space.page)
+        }
+    }
+    private func piece(_ i: Int, _ n: Int, _ s: CGSize) -> PieceOutline {
+        let w = s.width / CGFloat(n)
+        func x(_ c: Int, _ row: String) -> CGFloat { var r = SeededRandom("\(recipeID)-\(c)-\(row)"); return CGFloat(c) * w + (c == 0 || c == n ? 0 : CGFloat(r.jitter(5))) }
+        return PieceOutline(points: [.init(x: x(i, "a"), y: 0), .init(x: x(i + 1, "a"), y: 0), .init(x: x(i + 1, "b"), y: s.height), .init(x: x(i, "b"), y: s.height)])
+    }
+}
+
+// MARK: - Something else instead
+
+struct MealSwap: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+    let planID: String, mealID: String
+    @State private var problem: String?
+    @State private var moving = false
+    @State private var fancy = ""
+
+    var body: some View {
+        if let p = app.store.mealPlans.first(where: { $0.id == planID }), let m = p.meals.first(where: { $0.id == mealID }) { content(p, m) } else { Color.canvas.onAppear { dismiss() } }
+    }
+
+    private func name(_ m: PlannedMeal) -> String { m.day.date.formatted(.dateTime.weekday(.wide)) + (m.label.map { " \($0.lowercased())" } ?? "") }
+
+    private func content(_ p: MealPlan, _ m: PlannedMeal) -> some View {
+        let ideas = p.ideas(for: m, others: app.store.mealPlans.filter { $0.id != p.id }.flatMap(\.recipes), avoiding: app.store.avoids)
+        return ScrollView {
+            VStack(alignment: .leading, spacing: Space.l) {
+                ScreenTitle(title: name(m)) { CloseButton() }
+                if m.state != .open {
+                    HStack(spacing: Space.m) {
+                        MealSwatch(plan: p, meal: m)
+                        VStack(alignment: .leading, spacing: Space.hair) {
+                            Text(p.title(m)).display(20)
+                            Text(p.standing(m) + (m.place == .fridge && !p.isTooOld(m) ? p.lastDay(m).map { ", eat by \($0.date.formatted(.dateTime.weekday(.wide)))" } ?? "" : "")).font(.ui(.subheadline)).foregroundStyle(.inkSoft)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .card(Space.m).accessibilityElement(children: .combine)
+                }
+                if !ideas.isEmpty {
+                    SectionTitle("Have this instead").padding(.top, Space.s)
+                    VStack(spacing: 0) {
+                        ForEach(Array(ideas.enumerated()), id: \.element.recipe.id) { i, idea in
+                            if i > 0 { Divider().padding(.leading, Space.l) }
+                            Button { swap(p, m, idea.recipe) } label: {
+                                HStack {
+                                    VStack(alignment: .leading, spacing: Space.hair) {
+                                        Text(idea.recipe.title).display(20)
+                                        Text(idea.recipe.facts).foregroundStyle(.inkSoft)
+                                        Text(idea.need).font(.ui(.subheadline, .semibold))
+                                    }
+                                    .multilineTextAlignment(.leading)
+                                    Spacer(minLength: Space.s)
+                                    Image(systemName: "chevron.right").font(.icon(14, .bold)).foregroundStyle(.inkSoft)
+                                }
+                                .padding(Space.l).contentShape(.rect)
+                            }
+                            .buttonStyle(.plain).accessibilityIdentifier("idea-\(idea.recipe.id)")
+                        }
+                    }
+                    .background(Color.surface, in: .corner(.card))
+                }
+                if let left = p.leftover(m) { Text(left).foregroundStyle(.inkSoft) }
+                if let problem { Text(problem).font(.ui(.subheadline, .medium)) }
+                if m.state != .open {
+                    HStack(spacing: Space.s) {
+                        Button("Move it") { moving = true }.buttonStyle(.quiet)
+                        Button("Leave it open") { attempt { try app.store.leaveOpen(m.id) } }.buttonStyle(.quiet)
+                    }
+                }
+            }
+            .padding(Space.page)
+        }
+        .onCanvas()
+        .confirmationDialog("Move it to", isPresented: $moving, titleVisibility: .visible) {
+            ForEach((0..<7).map(Day.today.adding).filter { $0 != m.day }, id: \.self) { d in Button(d.date.formatted(.dateTime.weekday(.wide))) { attempt { try app.store.moveMeal(m.id, to: d) } } }
+        }
+        .safeAreaInset(edge: .bottom) {
+            HStack(spacing: 0) {
+                TextField("Or say what you fancy", text: $fancy).padding(.leading, Space.l).frame(minHeight: 52).onSubmit(say)
+                Button(action: say) { Image(systemName: "arrow.up").font(.icon(17, .bold)).foregroundStyle(.canvas).frame(width: 44, height: 44).background(Color.ink, in: .circle) }.buttonStyle(.plain).padding(Space.xs).accessibilityLabel("Send").disabled(fancy.isEmpty).opacity(fancy.isEmpty ? 0.35 : 1)
+            }
+            .background(Color.surface, in: .capsule).padding(.horizontal, Space.l).padding(.bottom, Space.s)
+        }
+    }
+
+    private func say() {
+        guard !fancy.isEmpty, let p = app.store.mealPlans.first(where: { $0.id == planID }), let m = p.meals.first(where: { $0.id == mealID }) else { return }
+        dismiss(); app.sheet = nil; app.showSession = false; app.tab = .coach
+        app.coach.send("For \(name(m)) I fancy \(fancy)")
+    }
+    private func swap(_ p: MealPlan, _ m: PlannedMeal, _ r: Recipe) {
+        let left = p.leftover(m)
+        attempt { try app.store.swapMeal(m.id, for: r) }
+        if let left, problem == nil { app.coach.notify("They swapped \(p.title(m)) on \(m.day.key) for \(r.title). \(left) Find a place for that portion if it makes sense, otherwise reply [quiet].") }
+    }
+    private func attempt(_ run: () throws -> Void) { do { problem = nil; try run(); Haptics.success(); dismiss() } catch { problem = error.localizedDescription } }
+}
+
+extension MealPlan {
+    /// At most three. What's already cooked or bought comes first.
+    func ideas(for m: PlannedMeal, others: [Recipe], avoiding avoid: [Avoid]) -> [(recipe: Recipe, need: String)] {
+        var seen = Set([m.recipeID].compactMap { $0 }), out: [(Recipe, String, Int)] = []
+        for r in recipes + others where seen.insert(r.id).inserted && r.problems.isEmpty && Avoid.found(in: r, avoid).isEmpty {
+            var p = self
+            if p.recipe(r.id) == nil { p.recipes.append(r) }
+            p.meals.append(.init(day: m.day, recipeID: r.id))
+            let had = Set(groceries.items.filter { $0.ticked }.map(\.id)), buy = p.groceries.items.filter { $0.recipes.contains(r.id) && !had.contains($0.id) && !$0.ticked }.map { $0.name.lowercased() }
+            out.append((r, buy.isEmpty ? "Nothing to buy" : "Buy \(buy.prefix(3).joined(separator: ", "))\(buy.count > 3 ? " and \(buy.count - 3) more" : "")", buy.count))
+        }
+        return out.sorted { $0.2 < $1.2 }.prefix(3).map { ($0.0, $0.1) }
+    }
+    /// What happens to a portion that's already cooked.
+    func leftover(_ m: PlannedMeal) -> String? {
+        guard m.isWaiting, m.cookedOn != nil, !isTooOld(m) else { return nil }
+        if m.isFrozen { return "The \(title(m).lowercased()) stays in the freezer." }
+        return lastDay(m).map { "The \(title(m).lowercased()) in the fridge keeps until \($0.date.formatted(.dateTime.weekday(.wide)))." }
+    }
+}
+
+// MARK: - Today
+
+/// The next meal that hasn't been dealt with. Its colour is the food promise's, because colour on Today means a promise.
+struct TodayMeal: View {
+    @Environment(AppModel.self) private var app
+    @State private var just: (id: String, text: String)?
+    @State private var changing: PlannedMeal?
+    @State private var problem: String?
+
+    private var cloth: Cloth? { app.store.commitments.first { $0.kind == "nutrition" && $0.isActive(on: .today) }?.cloth }
+
+    var body: some View {
+        Group {
+            if let just {
+                HStack {
+                    Text(just.text).font(.ui(.body, .medium))
+                    Spacer()
+                    Button("Undo") { try? app.store.undoMeal(just.id); self.just = nil; Haptics.soft() }.buttonStyle(.plain).display(17, .bold).frame(minWidth: 44, minHeight: 44)
+                }
+                .card()
+                .task(id: just.id) { try? await Task.sleep(for: .seconds(5)); if !Task.isCancelled { self.just = nil } }
+            } else if let p = app.store.mealPlan {
+                if let s = app.store.missedPrep { MissedPrep(prep: s) }
+                if let m = p.thawTonight() { thaw(p, m) }
+                if let m = app.store.nextMeal { card(p, m) }
+            }
+        }
+        .animation(.standard, value: just?.id)
+        .sheet(item: $changing) { m in if let p = app.store.mealPlan { MealSwap(planID: p.id, mealID: m.id).environment(app) } }
+    }
+
+    private func card(_ p: MealPlan, _ m: PlannedMeal) -> some View {
+        let old = p.isTooOld(m), r = p.recipe(m.recipeID)
+        return VStack(alignment: .leading, spacing: Space.m) {
+            Button { app.sheet = .meals(nil) } label: {
+                HStack {
+                    VStack(alignment: .leading, spacing: Space.hair) {
+                        Text([m.label, m.label == nil ? p.standing(m) : p.standing(m).lowercasedFirst].compactMap { $0 }.joined(separator: ", ")).font(.ui(.subheadline)).foregroundStyle(.inkSoft)
+                        Text(p.title(m)).display(23)
+                        if !old, let g = r?.nutrients["protein_g"] { Text("About \(Fmt.number(g.rounded())) g protein").font(.ui(.subheadline)).foregroundStyle(.inkSoft) }
+                    }
+                    .multilineTextAlignment(.leading)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right").font(.icon(15, .bold)).foregroundStyle(.inkSoft)
+                }
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain).accessibilityHint("Opens your meals")
+            if let problem { Text(problem).font(.ui(.footnote)).foregroundStyle(.inkSoft) }
+            HStack(spacing: Space.s) {
+                if old { Button("Binned it") { do { try app.store.skipMeal(m.id) } catch { problem = error.localizedDescription } }.buttonStyle(SolidButton(height: 54)) }
+                else { Button("Ate it") { ate(p, m) }.buttonStyle(SolidButton(cloth: cloth, height: 54)).accessibilityIdentifier("ate-it") }
+                Button("Something else") { app.replacing = m.id; app.sheet = .food }.buttonStyle(QuietButton(height: 54)).accessibilityIdentifier("ate-something-else")
+            }
+        }
+        .card().accessibilityIdentifier("today-meal")
+    }
+
+    private func thaw(_ p: MealPlan, _ m: PlannedMeal) -> some View {
+        VStack(alignment: .leading, spacing: Space.m) {
+            VStack(alignment: .leading, spacing: Space.hair) { Text("\(p.title(m)) is still frozen").display(20); Text("It's for tomorrow. Move it to the fridge tonight.").font(.ui(.subheadline)).foregroundStyle(.inkSoft) }
+            HStack(spacing: Space.s) {
+                Button("Moved it") { do { try app.store.thaw(m.id); Haptics.success() } catch { problem = error.localizedDescription } }.buttonStyle(SolidButton(height: 50))
+                Button("Swap it") { changing = m }.buttonStyle(QuietButton(height: 50))
+            }
+        }
+        .card()
+    }
+
+    private func ate(_ p: MealPlan, _ m: PlannedMeal) {
+        do {
+            let f = try app.store.ate(m.id)
+            Haptics.success()
+            just = (m.id, "\(f.title) logged\(f.nutrients["protein_g"].map { ", \(Fmt.number($0.rounded())) g protein" } ?? "")")
+        } catch { problem = error.localizedDescription }
+    }
+}
+
+extension MealPlan {
+    /// From five in the afternoon: something for tomorrow that's still in the freezer.
+    func thawTonight(_ now: Date = .now) -> PlannedMeal? {
+        guard Day.calendar.component(.hour, from: now) >= 17 else { return nil }
+        let next = Day(containing: now).adding(1)
+        return meals.first { $0.day == next && $0.isWaiting && $0.place == .freezer }
+    }
+}

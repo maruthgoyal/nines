@@ -8,6 +8,9 @@ import SceneKit
 import Metal
 import AVFoundation
 
+// Bad input ends with Swift's message and an error code, not with a "quit unexpectedly" alert on the Mac.
+signal(SIGTRAP) { _ in _exit(1) }
+
 let args = CommandLine.arguments
 let meshURL = URL(fileURLWithPath: "App/Resources/figure.mesh")
 switch args.dropFirst().first {

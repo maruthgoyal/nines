@@ -8,6 +8,9 @@ import UserNotifications
 final class Reminders: NSObject, UNUserNotificationCenterDelegate {
     private let center = UNUserNotificationCenter.current()
     var onOpen: (() -> Void)?
+    /// A kitchen timer was tapped.
+    var onOpenPrep: (() -> Void)?
+    var isPrepInFront: () -> Bool = { false }
     /// A check-in came due with the app open.
     var onArrival: (() -> Void)?
     /// What to play, asked each time something is booked. Nothing plays without the notification permission.
@@ -90,19 +93,41 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
         center.add(UNNotificationRequest(identifier: "timer", content: c, trigger: UNTimeIntervalNotificationTrigger(timeInterval: left, repeats: false)))
     }
 
+    /// Each kitchen timer rings by itself, with the app closed too.
+    func syncPrep(_ s: PrepSession?) {
+        let want = s?.running() ?? []
+        center.getPendingNotificationRequests { [center] all in
+            let gone = all.map(\.identifier).filter { id in id.hasPrefix("prep-") && !want.contains { "prep-\($0.id)" == id } }
+            center.removePendingNotificationRequests(withIdentifiers: gone)
+        }
+        for t in want where t.endsAt.timeIntervalSinceNow > 1 {
+            let c = UNMutableNotificationContent()
+            c.title = "Time's up: \(t.title)"
+            c.body = s?.steps.first { $0.id == t.id }?.check ?? "Have a look at it."
+            c.sound = timerSound
+            c.interruptionLevel = .timeSensitive
+            center.add(UNNotificationRequest(identifier: "prep-\(t.id)", content: c, trigger: UNTimeIntervalNotificationTrigger(timeInterval: t.endsAt.timeIntervalSinceNow, repeats: false)))
+        }
+    }
+
     // These take completion handlers on purpose. The async versions finish on a background thread,
     // and UIKit ends the app for that: every tap on a notification crashed it.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent n: UNNotification, withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
         // In the app, the chat and the timer already show it.
-        let isTimer = n.request.identifier == "timer"
-        DispatchQueue.main.async { if !isTimer { self.onArrival?() } }
-        done([])
-    }
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive r: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
-        let isTimer = r.notification.request.identifier == "timer"
+        let id = n.request.identifier
         nonisolated(unsafe) let done = done
         DispatchQueue.main.async {
-            if !isTimer { self.onOpen?() }
+            // A kitchen timer has to be seen on any screen but its own, which rings by itself.
+            if id.hasPrefix("prep-") { return done(self.isPrepInFront() ? [] : [.banner, .sound]) }
+            if id != "timer" { self.onArrival?() }
+            done([])
+        }
+    }
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive r: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
+        let id = r.notification.request.identifier
+        nonisolated(unsafe) let done = done
+        DispatchQueue.main.async {
+            if id.hasPrefix("prep-") { self.onOpenPrep?() } else if id != "timer" { self.onOpen?() }
             done()
         }
     }

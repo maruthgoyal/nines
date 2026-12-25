@@ -16,6 +16,8 @@ final class Store {
     private(set) var honestDays: [Day: HonestDay] = [:]
     private(set) var sessions: [Session] = []
     private(set) var foods: [FoodEntry] = []
+    /// At most one is active and one is suggested.
+    var mealPlans: [MealPlan] = []
     private(set) var measurements: [Measurement] = []
     private(set) var checkIns: [CheckIn] = []
     private(set) var chat: [ChatMessage] = []
@@ -29,6 +31,7 @@ final class Store {
     @ObservationIgnored var onSession: ((Session?) -> Void)?
     @ObservationIgnored var onSessionFinished: ((Session) -> Void)?
     @ObservationIgnored var onFood: ((FoodEntry) -> Void)?
+    @ObservationIgnored var onMeals: (() -> Void)?
     @ObservationIgnored var onPlan: (() -> Void)?
     @ObservationIgnored var onSounds: (() -> Void)?
     @ObservationIgnored var onCheckIns: (([CheckIn]) -> Void)?
@@ -61,6 +64,7 @@ final class Store {
         honestDays = Dictionary(records.all(.honestDay, as: HonestDay.self).map { ($0.day, $0) }, uniquingKeysWith: { $1 })
         sessions = records.all(.session, as: Session.self)
         foods = records.all(.food, as: FoodEntry.self)
+        mealPlans = records.all(.mealPlan, as: MealPlan.self)
         measurements = records.all(.measurement, as: Measurement.self)
         checkIns = records.all(.checkIn, as: CheckIn.self)
         chat = records.all(.chat, as: ChatMessage.self)

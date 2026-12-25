@@ -11,6 +11,8 @@ enum Spoken: Equatable {
     case moreRest
     case undo
     case again
+    /// Past a step of cooking without doing it.
+    case skipStep
     case stop
     /// Two numbers that sound alike, and either could be right.
     case unsure(Int, Int, weight: Double?)
@@ -21,6 +23,9 @@ enum Spoken: Equatable {
         case hold
         case holding
         case rest
+        /// Cooking: a step on screen, or a timer that has gone off.
+        case step
+        case ringing
         /// After "Was that 8 or 18?"
         case choosing(Int, Int)
     }
@@ -51,6 +56,12 @@ enum Spoken: Equatable {
             if set.contains("more"), !set.isDisjoint(with: ["time", "rest", "seconds"]) { return .moreRest }
             if set.contains("add"), numbers(words) == [30] { return .moreRest }
             return nil
+        case .step:
+            if set.contains("skip") { return .skipStep }
+            return isDone(words) || words == ["next"] || words == ["next", "step"] ? .done(reps: nil, weight: nil) : nil
+        case .ringing:
+            if set.contains("more"), words == ["more"] || !set.isDisjoint(with: ["time", "minutes", "five", "5"]) { return .moreRest }
+            return isDone(words) || has(words, ["it's", "ready"]) || has(words, ["it's", "out"]) || words == ["ready"] ? .done(reps: nil, weight: nil) : nil
         case .hold:
             if set.contains("missed") { return .missed }
             return !set.isDisjoint(with: ["start", "go", "begin", "ready"]) ? .start : nil

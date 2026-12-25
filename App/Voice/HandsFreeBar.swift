@@ -21,12 +21,14 @@ struct VoiceRow<Before: View>: View {
 
 struct HeadphonesButton: View {
     @Environment(AppModel.self) private var app
+    /// Cooking, when it isn't a workout.
+    var prep: String?
     var body: some View {
         if app.store.prefs.hasVoice {
-            Button { Haptics.tap(); app.handsFree.start() } label: {
+            Button { Haptics.tap(); if let prep { app.handsFree.start(prep: prep) } else { app.handsFree.start() } } label: {
                 Image(systemName: "headphones").font(.icon(19, .semibold)).foregroundStyle(.ink).frame(width: 46, height: 46).background(Color.surface, in: .circle).contentShape(.circle.inset(by: -2))
             }
-            .buttonStyle(.plain).accessibilityLabel("Hands-free, off").accessibilityHint("Reads your sets aloud and listens for done or missed").accessibilityIdentifier("hands-free")
+            .buttonStyle(.plain).accessibilityLabel("Hands-free, off").accessibilityHint(prep == nil ? "Reads your sets aloud and listens for done or missed" : "Reads each step aloud and listens for done").accessibilityIdentifier("hands-free")
         }
     }
 }
@@ -36,17 +38,21 @@ struct HandsFreeBar: View {
     @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    /// Opens the coach. Over a workout that's its own sheet.
+    var chat: (() -> Void)?
+
     private var voice: HandsFree { app.handsFree }
+    private var cooks: Bool { voice.prepID != nil }
     private var solid: Bool { voice.micOn }
 
     private var words: (title: String, detail: String) {
         if let s = voice.saying { return (s, solid ? "Speaking" : "Speaking, mic is off") }
         if let c = voice.choice { return ("Was that \(c.a) or \(c.b)?", solid ? "Say it or tap it" : "Tap it") }
         if let l = voice.logged { return (l, solid ? "Listening" : "Mic is off") }
-        if !solid, let t = voice.trouble { return (t == .notOnThisPhone ? "Can't listen on this iPhone" : "Can't use the mic", "Still reading sets aloud") }
+        if !solid, let t = voice.trouble { return (t == .notOnThisPhone ? "Can't listen on this iPhone" : "Can't use the mic", cooks ? "Still reading steps aloud" : "Still reading sets aloud") }
         if solid, let id = voice.givenUpOn, id == app.store.activeSession?.current?.id { return ("Tap it instead", "Still listening for “done”") }
         if solid { return ("Listening", hint) }
-        return ("Reading sets aloud", "Mic is off")
+        return (cooks ? "Reading steps aloud" : "Reading sets aloud", "Mic is off")
     }
 
     /// The first sentences of a long line, so what's there can be read. VoiceOver gets all of it.
@@ -58,6 +64,7 @@ struct HandsFreeBar: View {
     }
 
     private var hint: String {
+        if let s = voice.prepID.flatMap(app.store.prep) { return s.ringing().isEmpty ? "Say “done” or “skip”" : "Say “it’s ready” or “more time”" }
         guard let s = app.store.activeSession, let step = s.current else { return "" }
         if let t = s.timer { return t.kind == .rest ? "Say “skip rest” or “more time”" : "Say “done” to stop here" }
         if step.set.isHold { return "Say “start” or “missed”" }
@@ -69,7 +76,7 @@ struct HandsFreeBar: View {
         let w = words, ink = solid ? Color.canvas : Color.ink
         HStack(spacing: Space.m) {
             mark
-            Button { app.sheet = .sessionChat } label: {
+            Button { if let chat { chat() } else { app.sheet = .sessionChat } } label: {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(short(w.title)).display(17, .bold).lineLimit(1).minimumScaleFactor(0.7)
                     Text(w.detail).font(.ui(.footnote)).foregroundStyle(ink.opacity(solid ? 0.8 : 0.75)).lineLimit(1).minimumScaleFactor(0.7)
@@ -125,13 +132,13 @@ struct HandsFreeSettings: View {
         VStack(alignment: .leading, spacing: Space.m) {
             SectionTitle("Hands-free")
             Rows {
-                row("Voice in workouts", "Reads out sets, rest and plates", pref(\.voice, true))
+                row("Voice in workouts and cooking", "Reads out sets, rest, plates and steps", pref(\.voice, true))
                 if app.store.prefs.hasVoice {
                     row("Listen to me", "Off means it talks and never listens", pref(\.listen, true)).disabled(!canListen && !Sound.isQuiet)
                     Toggle("Start with every workout", isOn: pref(\.voiceAlways, false))
                 }
             }
-            Text(canListen || Sound.isQuiet ? "The mic is only on while the bar at the bottom of your workout is solid. What you say stays on this iPhone and is never saved."
+            Text(canListen || Sound.isQuiet ? "The mic is only on while the bar at the bottom of the screen is solid. What you say stays on this iPhone and is never saved."
                  : "This iPhone can't understand speech by itself, and the app won't send your voice anywhere, so it only talks.")
                 .font(.ui(.footnote)).foregroundStyle(.inkSoft)
         }

@@ -158,4 +158,61 @@ import XCTest
         ears.heard("add thirty seconds"); await settle(); XCTAssertEqual(session.timer!.length, 120, accuracy: 0.1); await finishTalking()
         ears.heard("skip rest"); await settle(); XCTAssertEqual(mouth.said.last, "Rest over. Set 2. 8 reps at 155.")
     }
+
+    // MARK: Cooking
+
+    private func cook(_ state: String = "open") async -> String {
+        voice?.stop(); app?.store.discardSession(); app?.leave()
+        ears = .init(); mouth = .init(); voice = HandsFree(ears: ears, mouth: mouth)
+        app = AppModel(handsFree: voice); app.start(.demo)
+        await DemoMeals.fill(app.store, state)
+        voice.cover(false)
+        return app.store.mealPlan!.prep[0].id
+    }
+
+    func testCookingIsReadOutAndAnswered() async {
+        let id = await cook(); func prep() -> PrepSession { app.store.prep(id)! }
+        voice.start(prep: id); await settle()
+        XCTAssertEqual(mouth.said.last, "Oven to 425 degrees. Two trays, one big pot, 9 boxes."); XCTAssertFalse(ears.isOn)
+        await finishTalking(); XCTAssertTrue(voice.micOn)
+        ears.heard("done"); await settle()
+        XCTAssertEqual(prep().current?.title, "Brown the turkey"); XCTAssertEqual(voice.logged, "Oven to 425°F, done")
+        XCTAssertEqual(mouth.said.last, "Brown the turkey. 1 and a half pounds turkey. Until none of it is pink. Say done and I'll time 8 minutes."); XCTAssertFalse(ears.isOn)
+        await finishTalking(); ears.heard("done"); await settle()
+        XCTAssertEqual(prep().timers.count, 1); XCTAssertTrue(mouth.said.last!.hasPrefix("8 minutes, starting now. Season the chicken."))
+        await finishTalking(); ears.heard("skip"); await settle(); XCTAssertEqual(prep().steps[2].skipped, true)
+        await finishTalking(); ears.heard("undo"); await settle(); XCTAssertNil(prep().steps[2].skipped); XCTAssertEqual(prep().current?.id, prep().steps[2].id)
+        // Talk in a kitchen isn't an answer.
+        await finishTalking(); ears.heard("are we done with the big pan yet do you think"); ears.heard("not done"); await settle(); XCTAssertEqual(prep().steps.count(where: \.isOver), 2)
+        ears.heard("stop"); await settle(); XCTAssertFalse(voice.isOn); XCTAssertNil(voice.prepID); XCTAssertFalse(ears.isOn)
+    }
+
+    func testATimerThatRingsIsSaidAndCanHaveMoreTime() async {
+        let id = await cook("prep")
+        voice.start(prep: id); await finishTalking()
+        try? app.store.changePrep(id) { p in let i = p.timers.firstIndex { $0.title.hasPrefix("Chicken") }!; p.timers[i].endsAt = .now }
+        try? await Task.sleep(for: .milliseconds(400))
+        XCTAssertEqual(mouth.said.last, "Time's up. Chicken in the oven. 165 degrees in the middle."); XCTAssertFalse(ears.isOn)
+        await finishTalking(); ears.heard("five more minutes"); await settle()
+        XCTAssertEqual(app.store.prep(id)!.ringing().count, 0); XCTAssertEqual(app.store.prep(id)!.running().count, 2); XCTAssertTrue(mouth.said.last!.hasPrefix("5 more minutes. Fill 4 oat jars."))
+        // It rings again, and that counts as new.
+        try? app.store.changePrep(id) { p in let i = p.timers.firstIndex { $0.title.hasPrefix("Chicken") }!; p.timers[i].endsAt = .now }
+        try? await Task.sleep(for: .milliseconds(400)); await finishTalking(); ears.heard("it's ready"); await settle()
+        XCTAssertEqual(app.store.prep(id)!.ringing().count, 0); XCTAssertEqual(app.store.prep(id)!.running().count, 1)
+        // Every step over, a timer left: it waits with the mic off, then says goodbye.
+        try? app.store.changePrep(id) { p in for s in p.steps { p.skip(s.id) } }; try? await Task.sleep(for: .milliseconds(400))
+        XCTAssertTrue(mouth.said.last!.contains("Just the timers left")); await finishTalking(); XCTAssertFalse(ears.isOn); XCTAssertTrue(voice.isOn)
+        try? app.store.changePrep(id) { $0.timers.removeAll() }; try? await Task.sleep(for: .milliseconds(400))
+        XCTAssertTrue(mouth.said.last!.contains("That's every step")); await finishTalking(); XCTAssertFalse(voice.isOn)
+    }
+
+    func testCookingNeverListensWithThePhoneLockedOrAChatOpen() async {
+        let id = await cook()
+        voice.start(prep: id); await finishTalking(); XCTAssertTrue(ears.isOn)
+        app.awayChanged(true); await settle(); XCTAssertFalse(ears.isOn); app.awayChanged(false); await settle(); XCTAssertTrue(ears.isOn)
+        app.prepChat = true; app.awayChanged(false); await settle(); XCTAssertFalse(ears.isOn)
+        // A workout's voice and a kitchen's never run together.
+        app.start(Workout(id: "w", title: "W", blocks: [Block(title: "Main", role: "main", exercises: [squat()])]))
+        XCTAssertEqual(voice.prepID, id); voice.stop(); voice.start(); XCTAssertNil(voice.prepID); XCTAssertTrue(voice.isOn)
+    }
 }

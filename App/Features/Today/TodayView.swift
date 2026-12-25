@@ -35,6 +35,7 @@ struct TodayView: View {
                 if app.store.profile.toured == nil, !due.isEmpty, app.store.activeSession == nil { TourCard().padding(.horizontal, Space.page) }
                 LatestTexts(day: today)
               }
+                TodayMeal().padding(.horizontal, Space.page)
                 if app.store.plan?.nutrition != nil || !app.store.foods(on: today).isEmpty { FoodCard(day: today).padding(.horizontal, Space.page) }
                 Yesterday(day: today.adding(-1))
             }

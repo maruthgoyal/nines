@@ -1,0 +1,79 @@
+import ActivityKit
+import AppIntents
+import SwiftUI
+import WidgetKit
+
+struct PrepLiveActivity: Widget {
+    var body: some WidgetConfiguration {
+        ActivityConfiguration(for: PrepActivityAttributes.self) { c in
+            Card(state: c.state.after(c.isStale)).padding(Space.l)
+                .activityBackgroundTint(.live).activitySystemActionForegroundColor(.white).environment(\.colorScheme, .dark)
+        } dynamicIsland: { c in
+            let s = c.state.after(c.isStale)
+            return DynamicIsland {
+                DynamicIslandExpandedRegion(.leading) { SmallCabin(cabin: s.cabin).frame(width: 38, height: 38).padding(.leading, Space.s) }
+                DynamicIslandExpandedRegion(.trailing) { if s.ringing == nil, let t = s.timers.first { Countdown(t: t, size: 26).frame(height: 38).padding(.trailing, Space.s) } }
+                DynamicIslandExpandedRegion(.bottom) {
+                    VStack(spacing: Space.s) {
+                        HStack(alignment: .firstTextBaseline) { Text(s.ringing?.name ?? s.title).display(18, .bold).layoutPriority(1); Spacer(minLength: 0); Text(s.ringing.map { $0.check ?? "Time's up" } ?? s.position).font(.ui(.subheadline)).foregroundStyle(.white.opacity(0.7)) }.lineLimit(1).minimumScaleFactor(0.7)
+                        if let r = s.ringing { Ringing(t: r, height: 38) } else if let id = s.stepID { Done(id: id, cloth: s.cloth, height: 38) }
+                    }
+                    .padding(.horizontal, Space.s).padding(.bottom, Space.xs)
+                }
+            } compactLeading: { SmallCabin(cabin: s.cabin, seam: 1).frame(width: 22, height: 22) }
+            compactTrailing: { if s.ringing != nil { Image(systemName: "bell.fill") } else if let t = s.timers.first { Countdown(t: t, size: 14).frame(maxWidth: 48) } }
+            minimal: { SmallCabin(cabin: s.cabin, seam: 1).frame(width: 22, height: 22) }
+        }
+    }
+
+    private struct Card: View {
+        let state: PrepActivityAttributes.ContentState
+        var body: some View {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 14) {
+                    SmallCabin(cabin: state.cabin).frame(width: 54, height: 54)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(state.ringing?.name ?? state.title).display(20, .bold).lineLimit(2)
+                        Text(state.ringing.map { $0.check ?? "Time's up" } ?? state.position).font(.ui(.subheadline)).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
+                    }
+                    .minimumScaleFactor(0.75)
+                    Spacer(minLength: 0)
+                    if state.ringing == nil, let id = state.stepID { Done(id: id, cloth: state.cloth, height: 48).frame(width: 88) }
+                }
+                if let r = state.ringing { Ringing(t: r, height: 44) }
+                else if !state.timers.isEmpty {
+                    HStack(spacing: Space.l) {
+                        ForEach(state.timers, id: \.id) { t in
+                            HStack(alignment: .firstTextBaseline, spacing: Space.s) { Text(t.name).font(.ui(.subheadline)).lineLimit(1); Countdown(t: t, size: 24) }
+                        }
+                        Spacer(minLength: 0)
+                    }
+                }
+            }
+            .foregroundStyle(.white)
+        }
+    }
+
+    private struct Countdown: View {
+        let t: PrepActivityAttributes.ContentState.Timer, size: CGFloat
+        var body: some View {
+            Text(timerInterval: min(t.start, t.end)...t.end, countsDown: true).display(size, .black).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6).frame(maxWidth: size * (t.end.timeIntervalSince(t.start) >= 3600 ? 3.6 : 2.7), alignment: .leading)
+        }
+    }
+    private struct Done: View {
+        let id: String, cloth: Cloth, height: CGFloat
+        var body: some View {
+            Button(intent: PrepDoneIntent(stepID: id)) { Text("Done").display(17, .bold).foregroundStyle(cloth.ink).frame(maxWidth: .infinity, minHeight: height).background(cloth.color, in: .corner(.button)) }.buttonStyle(.plain)
+        }
+    }
+    private struct Ringing: View {
+        let t: PrepActivityAttributes.ContentState.Timer, height: CGFloat
+        var body: some View {
+            HStack(spacing: Space.s) {
+                Button(intent: PrepMoreIntent(timerID: t.id)) { label("5 more min").background(.white.opacity(0.12), in: .corner(.button)) }.buttonStyle(.plain)
+                Button(intent: PrepSeenIntent(timerID: t.id)) { label("It's ready").background(Cloth.teal.color, in: .corner(.button)) }.buttonStyle(.plain)
+            }
+        }
+        private func label(_ s: String) -> some View { Text(s).display(17, .bold).foregroundStyle(.white).frame(maxWidth: .infinity, minHeight: height) }
+    }
+}

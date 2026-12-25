@@ -106,6 +106,7 @@ struct MainView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in withAnimation(.quick) { typing = false } }
         .fullScreenCover(isPresented: $app.showSession) { SessionScreen() }
         .sheet(item: Binding(get: { app.showSession ? nil : app.sheet }, set: { app.sheet = $0 })) { SheetContent(sheet: $0) }
+        .background { Color.clear.fullScreenCover(item: $app.openPrep.identified) { PrepScreen(prepID: $0.id) } }
         .onReceive(clock) { _ in app.tick() }
         .safeAreaInset(edge: .top, spacing: 0) {
             if let e = app.store.saveError { Text(e).font(.ui(.footnote)).padding(Space.s).frame(maxWidth: .infinity).background(Color.raised) }
@@ -125,14 +126,16 @@ private extension MainView {
 }
 
 struct SheetContent: View {
+    @Environment(AppModel.self) private var app
     let sheet: AppModel.Sheet
     var body: some View {
         switch sheet {
         case .settings: SettingsView()
-        case .food: FoodSheet()
+        case .food: FoodSheet().onDisappear { app.replacing = nil }
         case .formCheck(let e): FormCheckView(exercise: e)
         case .movement(let k): ExerciseScreen(which: k)
         case .sessionChat: SessionChat()
+        case .meals(let id): MealsSheet(id: id)
         }
     }
 }

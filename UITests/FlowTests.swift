@@ -292,7 +292,7 @@ final class FlowTests: XCTestCase {
         launchHandsFree(["", "18", "", "", "eight", "", "", "skip rest", "missed"])
         see(button("hands-free")).tap()
         says("Romanian deadlift"); snap("voice-speaking")
-        says("Listening"); snap("voice-listening")
+        says("Listening"); usleep(500_000); snap("voice-listening")
         says("Was that 8 or 18?"); see(button("18 reps")); XCTAssertFalse(button("set-done").exists); snap("voice-unsure")
         says("8 at 50 logged"); see(button("Undo")); see(button("Skip rest")); snap("voice-logged")
         see(button("set-done"), 20)
@@ -459,7 +459,10 @@ final class FlowTests: XCTestCase {
         press("Done", then: "Skip rest")
         press("Skip rest", then: "Dumbbell bench press")
         press("Missed", then: "Set 2 of 3")
-        press("Done", then: "Skip rest"); snap("lock-card-rest")
+        press("Done", then: "Skip rest")
+        // The card fades from one state to the next, and nothing of the old one may stay.
+        sleep(3); snap("lock-card-rest")
+        for old in ["Missed", "Set 2 of 3,"] { XCTAssertFalse(home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", old)).firstMatch.exists, "The card still says \(old)") }
         press("Skip rest", then: "Set 3 of 3")
         checkWorkout("6 of 18 sets done, 2 missed"); snap("after-lock")
     }
@@ -764,6 +767,99 @@ final class FlowTests: XCTestCase {
         sleep(6); snap("bad-key")
         XCTAssertTrue(button("Meet my coach").exists, "A bad key must not get in")
         XCTAssertGreaterThan(said.count, 0)
+    }
+
+    // MARK: Meals
+
+    private func meals(_ state: String, _ screen: String = "today", _ extra: [String] = []) { launch(screen, ["-meals", state] + extra) }
+    private func openMeals() { let m = button("meals"); if !m.exists { see(button("Plan")).tap() }; scroll(to: see(button("meals"))); button("meals").tap() }
+
+    func testAWeekOfFoodFromTheChat() {
+        launch("coach")
+        let field = see(app.descendants(matching: .any)["composer"].firstMatch); field.tap(); field.typeText("Can you plan my meals for the week?"); send()
+        see(text("allergies"), 30); snap("meals-ask")
+        field.tap(); field.typeText("No allergies"); send()
+        let use = see(button("use-meals"), 40); scroll(to: use); snap("meals-plan-card")
+        button("Look first").tap(); see(text("This week's food")); snap("meals-look"); button("Close").tap()
+        see(use).tap(); see(button("See it"), 20).tap()
+        see(button("groceries")); snap("meals-week")
+    }
+
+    func testEatingAPlannedMeal() {
+        meals("active")
+        let ate = see(button("ate-it")); scroll(to: ate); snap("today-meal")
+        ate.tap(); see(text("logged")); snap("today-meal-logged")
+        see(button("Undo")).tap(); see(button("ate-it"))
+        button("ate-something-else").tap(); sleep(2); snap("today-something-else")
+    }
+
+    func testMealStatesOnToday() {
+        meals("missed"); scroll(to: see(button("cook-tonight"))); snap("meals-missed")
+        button("cook-tonight").tap(); see(text("Oven to")); button("Minimise").tap()
+        XCTAssertFalse(button("cook-tonight").waitForExistence(timeout: 2))
+        meals("frozen"); scroll(to: see(button("Moved it"))); snap("meals-frozen")
+        button("Swap it").tap(); see(text("Have this instead")); button("Close").tap()
+        see(button("Moved it")).tap(); XCTAssertFalse(button("Moved it").waitForExistence(timeout: 2))
+    }
+
+    func testSwapARecipeAndTheGroceriesFollow() {
+        meals("active", "plan"); openMeals()
+        see(button("recipe-bowl")); snap("meals-screen"); scroll(to: button("recipe-bowl")); button("recipe-bowl").tap()
+        see(text("For ")); snap("recipe")
+        button("More portions").tap(); see(text("Your list now has")); snap("recipe-more")
+        button("Swap it").tap(); see(text("Have this instead")); snap("swap")
+        app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'idea-'")).firstMatch.tap()
+        see(button("Back")).tap(); scroll(to: see(button("groceries"))); button("groceries").tap()
+        see(app.descendants(matching: .any)["bought"].firstMatch); snap("groceries-after")
+    }
+
+    func testTickingGroceries() {
+        meals("open", "plan"); openMeals()
+        scroll(to: see(button("groceries"))); button("groceries").tap()
+        let bought = see(app.descendants(matching: .any)["bought"].firstMatch); XCTAssertTrue(bought.label.hasPrefix("0 of"), bought.label); snap("groceries")
+        let first = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'buy-'")).firstMatch
+        first.tap(); XCTAssertTrue(bought.label.hasPrefix("1 of"), bought.label); XCTAssertTrue(first.isSelected); snap("groceries-ticked")
+        first.tap(); XCTAssertTrue(bought.label.hasPrefix("0 of"), bought.label)
+    }
+
+    func testCookingAStepAtATime() {
+        meals("open", "plan"); openMeals()
+        scroll(to: see(button("prep"))); button("prep").tap()
+        let step = see(app.staticTexts["prep-step"].firstMatch); XCTAssertEqual(step.label, "Oven to 425°F"); snap("prep")
+        button("prep-done").tap(); see(text("Brown the turkey")); XCTAssertEqual(button("prep-done").label, "Done, start 8 min")
+        button("prep-done").tap(); see(text("Season the chicken")); see(app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Turkey, pan'")).firstMatch); snap("prep-timer")
+        button("Steps").tap(); see(button("Back a step")).tap(); see(text("Brown the turkey"))
+        button("Skip").tap(); see(text("Season the chicken"))
+        // What they've done is there after the app closes.
+        button("Minimise").tap(); see(button("prep")).tap(); see(text("Season the chicken"))
+    }
+
+    func testATimerTakesTheStage() {
+        meals("ring", "plan"); openMeals()
+        scroll(to: see(button("prep"))); button("prep").tap()
+        see(button("prep-seen")); see(text("165°F")); snap("prep-ringing")
+        button("prep-more").tap(); see(app.staticTexts["prep-step"].firstMatch); snap("prep-more")
+        XCTAssertFalse(button("prep-seen").exists)
+    }
+
+    func testCookingHandsFree() {
+        app = XCUIApplication()
+        app.launchArguments = ["-store", "uitest", "-fakekey", "1", "-duetoday", "1", "-quiet", "1", "-ears", "script", "-mode", "demo", "-demo", "main", "-screen", "plan", "-meals", "open"]
+        app.launchEnvironment["HEARD"] = "[\"\", \"done\", \"\", \"done\", \"skip\"]"
+        app.launch(); openMeals()
+        scroll(to: see(button("prep"))); button("prep").tap()
+        see(button("hands-free")).tap(); says("Oven to 425"); snap("prep-voice-speaking")
+        says("Listening"); snap("prep-voice-listening")
+        see(text("Brown the turkey"), 20); see(text("Season the chicken"), 20); see(text("Chicken in the oven"), 20)
+        button("hands-free-stop").tap(); see(button("hands-free")); XCTAssertFalse(bar.exists)
+    }
+
+    func testMealsAtTheLargestText() {
+        for state in ["active", "missed", "frozen"] { meals(state, "today", Self.largest); see(button("Plan")); sleep(2); app.swipeUp(); snap("xxxl-today-\(state)") }
+        meals("open", "plan", Self.largest); openMeals(); snap("xxxl-meals")
+        scroll(to: button("groceries")); button("groceries").tap(); sleep(1); snap("xxxl-groceries"); button("Back").tap()
+        scroll(to: button("prep")); button("prep").tap()
+        see(button("prep-done")); snap("xxxl-prep"); XCTAssertTrue(button("prep-done").isHittable); XCTAssertTrue(button("Skip").isHittable)
     }
 
     // MARK: Accessibility

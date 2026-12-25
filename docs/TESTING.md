@@ -80,6 +80,10 @@ In a debug build, `-net script -stream 1` plays the replies in `REPLIES` in unev
 
 In a debug build, `-ears script` hears the phrases in `HEARD`, one per listen, `-ears refused` acts as if the microphone was turned down, `-ears none` as if the phone can't recognise speech by itself, and `-ears busy` as if another app has the microphone. Nothing is said aloud then. The recogniser itself can only be tried on a real iPhone.
 
+## Checking meals
+
+In a debug build, `-meals` fills a made-up week of food: `suggested`, `open` (in use, nothing cooked), `prep` (half way, two timers), `ring` (a timer has gone off), `active` (half way through the week), `frozen` (tomorrow's meal is in the freezer), `missed` (the prep day went by) or `shopped` (a meal changed after the shopping). `MealTests` checks that every state passes the app's own food rules.
+
 ## Checking an animation
 
 `Tools/figure.sh drills out.png Tests/Fixtures/drills.json` runs the app's own checks on animations in the coach's format and draws them from the side and front. The checks can't tell whether it's the right exercise, so look at the picture.

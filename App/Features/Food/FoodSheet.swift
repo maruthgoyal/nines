@@ -43,7 +43,9 @@ struct FoodSheet: View {
                                 ForEach(Array(usual.enumerated()), id: \.element.id) { i, f in
                                     if i > 0 { Divider().padding(.leading, Space.l) }
                                     Button {
-                                        app.store.saveFood(FoodEntry(at: .now, title: f.title, detail: f.detail, nutrients: f.nutrients, estimated: f.estimated))
+                                        let again = FoodEntry(at: .now, title: f.title, detail: f.detail, nutrients: f.nutrients, estimated: f.estimated)
+                                        app.store.saveFood(again)
+                                        if let m = app.replacing { try? app.store.replaced(m, with: again.id) }
                                         Haptics.success()
                                         dismiss()
                                     } label: {
@@ -91,6 +93,8 @@ struct FoodSheet: View {
     }
 
     private func send() {
+        // The coach works out the numbers. The planned meal is settled either way.
+        if let m = app.replacing { try? app.store.replaced(m, with: nil) }
         app.coach.send(text.isEmpty ? "Log this meal" : "Log this food: \(text)", attachments: photo.map { [$0] } ?? [])
         dismiss()
         if !app.showSession { app.tab = .coach }

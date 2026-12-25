@@ -52,6 +52,7 @@ enum DebugLaunch {
         DemoData.seedHistory(app.store)
         app.store.updateProfile { $0.committed = true; $0.toured = arg("tour") == "ask" ? nil : arg("tour") != "run" }
         if arg("tour") == "run" { app.startTour(); return }
+        if let m = arg("meals") { await DemoMeals.fill(app.store, m) }
         guard let s = arg("screen") else { return }
         if s.hasPrefix("session") {
             app.start(app.store.workout(arg("workout") ?? "full-a")!)

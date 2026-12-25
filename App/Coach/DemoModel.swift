@@ -40,7 +40,10 @@ struct DemoModel: ModelClient {
 
         if isResult(last) {
             let tools = messages.dropLast().last?["content"]?.array?.compactMap { $0["type"]?.string == "tool_use" ? $0["name"]?.string : nil } ?? []
-            if last["content"]?.array?.contains(where: { $0["is_error"]?.bool == true }) == true { return Reply(text: "Hm, that didn't go through. Nothing changed.") }
+            if last["content"]?.array?.contains(where: { $0["is_error"]?.bool == true }) == true {
+                if tools.contains("suggest_meals") { return Reply(text: "I only have one sample week, and something you avoid is in it, so I won't suggest it\n\nwith a Claude key I'd plan around that") }
+                return Reply(text: "Hm, that didn't go through. Nothing changed.")
+            }
             return Reply(text: followUp(tools))
         }
         if snapshot.contains("Onboarded: no") {
@@ -48,7 +51,7 @@ struct DemoModel: ModelClient {
             return interview(answers, said: said)
         }
         if said.hasPrefix("<app_event>") { return event(said) }
-        return chat(said.lowercased(), last: turns.last!, live: live(snapshot), snapshot: snapshot)
+        return chat(said.lowercased(), last: turns.last!, live: live(snapshot), snapshot: snapshot, messages: messages)
     }
 
     private func live(_ snapshot: String) -> JSON? {
@@ -72,6 +75,7 @@ struct DemoModel: ModelClient {
 
     private func followUp(_ tools: [String]) -> String {
         if tools.contains("finish_onboarding") { return "Here's your plan. Small on purpose." }
+        if tools.contains("suggest_meals") { return "cook once today, eat all week\n\nfriday dinner's yours" }
         if tools.contains("ask") || tools.contains("log_promise") { return "" }
         if tools.contains("edit_workout") { return "Sorted. Same muscles, no drama.\n\nIf it still bugs you, stop and tell me." }
         if tools.contains("log_food") { return "Demo mode can't work out real food, so that's a made-up sample entry. With a Claude key I'd estimate it properly from your photo or description." }
@@ -95,8 +99,24 @@ struct DemoModel: ModelClient {
         return Reply(text: "[quiet]")
     }
 
-    private func chat(_ t: String, last: JSON, live: JSON?, snapshot: String) -> Reply {
+    private static var week: [(String, JSON)] { [("suggest_meals", DemoMeals.week(from: Day.today.adding(1))), ("set_prep", DemoMeals.prep(on: .today))] }
+    /// What they said they can't or won't eat. Only plain food names, and all but the hated ones count as an allergy.
+    private static func foods(in t: String) -> [JSON] {
+        let known = ["shellfish", "peanut", "nuts", "dairy", "milk", "gluten", "wheat", "egg", "fish", "soy", "sesame", "pork", "chicken", "beans", "mushroom", "cilantro", "onion", "tomato", "salmon"]
+        return t.split(whereSeparator: { ".,;".contains($0) }).flatMap { part in
+            let hates = ["hate", "don't like", "can't stand", "not a fan"].contains { part.contains($0) }, words = part.split { !$0.isLetter }
+            return known.filter { k in words.contains { $0.hasPrefix(k) } }.map { JSON.obj(["name": .string($0), "allergy": .bool(!hates)]) }
+        }
+    }
+
+    private func chat(_ t: String, last: JSON, live: JSON?, snapshot: String, messages: [JSON]) -> Reply {
         func has(_ words: String...) -> Bool { words.contains { t.contains($0) } }
+        // Food for the week. It asks about allergies once, before anything else.
+        let asked = snapshot.contains("Foods to avoid: "), before = messages.dropLast().last { $0["role"]?.string == "assistant" }.map(texts)?.last ?? ""
+        if before.contains("any allergies"), !asked { return Reply(tools: [("set_foods_to_avoid", ["foods": .array(Self.foods(in: t))])] + Self.week) }
+        if has("plan my meals", "meal plan", "sort my food", "food this week", "meal prep", "groceries for") {
+            return asked ? Reply(tools: Self.week) : Reply(text: "yep. any allergies, or stuff you hate?")
+        }
         let hasPhoto = last["content"]?.array?.contains { $0["type"]?.string == "image" } ?? false
         if t.contains("<form_check") || has("form check") { return Reply(text: "I'm the demo coach, so I can't watch video. The angles on the form check screen were measured on your phone and are real.\n\nAdd a Claude key and I'll look at the frames and give you a cue.") }
         if has("day off", "i'm sick", "feeling sick"), let due = snapshot.split(separator: "\n").first(where: { $0.hasPrefix("Due today: ") }) {
