@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct SettingsView: View {
+    @Environment(\.dynamicTypeSize) private var type
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @State private var problem: String?
@@ -66,7 +67,7 @@ struct SettingsView: View {
                 VStack(alignment: .leading) { NinesText(rate: now, size: 60); Text(room) }
             }
             .font(.ui(.subheadline)).foregroundStyle(.inkSoft)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Space.s), count: targets.count > 6 ? 4 : 6), spacing: Space.s) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Space.s), count: type >= .accessibility1 ? 3 : targets.count > 6 ? 4 : 6), spacing: Space.s) {
                 ForEach(targets, id: \.self) { t in
                     let on = abs(t - now) < 0.0001
                     Button { app.store.updateProfile { $0.reliabilityTarget = t }; Haptics.tick() } label: {
@@ -96,7 +97,7 @@ struct SettingsView: View {
     private var cloths: some View {
         VStack(alignment: .leading, spacing: Space.m) {
             SectionTitle("Your cloths")
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 3), spacing: 0) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: type >= .accessibility1 ? 2 : 3), spacing: 0) {
                 ForEach(app.store.pickable) { c in
                     let cloth = c.cloth ?? .teal
                     Button { picking = .init(id: c.id) } label: {

@@ -112,7 +112,8 @@ private struct Names: View {
             .lineLimit(1)
         } else { VStack(alignment: .leading, spacing: 3) {
             name.display(20, .bold)
-            if !detail.isEmpty { more }
+            // Rest has room for a second line, and the weight comes last.
+            if !detail.isEmpty { more.lineLimit(state.mode == .rest && state.plateChange == nil ? 2 : 1).fixedSize(horizontal: false, vertical: state.mode == .rest) }
             if !isStale, let plates = state.mode == .rest ? state.plateChange : state.mode == .set ? state.plates : nil { Text(plates).display(17, .bold) }
         }
         .lineLimit(1).minimumScaleFactor(0.75) }

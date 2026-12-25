@@ -680,32 +680,19 @@ private struct SessionSummary: View {
 
     var body: some View {
         let texts = app.store.chat.filter { $0.at > session.endedAt ?? .now && $0.role == .coach && !$0.text.isEmpty }.prefix(3).map(\.text)
-        VStack(alignment: .leading, spacing: 0) {
-            GeometryReader { g in
-                CabinView(cabin: session.cabin, figure: session.figure(app.store))
-                    // Shrinks to where the training piece sits on Today.
-                    .scaleEffect(leaving ? 0.5 : 1, anchor: .topLeading).offset(x: leaving ? g.size.width * 0.05 : 0, y: leaving ? 80 : 0).opacity(leaving ? 0 : 1)
-                    .frame(maxWidth: .infinity)
-            }
-            // After the words, before the gap: as wide as the screen where there's room for it.
-            .aspectRatio(1, contentMode: .fit).frame(maxWidth: .infinity).layoutPriority(-1)
-            .accessibilityElement().accessibilityLabel("Your block").accessibilityValue(session.spoken)
+        // The block gives way first. When the words need more than that, it all scrolls above the buttons.
+        ViewThatFits(in: .vertical) {
             VStack(alignment: .leading, spacing: 0) {
-                Text(session.doneCount == 0 ? "Logged. That's honest." : "That's a block.").display(36).accessibilityAddTraits(.isHeader)
-                Text(story).foregroundStyle(.inkSoft).fixedSize(horizontal: false, vertical: true).padding(.top, Space.s)
+                block.frame(minHeight: 150, idealHeight: 150).layoutPriority(-1)
+                words
+                Spacer(minLength: Space.l).layoutPriority(-2)
+                said(texts)
+                buttons
             }
-            .padding(.horizontal, Space.page).padding(.top, Space.l).opacity(leaving ? 0 : 1)
-            Spacer(minLength: Space.l).layoutPriority(-2)
-            VStack(alignment: .leading, spacing: 0) {
-                if !texts.isEmpty { CoachTexts(texts: Array(texts)).padding(.horizontal, -Space.xs).padding(.bottom, Space.l).transition(.opacity) }
-                HStack(spacing: Space.m) {
-                    if let picture {
-                        ShareLink(item: picture, preview: SharePreview(session.title.label(), image: picture)) { Text("Share") }.buttonStyle(.quiet).containerRelativeFrame(.horizontal) { w, _ in w * 0.29 }
-                    }
-                    Button("Sew it into today", action: sew).buttonStyle(.cloth(cloth)).accessibilityIdentifier("sew-in")
-                }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) { block.frame(height: 200); words.padding(.bottom, Space.l); said(texts) }
             }
-            .padding(.horizontal, Space.page).padding(.bottom, Space.s).opacity(leaving ? 0 : 1)
+            .fades().safeAreaInset(edge: .bottom, spacing: 0) { buttons.padding(.top, Space.s).background(Color.canvas) }
         }
         .animation(.standard, value: texts.count)
         .task {
@@ -715,6 +702,38 @@ private struct SessionSummary: View {
             r.scale = 3
             picture = r.uiImage.map(Image.init(uiImage:))
         }
+    }
+
+    private var block: some View {
+        GeometryReader { g in
+            CabinView(cabin: session.cabin, figure: session.figure(app.store))
+                // Shrinks to where the training piece sits on Today.
+                .scaleEffect(leaving ? 0.5 : 1, anchor: .topLeading).offset(x: leaving ? g.size.width * 0.05 : 0, y: leaving ? 80 : 0).opacity(leaving ? 0 : 1)
+        }
+        .aspectRatio(1, contentMode: .fit).frame(maxWidth: .infinity)
+        .accessibilityElement().accessibilityLabel("Your block").accessibilityValue(session.spoken)
+    }
+
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(session.doneCount == 0 ? "Logged. That's honest." : "That's a block.").display(36).accessibilityAddTraits(.isHeader)
+            Text(story).foregroundStyle(.inkSoft).fixedSize(horizontal: false, vertical: true).padding(.top, Space.s)
+        }
+        .padding(.horizontal, Space.page).padding(.top, Space.l).opacity(leaving ? 0 : 1)
+    }
+
+    @ViewBuilder private func said(_ texts: [String]) -> some View {
+        if !texts.isEmpty { CoachTexts(texts: texts).fixedSize(horizontal: false, vertical: true).padding(.horizontal, Space.page - Space.xs).padding(.bottom, Space.l).opacity(leaving ? 0 : 1).transition(.opacity) }
+    }
+
+    private var buttons: some View {
+        HStack(spacing: Space.m) {
+            if let picture {
+                ShareLink(item: picture, preview: SharePreview(session.title.label(), image: picture)) { Text("Share") }.buttonStyle(.quiet).containerRelativeFrame(.horizontal) { w, _ in w * 0.29 }
+            }
+            Button("Sew it into today", action: sew).buttonStyle(.cloth(cloth)).accessibilityIdentifier("sew-in")
+        }
+        .padding(.horizontal, Space.page).padding(.bottom, Space.s).opacity(leaving ? 0 : 1)
     }
 
     private func sew() {

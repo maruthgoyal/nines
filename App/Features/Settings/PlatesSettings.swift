@@ -72,15 +72,18 @@ struct PlatesSettings: View {
 
 /// A setting with a few choices in a menu.
 struct MenuRow<V: Hashable>: View {
+    @Environment(\.dynamicTypeSize) private var type
     let name: String, value: Binding<V>, options: [(V, String)]
     init(_ name: String, _ value: Binding<V>, _ options: [(V, String)]) { self.name = name; self.value = value; self.options = options }
 
     private var now: String { options.first { $0.0 == value.wrappedValue }?.1 ?? "\(value.wrappedValue)" }
 
     var body: some View {
-        HStack {
+        // Side by side, two large words would break in the middle.
+        let big = type >= .accessibility1, layout = big ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout())
+        layout {
             Text(name)
-            Spacer()
+            if !big { Spacer() }
             SolidMenu {
                 ForEach(options, id: \.0) { o in
                     Button { value.wrappedValue = o.0 } label: { HStack { Text(o.1); Spacer(); if o.0 == value.wrappedValue { Image(systemName: "checkmark").font(.icon(14, .bold)) } } }
