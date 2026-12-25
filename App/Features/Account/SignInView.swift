@@ -159,7 +159,7 @@ private struct Consent: View {
     var body: some View {
         Text("What your coach sees").display(34).accessibilityAddTraits(.isHeader)
         VStack(alignment: .leading, spacing: Space.l) {
-            Note("bubble.left.and.text.bubble.right.fill", "Your coach is Claude, an AI made by Anthropic. To answer you, it's sent your messages, photos, files, plan and logs, and Health and calendar details if you connect them.")
+            Note("bubble.left.and.text.bubble.right.fill", "Your coach is Claude, an AI made by Anthropic. To answer you, and to check in if notifications are on, it's sent your messages, photos, files, plan and logs, and Health and calendar details if you connect them.")
             Note("lock.fill", "Your plan, logs and chat are also backed up to your Nines account, encrypted. Photos aren't backed up.")
             Note("nosign", "None of it is sold or used for ads.")
             Note("stethoscope", "It's a coach, not a doctor. It can be wrong. Check with a doctor before a new routine, and about anything medical.")
