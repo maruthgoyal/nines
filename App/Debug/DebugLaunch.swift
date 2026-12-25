@@ -67,6 +67,8 @@ enum DebugLaunch {
         if UserDefaults.standard.bool(forKey: "changed") { app.store.changePlan(reason: "Moved your legs to Friday since Thursday's your late one.") { $0.summary += " " } }
         // `-avoid "nuts, dairy"`: an allergy they only mention once there's a plan.
         if let a = arg("avoid") { app.store.updateProfile { $0.avoid = Avoid.split([.init(name: a, allergy: true)]) } }
+        // `-newchat 1`: nobody has said anything yet.
+        if UserDefaults.standard.bool(forKey: "newchat") { for m in app.store.chat { app.store.removeChat(m.id) } }
         guard let s = arg("screen") else { return }
         if s.hasPrefix("session") {
             app.start(app.store.workout(arg("workout") ?? "full-a")!)

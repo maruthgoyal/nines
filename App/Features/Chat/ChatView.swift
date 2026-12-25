@@ -54,6 +54,15 @@ struct ChatView: View {
     @State private var position = ScrollPosition(edge: .bottom)
     @Environment(\.dynamicTypeSize) private var type
 
+    private func greeting(mark: Bool) -> some View {
+        VStack(spacing: Space.l) {
+            if mark { CoachMark(size: 96) }
+            Text("What's on your mind?").display(28).multilineTextAlignment(.center).padding(.bottom, Space.s)
+            ForEach(["What should I do today?", "I'm wiped out", "Change something in my plan"], id: \.self) { p in Chip(p) { app.coach.send(p) } }
+        }
+        .padding(.horizontal, Space.page).padding(.vertical, Space.s).frame(maxWidth: .infinity)
+    }
+
     var body: some View {
         let all = app.store.chat, writing = app.coach.writing, from = start(all.count), messages = Array(all[from...]) + writing
         // Which cards to show at the bottom waits until the coach is done; this is only the line that says it's busy.
@@ -85,16 +94,6 @@ struct ChatView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, Space.l).padding(.vertical, Space.m)
         }
-        .overlay {
-            if all.isEmpty, !compact, !app.coach.isWorking, app.coach.failure == nil {
-                VStack(spacing: Space.l) {
-                    CoachMark(size: 96)
-                    Text("What's on your mind?").display(28).multilineTextAlignment(.center).padding(.bottom, Space.s)
-                    ForEach(["What should I do today?", "I'm wiped out", "Change something in my plan"], id: \.self) { p in Chip(p) { app.coach.send(p) } }
-                }
-                .padding(Space.page)
-            }
-        }
         .onAppear { first = start(all.count) }
         .scrollPosition($position)
         .defaultScrollAnchor(.bottom, for: .initialOffset)
@@ -114,6 +113,17 @@ struct ChatView: View {
             guard !following else { return }
             following = true
             position.scrollTo(edge: .bottom)
+        }
+        // Outside the chat's own scrolling, or this would open at its end as well.
+        .overlay {
+            if all.isEmpty, !compact, !app.coach.isWorking, app.coach.failure == nil {
+                // The keyboard takes half of a small phone, and large text the rest of it.
+                ViewThatFits(in: .vertical) {
+                    greeting(mark: true)
+                    greeting(mark: false)
+                    ScrollView { greeting(mark: false) }
+                }
+            }
         }
         .scrollDismissesKeyboard(.interactively)
         // Dragging only works down through the keyboard, so a tap anywhere puts it away too.

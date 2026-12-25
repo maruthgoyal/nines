@@ -504,6 +504,17 @@ final class FlowTests: XCTestCase {
         see(text("Glute bridge")); snap("swapped")
     }
 
+    /// The greeting once had no more room than the messages under it, which was none.
+    func testABrandNewChatShowsItsGreetingInFull() {
+        launch("coach", ["-newchat", "1"])
+        let greeting = see(text("What's on your mind?")), idea = see(button("Change something in my plan"))
+        XCTAssertGreaterThan(greeting.frame.width, 200); XCTAssertGreaterThan(idea.frame.width, 150)
+        snap("new-chat")
+        (app.textFields["composer"].exists ? app.textFields["composer"] : app.textViews["composer"]).firstMatch.tap()
+        see(app.keyboards.firstMatch); sleep(1); snap("new-chat-keyboard")
+        XCTAssertGreaterThan(greeting.frame.width, 200); XCTAssertTrue(idea.isHittable, "the keyboard hides a suggestion")
+    }
+
     func testEndEarly() {
         launch("session", ["-sets", "5"])
         see(button("all-exercises")).tap()
