@@ -34,9 +34,7 @@ struct AccountSettings: View {
                             run { app.incoming = try await Self.copy(try r.get()) }
                         }
                     Button { run { await app.backup?.send(); leaving = true } } label: { row("Sign out", me.email) }.buttonStyle(.plain).disabled(busy)
-                        .confirmationDialog("Sign out?", isPresented: $leaving, titleVisibility: .visible) {
-                            Button("Sign out") { app.signOut() }
-                        } message: { Text(signOutNote) }
+                        .question("Sign out?", isPresented: $leaving, message: signOutNote, stay: "Stay signed in", answers: [Answer("Sign out") { app.signOut() }])
                 }
                 if let problem { Text(problem).font(.ui(.subheadline, .medium)) }
                 Text("Your coach is Claude, made by Anthropic. It's sent what you share here so it can answer. It isn't a doctor and can be wrong, so check with one about anything medical.").font(.ui(.footnote)).foregroundStyle(.inkSoft)

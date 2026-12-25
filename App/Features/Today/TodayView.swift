@@ -169,11 +169,11 @@ private struct FoodRow: View {
                     .font(.ui(.footnote)).foregroundStyle(.inkSoft).monospacedDigit()
             }
             Spacer()
-            Menu("More", systemImage: "ellipsis") {
-                Button("Ask coach to fix it") { app.ask("About the \(food.title) I logged: ") }
-                Button("Remove", role: .destructive) { app.store.deleteFood(food.id) }
-            }
-            .labelStyle(.iconOnly).frame(width: 44, height: 36).foregroundStyle(.inkFaint)
+            SolidMenu {
+                Button("Ask coach to fix it", systemImage: "bubble.left") { app.ask("About the \(food.title) I logged: ") }
+                Button("Remove", systemImage: "trash", role: .destructive) { app.store.deleteFood(food.id) }
+            } label: { Image(systemName: "ellipsis").frame(width: 44, height: 36).foregroundStyle(.inkFaint) }
+                .accessibilityLabel("More")
         }
     }
 }

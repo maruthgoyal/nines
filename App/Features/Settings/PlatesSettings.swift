@@ -81,8 +81,11 @@ struct MenuRow<V: Hashable>: View {
         HStack {
             Text(name)
             Spacer()
-            Menu {
-                Picker(name, selection: value) { ForEach(options, id: \.0) { Text($0.1).tag($0.0) } }
+            SolidMenu {
+                ForEach(options, id: \.0) { o in
+                    Button { value.wrappedValue = o.0 } label: { HStack { Text(o.1); Spacer(); if o.0 == value.wrappedValue { Image(systemName: "checkmark").font(.icon(14, .bold)) } } }
+                        .accessibilityAddTraits(o.0 == value.wrappedValue ? .isSelected : [])
+                }
             } label: {
                 HStack(spacing: Space.xs) { Text(now); Image(systemName: "chevron.down").font(.icon(12, .bold)) }.foregroundStyle(.inkSoft).frame(minHeight: 44).contentShape(.rect)
             }

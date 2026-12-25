@@ -8,14 +8,19 @@ struct InterviewView: View {
     var body: some View {
         NavigationStack {
             ChatView()
-                .navigationTitle("Your coach").navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .topBarLeading) { Button("Back", systemImage: "chevron.left") { confirmLeave = true } }
+                .toolbarVisibility(.hidden, for: .navigationBar)
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        HStack(spacing: 0) {
+                            BackButton { confirmLeave = true }
+                            Text("Your coach").display(28).lineLimit(1).minimumScaleFactor(0.6).accessibilityAddTraits(.isHeader)
+                        }
+                        if app.store.isDemo { DemoTag().padding(.bottom, Space.xs) }
+                    }
+                    .padding(.horizontal, Space.page).frame(maxWidth: .infinity, alignment: .leading).background(Color.canvas)
                 }
-                .safeAreaInset(edge: .top) { if app.store.isDemo { DemoTag().padding(.vertical, Space.xs).frame(maxWidth: .infinity).background(Color.canvas) } }
-                .confirmationDialog("Go back to the start?", isPresented: $confirmLeave, titleVisibility: .visible) {
-                    Button("Go back") { app.leave() }
-                } message: { Text(app.store.isDemo ? "The demo starts over next time." : "Your answers so far are kept for when you come back.") }
+                .question("Go back to the start?", isPresented: $confirmLeave, message: app.store.isDemo ? "The demo starts over next time." : "Your answers so far are kept for when you come back.", stay: "Keep going",
+                          answers: [Answer("Go back") { app.leave() }])
                 .onCanvas()
         }
     }
@@ -65,9 +70,9 @@ struct PlanReveal: View {
                 }
                 Text("Miss one and we carry on. Miss often and I'll change the plan.").foregroundStyle(.inkSoft).padding(.horizontal, Space.xs)
             }
-            .padding(Space.xl)
+            .padding(.horizontal, Space.page).padding(.vertical, Space.xl)
         }
-        .fades().safeAreaInset(edge: .bottom, spacing: 0) {
+        .clearTop().fades().safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: Space.s) {
                 Button("I'm in") {
                     Haptics.tap()

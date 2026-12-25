@@ -44,9 +44,8 @@ struct SettingsView: View {
             .onCanvas()
         }
         .sheet(item: $picking) { p in ClothPicker(ids: [p.id]) { picking = nil } }
-        .confirmationDialog("Leave the demo?", isPresented: $confirmLeave, titleVisibility: .visible) {
-            Button("Leave") { dismiss(); app.leave() }
-        } message: { Text("The sample data goes away. You can sign in for your own coach next.") }
+        .question("Leave the demo?", isPresented: $confirmLeave, message: "The sample data goes away. You can sign in for your own coach next.", stay: "Stay",
+                  answers: [Answer("Leave") { dismiss(); app.leave() }])
     }
 
     private var demo: some View {

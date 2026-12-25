@@ -117,7 +117,7 @@ struct AskHowLoaded: View {
 
     var body: some View {
         let bar = app.store.profile.rack(unit).bar
-        Menu {
+        SolidMenu {
             Button("On my usual bar, \(PlateStack.weight(bar)) \(unit)") { set(BarLoad()) }
             ForEach(PlatesSettings.bars(unit).filter { $0 != bar }, id: \.self) { b in Button("On a \(PlateStack.weight(b)) \(unit) bar") { set(BarLoad(weight: b)) } }
             Button("One end, like a landmine") { set(BarLoad(sides: 1)) }

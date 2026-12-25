@@ -122,7 +122,7 @@ private struct PieceActions {
     @ViewBuilder var menu: some View {
         if let workout, piece.outcome == .pending {
             Button(running ? "Back to it" : "Start", systemImage: "play.fill") { app.start(workout) }
-            ForEach((app.store.plan?.workouts ?? []).filter { $0.id != workout.id }) { w in Button("Do \(w.title) instead") { app.start(w) } }
+            ForEach((app.store.plan?.workouts ?? []).filter { $0.id != workout.id }) { w in Button("Do \(w.title.label()) instead", systemImage: "arrow.left.arrow.right") { app.start(w) } }
             Divider()
         }
         LogMenu(commitment: piece.commitment, day: day)
@@ -281,7 +281,6 @@ private struct DayPieceView: View {
         PieceFace(outline: outline, cloth: piece.cloth, sewn: sewn, title: (workout?.title ?? piece.commitment.title).label(), detail: app.detail(piece, on: day), hero: hero, figure: workout?.lead(app.store), quiet: quiet, cornered: act.corner != nil,
                   start: starts ? (act.running ? "Back to it" : "Start", { app.start(workout!) }) : nil,
                   touch: Touch(act: act, shape: outline.path, starts: starts, asks: past && sewn == .blank))
-            .contentShape(.contextMenuPreview, outline.path)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(piece.commitment.title.label()).accessibilityValue(app.said(piece, on: day))
             .accessibilityHint(act.hint).accessibilityAddTraits(.isButton).accessibilityAction { act.tap() }
@@ -298,9 +297,9 @@ private struct DayPieceView: View {
         let act: PieceActions, shape: Path, starts: Bool, asks: Bool
         func body(content: Content) -> some View {
             // Only the button starts a workout; the rest of its piece takes a long press.
-            if starts { content.contentShape(shape).contextMenu { act.menu } }
-            else if asks { Menu { act.menu } label: { content.contentShape(shape) } }
-            else { content.contentShape(shape).gesture(ShortTap(action: act.tap)).contextMenu { act.menu } }
+            if starts { content.contentShape(shape).holdMenu(shape) { act.menu } }
+            else if asks { SolidMenu { act.menu } label: { content.contentShape(shape) } }
+            else { content.contentShape(shape).gesture(ShortTap(action: act.tap)).holdMenu(shape) { act.menu } }
         }
     }
 }
@@ -334,6 +333,7 @@ private struct DayRow: View {
     @Environment(AppModel.self) private var app
     let piece: DayPiece, day: Day, past: Bool
     @Environment(\.dynamicTypeSize) private var type
+    @State private var size = CGSize.zero
 
     var body: some View {
         let act = PieceActions(app: app, piece: piece, day: day)
@@ -361,8 +361,8 @@ private struct DayRow: View {
                 .padding(.leading, 44 + Space.m)
             } else { corner(act) }
         }
-        .contextMenu { act.menu }
         .foregroundStyle(.ink).padding(.horizontal, Space.page).padding(.vertical, Space.m)
+        .holdMenu(Path(CGRect(origin: .zero, size: size))) { act.menu }.onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
     }
 
     @ViewBuilder private func buttons(_ act: PieceActions) -> some View {
@@ -375,7 +375,7 @@ private struct DayRow: View {
     @ViewBuilder private func corner(_ act: PieceActions) -> some View {
         if let kind = act.corner { CornerButton(kind: kind, name: piece.commitment.title, height: 52, run: act.press).fixedSize().accessibilityIdentifier("cant-\(piece.commitment.id)") }
         // Under the words the dots start where the words do.
-        else { Menu { act.menu } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44, alignment: type.isAccessibilitySize ? .leading : .center).contentShape(.rect) }.accessibilityLabel("More for \(piece.commitment.title)") }
+        else { SolidMenu { act.menu } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44, alignment: type.isAccessibilitySize ? .leading : .center).contentShape(.rect) }.accessibilityLabel("More for \(piece.commitment.title)") }
     }
 }
 

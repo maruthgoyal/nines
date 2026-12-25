@@ -9,11 +9,12 @@ struct PracticeRun: View {
     @Environment(\.dynamicTypeSize) private var type
     let day: Day
     /// The copy.
-    @State private var pieces: [DayPiece]
+    @State private var practice: PracticeDay
+    private var pieces: [DayPiece] { practice.pieces }
+    private var cooked: [String] { practice.cooked }
     @State private var at = 0
     /// What to tap in this step has been tapped.
     @State private var tapped = false
-    @State private var cooked: [String] = []
     @AccessibilityFocusState private var focused: Bool
 
     let steps: [Step]
@@ -21,9 +22,9 @@ struct PracticeRun: View {
     private let keep: String, cant: String?
 
     init(day: Day, pieces: [DayPiece]) {
-        let open = pieces.map { DayPiece(commitment: $0.commitment, outcome: .pending) }
+        let practice = PracticeDay(pieces), open = practice.pieces
         self.day = day
-        _pieces = State(initialValue: open)
+        _practice = State(initialValue: practice)
         let (keep, cant) = Self.picks(open, day: day)
         self.keep = keep; self.cant = cant
         steps = Self.steps(open.count)
@@ -65,7 +66,7 @@ struct PracticeRun: View {
                 VStack(alignment: .leading, spacing: Space.l) {
                     Color.clear.frame(height: 0).id("top")
                     Group {
-                        if step == .quilt { quilt.frame(height: height(g)).transition(.opacity) }
+                        if step == .quilt { quilt.transition(.opacity) }
                         else if type.isAccessibilitySize { rows }
                         else { block.frame(height: height(g)).transition(.opacity) }
                     }
@@ -159,7 +160,7 @@ struct PracticeRun: View {
         .background(Color.surface)
     }
 
-    private var open: Set<String> { Set(pieces.filter { $0.outcome == .pending }.map(\.id)) }
+    private var open: Set<String> { Set(practice.open) }
 
     @ViewBuilder private var button: some View {
         if cooked.isEmpty {
@@ -169,19 +170,15 @@ struct PracticeRun: View {
             }
             .buttonStyle(.plain).accessibilityLabel(spoken("\(HonestDay.label). \(CookedLabel.count(open.count))")).accessibilityFocused($focused).accessibilityIdentifier("tour-cooked")
         } else {
-            CookedRow(missed: cooked.count) { set(cooked, .pending); cooked = []; Haptics.soft() }
+            CookedRow(missed: cooked.count) { practice.uncook(); Haptics.soft() }
         }
     }
 
-    /// Four empty weeks with this one day sewn in: everything kept but the piece they couldn't.
+    /// The new person's quilt with this one day sewn in, just as they marked it.
     private var quilt: some View {
-        GeometryReader { g in
-            let w = g.size.width / 7, h = g.size.height / 4
-            ZStack(alignment: .topLeading) {
-                ForEach(1..<28, id: \.self) { i in
-                    Rectangle().stroke(Color.inkSoft.opacity(0.45), style: Stroke.miss(1.2)).frame(width: w - 5, height: h - 5).offset(x: CGFloat(i % 7) * w + 2.5, y: CGFloat(i / 7) * h + 2.5)
-                }
-                SmallDay(pieces: pieces.map { DayPiece(commitment: $0.commitment, outcome: $0.id == cant ? .honestMiss : .kept(1)) }, day: day).frame(width: w, height: h)
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 0) {
+            ForEach(0..<28, id: \.self) { i in
+                if i == 0 { SmallDay(pieces: pieces, day: day).background(Color.batting).frame(height: EmptyPatch.height) } else { EmptyPatch(at: i) }
             }
         }
         .accessibilityHidden(true)
@@ -201,12 +198,10 @@ struct PracticeRun: View {
 
     // MARK: Moving on
 
-    private func set(_ ids: [String], _ o: Occurrence.Outcome) { pieces = pieces.map { ids.contains($0.id) ? DayPiece(commitment: $0.commitment, outcome: o) : $0 } }
-
     private func tap(_ id: String, _ o: Occurrence.Outcome) {
         guard !tapped else { return }
         tapped = true
-        set([id], o)
+        practice.mark(id, o)
         o == .honestMiss ? Haptics.soft() : Haptics.sew()
         let now = at
         Task {
@@ -216,13 +211,13 @@ struct PracticeRun: View {
     }
 
     private func cook() {
-        let ids = pieces.map(\.id).filter(open.contains)
+        let ids = practice.open
         tapped = true
-        cooked = ids
+        practice.cooked = ids
         Haptics.soft()
-        guard !reduceMotion else { return set(ids, .honestMiss) }
+        guard !reduceMotion else { return practice.missCooked(ids.count) }
         Task {
-            for id in ids where cooked.contains(id) { set([id], .honestMiss); try? await Task.sleep(for: .milliseconds(60)) }
+            for n in ids.indices { practice.missCooked(n + 1); try? await Task.sleep(for: .milliseconds(60)) }
         }
     }
 
@@ -231,8 +226,25 @@ struct PracticeRun: View {
         at += 1
         tapped = false
         // The last step is their day as it starts.
-        if step == .start { set(pieces.map(\.id), .pending) }
+        if step == .start { practice = PracticeDay(pieces) }
     }
+}
+
+/// The day they practise on. What they mark here is what's sewn into the practice quilt.
+struct PracticeDay {
+    private(set) var pieces: [DayPiece]
+    /// What "the day's cooked" missed for them. Empty once it's undone.
+    var cooked: [String] = []
+
+    /// Every day starts open.
+    init(_ pieces: [DayPiece]) { self.pieces = pieces.map { DayPiece(commitment: $0.commitment, outcome: .pending) } }
+
+    var open: [String] { pieces.filter { $0.outcome == .pending }.map(\.id) }
+    mutating func mark(_ id: String, _ o: Occurrence.Outcome) { set([id], o) }
+    /// The first few of them, since they go one after the other. Does nothing once it's undone.
+    mutating func missCooked(_ n: Int) { set(Array(cooked.prefix(n)), .honestMiss) }
+    mutating func uncook() { set(cooked, .pending); cooked = [] }
+    private mutating func set(_ ids: [String], _ o: Occurrence.Outcome) { pieces = pieces.map { ids.contains($0.id) ? DayPiece(commitment: $0.commitment, outcome: o) : $0 } }
 }
 
 /// People who had the app before the practice run get asked, once.

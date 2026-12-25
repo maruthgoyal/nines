@@ -122,13 +122,6 @@ struct DayPlanScreen: View {
     }
 }
 
-struct BackButton: View {
-    let run: () -> Void
-    var body: some View {
-        Button(action: run) { Image(systemName: "chevron.left").font(.icon(19, .bold)).frame(width: 44, height: 44, alignment: .leading).contentShape(.rect) }.buttonStyle(.plain).accessibilityLabel("Back")
-    }
-}
-
 /// Any promise that has no page of its own: what it is that day, how often, and what the coach said. Only what there is.
 struct PromisePage: View {
     @Environment(AppModel.self) private var app

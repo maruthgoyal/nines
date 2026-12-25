@@ -8,10 +8,13 @@ struct WelcomeView: View {
         NavigationStack(path: $path) {
             Hero { path.append(.idea) }
                 .navigationDestination(for: Step.self) { s in
-                    switch s {
-                    case .idea: Idea { path.append(.signIn) }
-                    case .signIn: SignInView()
+                    Group {
+                        switch s {
+                        case .idea: Idea { path.append(.signIn) }
+                        case .signIn: SignInView()
+                        }
                     }
+                    .toolbarVisibility(.hidden, for: .navigationBar)
                 }
         }
         .tint(.ink)
@@ -117,8 +120,11 @@ private struct Idea: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.l) {
-                Text("You can't control the scale. You can control whether you show up.")
-                    .display(30).fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: Space.xs) {
+                    BackButton()
+                    Text("You can't control the scale. You can control whether you show up.")
+                        .display(30).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                }
                 VStack(alignment: .leading, spacing: Space.l) {
                     NinesText(rate: rate, size: 72)
                     Text("\(kept) of 156 workouts in a year").font(.ui(.headline)).monospacedDigit()
@@ -132,9 +138,9 @@ private struct Idea: View {
                     point(.missed, "Bad days get one tap", "Owning it always beats a gap in the log.")
                 }
             }
-            .padding(.horizontal, Space.xl).padding(.top, Space.s).padding(.bottom, Space.xl)
+            .padding(.horizontal, Space.page).padding(.top, Space.s).padding(.bottom, Space.xl)
         }
-        .fades().safeAreaInset(edge: .bottom, spacing: 0) { Button("Makes sense", action: next).buttonStyle(.primary).padding(.horizontal, Space.xl).padding(.vertical, Space.m).pinned() }
+        .clearTop().fades().safeAreaInset(edge: .bottom, spacing: 0) { Button("Makes sense", action: next).buttonStyle(.primary).padding(.horizontal, Space.page).padding(.vertical, Space.m).pinned() }
         .onCanvas()
         .sensoryFeedback(.selection, trigger: kept / 4)
     }

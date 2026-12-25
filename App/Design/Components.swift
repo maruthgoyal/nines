@@ -60,7 +60,26 @@ extension EnvironmentValues {
 extension View {
     /// Outermost on every scrolling page under the floating bar, so its end and its pinned buttons stand clear of it.
     /// Its content brings its own air at the end, `Space.xl` or more.
-    func underBar() -> some View { modifier(UnderBar()) }
+    /// The status bar is clear of it too.
+    func underBar() -> some View { clearTop().modifier(UnderBar()) }
+    /// On every page that scrolls up to the clock: solid behind the status bar, then a short fade, so nothing shows through it.
+    func clearTop() -> some View { modifier(ClearTop()) }
+}
+
+private struct ClearTop: ViewModifier {
+    @State private var scrolled = false
+    func body(content: Content) -> some View {
+        content
+            .scrollEdgeEffectHidden(true, for: .top)
+            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 1 } action: { scrolled = $1 }
+            .overlay(alignment: .top) {
+                VStack(spacing: 0) {
+                    Color.canvas.frame(height: 1).background(Color.canvas, ignoresSafeAreaEdges: .top).padding(.top, -1)
+                    LinearGradient(colors: [.canvas, .canvas.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: 12)
+                }
+                .opacity(scrolled ? 1 : 0).allowsHitTesting(false).accessibilityHidden(true)
+            }
+    }
 }
 
 /// A page in a navigation stack isn't told about the bar, and one outside a stack is. This adds only what's missing.
@@ -165,13 +184,29 @@ struct Pair<Content: View>: View {
     }
 }
 
+/// The same plain controls at the top of every page: ink, no bubble, on the page's own margin.
+struct PageButton: View {
+    let name: String, icon: String
+    var edge = Alignment.trailing
+    let run: () -> Void
+    init(_ name: String, _ icon: String, edge: Alignment = .trailing, run: @escaping () -> Void) { self.name = name; self.icon = icon; self.edge = edge; self.run = run }
+    var body: some View {
+        Button(action: run) { Image(systemName: icon).font(.icon(19, .bold)).frame(width: 44, height: 44, alignment: edge).contentShape(.rect) }
+            .buttonStyle(.plain).foregroundStyle(.ink).accessibilityLabel(name)
+    }
+}
+
+/// Top left of a page that was opened from another one.
+struct BackButton: View {
+    var run: (() -> Void)?
+    @Environment(\.dismiss) private var dismiss
+    var body: some View { PageButton("Back", "chevron.left", edge: .leading) { if let run { run() } else { dismiss() } } }
+}
+
 /// Top right of anything that's laid over the app.
 struct CloseButton: View {
     @Environment(\.dismiss) private var dismiss
-    var body: some View {
-        Button { dismiss() } label: { Image(systemName: "xmark").font(.icon(20, .semibold)).frame(width: 44, height: 44, alignment: .trailing).contentShape(.rect) }
-            .buttonStyle(.plain).accessibilityLabel("Close")
-    }
+    var body: some View { PageButton("Close", "xmark") { dismiss() } }
 }
 
 /// A reliability percentage with its leading nines cut from cloth.

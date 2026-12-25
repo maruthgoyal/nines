@@ -20,7 +20,7 @@ struct GroceriesScreen: View {
         return VStack(alignment: .leading, spacing: Space.xl) {
             VStack(alignment: .leading, spacing: Space.s) {
                 HStack {
-                    Button { dismiss() } label: { Image(systemName: "chevron.left").font(.icon(19, .bold)).frame(width: 44, height: 44, alignment: .leading).contentShape(.rect) }.buttonStyle(.plain).accessibilityLabel("Back")
+                    BackButton()
                     Spacer()
                     ShareLink(item: g.text) { Image(systemName: "square.and.arrow.up").font(.icon(18, .semibold)).frame(width: 44, height: 44, alignment: .trailing).contentShape(.rect) }.buttonStyle(.plain).disabled(g.text.isEmpty).accessibilityLabel("Share the list")
                 }
@@ -39,7 +39,7 @@ struct GroceriesScreen: View {
                     Text("Also").display(17, .bold).accessibilityAddTraits(.isHeader)
                     rows(g.extras) { e in
                         GroceryRow(name: e.name, amount: e.amount, ticked: e.ticked == true, cloths: [], spoken: "") { tick(e.id, e.ticked != true) }
-                            .contextMenu { Button("Take it off", systemImage: "trash") { attempt { try app.store.changeMeals(p.id) { $0.extras.removeAll { $0.id == e.id } } } } }
+                            .holdMenu { Button("Take it off", systemImage: "trash") { attempt { try app.store.changeMeals(p.id) { $0.extras.removeAll { $0.id == e.id } } } } }
                     }
                 }
             }

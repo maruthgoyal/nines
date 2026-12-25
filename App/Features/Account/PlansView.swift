@@ -26,7 +26,7 @@ struct PlansView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.xl) {
-                if start == nil { reasons } else { welcome }
+                if start == nil { reasons } else { VStack(alignment: .leading, spacing: Space.xs) { BackButton(); welcome } }
                 VStack(spacing: Space.s) {
                     if start != nil, !isOut { option(Self.free, .teal, "Free trial", "No card, no end date", "Free") }
                     ForEach(app.shop.plans) { option($0.id, .navy, "Monthly", "Stop any time", $0.displayPrice) }
@@ -50,9 +50,9 @@ struct PlansView: View {
                 }
                 LegalLinks()
             }
-            .padding(.horizontal, Space.page).padding(.vertical, Space.xl)
+            .padding(.horizontal, Space.page).padding(.top, start == nil ? Space.xl : Space.s).padding(.bottom, Space.xl)
         }
-        .onCanvas()
+        .onCanvas().clearTop()
         .task {
             // They may have been given a plan since the app last asked. Then there's nothing to pick, and this closes.
             if start == nil {

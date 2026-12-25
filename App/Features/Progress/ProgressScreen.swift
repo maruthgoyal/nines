@@ -165,6 +165,26 @@ struct ProgressScreen: View {
     }
 }
 
+/// A place in the quilt for a day, stitched but empty. Neighbours share their lines, so none is drawn twice.
+struct EmptyPatch: View {
+    static let height: CGFloat = 62
+    /// Which of the 28 it is.
+    let i: Int
+    init(at i: Int) { self.i = i }
+
+    var body: some View {
+        Canvas { g, s in
+            var p = Path()
+            func line(_ a: CGPoint, _ b: CGPoint) { p.move(to: a); p.addLine(to: b) }
+            line(.init(x: 0, y: 0.75), .init(x: s.width, y: 0.75))
+            if i % 7 > 0 { line(.init(x: 0.75, y: 0), .init(x: 0.75, y: s.height)) }
+            if i >= 21 { line(.init(x: 0, y: s.height - 0.75), .init(x: s.width, y: s.height - 0.75)) }
+            g.stroke(p, with: .color(.inkSoft.opacity(0.35)), style: .init(lineWidth: 1.5, lineCap: .round, dash: [5, 5]))
+        }
+        .frame(height: Self.height).accessibilityHidden(true)
+    }
+}
+
 /// The last 28 days, seven across, on dark batting. Gaps are where nothing was sewn. Days before their first promise came due are only stitched outlines.
 private struct QuiltGrid: View {
     @Environment(AppModel.self) private var app
@@ -179,7 +199,8 @@ private struct QuiltGrid: View {
             .accessibilityHidden(true)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 0) {
                 ForEach(Array(days.enumerated()), id: \.element) { i, d in
-                    if let start, d >= start { cell(d, open: d.adding(-7) < start) } else { ahead(i) }
+                    if let start, d >= start { cell(d, open: d.adding(-7) < start) }
+                    else { EmptyPatch(at: i).overlay { if i == 27 { Rectangle().inset(by: 1.25).stroke(Color.ink, lineWidth: 2.5) } } }
                 }
             }
             if let d = app.quiltDay, days.contains(d) { detail(d) }
@@ -188,25 +209,12 @@ private struct QuiltGrid: View {
         .animation(.quick, value: app.quiltDay)
     }
 
-    /// A day from before the start: a place for a patch, stitched but empty. Neighbours share their lines, so none is drawn twice.
-    private func ahead(_ i: Int) -> some View {
-        Canvas { g, s in
-            var p = Path()
-            func line(_ a: CGPoint, _ b: CGPoint) { p.move(to: a); p.addLine(to: b) }
-            line(.init(x: 0, y: 0.75), .init(x: s.width, y: 0.75))
-            if i % 7 > 0 { line(.init(x: 0.75, y: 0), .init(x: 0.75, y: s.height)) }
-            if i >= 21 { line(.init(x: 0, y: s.height - 0.75), .init(x: s.width, y: s.height - 0.75)) }
-            g.stroke(p, with: .color(.inkSoft.opacity(0.35)), style: .init(lineWidth: 1.5, lineCap: .round, dash: [5, 5]))
-        }
-        .frame(height: 62).overlay { if i == 27 { Rectangle().inset(by: 1.25).stroke(Color.ink, lineWidth: 2.5) } }.accessibilityHidden(true)
-    }
-
     /// `open`: nothing but outlines above it, so today's ring can't be white.
     private func cell(_ day: Day, open: Bool) -> some View {
         let p = app.store.pieces(on: day), picked = app.quiltDay == day, r = Reliability(p.map { .init(commitmentID: $0.id, day: day, outcome: $0.outcome) })
         return Button { app.quiltDay = picked ? nil : day; Haptics.tick() } label: {
             // A day of rest is part of the quilt. A day before the plan began isn't.
-            SmallDay(pieces: p, day: day).background(p.isEmpty && app.store.planStart.map { day >= $0 } == true ? Color.restCloth : .batting).frame(height: 62)
+            SmallDay(pieces: p, day: day).background(p.isEmpty && app.store.planStart.map { day >= $0 } == true ? Color.restCloth : .batting).frame(height: EmptyPatch.height)
                 .overlay { Rectangle().stroke(Color.batting, lineWidth: 1) }
                 .overlay { if picked { Rectangle().inset(by: 1.5).stroke(Cloth.mustard.color, lineWidth: 3) } else if day == .today { Rectangle().inset(by: 1.25).stroke(open ? Color.ink : .white, lineWidth: 2.5) } }
                 .contentShape(.rect)
@@ -226,7 +234,7 @@ private struct QuiltGrid: View {
             }
             if due.isEmpty { Text("Nothing was due.").foregroundStyle(.inkSoft) }
             ForEach(due) { d in
-                Menu { LogMenu(commitment: d.commitment, day: day) } label: {
+                SolidMenu { LogMenu(commitment: d.commitment, day: day) } label: {
                     HStack(spacing: Space.m) {
                         Swatch(cloth: d.cloth, sewn: Sewn(d.outcome))
                         Text(d.commitment.title.label()).foregroundStyle(.ink).multilineTextAlignment(.leading)
@@ -309,7 +317,12 @@ private struct PromiseDetail: View {
             let e = app.store.engine(), r = e.reliability(of: c)
             let past = e.occurrences(of: c, in: e.window(56)).filter { $0.outcome != .pending }.reversed()
             ScrollView {
-                VStack(alignment: .leading, spacing: Space.xxl) {
+                VStack(alignment: .leading, spacing: Space.xl) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        BackButton()
+                        Text(c.title.label()).display(32).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                        WholeName(c.title)
+                    }
                     VStack(alignment: .leading, spacing: Space.s) {
                         NinesText(rate: r.rate ?? 0, size: 64)
                         Text("\(Fmt.number(r.kept)) of \(r.due) in the last 28 days").font(.ui(.title3))
@@ -324,7 +337,7 @@ private struct PromiseDetail: View {
                     VStack(spacing: 0) {
                         ForEach(Array(past.enumerated()), id: \.element.id) { i, o in
                             if i > 0 { Divider().padding(.leading, 50) }
-                            Menu { LogMenu(commitment: c, day: o.day) } label: {
+                            SolidMenu { LogMenu(commitment: c, day: o.day) } label: {
                                 HStack(spacing: Space.m) {
                                     Swatch(cloth: c.cloth ?? .teal, sewn: Sewn(o.outcome), size: 22)
                                     Text(o.day.friendly).foregroundStyle(.ink)
@@ -338,10 +351,9 @@ private struct PromiseDetail: View {
                     }
                     .background(Color.surface, in: .corner(.card))
                 }
-                .padding(Space.l).padding(.bottom, Space.l)
+                .padding(.horizontal, Space.page).padding(.top, Space.s).padding(.bottom, Space.xxl)
             }
-            .onCanvas().underBar()
-            .navigationTitle(c.title.label()).navigationBarTitleDisplayMode(.inline)
+            .onCanvas().underBar().toolbarVisibility(.hidden, for: .navigationBar)
         }
     }
 }
@@ -356,14 +368,16 @@ struct SessionDetail: View {
         let cloths = session.cloths
         ScrollView {
             VStack(alignment: .leading, spacing: Space.xxl) {
-                SmallCabin(cabin: session.cabin, seam: 2).frame(width: 150, height: 150)
+                VStack(alignment: .leading, spacing: Space.s) {
+                    HStack { BackButton(); Spacer(); PageButton("Delete workout", "trash") { confirm = true } }
+                    SmallCabin(cabin: session.cabin, seam: 2).frame(width: 150, height: 150)
+                }
                 VStack(alignment: .leading, spacing: Space.xs) {
                     Text(session.title.label()).display(30)
                     WholeName(session.title)
                     Text("\(session.day.friendly), \(Fmt.duration(Int((session.stoppedAt ?? session.startedAt).timeIntervalSince(session.startedAt)) / 60 * 60))").foregroundStyle(.inkSoft)
                     if let n = session.note { Text(n).padding(.top, Space.xs) }
                 }
-                .padding(.horizontal, Space.xs)
                 ForEach(session.blocks) { b in
                     VStack(alignment: .leading, spacing: Space.m) {
                         SectionTitle(b.title.label())
@@ -386,12 +400,10 @@ struct SessionDetail: View {
                     }
                 }
             }
-            .padding(Space.l).padding(.bottom, Space.l)
+            .padding(.horizontal, Space.page).padding(.top, Space.s).padding(.bottom, Space.xxl)
         }
-        .onCanvas().underBar()
-        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Delete workout", systemImage: "trash") { confirm = true } } }
-        .confirmationDialog("Delete this workout?", isPresented: $confirm, titleVisibility: .visible) {
-            Button("Delete", role: .destructive) { app.store.deleteSession(session.id); dismiss() }
-        } message: { Text("The sets are gone for good. The promise stays as logged.") }
+        .onCanvas().underBar().toolbarVisibility(.hidden, for: .navigationBar)
+        .question("Delete this workout?", isPresented: $confirm, message: "The sets are gone for good. The promise stays as logged.", stay: "Keep it",
+                  answers: [Answer("Delete it", .erases) { app.store.deleteSession(session.id); dismiss() }])
     }
 }

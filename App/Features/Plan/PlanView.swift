@@ -50,9 +50,9 @@ struct PlanView: View {
             #if DEBUG
             .onAppear { if path.isEmpty, let p = PlanPage.asked(app.store) { path.append(p) } }
             #endif
-            .confirmationDialog("Go back to this plan?", isPresented: Binding(get: { restoring != nil }, set: { if !$0 { restoring = nil } }), titleVisibility: .visible, presenting: restoring) { v in
-                Button("Use this plan") { try? app.store.restorePlan(v.id, byHand: true) }
-            } message: { v in Text("Before: \(v.reason.glance(Limit.summary) ?? "a change your coach made"). What you've logged stays as it is.") }
+            .question("Go back to this plan?", isPresented: Binding(get: { restoring != nil }, set: { if !$0 { restoring = nil } }),
+                      message: "Before: \(restoring?.reason.glance(Limit.summary) ?? "a change your coach made"). What you've logged stays as it is.", stay: "Keep the plan I have",
+                      answers: restoring.map { v in [Answer("Use this plan") { try? app.store.restorePlan(v.id, byHand: true) }] } ?? [])
         }
     }
 

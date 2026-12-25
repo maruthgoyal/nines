@@ -233,8 +233,8 @@ private struct StepsMenu: View, Equatable {
     static func == (a: Self, b: Self) -> Bool { a.steps == b.steps && a.cabin == b.cabin }
 
     var body: some View {
-        Menu {
-            Button("Back a step", systemImage: "arrow.uturn.backward", action: back).disabled(!steps.contains(where: \.isOver))
+        SolidMenu {
+            if steps.contains(where: \.isOver) { Button("Back a step", systemImage: "arrow.uturn.backward", action: back) }
             Button("Stop here", systemImage: "flag.checkered", action: stop)
         } label: { SmallCabin(cabin: cabin).frame(width: 52, height: 52).padding(Space.xs).background(Color.surface, in: .corner(.button)) }
             .accessibilityLabel("Steps").accessibilityValue("\(steps.count(where: \.isOver)) of \(steps.count) done")

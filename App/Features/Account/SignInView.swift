@@ -16,13 +16,15 @@ struct SignInView: View {
     private var signIn: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.xl) {
+                BackButton().padding(.bottom, Space.xs - Space.xl)
                 if let me = app.cloud.me, !me.consented { Consent(busy: busy, problem: problem, agree: agree) { app.cloud.signOut() } } else { start }
             }
-            .padding(Space.xl).animation(.reveal, value: app.cloud.me?.id)
+            .animation(.reveal, value: app.cloud.me?.id)
+            .padding(.horizontal, Space.page).padding(.top, Space.s).padding(.bottom, Space.xl)
         }
         // Each step starts at its top, however far down the last one was.
         .id(app.cloud.me?.consented == false)
-        .onCanvas()
+        .onCanvas().clearTop()
     }
 
     @ViewBuilder private var start: some View {

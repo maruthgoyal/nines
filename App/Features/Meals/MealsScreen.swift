@@ -40,8 +40,7 @@ struct MealsScreen: View {
 
     private func bar(_ p: MealPlan?) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Button { dismiss() } label: { Image(systemName: inSheet ? "xmark" : "chevron.left").font(.icon(19, .bold)).frame(width: 44, height: 44, alignment: .leading).contentShape(.rect) }
-                .buttonStyle(.plain).accessibilityLabel(inSheet ? "Close" : "Back")
+            PageButton(inSheet ? "Close" : "Back", inSheet ? "xmark" : "chevron.left", edge: .leading) { dismiss() }
             ScreenTitle(title: p.map { $0.state == .active ? "Meals" : $0.title.label() } ?? "Meals") {
                 if p?.state == .active { Button("Change it") { app.sheet = nil; app.ask("Can you change my meals: ") }.buttonStyle(QuietButton(height: 46)).fixedSize() }
             }
@@ -98,7 +97,7 @@ struct MealsScreen: View {
                                     .contentShape(.rect)
                                 }
                                 .buttonStyle(.plain).frame(width: o.bounds.width, height: o.bounds.height).offset(x: o.bounds.minX, y: o.bounds.minY)
-                                .contextMenu { menu(p, m) }
+                                .holdMenu(Path(CGRect(origin: .zero, size: o.bounds.size)), when: p.state == .active) { menu(p, m) }
                                 .accessibilityLabel(p.spoken(m)).accessibilityHint(m.state == .open ? "Asks for ideas" : "Shows the day").accessibilityIdentifier("week-\(m.id)")
                             }
                             if let i = days.firstIndex(of: chosen) { Rectangle().strokeBorder(Color.ink, lineWidth: 3).frame(width: col, height: 216).offset(x: CGFloat(i) * col).allowsHitTesting(false).accessibilityHidden(true) }
@@ -123,7 +122,7 @@ struct MealsScreen: View {
                 VStack(spacing: 0) {
                     ForEach(Array(meals.enumerated()), id: \.element.id) { i, m in
                         if i > 0 { Divider().padding(.leading, Space.l) }
-                        MealRow(plan: p, meal: m, no: m.isWaiting ? FoodCheck.warning(check.meal(m)) : nil, change: { changing = m }, cook: { cook(p, m) }, failed: { problem = $0 }).contextMenu { menu(p, m) }
+                        MealRow(plan: p, meal: m, no: m.isWaiting ? FoodCheck.warning(check.meal(m)) : nil, change: { changing = m }, cook: { cook(p, m) }, failed: { problem = $0 }).holdMenu(when: p.state == .active) { menu(p, m) }
                     }
                 }
                 .background(Color.surface, in: .corner(.card))
@@ -373,7 +372,7 @@ struct RecipeScreen: View {
             VStack(alignment: .leading, spacing: Space.xl) {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack {
-                        Button { dismiss() } label: { Image(systemName: "chevron.left").font(.icon(19, .bold)).frame(width: 44, height: 44, alignment: .leading).contentShape(.rect) }.buttonStyle(.plain).accessibilityLabel("Back")
+                        BackButton()
                         Spacer()
                         if p.state == .active, let next = mine.first(where: { $0.isWaiting && $0.day >= .today }) { Button("Swap it") { changing = next }.buttonStyle(.plain).display(17, .bold).frame(minHeight: 44) }
                     }
@@ -434,7 +433,7 @@ struct RecipeScreen: View {
             }
             .padding(.top, Space.s).padding(.bottom, Space.xl)
         }
-        .onCanvas().toolbarVisibility(.hidden, for: .navigationBar)
+        .onCanvas().clearTop().toolbarVisibility(.hidden, for: .navigationBar)
         .fades(p.state == .active).safeAreaInset(edge: .bottom, spacing: 0) {
             if p.state == .active {
                 VStack(spacing: Space.s) {
@@ -514,7 +513,6 @@ struct MealSwap: View {
     @Environment(\.dismiss) private var dismiss
     let planID: String, mealID: String
     @State private var problem: String?
-    @State private var moving = false
     @State private var fancy = ""
 
     var body: some View {
@@ -568,7 +566,9 @@ struct MealSwap: View {
                 if let problem { Text(problem).font(.ui(.subheadline, .medium)) }
                 if m.state != .open {
                     Pair {
-                        Button("Move it") { moving = true }.buttonStyle(.quiet)
+                        SolidMenu {
+                            ForEach((0..<7).map(Day.today.adding).filter { $0 != m.day }, id: \.self) { d in Button(d.date.formatted(.dateTime.weekday(.wide))) { attempt { try app.store.moveMeal(m.id, to: d) } } }
+                        } label: { Text("Move it").display(18, .bold).lineLimit(1).minimumScaleFactor(0.35).padding(.horizontal, Space.m).frame(maxWidth: .infinity, minHeight: 60).background(Color.raised, in: .corner(.button)) }
                         Button("Leave it open") { attempt { try app.store.leaveOpen(m.id) } }.buttonStyle(.quiet)
                     }
                 }
@@ -576,9 +576,6 @@ struct MealSwap: View {
             .padding(Space.page)
         }
         .onCanvas()
-        .confirmationDialog("Move it to", isPresented: $moving, titleVisibility: .visible) {
-            ForEach((0..<7).map(Day.today.adding).filter { $0 != m.day }, id: \.self) { d in Button(d.date.formatted(.dateTime.weekday(.wide))) { attempt { try app.store.moveMeal(m.id, to: d) } } }
-        }
         .fades().safeAreaInset(edge: .bottom, spacing: 0) {
             HStack(spacing: 0) {
                 TextField("Or say what you fancy", text: $fancy).padding(.leading, Space.l).frame(minHeight: 52).onSubmit(say)

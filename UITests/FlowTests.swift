@@ -581,6 +581,31 @@ final class FlowTests: XCTestCase {
         see(button("piece-train"))
     }
 
+    /// Pulling the question away means keep going, just like its last button.
+    func testPullingTheEndQuestionDownKeepsTheWorkout() {
+        launch("session", ["-sets", "5"])
+        func ask() { see(button("all-exercises")).tap(); scroll(to: button("End workout")); button("End workout").tap(); see(button("Finish and log it")); sleep(1) }
+        ask(); snap("end-question")
+        let top = app.staticTexts["End this workout?"].firstMatch.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
+        top.press(forDuration: 0.05, thenDragTo: top.withOffset(.init(dx: 0, dy: 600)))
+        XCTAssertTrue(button("Finish and log it").goesAway(within: 5)); XCTAssertTrue(see(button("all-exercises")).isHittable)
+        ask(); button("Keep going").tap()
+        XCTAssertTrue(button("Finish and log it").goesAway(within: 5)); XCTAssertTrue(button("all-exercises").isHittable)
+        ask(); choose("Discard it"); see(button("piece-train"))
+    }
+
+    /// Our own menu: a tap anywhere else closes it and does nothing more.
+    func testATapBesideAMenuOnlyClosesIt() {
+        launch()
+        let walk = see(button("piece-walk")), before = walk.frame
+        walk.press(forDuration: 1); see(button("Miss it")); sleep(1)
+        XCTAssertEqual(walk.frame, before, "The piece that's held stays where it is")
+        XCTAssertFalse(button("Miss it").frame.intersects(before), "The menu covers the piece")
+        walk.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(button("Miss it").goesAway(within: 5)); wait(walk, value: "Open")
+        walk.tap(); wait(walk, value: "Kept")
+    }
+
     // MARK: Around the app
 
     func testTabsChatAndQuilt() {
@@ -785,14 +810,14 @@ final class FlowTests: XCTestCase {
         see(text("Save your spot")); see(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Apple'")).firstMatch); snap("sign-in")
         button("Sign in for testing").tap()
         see(text("What your coach sees")); see(text("made by Anthropic")); snap("consent")
-        XCTAssertFalse(app.navigationBars["Your coach"].exists, "Nothing starts before they agree")
+        XCTAssertFalse(text("Your coach").exists, "Nothing starts before they agree")
         scroll(to: button("Not now")); button("Not now").tap(); see(button("Sign in for testing")).tap()
         scroll(to: button("I agree")); button("I agree").tap()
         // The free trial can be started anyway.
         see(text("Start free")); see(text("You won't be charged")); see(text("Couldn't reach the App Store")); XCTAssertFalse(option("Monthly").exists); snap("start-free-no-plans")
-        XCTAssertFalse(app.navigationBars["Your coach"].exists, "They hear what's free before it starts")
+        XCTAssertFalse(text("Your coach").exists, "They hear what's free before it starts")
         scroll(to: button("Start my free trial")); button("Start my free trial").tap()
-        see(app.navigationBars["Your coach"], 20); snap("signed-in")
+        see(text("Your coach"), 20); snap("signed-in")
     }
 
     private func signUp(_ cloud: String) throws {
@@ -811,7 +836,7 @@ final class FlowTests: XCTestCase {
         option("Monthly").tap()
         see(button("Go monthly for $19.99")); see(text("charged to your Apple Account")); snap("start-monthly")
         button("Go monthly for $19.99").tap()
-        see(app.navigationBars["Your coach"], 30)
+        see(text("Your coach"), 30)
     }
 
     /// A phone that already had its trial isn't promised another one, and they can still look inside.
@@ -819,7 +844,7 @@ final class FlowTests: XCTestCase {
         try signUp("newout")
         see(text("already had its free trial")); see(button("Go monthly for $19.99")); XCTAssertFalse(option("Free trial").exists); snap("start-no-trial")
         scroll(to: button("Not now")); button("Not now").tap()
-        see(app.navigationBars["Your coach"], 20)
+        see(text("Your coach"), 20)
     }
 
     func testTheChatSaysWhenTheTrialIsNearlyUsedUp() {

@@ -7,6 +7,8 @@ struct SessionScreen: View {
     @State private var showList = false
     @State private var finished: Session?
     @State private var confirmEnd = false
+    /// What was asked for in the list. It waits until the list is gone.
+    @State private var afterList: (() -> Void)?
     /// The set they already did before opening this.
     @State private var late: String?
     /// The finished set whose numbers they're changing.
@@ -53,19 +55,17 @@ struct SessionScreen: View {
         .animation(.quick, value: s.timer?.kind).animation(.standard, value: s.current.map { $0.exercise.slot ?? $0.exercise.id })
         .animation(.standard, value: s.howFar).animation(.standard, value: late).animation(.standard, value: fixing)
         .sheet(item: $felt) { FeltSheet(setID: $0.setID, cloth: $0.cloth) }
-        .sheet(isPresented: $showList) { SessionList(end: { showList = false; confirmEnd = true }, felt: { showList = false; askFelt(s) }) }
-        .confirmationDialog("End this workout?", isPresented: $confirmEnd, titleVisibility: .visible) {
-            Button("Finish and log it") { finish() }
-            Button("Discard it", role: .destructive) { app.store.discardSession(); app.showSession = false }
-        } message: { Text(s.totalCount == 1 && s.doneCount == 1 ? "All done." : "\(s.doneCount) of \(s.totalCount) sets done.") }
+        .sheet(isPresented: $showList) { let next = afterList; afterList = nil; next?() } content: { SessionList(end: { afterList = { confirmEnd = true }; showList = false }, felt: { afterList = { askFelt(s) }; showList = false }) }
+        .question("End this workout?", isPresented: $confirmEnd, message: s.totalCount == 1 && s.doneCount == 1 ? "All done." : "\(s.doneCount) of \(s.totalCount) sets done.", stay: "Keep going",
+                  answers: [Answer("Finish and log it") { finish() }, Answer("Discard it", .erases) { app.store.discardSession(); app.showSession = false }])
     }
 
     private func minimise() { app.showSession = false }
 
     private func menu(_ s: Session) -> some View {
-        Menu {
+        SolidMenu {
             Button("All exercises", systemImage: "list.bullet") { showList = true }
-            Button("Undo last set", systemImage: "arrow.uturn.backward") { try? app.store.updateSession { $0.undo() }; Haptics.soft() }
+            if s.steps.contains(where: { $0.set.finishedAt != nil }) { Button("Undo last set", systemImage: "arrow.uturn.backward") { try? app.store.updateSession { $0.undo() }; Haptics.soft() } }
             Button("Say how it felt", systemImage: "text.bubble") { askFelt(s) }
             Button("Form check", systemImage: "video") { app.sheet = .formCheck(exercise: s.current?.exercise.name) }
             Button("End workout", systemImage: "flag.checkered") { confirmEnd = true }
@@ -720,7 +720,10 @@ private struct SessionList: View {
                 if let s = app.store.activeSession {
                     let cloths = s.cloths, now = s.current?.id
                     VStack(alignment: .leading, spacing: Space.xl) {
-                        HStack { Text(s.spoken); Spacer(); Text(timerInterval: s.startedAt...Date.distantFuture, countsDown: false).multilineTextAlignment(.trailing) }.font(.ui(.subheadline)).foregroundStyle(.inkSoft).monospacedDigit()
+                        VStack(alignment: .leading, spacing: Space.xs) {
+                            ScreenTitle(title: "Exercises", beside: true) { CloseButton() }
+                            HStack { Text(s.spoken); Spacer(); Text(timerInterval: s.startedAt...Date.distantFuture, countsDown: false).multilineTextAlignment(.trailing) }.font(.ui(.subheadline)).foregroundStyle(.inkSoft).monospacedDigit()
+                        }
                         ForEach(s.blocks) { b in
                             VStack(alignment: .leading, spacing: Space.l) {
                                 SectionTitle(b.title.label(), detail: b.alternate ? "Alternate sets" : nil)
@@ -744,9 +747,7 @@ private struct SessionList: View {
                     .padding(Space.page)
                 }
             }
-            .background(Color.canvas)
-            .navigationTitle("Exercises").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Close", systemImage: "xmark") { dismiss() } } }
+            .onCanvas().clearTop().toolbarVisibility(.hidden, for: .navigationBar)
         }
         .presentationDetents([.medium, .large]).presentationBackground(Color.canvas)
     }

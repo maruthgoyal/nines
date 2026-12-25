@@ -59,7 +59,7 @@ struct FoodDetails: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.xxl) {
                 VStack(alignment: .leading, spacing: 0) {
-                    Button { dismiss() } label: { Image(systemName: "chevron.left").font(.icon(19, .bold)).frame(width: 44, height: 44, alignment: .leading).contentShape(.rect) }.buttonStyle(.plain).accessibilityLabel("Back")
+                    BackButton()
                     Text("Food").display(32).accessibilityAddTraits(.isHeader)
                     if let s = n.summary.glance(.max) ?? (n.summary.isEmpty ? nil : n.summary) { Text(s).foregroundStyle(.inkSoft).padding(.top, Space.xs) }
                 }

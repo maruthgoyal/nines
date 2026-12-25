@@ -284,6 +284,21 @@ final class ToolTests: XCTestCase {
         XCTAssertEqual(store.due(on: sunday, today: saturday).first?.outcome, .pending)
     }
 
+    /// What they tapped is what's sewn in, not a tidier day.
+    func testThePracticeQuiltIsTheDayTheyMarked() {
+        let all = ["a", "b", "c", "d"].map { DayPiece(commitment: Commitment(id: $0, title: $0, kind: "other", phases: []), outcome: .kept(1)) }
+        var day = PracticeDay(all)
+        func now() -> [Occurrence.Outcome] { day.pieces.map(\.outcome) }
+        XCTAssertEqual(now(), Array(repeating: .pending, count: 4), "It starts open, whatever today looks like")
+        day.mark("b", .kept(1)); day.mark("c", .honestMiss)
+        day.cooked = day.open; day.missCooked(1)
+        XCTAssertEqual(now(), [.honestMiss, .kept(1), .honestMiss, .pending])
+        day.missCooked(2)
+        XCTAssertEqual(now(), [.honestMiss, .kept(1), .honestMiss, .honestMiss])
+        day.uncook(); day.missCooked(2)
+        XCTAssertEqual(now(), [.pending, .kept(1), .honestMiss, .pending], "Undone stays undone")
+    }
+
     func testThePracticeRunFitsAnyNumberOfPromises() {
         XCTAssertEqual(PracticeRun.steps(1), [.keep, .quilt, .start])
         XCTAssertEqual(PracticeRun.steps(2), [.keep, .cant, .quilt, .start])

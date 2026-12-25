@@ -26,13 +26,13 @@ struct SessionChat: View {
         NavigationStack {
             // A solid header, so messages end at it instead of showing through cut in half.
             VStack(spacing: 0) {
-                ZStack {
-                    Text("Coach").font(.ui(.headline)).accessibilityAddTraits(.isHeader)
-                    CloseButton().frame(maxWidth: .infinity, alignment: .trailing)
+                HStack {
+                    Text("Coach").display(28).accessibilityAddTraits(.isHeader)
+                    Spacer()
+                    CloseButton()
                 }
-                .padding(.horizontal, Space.l).padding(.top, Space.m).background(Color.canvas)
+                .padding(.horizontal, Space.page).padding(.top, Space.l).background(Color.canvas)
                 ChatView(compact: true).clipped()
-                    .overlay(alignment: .top) { LinearGradient(stops: [.init(color: .canvas, location: 0.1), .init(color: .canvas.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom).frame(height: 26).offset(y: -2).allowsHitTesting(false) }   // a pixel up, or a line shows where it meets the header
             }
             .background(Color.canvas).toolbarVisibility(.hidden, for: .navigationBar)
         }
@@ -106,6 +106,7 @@ struct ChatView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, Space.l).padding(.vertical, Space.m)
         }
+        .clearTop()
         .onAppear { first = start(all.count) }
         .scrollPosition($position)
         .defaultScrollAnchor(.bottom, for: .initialOffset)
@@ -614,7 +615,7 @@ struct Composer: View {
                 .scrollIndicators(.hidden)
             }
             HStack(alignment: .bottom, spacing: 0) {
-                Menu {
+                SolidMenu {
                     Button("Photos", systemImage: "photo.on.rectangle") { pickingPhotos = true }
                     if UIImagePickerController.isSourceTypeAvailable(.camera) { Button("Camera", systemImage: "camera") { camera = true } }
                     Button("PDF or file", systemImage: "doc") { pickingFile = true }
