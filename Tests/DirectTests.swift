@@ -19,7 +19,8 @@ final class DirectTests: XCTestCase {
             let (status, body) = Self.lock.withLock { Self.said.append(s); return Self.answer(s) }
             client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
             client?.urlProtocol(self, didLoad: Data(body.utf8))
-            if body.hasSuffix("CUT") { client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost)) } else { client?.urlProtocolDidFinishLoading(self) }
+            // What arrived before the line went dead has to be read first, or the error overtakes it.
+            if body.hasSuffix("CUT") { Thread.sleep(forTimeInterval: 0.3); client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost)) } else { client?.urlProtocolDidFinishLoading(self) }
         }
     }
 
@@ -138,10 +139,16 @@ final class DirectTests: XCTestCase {
 
     func testAPhoneThatCantProveItself() async throws {
         let (c, _, _) = client { $0.path == "/v1/oauth/app-attest/register" ? (403, "{}") : nil }
+        #if TRYOUT
+        _ = try await c.send(Self.request) { _ in }
+        XCTAssertEqual(Wire.said.filter { $0.path == "/v1/messages" }.map(\.pass), ["Bearer nines_x"])
+        #else
         do { _ = try await c.send(Self.request) { _ in }; XCTFail() } catch let e as ClaudeError { XCTAssertEqual(e.localizedDescription, "Your coach is out for a moment. We're on it."); XCTAssertNil(e.fix) }
+        XCTAssertFalse(Wire.paths().contains("/v1/messages"))
+        #endif
         let told = try await done(1)
         XCTAssertEqual(told[0]["trouble"]?.string, "our_account"); XCTAssertEqual(told[0]["why"]?.string, "register 403")
-        XCTAssertFalse(Wire.paths().contains("/v1/messages")); XCTAssertEqual(Wire.paths().count { $0.hasSuffix("register") }, 1, "Apple and Anthropic count these, so it waits before the next")
+        XCTAssertEqual(Wire.paths().count { $0.hasSuffix("register") }, 1, "Apple and Anthropic count these, so it waits before the next")
     }
 
     func testThePassIsKeptAndRenewedWithTheSameKey() async throws {
