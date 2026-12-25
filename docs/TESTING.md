@@ -31,6 +31,7 @@ All food, body scans, photos, videos, Health readings and calendar events used i
 | Food | From a photo, from words, same again, remove | Live, tap-through |
 | PDFs and web | A made-up body scan report, web search | Live |
 | Form check | A made-up video; marks only joints it found | Seen, live, logic |
+| Gear | Bands, chairs, walls, rails, canes and loose pieces: they survive the coach's format, hold the body up, turn, and nothing goes through them. A band never jumps or changes its pieces, and gets longer with the effort | Logic, seen |
 | 3D figure | Turn, zoom, scrub, slow motion; no figure for an exercise without its own | Seen, logic |
 | Apple Health | Refused, partly allowed, allowed; reads; saves a meal and a workout | Seen, live |
 | Calendar, check-ins | Reads times correctly; check-in notification on time; cancel; alerts come back after trying the demo | Live, seen |

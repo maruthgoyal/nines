@@ -57,6 +57,7 @@ enum DebugPort {
         }
         switch c["health"]?.string {
         case "seed": do { try await app.health.seedSamples(); result = "seeded" } catch { result = .string(error.localizedDescription) }
+        case "run": do { try await app.health.seedRun(); result = "seeded" } catch { result = .string(error.localizedDescription) }
         case "connect": result = .string(await app.connectHealth() ?? "connected")
         case "save":
             do {

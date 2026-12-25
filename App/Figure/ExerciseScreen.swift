@@ -119,7 +119,7 @@ struct ExerciseScreen: View {
             }
             .scrollBounceBehavior(.basedOnSize).ignoresSafeArea(edges: .top)
             .onCanvas()
-            .safeAreaInset(edge: .bottom) { Button("Got it") { dismiss() }.buttonStyle(.cloth(cloth)).padding(.horizontal, Space.page).padding(.vertical, Space.s).background(Color.canvas) }
+            .safeAreaInset(edge: .bottom) { Button("Got it") { dismiss() }.buttonStyle(.cloth(cloth)).padding(.horizontal, Space.page).padding(.vertical, Space.s).pinned() }
             .onAppear { if let exercise { app.drills.want(exercise, now: true) } else { app.drills.want(.init(name: name), now: true) } }
         }
 

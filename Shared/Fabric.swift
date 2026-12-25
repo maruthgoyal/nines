@@ -219,10 +219,19 @@ extension GraphicsContext {
 struct SmallCabin: View {
     let cabin: LogCabin
     var seam: CGFloat = 1.4
+    /// The cloth around it. A finished piece of the same one needs stitches, or it looks like a hole.
+    var on: Cloth?
 
     var body: some View {
         Canvas { g, size in
-            for p in cabin.pieces { g.sew(.init(p.frame, in: size), p.patch.cloth, Sewn(p.patch.state), seam: seam) }
+            for p in cabin.pieces {
+                let outline = PieceOutline(p.frame, in: size)
+                g.sew(outline, p.patch.cloth, Sewn(p.patch.state), seam: seam)
+                guard p.patch.state == .done, p.patch.cloth == on else { continue }
+                let b = outline.inset(seam / 2).bounds, thin = min(b.width, b.height) < 10
+                let line = !thin ? outline.inset(seam / 2 + 3.5).path : Path { $0.move(to: b.width < b.height ? CGPoint(x: b.midX, y: b.minY + 2) : CGPoint(x: b.minX + 2, y: b.midY)); $0.addLine(to: b.width < b.height ? CGPoint(x: b.midX, y: b.maxY - 2) : CGPoint(x: b.maxX - 2, y: b.midY)) }
+                g.stroke(line, with: .color(p.patch.cloth.stitch), style: .init(lineWidth: 1.2, lineCap: .round, dash: [3.5, 3]))
+            }
         }
         .accessibilityHidden(true)
     }

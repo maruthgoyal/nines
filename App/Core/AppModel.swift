@@ -153,7 +153,7 @@ final class AppModel {
             open: { [weak self] in self?.open($0) },
             readHealth: { [weak self] m, d in
                 guard self?.store.prefs.healthConnected == true else { throw StoreError("Apple Health isn't connected. Offer the connect_health card.") }
-                return try await health.read(m, days: d)
+                return try await health.read(m, days: d, home: self?.store.profile.distance ?? .km)
             },
             readCalendar: { try calendar.busy(days: $0) },
             animate: { [weak self] name, complaint in
@@ -175,14 +175,14 @@ final class AppModel {
         store.onSessionFinished = { [weak self] s in
             guard let self else { return }
             if !store.isDemo, store.prefs.saveWorkoutsToHealth, store.prefs.healthConnected { Task { try? await health.save(s) } }
-            coach.notify("They just finished \(s.title): \(s.doneCount) of \(s.totalCount) sets done, \(s.missedCount) missed\(s.note.map { ". Their note: \($0)" } ?? ""). Look at how it went, adjust next time if needed, then one short text.")
+            coach.notify("They just finished \(s.title): \(s.doneCount) of \(s.totalCount) sets done, \(s.missedCount) missed\(s.note.map { ". Their note: \($0)" } ?? "")\(s.saidFelt.isEmpty ? "" : ". How it felt: \(s.saidFelt.joined(separator: "; "))"). Look at how it went, adjust next time if needed, then one short text.")
         }
         store.onFood = { [weak self] f in
             guard let self, !store.isDemo, store.prefs.healthConnected else { return }
             Task { try? await health.save(f) }
         }
         // A new promise that checks itself may already be met today.
-        store.onPlan = { [weak self] in Task { await self?.syncHealth() } }
+        store.onPlan = { [weak self] in Task { await self?.syncHealth(); await self?.offerSport() } }
         store.onCheckIns = { [weak self] c in self?.reminders.sync(c) }
         reminders.onOpen = { [weak self] in self?.tab = .coach }
         reminders.prefs = { [weak self] in self?.store.prefs ?? Prefs() }
@@ -210,9 +210,10 @@ final class AppModel {
         }
         coach.onText = { [weak self] in self?.chime() }
 
-        SessionActions.mark = { [weak self] id, done in self?.mark(id, done ? .done : .missed); await self?.activity.settle() }
-        SessionActions.skipRest = { [weak self] in try? self?.store.updateSession { $0.timer = nil }; await self?.activity.settle() }
-        SessionActions.startHold = { [weak self] id in try? self?.store.updateSession { if $0.current?.id == id { $0.startHold(leadIn: 3) } }; await self?.activity.settle() }
+        SessionActions.mark = { [weak self] id, done in self?.mark(id, done ? .done : .missed); await self?.settleLockScreen() }
+        SessionActions.skipRest = { [weak self] in try? self?.store.updateSession { $0.timer = nil }; await self?.settleLockScreen() }
+        SessionActions.startHold = { [weak self] id in try? self?.store.updateSession { if $0.current?.id == id { $0.startTimer() } }; await self?.settleLockScreen() }
+        SessionActions.pause = { [weak self] in try? self?.store.updateSession { if $0.timer?.isPaused == true { $0.resumeTimer() } else { $0.pauseTimer() } }; await self?.settleLockScreen() }
         handsFree.app = self
         handsFree.onMic = { [weak self] in if let s = self?.store.activeSession { self?.syncActivity(s) } }
         syncActivity(store.activeSession)
@@ -231,10 +232,16 @@ final class AppModel {
         prepActivity.sync(s, in: store.mealPlan)
         reminders.syncPrep(s)
     }
+    /// The card and the alerts are up to date, so the app can go back to sleep.
+    private func settleLockScreen() async {
+        await activity.settle()
+        await prepActivity.settle()
+        await reminders.settle()
+    }
     /// From the Lock Screen.
     private func prep(_ change: (inout PrepSession) -> Void) async {
         if let s = store.activePrep { try? store.changePrep(s.id, change) }
-        await prepActivity.settle()
+        await settleLockScreen()
     }
 
     private func syncActivity(_ s: Session?) { activity.sync(s, profile: store.profile, micOn: handsFree.micOn) }
@@ -281,13 +288,28 @@ final class AppModel {
         guard store.activeSession?.step(setID)?.set.status == .pending else { return }
         _ = try? store.updateSession { s in
             // Done in the middle of a hold keeps the time actually held.
-            if status == .done, let t = s.timer, t.kind == .hold, t.setID == setID { s.stopHold() } else { s.mark(setID, status) }
+            if status == .done, let t = s.timer, t.kind != .rest, t.setID == setID { if t.kind == .hold { s.stopHold() } else { s.stopCount() } } else { s.mark(setID, status) }
         }
         status == .done ? Haptics.success() : Haptics.soft()
     }
 
+    /// What their watch has for this workout: the same sport, at the same time, or earlier today when they're logging it late.
+    func recorded(_ sport: String, for s: Session, late: Bool) async -> Effort? {
+        guard store.prefs.healthConnected, !store.isDemo, let all = try? await health.efforts(days: 2) else { return nil }
+        let mine = Effort.once(all.filter { !$0.ours }.flatMap { [$0] + ($0.parts ?? []) }).filter { Sport.same($0.sport, sport) && $0.day == s.day }
+        return late ? mine.last : mine.last { $0.overlaps(s.startedAt, .now) }
+    }
+
+    /// Keeps how something felt. Pain goes to the coach straight away, the rest with the finished workout.
+    func feel(_ f: Felt, set setID: String? = nil, _ more: (inout Session) -> Void = { _ in }) {
+        _ = try? store.updateSession { $0.feel(f, set: setID); more(&$0) }
+        guard f.what.caseInsensitiveCompare("pain") == .orderedSame, f.score ?? 1 > 0, let s = store.activeSession else { return }
+        let step = setID.flatMap(s.step)
+        coach.notify("In the middle of \(s.title)\(step.map { ", after set \($0.number) of \($0.exercise.name)" } ?? ""), they said: \(f.line). If something should change, change it now and say so in one short text. If not, a few kind words at most.")
+    }
+
     func tick() {
-        guard let t = store.activeSession?.timer, t.pausedRemaining == nil, t.endsAt <= .now else { return }
+        guard let t = store.activeSession?.timer, t.kind != .count, t.pausedRemaining == nil, t.endsAt <= .now else { return }
         let late = Date.now.timeIntervalSince(t.endsAt) > 2
         if (try? store.updateSession({ $0.settle() })) ?? nil != nil, !late {
             Haptics.success()
@@ -406,7 +428,8 @@ final class AppModel {
                 store.updatePrefs { $0.healthConnected = false }
                 return "Health isn't sharing anything yet. In the Health app, tap your picture, then Apps, and turn on what your coach can see."
             }
-            store.updatePrefs { $0.healthConnected = true }
+            // That asked for everything there is.
+            store.updatePrefs { $0.healthConnected = true; $0.askedForSport = true }
             await syncHealth()
             return nil
         } catch { return error.localizedDescription }
@@ -425,12 +448,20 @@ final class AppModel {
         return ok
     }
 
+    /// Whoever connected Health before it could share distance and heart rate gets one card about it, once there's a sport in the plan.
+    private func offerSport() async {
+        guard store.prefs.healthConnected, store.prefs.askedForSport == nil, !store.isDemo, store.hasSport, await health.hasMoreToAsk(), store.prefs.askedForSport == nil else { return }
+        store.updatePrefs { $0.askedForSport = false }
+        store.appendChat(ChatMessage(role: .coach, text: "Want me to see how far and how hard your training was? Health can share that too.", link: .connect("sport")))
+    }
+
     func syncHealth() async {
         guard store.prefs.healthConnected, !store.isDemo else { return }
         for name in Set(store.commitments.compactMap { $0.check?.source == "health" ? $0.check?.metric : nil }) {
             guard let m = HealthMetric(rawValue: name), let v = try? await health.daily(m, days: 7), !v.isEmpty else { continue }
             store.runHealthCheck(metric: name, values: v)
         }
+        if let all = try? await health.efforts(days: 7) { store.keep(all) }
         if let v = try? await health.daily(.body_weight_kg, days: 90) {
             let lb = store.profile.weightUnit == "lb"
             for (day, kg) in v {
@@ -486,6 +517,7 @@ final class AppModel {
         deliver(quietly: true)
         // The demo coach shares this app's alerts, and iOS can drop them. Book them again.
         reminders.sync(store.checkIns)
+        if background { await reminders.settle() }
         await sync()
         guard !store.isDemo, store.profile.onboarded, store.prefs.proactive, store.activeSession == nil, !coach.isWorking, !cloud.isExpired, cloud.me?.isOut == false else { return }
         let last = store.prefs.lastHeartbeat ?? .distantPast
@@ -495,7 +527,7 @@ final class AppModel {
         coach.notify("A new day. Look at yesterday, today's promises and recent recovery if it's connected. Adjust the plan if something should change. If any promise is slipping, make it easier to keep. Only text if it's worth it.")
         if background {
             await coach.settle()
-            if let m = store.chat.dropFirst(before).last(where: { $0.role == .coach && !$0.text.isEmpty }) { reminders.post(m.text) }
+            if let m = store.chat.dropFirst(before).last(where: { $0.role == .coach && !$0.text.isEmpty }) { reminders.post(m.text); await reminders.settle() }
         }
     }
 

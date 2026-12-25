@@ -19,13 +19,16 @@ struct Framing {
             low = simd_min(low, head); high = simd_max(high, head)
             for h in [k.pose.handL.at, k.pose.handR.at] { low = simd_min(low, h - 0.12); high = simd_max(high, h + 0.12) }
         }
-        low.y = 0
+        for c in m.props.flatMap(\.corners) { low = simd_min(low, c - 0.03); high = simd_max(high, c + 0.03) }
+        if water == nil { low.y = 0 }
         // Plates are bigger than the hands that hold them.
         let all = bulk()
         for (at, r) in all { high.y = max(high.y, at.y + r) }
         round = all
     }
     private var round: [(V3, Float)] = []
+    /// How high the water is, when there is any.
+    var water: Float? { movement.props.lazy.compactMap { if case .water(let y) = $0 { y } else { nil } }.first }
 
     /// From the side the figure faces right. Moves that spread sideways are seen from in front.
     private var angle: Float {
@@ -76,7 +79,7 @@ struct Framing {
 
     /// Round things that cover the body and any plates, all through the movement.
     func bulk() -> [(V3, Float)] {
-        var out: [(V3, Float)] = []
+        var out: [(V3, Float)] = movement.props.flatMap(\.corners).map { ($0, 0.03) }
         for i in 0..<30 {
             let p = movement.pose(at: Double(movement.duration) * Double(i) / 30), s = p.solve()
             func limb(_ a: V3, _ b: V3, _ r: Float) { for f: Float in [0, 0.33, 0.67, 1] { out.append((simd_mix(a, b, V3(repeating: f)), r)) } }
@@ -88,6 +91,7 @@ struct Framing {
                 limb(arm, elbow, 0.07); limb(elbow, hand, 0.06); limb(hip, knee, 0.1); limb(knee, foot.origin, 0.07); limb(foot.origin, foot.point(V3(0, -0.05, 0.18)), 0.05)
             }
             for prop in movement.props {
+                func on(_ at: Spot, _ r: Float) { if at.part != nil { out.append((at.point(p, s), r)) } }
                 let hands = (p.handL.at + p.handR.at) / 2
                 switch prop {
                 case .barbell(plates: true), .barbellOnBack: for x: Float in [-0.63, 0.63] { out.append((hands + V3(x, 0, 0), 0.215)) }
@@ -96,6 +100,9 @@ struct Framing {
                 case .dumbbells, .dumbbell: out.append((p.handL.at, 0.15)); out.append((p.handR.at, 0.15))
                 case .kettlebell, .goblet, .ball: out.append((hands - V3(0, 0.08, 0), 0.17))
                 case .landmine: out.append((hands, 0.12))
+                case .rod(let from, let to, let r): on(from, r); on(to, r)
+                case .disc(let at, _, let r), .ring(let at, _, let r), .sphere(let at, let r): on(at, r)
+                case .block(let at, let size, _): on(at, simd_length(size) / 2)
                 default: break
                 }
             }

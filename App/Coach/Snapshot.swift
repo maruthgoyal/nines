@@ -7,7 +7,7 @@ struct Snapshot {
     var today: Day = .today
     var now = Date.now
 
-    static let sections = ["profile", "plan", "today", "live_workout", "reliability", "promise_log", "workout_history", "food", "meals", "measurements", "check_ins", "plan_versions", "settings"]
+    static let sections = ["profile", "plan", "today", "calendar", "live_workout", "reliability", "promise_log", "workout_history", "food", "meals", "measurements", "check_ins", "plan_versions", "settings"]
 
     static func session(_ s: Session) -> JSON {
         .obj(["id": .string(s.id), "workout_id": s.workoutID.map(JSON.string), "title": .string(s.title), "day": .string(s.day.key),
@@ -15,8 +15,72 @@ struct Snapshot {
               "minutes_in": .num(((s.endedAt ?? .now).timeIntervalSince(s.startedAt) / 60).rounded()),
               "sets_done": .num(s.doneCount), "sets_missed": .num(s.missedCount), "sets_total": .num(s.totalCount),
               "current_set_id": s.isActive ? s.current.map { .string($0.id) } : nil,
-              "timer": s.timer.map { ["kind": .string($0.kind.rawValue), "seconds_left": .num($0.remaining(at: .now).rounded())] },
-              "note": s.note.map(JSON.string), "blocks": .encoding(s.blocks)])
+              "timer": s.timer.map { $0.kind == .count ? ["kind": "count_up", "seconds_so_far": .num($0.elapsed(at: .now).rounded())] : ["kind": .string($0.kind.rawValue), "seconds_left": .num($0.remaining(at: .now).rounded())] },
+              "note": s.note.map(JSON.string), "felt": s.felt.map(JSON.encoding), "blocks": .encoding(s.blocks.map(slim))])
+    }
+
+    /// Options by name only: the live workout goes along with every message.
+    private struct Slim: Encodable {
+        struct Option: Encodable { var id: String, label: String, when: String?, name: String }
+        var exercise: Exercise, options: [Option]?
+        enum CodingKeys: String, CodingKey { case options }
+        func encode(to e: Encoder) throws {
+            try exercise.encode(to: e)
+            var c = e.container(keyedBy: CodingKeys.self)
+            try c.encodeIfPresent(options, forKey: .options)
+        }
+    }
+    private struct SlimBlock: Encodable { var id: String, title: String, role: String, alternate: Bool, note: String?, exercises: [Slim] }
+    private static func slim(_ b: Block) -> SlimBlock {
+        SlimBlock(id: b.id, title: b.title, role: b.role, alternate: b.alternate, note: b.note, exercises: b.exercises.map { e in
+            var plain = e
+            plain.options = nil
+            return Slim(exercise: plain, options: e.options.map { $0.map { .init(id: $0.id, label: $0.label, when: $0.when, name: $0.exercise.name) } })
+        })
+    }
+
+    /// The next date, the stretch they're in, and the week ahead.
+    private func ahead(_ plan: Plan) -> [String] {
+        var out: [String] = []
+        if let r = plan.road {
+            let event = r.nextEvent(from: today).map { e in "\(e.title) [\(e.id)] on \(e.day.key), " + (e.day == today ? "today" : "in \(today.days(until: e.day)) days") }
+            let stretch = r.stretch(on: today).map { "\($0.title) [\($0.id)], week \($0.week(on: today)) of \($0.weeks), until \($0.to.key)" }
+            if event != nil || stretch != nil { out.append("Road: " + [stretch, event].compactMap { $0 }.joined(separator: ". Next: ")) }
+        }
+        let planned = plan.commitments.filter { $0.plannedFrom != nil && $0.isCurrent(today) }
+        guard !planned.isEmpty else { return out }
+        let sessions = (plan.sessions ?? []).filter { s in s.day >= today && planned.contains { $0.id == s.promiseID && $0.isActive(on: s.day) } }
+        let week = sessions.filter { $0.day < today.adding(7) }
+        out.append("Planned in the next 7 days: " + (week.isEmpty ? "nothing" : week.map { s in "\(s.day.key) \(s.title)\(s.outline.map { ", \($0)" } ?? "") [\(s.id)]" }.joined(separator: "; ")))
+        for c in planned {
+            let last = sessions.last { $0.promiseID == c.id }?.day
+            if last.map({ today.days(until: $0) < 14 }) ?? true { out.append("\(c.title) [\(c.id)] is planned " + (last.map { "only until \($0.key)." } ?? "for no day from here on.")) }
+        }
+        return out
+    }
+
+    /// The road with what's planned and what came of it, `days` both ways.
+    private func calendar(days: Int) -> JSON {
+        guard let plan = store.plan else { return .null }
+        let range = today.adding(-days)...today.adding(days), engine = store.engine(today: today)
+        let sessions = (plan.sessions ?? []).filter { range.contains($0.day) }.map { s -> JSON in
+            let c = store.commitment(s.promiseID), e = store.entry(s.promiseID, on: s.day)
+            var j = JSON.encoding(s)
+            let outcome = c.flatMap { engine.occurrences(of: $0, in: s.day...s.day).first?.outcome }
+            j["outcome"] = .string(outcome.map(Self.word) ?? "skipped by a pause")
+            if let v = e?.meters { j["done_meters"] = .num(v) }
+            if let v = e?.seconds { j["done_seconds"] = .num(v) }
+            if let v = e?.note { j["logged"] = .string(v) }
+            return j
+        }
+        let all = RoadWeeks(store, today: today)
+        func amount(_ v: Double) -> JSON { .num(all.measure == .time ? (v / 60).rounded() : (v * 10).rounded() / 10) }
+        let weeks = all.weeks.filter { $0.end >= range.lowerBound && $0.start <= range.upperBound }.map { w -> JSON in
+            .obj(["from": .string(w.start.key), "stretch": w.stretch.map { .string($0.title) }, "week_of_stretch": w.number.map { .num($0) }, "training": .array(w.parts.map { p in
+                .obj(["promise": .string(p.title), "planned": amount(p.planned), "done": amount(p.done), "missed": amount(p.missed), "never_logged": amount(p.unlogged), "still_open": amount(p.open), "about": p.isAbout ? true : nil])
+            })])
+        }
+        return .obj(["road": plan.road.map(JSON.encoding), "sessions": .array(sessions), "weeks": weeks.isEmpty ? nil : .array(weeks), "weeks_are_in": weeks.isEmpty ? nil : .string(all.measure == .time ? "minutes" : "sessions")])
     }
 
     static func reliability(_ r: Reliability, target: Double? = nil) -> JSON {
@@ -25,7 +89,7 @@ struct Snapshot {
               "misses_left_at_target": target.map { .num(r.budgetLeft(target: $0)) }])
     }
 
-    private static func word(_ o: Occurrence.Outcome) -> String {
+    static func word(_ o: Occurrence.Outcome) -> String {
         switch o {
         case .kept(let f): f >= 1 ? "kept" : "partly kept"
         case .honestMiss: "missed"
@@ -39,11 +103,12 @@ struct Snapshot {
     var brief: String {
         var lines = ["Now: \(now.formatted(.dateTime.weekday(.wide).day().month(.wide).year().hour().minute())) (app day \(today.key))"]
         let p = store.profile
-        lines.append("Person: \(p.name.isEmpty ? "name unknown" : p.name), uses \(p.weightUnit). Onboarded: \(p.onboarded ? "yes" : "no").")
+        lines.append("Person: \(p.name.isEmpty ? "name unknown" : p.name), uses \(p.weightUnit) and \(p.distance.rawValue). Onboarded: \(p.onboarded ? "yes" : "no").")
         if !p.goals.isEmpty { lines.append("Goals: " + p.goals.map { $0.title + ($0.why.map { " (why: \($0))" } ?? "") + ($0.by.map { " by \($0.key)" } ?? "") }.joined(separator: "; ")) }
         if !p.facts.isEmpty { lines.append("Memory: " + p.facts.map { "[\($0.id)] \($0.text)" }.joined(separator: " | ")) }
         if let plan = store.plan {
             lines.append("Plan: \(plan.title). Workouts: " + (plan.workouts.isEmpty ? "none" : plan.workouts.map { "\($0.title) [\($0.id)]" }.joined(separator: ", ")))
+            lines += ahead(plan)
             let due = store.due(on: today, today: today)
             lines.append("Due today: " + (due.isEmpty ? "nothing" : due.map { "\($0.commitment.title) [\($0.commitment.id)] \(Self.word($0.outcome))" }.joined(separator: "; ")))
             let r = store.engine(today: today).reliability()
@@ -77,7 +142,9 @@ struct Snapshot {
             let v: JSON
             switch name {
             case "profile": v = .encoding(store.profile)
-            case "plan": v = store.plan.map(JSON.encoding) ?? .null
+            // Months of sessions are in the calendar, a few weeks at a time.
+            case "plan": v = store.plan.map { p in var p = p; p.sessions = nil; return JSON.encoding(p) } ?? .null
+            case "calendar": v = calendar(days: days)
             case "today":
                 v = .obj(["promises": .array(store.due(on: today, today: today).map { d in
                     .obj(["id": .string(d.commitment.id), "title": .string(d.commitment.title), "outcome": .string(Self.word(d.outcome)), "note": store.entry(d.commitment.id, on: today)?.note.map(JSON.string)])

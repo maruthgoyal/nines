@@ -39,7 +39,7 @@ private struct TargetRow: View {
         layout {
             Text(target.label.label(Limit.name))
             if !type.isAccessibilitySize { Spacer(minLength: 0) }
-            Text(target.amount).display(17, .bold).monospacedDigit().fixedSize(horizontal: !type.isAccessibilitySize, vertical: true)
+            Text(target.amount.tied).display(17, .bold).monospacedDigit().fixedSize(horizontal: !type.isAccessibilitySize, vertical: true)
         }
         .padding(.vertical, Space.xs).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).accessibilityElement(children: .combine)
     }
@@ -76,12 +76,12 @@ struct FoodDetails: View {
                 // The real ones are in Meals once there's a plan.
                 if app.store.mealPlan == nil, !n.meals.isEmpty {
                     section("Meals that fit") { rows(n.meals) { i, m in
-                        let title = m.title.label(), d = m.detail ?? ""
+                        let title = m.title.label(), whole = title == m.title.asTitle, d = m.detail ?? ""
                         // Short ones say it all. Longer ones fold, like the notes above, with nothing left out.
-                        if d.count <= Limit.line, title == m.title {
+                        if d.count <= Limit.line, whole {
                             VStack(alignment: .leading, spacing: Space.hair) { Text(title); if !d.isEmpty { Text(d).font(.ui(.subheadline)).foregroundStyle(.inkSoft) } }
                                 .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).padding(.horizontal, Space.l).padding(.vertical, Space.s)
-                        } else { fold("meal-\(i)", title, title == m.title ? d : "\(m.title)\n\(d)") }
+                        } else { fold("meal-\(i)", title, whole ? d : "\(m.title)\n\(d)") }
                     } }
                 }
                 Button("Change it") { app.ask("change my food plan: ") }.buttonStyle(.quiet).accessibilityIdentifier("change-food")

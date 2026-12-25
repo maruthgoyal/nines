@@ -11,6 +11,8 @@ struct FigureLook: Equatable {
     /// Benches, steps and mats: the stage cloth, darker.
     var pad: SIMD3<Float>
     var floor: SIMD3<Float>
+    /// Resistance bands: pale, so they show on the stage and against the body.
+    var band: SIMD3<Float>
     var roughness: Float = 0.7
     /// Light strengths in lumens: main, behind, side, all round.
     var key: Float = 900, rim: Float = 700, fill: Float = 260, ambient: Float = 420
@@ -19,5 +21,6 @@ struct FigureLook: Equatable {
     init(stage: SIMD3<Float>) {
         pad = stage * 0.55
         floor = stage * 0.78
+        band = stage * 0.35 + 0.6
     }
 }

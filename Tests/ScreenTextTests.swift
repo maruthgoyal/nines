@@ -29,7 +29,7 @@ final class ScreenTextTests: XCTestCase {
         let new = Guideline(Guideline.saved(heading: "Protein at\nevery meal", text: "About a palm."))
         XCTAssertEqual(new.heading, "Protein at every meal"); XCTAssertEqual(new.text, "About a palm.")
         let old = Guideline("Protein first. Then the rest of the plate, whatever it is, as long as it's food you like.")
-        XCTAssertEqual(old.heading, "Protein first."); XCTAssertEqual(old.text, "Then the rest of the plate, whatever it is, as long as it's food you like.")
+        XCTAssertEqual(old.heading, "Protein first"); XCTAssertEqual(old.text, "Then the rest of the plate, whatever it is, as long as it's food you like.")
         // No heading in it: the screen numbers it, and nothing of it is lost.
         let long = Guideline(LongText.words(2000)); XCTAssertNil(long.heading); XCTAssertEqual(long.text, LongText.words(2000).trimmingCharacters(in: .whitespaces))
     }
@@ -48,7 +48,7 @@ final class ScreenTextTests: XCTestCase {
         let r = await call("set_nutrition", ["nutrition": ["summary": words(300), "targets": [["key": "protein_g", "label": words(60), "unit": "g", "min": 130]],
             "guidelines": [["heading": words(80), "text": words(500)], ["heading": "A"], ["heading": "B"], ["heading": "C"]], "meals": [["title": "Bowl", "detail": words(200)]]]])
         XCTAssertTrue(r.isError)
-        for part in ["summary is 300", "room for 90", "targets[0].label", "guidelines[0].heading", "guidelines[0].text", "guidelines has 4 items", "meals[0].detail"] { XCTAssertTrue(r.said.contains(part), "\(part) in \(r.said)") }
+        for part in ["summary is 300", "room for \(Limit.summary)", "targets[0].label", "guidelines[0].heading", "guidelines[0].text", "guidelines has 4 items", "meals[0].detail"] { XCTAssertTrue(r.said.contains(part), "\(part) in \(r.said)") }
         XCTAssertEqual(store.plan, before)
     }
 
@@ -107,7 +107,33 @@ final class ScreenTextTests: XCTestCase {
 
     func testTheCoachIsToldTheLimits() {
         let t = box.tools.first { $0.name == "set_nutrition" }!.schema["properties"]?["nutrition"]
-        XCTAssertEqual(t?["properties"]?["summary"]?["maxLength"]?.int, 90); XCTAssertEqual(t?["properties"]?["guidelines"]?["maxItems"]?.int, 3)
+        XCTAssertEqual(t?["properties"]?["summary"]?["maxLength"]?.int, Limit.summary); XCTAssertEqual(t?["properties"]?["guidelines"]?["maxItems"]?.int, 3)
         XCTAssertTrue(Prompt.system.contains("Text on screens is a label"))
+    }
+
+    /// The instructions name tools and what they return. One that was renamed would send the coach looking for nothing.
+    func testTheInstructionsOnlyNameWhatThereIs() {
+        let there = Set(box.tools.map(\.name)).union(["app_snapshot", "app_event", "web_search", "connect_health"])
+        let named = Set(Prompt.system.matches(of: /[a-z]+(?:_[a-z]+)+/).map { String($0.output) })
+        XCTAssertEqual(named.subtracting(there), []); XCTAssertTrue(named.isSuperset(of: ["set_road", "plan_sessions", "read_data", "read_health"]))
+        XCTAssertTrue(Snapshot.sections.contains("calendar"))
+        let schedule = JSON.string(box.tools.first { $0.name == "save_promise" }!.schema.text); XCTAssertTrue(schedule.string?.contains("planned") == true)
+        XCTAssertFalse(Prompt.system.contains("gym banter"))
+    }
+
+    func testTitlesHaveNoFullStopAndNumbersKeepTheirUnit() {
+        XCTAssertEqual("Protein first.".label(), "Protein first"); XCTAssertEqual(Guideline("Protein first.\nThen the rest.").heading, "Protein first")
+        XCTAssertEqual(Guideline("Protein first. Then the rest of it, whatever that may be.").heading, "Protein first")
+        XCTAssertEqual("Wait...".label(), "Wait..."); XCTAssertEqual("Ready?".label(), "Ready?")
+        XCTAssertEqual("About 51 g protein".tied, "About 51\u{A0}g protein"); XCTAssertEqual("2 h 46, 28.9 km".tied, "2\u{A0}h\u{A0}46, 28.9\u{A0}km")
+        XCTAssertEqual("½ cup oats, 2 gala apples, Set 3 of 6".tied, "½\u{A0}cup oats, 2 gala apples, Set 3 of 6")
+    }
+    func testAnOutlineStaysALine() {
+        var p = PlannedSession(promiseID: "a", day: .today, title: "Long run"); p.meters = 22_000; p.distanceUnit = .km; p.target = "zone 2"
+        XCTAssertEqual(p.outline, "22 km, zone 2"); p.target = LongText.words(2000); XCTAssertEqual(p.outline, "22 km")
+    }
+    @MainActor func testOnlyARealDistanceCounts() {
+        for s in ["", " ", ".", "abc", "-3", "0", "nan", "inf"] { XCTAssertEqual(HowFarView.number(s), 0, s) }
+        XCTAssertEqual(HowFarView.number("24.5"), 24.5); XCTAssertEqual(HowFarView.number("24,5"), 24.5)
     }
 }

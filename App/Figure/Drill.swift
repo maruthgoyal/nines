@@ -35,8 +35,10 @@ struct Drill: Codable, Equatable {
             case seconds, through, airborne, hips, lean, side, turn, spine, twist, neck, hands, leftHand = "left_hand", rightHand = "right_hand", feet, leftFoot = "left_foot", rightFoot = "right_foot"
         }
     }
+    /// A part of the body, a point in the room, or a point measured from a part.
+    struct Place: Codable, Equatable { var on: String?, at: [Float]? }
     struct Gear: Codable, Equatable {
-        enum Kind: String, Codable, CaseIterable { case landmine, barbell, shortBar = "short_bar", barbellOnBack = "barbell_on_back", barbellOnHips = "barbell_on_hips", dumbbells, dumbbell, kettlebell, goblet, ball, pullUpBar = "pull_up_bar", cable, wall, box, bench, mat }
+        enum Kind: String, Codable, CaseIterable { case landmine, barbell, shortBar = "short_bar", barbellOnBack = "barbell_on_back", barbellOnHips = "barbell_on_hips", dumbbells, dumbbell, kettlebell, goblet, ball, pullUpBar = "pull_up_bar", cable, wall, box, bench, mat, chair, band, rod, disc, sphere, block, ring, water }
         var type: Kind
         /// Which way a dumbbell's handle runs.
         var axis: [Float]?
@@ -46,6 +48,14 @@ struct Drill: Codable, Equatable {
         var size: [Float]?
         /// Which hand holds a single dumbbell. Right unless it says left.
         var hand: String?
+        /// Where a band or rod runs, or the one place where a disc, sphere or block is.
+        var path: [Place]?
+        /// A band that goes all the way around.
+        var loop: Bool?
+        /// Which way a chair or block is turned: 0 faces +z, 90 the figure's left.
+        var turn: Float?
+        var radius: Float?
+        var arms: Bool?
     }
 
     var name: String
@@ -125,6 +135,23 @@ struct Drill: Codable, Equatable {
 extension Drill.Gear {
     private func vec(_ a: [Float]?, _ or: V3) -> V3 { a.flatMap { $0.count == 3 && $0.allSatisfy(\.isFinite) ? V3($0[0], $0[1], $0[2]) : nil } ?? or }
 
+    private var angle: Float { turn.flatMap { $0.isFinite ? $0 : nil } ?? 0 }
+    private func thick(_ or: Float, _ most: Float) -> Float { simd_clamp(radius.flatMap { $0.isFinite ? $0 : nil } ?? or, 0.004, most) }
+    private var spots: [Spot] { (path ?? []).compactMap { p in
+        let part = p.on.flatMap(Spot.Part.init)
+        guard part != nil || (p.on == nil && p.at != nil) else { return nil }
+        return Spot(part: part, at: vec(p.at, .zero))
+    } }
+
+    /// What's missing or can't be read, in words the coach can act on.
+    var problem: String? {
+        let least = [.band: 2, .rod: 2, .disc: 1, .sphere: 1, .block: 1, .ring: 1][type] ?? 0
+        if spots.count != (path ?? []).count { return "A place in the \(type.rawValue)'s path needs on, a part of the body, or at, three numbers." }
+        if spots.count < least || (least > 0 && type != .band && spots.count > least) { return "A \(type.rawValue) needs \(type == .band ? "at least 2" : "\(least)") place\(least == 1 ? "" : "s") in path." }
+        if type == .band, spots.count > 8 { return "A band's path has 8 places at most." }
+        return nil
+    }
+
     var prop: Prop? {
         switch type {
         case .barbell: .barbell(plates: true)
@@ -142,6 +169,14 @@ extension Drill.Gear {
         case .wall: .wall(z: vec(at, V3(0, 0, -0.4)).z)
         case .box, .bench: { let c = vec(at, .zero), s = vec(size, V3(0.6, 0.45, 0.4)); return .box(at: V3(c.x, 0, c.z), size: simd_clamp(s, V3(repeating: 0.03), V3(repeating: 2.5)), pad: type == .bench) }()
         case .mat: .mat
+        case .chair: { let c = vec(at, .zero), s = size.flatMap { $0.count == 3 && $0[1].isFinite ? $0[1] : nil } ?? 0.45; return .chair(at: V3(c.x, 0, c.z), turn: angle, seat: simd_clamp(s, 0.25, 0.7), arms: arms ?? false) }()
+        case .band: spots.count < 2 ? nil : .band(Band(path: spots, loop: loop ?? false))
+        case .rod: spots.count != 2 ? nil : .rod(from: spots[0], to: spots[1], radius: thick(0.0135, 0.1))
+        case .disc: spots.first.map { .disc(at: $0, axis: vec(axis, V3(1, 0, 0)), radius: thick(0.2, 1)) }
+        case .sphere: spots.first.map { .sphere(at: $0, radius: thick(0.12, 0.5)) }
+        case .block: spots.first.map { .block(at: $0, size: simd_clamp(vec(size, V3(0.3, 0.1, 0.3)), V3(repeating: 0.01), V3(repeating: 2.5)), turn: angle) }
+        case .ring: spots.first.map { .ring(at: $0, axis: vec(axis, V3(1, 0, 0)), radius: thick(0.3, 1)) }
+        case .water: .water(y: simd_clamp(vec(at, V3(0, 1, 0)).y, 0.1, 2))
         }
     }
 }
@@ -152,6 +187,7 @@ extension Drill {
     init(_ m: Movement) {
         func r(_ x: Float) -> Float { (x * 1000).rounded() / 1000 }
         func a(_ v: V3, _ s: Float) -> [Float] { [r(v.x * s), r(v.y), r(v.z)] }
+        func place(_ s: Spot) -> Place { Place(on: s.part?.rawValue, at: s.part != nil && s.at == .zero ? nil : a(s.at, 1)) }
         func hand(_ l: Limb, _ s: Float) -> Hand { Hand(from: .floor, at: a(l.at, s), elbow: a(l.bend, s), fingers: l.aim.map { a($0, s) }) }
         func foot(_ l: Limb, _ s: Float) -> Foot { Foot(at: a(l.at, s), knee: a(l.bend, s), toesDown: r(l.pitch), toesOut: r(l.yaw)) }
         name = m.name; steps = m.steps; primary = m.primary.map(\.rawValue); secondary = m.secondary.map(\.rawValue); view = m.view
@@ -174,14 +210,23 @@ extension Drill {
             case .cable(let from): Gear(type: .cable, at: a(from, 1))
             case .wall(let z): Gear(type: .wall, at: [0, 0, z])
             case .mat: Gear(type: .mat)
+            case .chair(let at, let turn, let seat, let arms): Gear(type: .chair, at: a(at, 1), size: [Prop.Chair.width, seat, Prop.Chair.depth], turn: turn == 0 ? nil : r(turn), arms: arms ? true : nil)
+            case .band(let b): Gear(type: .band, path: b.path.map(place), loop: b.loop ? true : nil)
+            case .rod(let from, let to, let radius): Gear(type: .rod, path: [place(from), place(to)], radius: r(radius))
+            case .disc(let at, let axis, let radius): Gear(type: .disc, axis: a(axis, 1), path: [place(at)], radius: r(radius))
+            case .sphere(let at, let radius): Gear(type: .sphere, path: [place(at)], radius: r(radius))
+            case .block(let at, let size, let turn): Gear(type: .block, size: a(size, 1), path: [place(at)], turn: turn == 0 ? nil : r(turn))
+            case .ring(let at, let axis, let radius): Gear(type: .ring, axis: a(axis, 1), path: [place(at)], radius: r(radius))
+            case .water(let y): Gear(type: .water, at: [0, r(y), 0])
             case .incline, .footplate: nil
             }
         }
+        // Left out means unchanged, so a turn that comes back to zero has to say so.
         keys = m.keys.map { k in
             let p = k.pose
             func same<T: Equatable>(_ x: T, _ y: T) -> T? { x == y ? x : nil }
             let h = same(hand(p.handL, 1), hand(p.handR, -1)), f = same(foot(p.footL, 1), foot(p.footR, -1))
-            return Key(seconds: r(k.seconds), hips: a(p.pelvis, 1), lean: r(p.pitch), side: p.roll == 0 ? nil : r(p.roll), turn: p.yaw == 0 ? nil : r(p.yaw), spine: r(p.spine), twist: p.twist == 0 ? nil : r(p.twist), neck: r(p.neck),
+            return Key(seconds: r(k.seconds), hips: a(p.pelvis, 1), lean: r(p.pitch), side: m.keys.allSatisfy { $0.pose.roll == 0 } ? nil : r(p.roll), turn: m.keys.allSatisfy { $0.pose.yaw == 0 } ? nil : r(p.yaw), spine: r(p.spine), twist: m.keys.allSatisfy { $0.pose.twist == 0 } ? nil : r(p.twist), neck: r(p.neck),
                        hands: h, leftHand: h == nil ? hand(p.handL, 1) : nil, rightHand: h == nil ? hand(p.handR, -1) : nil,
                        feet: f, leftFoot: f == nil ? foot(p.footL, 1) : nil, rightFoot: f == nil ? foot(p.footR, -1) : nil)
         }

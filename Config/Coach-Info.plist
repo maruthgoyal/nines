@@ -31,9 +31,9 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Snap a meal to estimate nutrition, or film a set for a form check.</string>
 	<key>NSHealthShareUsageDescription</key>
-	<string>Your coach reads steps, sleep, heart, body and workout data to shape your plan and check off things you've done.</string>
+	<string>Your coach reads steps, sleep, heart rate, distance, body and workout data to shape your plan and check off things you've done.</string>
 	<key>NSHealthUpdateUsageDescription</key>
-	<string>Finished workouts and logged food can be saved to Apple Health.</string>
+	<string>Finished workouts, how far you went and logged food can be saved to Apple Health.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Talk to your coach hands-free, and record audio with form check videos.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>

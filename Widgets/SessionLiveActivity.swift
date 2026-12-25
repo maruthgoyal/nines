@@ -68,10 +68,10 @@ private struct Names: View {
     private var detail: String {
         if isStale { return "Open the app to carry on" }
         return switch state.mode {
-        case .rest: "Next: \(state.upNext)"
+        case .rest: state.last.map { "Last one: \($0)" } ?? "Next: \(state.upNext)"
         case .hold: "\(state.position), hold"
-        case .paused: "\(state.position), paused"
-        case .set: "\(state.position), \(state.target)"
+        case .paused: state.position.isEmpty ? "Paused" : "\(state.position), paused"
+        case .set, .count: [state.position, state.target].filter { !$0.isEmpty }.joined(separator: ", ")
         case .finished: "Open the app to finish"
         }
     }
@@ -98,11 +98,12 @@ private struct Clock: View {
     var body: some View {
         Group {
             if state.mode == .paused, let p = state.pausedText { Text(p).opacity(0.7) }
+            else if state.mode == .count, let a = state.timerStart { Text(timerInterval: a...a.addingTimeInterval(86_400), countsDown: false) }
             else if state.isTiming, let a = state.timerStart, let b = state.timerEnd, b > a { Text(timerInterval: a...b, countsDown: true) }
             else if counts { Text("\(state.done)/\(state.total)") }
         }
         .display(size, .black).foregroundStyle(color).monospacedDigit().multilineTextAlignment(.trailing).lineLimit(1).minimumScaleFactor(0.6)
-        .frame(maxWidth: size * 2.7, alignment: .trailing)
+        .frame(maxWidth: size * (state.countsUp == true ? 3.6 : 2.7), alignment: .trailing)
     }
 }
 
@@ -115,7 +116,7 @@ private struct Controls: View {
         case .set:
             HStack(spacing: Space.s) {
                 missed
-                if state.isTimed { solid("Start timer", "play.fill", StartHoldIntent(setID: state.setID)) }
+                if state.isTimed { solid(state.countsUp == true ? "Start" : "Start timer", "play.fill", StartHoldIntent(setID: state.setID)) }
                 else { solid("Done", "checkmark", MarkSetIntent(setID: state.setID, done: true)) }
             }
         case .hold:
@@ -123,6 +124,10 @@ private struct Controls: View {
                 if let a = state.timerStart, let b = state.timerEnd, b > a { Thread(from: a, to: b, color: state.cloth.digit) }
                 HStack(spacing: Space.s) { missed; solid("Done", "checkmark", MarkSetIntent(setID: state.setID, done: true)) }
             }
+        case .count:
+            HStack(spacing: Space.s) { pause("Pause"); solid("Done", "checkmark", MarkSetIntent(setID: state.setID, done: true)) }
+        case .paused where state.countsUp == true:
+            HStack(spacing: Space.s) { pause("Carry on"); solid("Done", "checkmark", MarkSetIntent(setID: state.setID, done: true)) }
         case .paused:
             HStack(spacing: Space.s) { missed; solid("Done", "checkmark", MarkSetIntent(setID: state.setID, done: true)) }
         case .rest:
@@ -131,6 +136,12 @@ private struct Controls: View {
         }
     }
 
+    private func pause(_ title: String) -> some View {
+        Button(intent: PauseIntent()) {
+            label(title, nil).overlay { RoundedRectangle(cornerRadius: Corner.button.rawValue).inset(by: 1).stroke(.white.opacity(0.8), style: Stroke.admit) }.contentShape(.rect)
+        }
+        .buttonStyle(.plain).frame(maxWidth: 112)
+    }
     private var missed: some View {
         Button(intent: MarkSetIntent(setID: state.setID, done: false)) {
             label("Missed", nil).overlay { RoundedRectangle(cornerRadius: Corner.button.rawValue).inset(by: 1).stroke(.white.opacity(0.8), style: Stroke.admit) }.contentShape(.rect)
@@ -138,7 +149,7 @@ private struct Controls: View {
         .buttonStyle(.plain).frame(maxWidth: 112)
     }
     private func solid(_ title: String, _ symbol: String, _ intent: some LiveActivityIntent) -> some View {
-        Button(intent: intent) { label(title, symbol).background(Cloth.teal.color, in: .corner(.button)) }.buttonStyle(.plain)
+        Button(intent: intent) { label(title, symbol).background(state.countsUp == true && state.cloth.isDeep ? state.cloth.color : Cloth.teal.color, in: .corner(.button)) }.buttonStyle(.plain)
     }
     private func label(_ title: String, _ symbol: String?) -> some View {
         HStack(spacing: Space.xs) { if let symbol { Image(systemName: symbol) }; Text(title) }.display(17, .bold)

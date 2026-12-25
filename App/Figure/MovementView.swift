@@ -60,8 +60,7 @@ struct MovementView: View {
         #endif
         .safeAreaInset(edge: .bottom) {
             Button { app.sheet = .formCheck(exercise: movement.name) } label: { Label("Check my form", systemImage: "camera") }
-                .buttonStyle(.cloth(cloth)).padding(.horizontal, Space.page).padding(.vertical, Space.s).background(Color.canvas)
-                .overlay(alignment: .top) { LinearGradient(colors: [.canvas.opacity(0), .canvas], startPoint: .top, endPoint: .bottom).frame(height: 24).offset(y: -24).allowsHitTesting(false) }
+                .buttonStyle(.cloth(cloth)).padding(.horizontal, Space.page).padding(.vertical, Space.s).pinned()
         }
     }
 

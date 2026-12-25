@@ -26,7 +26,7 @@ enum DemoData {
 
     private static let usual: JSON = [
         "title": "Strong, on your worst week",
-        "summary": "Three short full-body sessions and a few daily basics, small enough for a busy week.",
+        "summary": "Three short full-body sessions and a few daily basics that fit a busy week.",
         "promises": [
             ["id": "train", "title": "Train", "detail": "About 40 minutes. A short one still counts.", "kind": "workout", "symbol": "dumbbell.fill", "workout_id": "full-a", "schedule": ["type": "weekdays", "weekdays": [1, 3, 5]]],
             ["id": "protein", "title": "Hit your protein", "detail": "130 g or more", "kind": "nutrition", "symbol": "fork.knife", "schedule": ["type": "every_days", "every_days": 1], "check": ["source": "food", "metric": "protein_g", "min": 130]],
