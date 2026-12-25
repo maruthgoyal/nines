@@ -955,6 +955,26 @@ final class FlowTests: XCTestCase {
         XCTAssertTrue(home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS \"Time's up\"")).firstMatch.waitForNonExistence(timeout: 15), "an alert is left over")
     }
 
+    /// Both rang while the phone lay there. Neither hides under the other once they look.
+    func testTimersThatRangEarlierAreBothInSight() {
+        turnOnNotifications()
+        meals("soon", "plan", ["-reopen", "1"]); openMeals()
+        scroll(to: see(button("prep"))); button("prep").tap(); see(app.staticTexts["prep-step"].firstMatch)
+        app.terminate(); sleep(55)
+        pullDownLockScreen(); snap("lock-prep-both-rang")
+        for name in ["Time's up: Chicken, oven", "Time's up: Chili, simmer"] { see(home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch) }
+    }
+
+    /// Done starts a timer, and the app is swiped away at once. The alert comes anyway.
+    func testATimerRingsWhenTheAppClosesRightAfterIt() {
+        turnOnNotifications()
+        meals("minute", "plan", ["-reopen", "1"]); openMeals()
+        scroll(to: see(button("prep"))); button("prep").tap()
+        see(button("prep-done")).tap(); app.terminate()
+        pullDownLockScreen()
+        see(home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS \"Time's up: Oats, soaking\"")).firstMatch, 75)
+    }
+
     /// Done, 5 more minutes and It's ready, pressed on the Lock Screen while the app is in the background.
     func testCookingFromTheLockScreen() {
         meals("prep", "plan"); openMeals()

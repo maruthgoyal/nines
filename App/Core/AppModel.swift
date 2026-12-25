@@ -164,9 +164,9 @@ final class AppModel {
         }
         coach.onText = { [weak self] in self?.chime() }
 
-        SessionActions.mark = { [weak self] id, done in self?.mark(id, done ? .done : .missed); await self?.activity.settle() }
-        SessionActions.skipRest = { [weak self] in try? self?.store.updateSession { $0.timer = nil }; await self?.activity.settle() }
-        SessionActions.startHold = { [weak self] id in try? self?.store.updateSession { if $0.current?.id == id { $0.startHold(leadIn: 3) } }; await self?.activity.settle() }
+        SessionActions.mark = { [weak self] id, done in self?.mark(id, done ? .done : .missed); await self?.settleLockScreen() }
+        SessionActions.skipRest = { [weak self] in try? self?.store.updateSession { $0.timer = nil }; await self?.settleLockScreen() }
+        SessionActions.startHold = { [weak self] id in try? self?.store.updateSession { if $0.current?.id == id { $0.startHold(leadIn: 3) } }; await self?.settleLockScreen() }
         handsFree.app = self
         handsFree.onMic = { [weak self] in if let s = self?.store.activeSession { self?.syncActivity(s) } }
         syncActivity(store.activeSession)
@@ -185,10 +185,16 @@ final class AppModel {
         prepActivity.sync(s, in: store.mealPlan)
         reminders.syncPrep(s)
     }
+    /// The card and the alerts are up to date, so the app can go back to sleep.
+    private func settleLockScreen() async {
+        await activity.settle()
+        await prepActivity.settle()
+        await reminders.settle()
+    }
     /// From the Lock Screen.
     private func prep(_ change: (inout PrepSession) -> Void) async {
         if let s = store.activePrep { try? store.changePrep(s.id, change) }
-        await prepActivity.settle()
+        await settleLockScreen()
     }
 
     private func syncActivity(_ s: Session?) { activity.sync(s, profile: store.profile, micOn: handsFree.micOn) }
@@ -409,6 +415,7 @@ final class AppModel {
         deliver(quietly: true)
         // The demo coach shares this app's alerts, and iOS can drop them. Book them again.
         reminders.sync(store.checkIns)
+        if background { await reminders.settle() }
         guard !store.isDemo, store.profile.onboarded, store.prefs.proactive, store.activeSession == nil, !coach.isWorking, Keychain.claudeKey != nil else { return }
         let last = store.prefs.lastHeartbeat ?? .distantPast
         guard Day(containing: last) != .today, !background || Calendar.current.component(.hour, from: .now) >= 7 else { return }
@@ -417,7 +424,7 @@ final class AppModel {
         coach.notify("A new day. Look at yesterday, today's promises and recent recovery if it's connected. Adjust the plan if something should change. If any promise is slipping, make it easier to keep. Only text if it's worth it.")
         if background {
             await coach.settle()
-            if let m = store.chat.dropFirst(before).last(where: { $0.role == .coach && !$0.text.isEmpty }) { reminders.post(m.text) }
+            if let m = store.chat.dropFirst(before).last(where: { $0.role == .coach && !$0.text.isEmpty }) { reminders.post(m.text); await reminders.settle() }
         }
     }
 
