@@ -78,6 +78,9 @@ enum DebugLaunch {
         if UserDefaults.standard.bool(forKey: "long") { LongText.fill(app.store) }
         // `-wordy limits|old`: every text the coach writes, as long as it may be or as long as it once could.
         if let w = arg("wordy") { LongText.fillAll(app.store, atLimits: w == "limits") }
+        // `-weekly 4`: they train so many times a week, on any days.
+        let weekly = UserDefaults.standard.integer(forKey: "weekly")
+        if weekly > 0 { app.store.changePlan(reason: "Train on any days") { p in for i in p.commitments.indices where p.commitments[i].isWorkout { p.commitments[i].setSchedule(.timesPerWeek(weekly), from: .today) } } }
         // `-changed 1`: the coach changed something this week. Its reason belongs under What changed, further down Plan.
         if UserDefaults.standard.bool(forKey: "changed") { app.store.changePlan(reason: "Moved your legs to Friday since Thursday's your late one.") { $0.summary += " " } }
         // `-avoid "nuts, dairy"`: an allergy they only mention once there's a plan.

@@ -861,7 +861,7 @@ struct Toolbox {
                 for e in i.exercises { store.setBar(e.bar, for: e.name) }
                 return .init(["ok": true, "still_unknown": .array(store.unknownBars.map(JSON.string))])
             },
-            CoachTool("remember", "Your long-term memory. Save anything a good coach would never forget: injuries, equipment, schedule, foods they hate, what motivates them. Older chat drops out of view; this doesn't.", S.object([
+            CoachTool("remember", "Your long-term memory. Save anything a good coach would never forget: injuries, equipment, schedule, foods they hate, what motivates them. Older chat drops out of view; this doesn't. They can read it in Settings, so write it to them: Your gym has no 17.5s. Never write about them as he, she, they or by name.", S.object([
                 "add": S.array(S.string("One fact. Split a long one up.", limit: Limit.step)), "forget_ids": S.array(S.string()),
             ])) { (i: Remember) in
                 store.updateProfile { p in

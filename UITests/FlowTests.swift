@@ -582,6 +582,21 @@ final class FlowTests: XCTestCase {
         check(); snap("plan-what-changed")
     }
 
+    func testTrainingOnAnyDaysBelongsToTheWeek() {
+        launch("plan", ["-weekly", "4"])
+        // The days shown always include next Monday, and nothing in that week is done.
+        let line = app.buttons.matching(NSPredicate(format: "label == 'Train 4 times, any days'")).firstMatch
+        see(line); snap("plan-weekly")
+        see(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'No workout set'")).firstMatch)
+        // Workouts are only named in the list further down, never as a day.
+        let named = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Full body'")).allElementsBoundByIndex
+        XCTAssertFalse(named.isEmpty)
+        for b in named { XCTAssertGreaterThan(b.frame.minY, text("Workouts").frame.minY) }
+        scroll(to: line); line.tap()
+        let field = see(app.descendants(matching: .any)["composer"].firstMatch)
+        XCTAssertTrue((field.value as? String ?? "").hasPrefix("pick days for my workouts:"), "\(field.value ?? "")"); snap("plan-weekly-asked")
+    }
+
     func testSettings() {
         launch("settings")
         see(button("95%")).tap()

@@ -400,8 +400,8 @@ private struct LinkCard: View {
                 }
                 .buttonStyle(.plain)
             case .plan:
-                let next = Day.today.adding(1)
-                card { SmallDay(pieces: app.store.pieces(on: next), day: next, ahead: true) } title: { app.store.plan?.title.label() ?? "Your plan" } detail: { nil } action: {
+                let next = Day.today.adding(1), ahead = app.store.planDay(next)
+                card { SmallDay(pieces: ahead.pieces, day: next, ahead: ahead.set) } title: { app.store.plan?.title.label() ?? "Your plan" } detail: { nil } action: {
                     Button("See it") { app.sheet = nil; app.showSession = false; app.tab = .plan }.buttonStyle(SolidButton(height: 46))
                 }
             case .workout(let id):

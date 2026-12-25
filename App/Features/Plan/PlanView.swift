@@ -50,17 +50,34 @@ struct PlanView: View {
             ScreenTitle("Next seven days").padding(.horizontal, Space.page)
             VStack(spacing: 10) { MealsRow(); RoadCard() }.padding(.horizontal, Space.page)
             // At the largest sizes a day is as tall as the screen, and needs to end somewhere.
-            VStack(spacing: type >= .accessibility1 ? 20 : 1) { ForEach(1..<8, id: \.self) { day(Day.today.adding($0)) } }
+            VStack(spacing: type >= .accessibility1 ? 20 : 1) { 
+                let days = (1..<8).map(Day.today.adding)
+                ForEach(days, id: \.self) { d in
+                    ForEach(app.store.weekLines(above: d, in: days)) { line($0) }
+                    day(d)
+                }
+            }
         }
     }
 
+    /// A promise that can go on any day of the week, above the week it counts for.
+    private func line(_ l: WeekLine) -> some View {
+        Button { app.ask(l.ask) } label: {
+            HStack(spacing: Space.s) {
+                Swatch(cloth: l.commitment.cloth ?? .teal, sewn: .open, size: 20)
+                Text(l.text).font(.ui(.subheadline)).foregroundStyle(.inkSoft).multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, Space.page).frame(minHeight: 44).contentShape(.rect)
+        }
+        .buttonStyle(.plain).accessibilityHint("Asks your coach to pick days").accessibilityIdentifier("any-day-\(l.id)")
+    }
+
     @ViewBuilder private func day(_ d: Day) -> some View {
-        let p = app.store.pieces(on: d), train = p.lazy.compactMap { q in app.store.workout(for: q.commitment, on: d).map { (q.commitment, $0) } }.first, w = train?.1
-        let planned = train.flatMap { app.store.plan?.planned($0.0.id, on: d) }
-        let name = (planned?.title ?? w?.title)?.label() ?? (p.isEmpty ? "Nothing due" : p.first { $0.commitment.isWorkout }?.commitment.title.label() ?? "Rest from training")
-        let detail = (p.isEmpty ? "A day off" : planned?.outline?.glance(Limit.line) ?? "\(p.count) promise\(p.count == 1 ? "" : "s")") + (app.store.isChanged(d) ? ", changed by coach" : "")
+        let ahead = app.store.planDay(d), p = ahead.pieces, w = ahead.workout
+        let name = ahead.title, detail = ahead.detail + (app.store.isChanged(d) ? ", changed by coach" : "")
         let big = type >= .accessibility1
-        let cloth = SmallDay(pieces: p, day: d, seam: 1.8, ahead: true).background(p.isEmpty ? Color.restCloth.opacity(0.5) : .clear)
+        let cloth = SmallDay(pieces: p, day: d, seam: 1.8, ahead: ahead.set).background(p.isEmpty ? Color.restCloth.opacity(0.5) : .clear)
         let row = HStack(alignment: big ? .top : .center, spacing: Space.l) {
             // As tall as the words, which decide the row's height.
             if big { Color.clear.frame(width: 74, height: 72) } else { cloth.frame(width: 74, height: 72) }
