@@ -436,8 +436,8 @@ private struct HoldView: View {
             TimelineView(.animation(minimumInterval: 0.05, paused: paused)) { t in
                 let lead = paused ? 0 : max(0, timer.startedAt.timeIntervalSince(t.date))
                 let left = min(timer.remaining(at: t.date), timer.length), number = Int((lead > 0 ? lead : left).rounded(.up))
-                ZStack {
-                    StitchSquare(seconds: timer.length, passed: timer.length - left, color: ink)
+                // Laid over the square, not beside it, so large text shrinks to fit inside the stitches.
+                StitchSquare(seconds: timer.length, passed: timer.length - left, color: ink).overlay {
                     VStack(spacing: 0) {
                         if let m = app.store.demo(step.exercise) { FigureSilhouette(movement: m, color: ink).frame(maxWidth: 170, maxHeight: 78).opacity(lead > 0 ? 0.4 : 1) }
                         Text(number >= 100 ? Fmt.clock(number) : "\(number)").display(number >= 100 ? 84 : 132, .black, tracking: 0).monospacedDigit().lineLimit(1).minimumScaleFactor(0.4).contentTransition(.numericText(countsDown: true))

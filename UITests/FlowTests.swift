@@ -574,6 +574,7 @@ final class FlowTests: XCTestCase {
         // Gone after a restart too.
         launch("settings", demo: nil, ["-mode", "live"], store: "uitest-filled")
         sleep(4); XCTAssertFalse(button("piece-walk").exists); snap("erased-2")
+        XCTAssertGreaterThan(see(button("What should I do today?")).frame.width, 150, "The greeting is squeezed")
     }
 
     func testOnboardingWithTheDemoCoach() {

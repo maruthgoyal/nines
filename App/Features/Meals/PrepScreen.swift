@@ -130,7 +130,7 @@ struct PrepScreen: View {
                 case .words(let s): Text(s).font(.ui(.title3)).fixedSize(horizontal: false, vertical: true)
                 case .amounts(let all):
                     // In a column, so they can be found again from across the kitchen.
-                    if type >= .accessibility1 { ForEach(Array(all.enumerated()), id: \.offset) { _, a in (Text(a.amount).bold() + Text(" ") + Text(a.of)).font(.ui(.title3)).fixedSize(horizontal: false, vertical: true) } }
+                    if type >= .accessibility1 { ForEach(Array(all.enumerated()), id: \.offset) { _, a in Text("\(Text(verbatim: a.amount).bold()) \(Text(verbatim: a.of))").font(.ui(.title3)).fixedSize(horizontal: false, vertical: true) } }
                     else {
                         Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: Space.l, verticalSpacing: Space.m) {
                             ForEach(Array(all.enumerated()), id: \.offset) { _, a in
