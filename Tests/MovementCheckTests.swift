@@ -24,8 +24,8 @@ final class MovementCheckTests: XCTestCase {
     /// Arms that hang, reach or hold the body up are straight at every moment.
     private static let straight: Set<String> = ["deadlift", "romanian-deadlift", "kettlebell-swing", "bulgarian-split-squat", "dead-bug", "bird-dog", "mountain-climber", "cat-cow", "childs-pose", "arm-circles", "standing-forward-fold", "jumping-jack", "band-pull-apart"]
     /// Arms that bend, and come out straight at one end.
-    private static let reaches: Set<String> = ["bodyweight-squat", "bench-press", "dumbbell-bench-press", "incline-dumbbell-press", "push-up", "overhead-press", "dumbbell-shoulder-press", "barbell-row", "pull-up", "lat-pulldown", "seated-cable-row", "one-arm-dumbbell-row", "biceps-curl", "triceps-pushdown", "band-chest-press", "band-biceps-curl", "seated-side-bend", "wall-push-up"]
-    private static let bent: Set<String> = ["back-squat", "goblet-squat", "reverse-lunge", "wall-sit", "calf-raise", "hip-thrust", "glute-bridge", "lateral-raise", "plank", "side-plank", "leg-raise", "crunch", "hip-flexor-stretch",
+    private static let reaches: Set<String> = ["freestyle-swim", "rowing-machine", "bodyweight-squat", "bench-press", "dumbbell-bench-press", "incline-dumbbell-press", "push-up", "overhead-press", "dumbbell-shoulder-press", "barbell-row", "pull-up", "lat-pulldown", "seated-cable-row", "one-arm-dumbbell-row", "biceps-curl", "triceps-pushdown", "band-chest-press", "band-biceps-curl", "seated-side-bend", "wall-push-up"]
+    private static let bent: Set<String> = ["running", "walking", "cycling", "back-squat", "goblet-squat", "reverse-lunge", "wall-sit", "calf-raise", "hip-thrust", "glute-bridge", "lateral-raise", "plank", "side-plank", "leg-raise", "crunch", "hip-flexor-stretch",
                                             "sit-to-stand", "seated-march", "seated-knee-extension", "seated-heel-toe-raise", "seated-cat-cow", "seated-twist", "seated-hamstring-stretch", "seated-arm-raise", "seated-band-row", "band-external-rotation", "seated-band-hip-abduction", "seated-band-leg-press", "band-side-step", "supported-heel-raise", "supported-hip-abduction", "supported-hip-extension", "supported-knee-curl", "supported-mini-squat", "single-leg-stand", "tandem-stand", "wall-calf-stretch", "pendulum", "heel-slide", "straight-leg-raise", "clamshell"]
 
     func testArmsAreStraightWhereTheExerciseNeedsThem() {
@@ -68,7 +68,8 @@ final class MovementCheckTests: XCTestCase {
                 // A flat hand or a flat foot doesn't creep.
                 if let (q, r) = last {
                     for (a, b) in [(p.handL, q.handL), (p.handR, q.handR)] where a.aim != nil && b.aim != nil && max(a.at.y, b.at.y) < 0.04 { XCTAssertLessThan(simd_distance(a.at, b.at), 0.01, "\(m.id) \(t): a hand slides") }
-                    for (f, a, b) in [(Bone.footL, p.footL, q.footL), (.footR, p.footR, q.footR)] where max(abs(a.pitch), abs(b.pitch)) < 1 && max(a.at.y, b.at.y) < Body.ankle + 0.002 { XCTAssertLessThan(simd_distance(s[f].origin, r[f].origin), 0.01, "\(m.id) \(t): a foot slides") }
+                    // On the spot, the road goes by under them.
+                    for (f, a, b) in [(Bone.footL, p.footL, q.footL), (.footR, p.footR, q.footR)] where !m.cycles && max(abs(a.pitch), abs(b.pitch)) < 1 && max(a.at.y, b.at.y) < Body.ankle + 0.002 { XCTAssertLessThan(simd_distance(s[f].origin, r[f].origin), 0.01, "\(m.id) \(t): a foot slides") }
                 }
                 last = (p, s)
             }
@@ -121,6 +122,7 @@ final class MovementCheckTests: XCTestCase {
             "push-up": feet + [.handL, .handR], "mountain-climber": [.handL, .handR], "plank": feet + [.forearmL, .forearmR, .handL, .handR], "side-plank": [.footR, .forearmR, .handR],
             // Either side in turn, a foot on a bench or a plate, or in the air.
             "reverse-lunge": [], "bird-dog": [], "bulgarian-split-squat": [.footL], "one-arm-dumbbell-row": [.footR], "jumping-jack": [], "pull-up": [], "seated-cable-row": [], "calf-raise": [],
+            "running": [], "walking": [], "cycling": [], "freestyle-swim": [], "rowing-machine": [],
             "seated-march": [], "seated-band-row": [], "seated-knee-extension": [], "band-side-step": [], "supported-hip-abduction": [], "supported-hip-extension": [], "supported-knee-curl": [],
             "seated-band-leg-press": [.footR], "single-leg-stand": [.footR], "clamshell": [.footR, .shinR],
             "heel-slide": feet + [.pelvis, .spine, .chest, .neck, .head, .handL, .handR], "straight-leg-raise": [.pelvis, .spine, .chest, .neck, .head, .handL, .handR],
@@ -216,5 +218,49 @@ final class MovementCheckTests: XCTestCase {
         func says(_ s: String) -> Bool { !DrillCheck.arms(Movement(id: "x", name: "x", aliases: [], primary: [], secondary: [], steps: [s], props: [], keys: row.keys)).isEmpty }
         XCTAssertTrue(says("Keep your arms straight.")); XCTAssertTrue(says("Lower until your arms are long."))
         XCTAssertFalse(says("Don't lock your arms straight.")); XCTAssertFalse(says("Legs straight, elbows under you."))
+    }
+
+    // MARK: Going round
+
+    /// No hitch where a cycle starts again, and none on the way: every part keeps its speed, or nearly.
+    func testCyclesHaveNoHitch() {
+        let round = MovementLibrary.all.filter(\.cycles); XCTAssertEqual(round.map(\.id), ["running", "walking", "cycling", "freestyle-swim", "rowing-machine"])
+        for m in round {
+            let n = m.keys.count * 4, d = Double(m.duration) / Double(n)
+            func at(_ i: Int) -> [V3] { m.pose(at: Double(i) * d).solve().bones.map(\.origin) }
+            var speeds: [Float] = []
+            for i in 0..<n { speeds.append(zip(at(i), at(i + 1)).map { simd_distance($0, $1) }.max()! / Float(d)) }
+            XCTAssertLessThan(speeds.max()!, 7, "\(m.id): something flies"); if m.id != "rowing-machine" { XCTAssertGreaterThan(speeds.min()!, 0.2, "\(m.id): it stops") }
+            for (a, b) in zip(at(0), at(n)) { XCTAssertLessThan(simd_distance(a, b), 0.001, m.id) }
+        }
+    }
+    func testTheOtherSideIsHalfATurnBehind() {
+        for m in MovementLibrary.all where m.cycles && m.id != "rowing-machine" {
+            for i in 0..<8 {
+                let t = Double(m.duration) * Double(i) / 8, a = m.pose(at: t).solve(), b = m.pose(at: t + Double(m.duration) / 2).solve()
+                let l = a[.footL].origin, r = b[.footR].origin; XCTAssertLessThan(simd_distance(V3(-l.x, l.y, l.z), r), 0.01, "\(m.id) \(i)")
+            }
+        }
+    }
+    /// The body turns with the arms: the shoulder over the water is the high one, and on foot the one whose hand is in front is ahead.
+    func testShouldersGoWithTheArms() throws {
+        for id in ["running", "walking", "freestyle-swim"] {
+            let m = try XCTUnwrap(MovementLibrary.movement(id)); var apart: Float = 0
+            for i in 0..<16 {
+                let s = m.pose(at: Double(m.duration) * Double(i) / 16).solve()
+                func gap(_ l: Bone, _ r: Bone) -> Float { let d = s[l].origin - s[r].origin; return id == "freestyle-swim" ? d.y : d.z }
+                let hands = gap(.handL, .handR), shoulders = gap(.upperArmL, .upperArmR)
+                if abs(hands) > 0.25 { XCTAssertGreaterThan(hands * shoulders, 0, "\(id) \(i)") }
+                apart = max(apart, abs(shoulders))
+            }
+            XCTAssertGreaterThan(apart, 0.02, id)
+        }
+    }
+    func testASportShowsItsMovementUnlessItsADrill() {
+        func e(_ name: String, _ sport: String?, _ s: WorkSet = WorkSet(meters: 800)) -> String? { Exercise(name: name, sets: [s], sport: sport).demo?.id }
+        XCTAssertEqual(e("800 m repeats", "running"), "running"); XCTAssertEqual(e("Endurance ride", "cycling", WorkSet(seconds: 5400)), "cycling"); XCTAssertEqual(e("Threshold 100s", "swimming"), "freestyle-swim")
+        XCTAssertEqual(e("500 m piece", "rowing"), "rowing-machine"); XCTAssertEqual(e("Long run", nil), "running")
+        for (n, s) in [("A skip", "running"), ("High knees", "running"), ("Backstroke", "swimming"), ("Kick set", "swimming"), ("Single leg pedalling", "cycling"), ("Trail loop", "hiking")] { XCTAssertNil(e(n, s), n) }
+        XCTAssertNil(e("Strides", "running", WorkSet(reps: 6))); XCTAssertNil(e("Tempo", nil))
     }
 }

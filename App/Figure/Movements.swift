@@ -62,6 +62,8 @@ struct Movement: Identifiable {
     var through: Set<Int> = []
     /// Keys where nothing touches the ground, on purpose.
     var airborne: Set<Int> = []
+    /// Goes round at one speed and never stops, like pedalling. Its keys are close together.
+    var cycles = false
 
     /// Lying on a side, the body runs along X, and so does the mat.
     var liesSideways: Bool { keys.first.map { abs($0.pose.roll) > 45 } ?? false }
@@ -80,6 +82,10 @@ struct Movement: Identifiable {
 
     func pose(at time: Double) -> Pose {
         guard keys.count > 1 else { return keys[0].pose }
+        if cycles {
+            let n = keys.count, x = Float(time.truncatingRemainder(dividingBy: Double(duration))) / duration * Float(n), i = min(Int(x), n - 1)
+            return .mix(keys[(i + n - 1) % n].pose, keys[i].pose, x - Float(i))
+        }
         if !through.isEmpty { return curve(at: time) }
         var t = Float(time.truncatingRemainder(dividingBy: Double(duration)))
         for (i, k) in keys.enumerated() {
@@ -150,7 +156,7 @@ enum MovementLibrary {
 
     private static func standing(_ edit: (inout Pose) -> Void = { _ in }) -> Pose { pose(edit) }
 
-    static let all: [Movement] = squats + hinges + presses + pulls + arms + floor + mobility + conditioning + gentle
+    static let all: [Movement] = squats + hinges + presses + pulls + arms + floor + mobility + conditioning + cardio + gentle
 
     // MARK: Squats and lunges
 
