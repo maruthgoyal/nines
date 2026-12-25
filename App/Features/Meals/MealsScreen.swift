@@ -199,13 +199,15 @@ struct MealsScreen: View {
     }
 }
 
-private struct MealRow: View {
+struct MealRow: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var type
     let plan: MealPlan, meal: PlannedMeal
     /// Why they can't have it any more.
     let no: String?
     let change: () -> Void, cook: () -> Void, failed: (String) -> Void
+    /// On a day's own page nothing is marked as eaten.
+    var marks = true
 
     var body: some View {
         let layout = type >= .accessibility1 ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.m)) : AnyLayout(HStackLayout(spacing: Space.m))
@@ -238,7 +240,7 @@ private struct MealRow: View {
         case .planned:
             if no != nil { Button("Swap", action: change).buttonStyle(QuietButton(height: 46)).fixedSize().accessibilityIdentifier("swap-\(meal.id)") }
             else if plan.isTooOld(meal) { Button("Bin it") { do { try app.store.skipMeal(meal.id) } catch { failed(error.localizedDescription) } }.buttonStyle(QuietButton(height: 46)).fixedSize() }
-            else if meal.day > .today { EmptyView() }
+            else if meal.day > .today || !marks { EmptyView() }
             else if meal.recipeID != nil, meal.place == .toCook { Button("Cook", action: cook).buttonStyle(.cloth(cloth, height: 46)).fixedSize().accessibilityIdentifier("cook-\(meal.id)") }
             else { Button("Ate it") { do { try app.store.ate(meal.id); Haptics.success() } catch { failed(error.localizedDescription) } }.buttonStyle(.cloth(cloth, height: 46)).fixedSize().accessibilityIdentifier("ate-\(meal.id)") }
         default: EmptyView()

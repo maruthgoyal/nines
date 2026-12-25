@@ -4,9 +4,10 @@ struct PlanView: View {
     @Environment(\.dynamicTypeSize) private var type
     @Environment(AppModel.self) private var app
     @State private var restoring: PlanVersion?
+    @State private var path = NavigationPath()
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.xxl) {
                     if let p = app.store.plan {
@@ -38,6 +39,17 @@ struct PlanView: View {
             .onCanvas().underBar()
             .toolbarVisibility(.hidden, for: .navigationBar)
             .navigationDestination(for: Workout.self) { WorkoutDetail(id: $0.id) }
+            .navigationDestination(for: PlanPage.self) { p in
+                switch p {
+                case .day(let d): DayPlanScreen(day: d)
+                case .workout(let id, let promise, let day): WorkoutDetail(id: id, note: app.store.plan?.planned(promise, on: day)?.note)
+                case .promise(let id, let day): PromisePage(id: id, day: day)
+                case .food: FoodDetails()
+                }
+            }
+            #if DEBUG
+            .onAppear { if path.isEmpty, let p = PlanPage.asked(app.store) { path.append(p) } }
+            #endif
             .confirmationDialog("Go back to this plan?", isPresented: Binding(get: { restoring != nil }, set: { if !$0 { restoring = nil } }), titleVisibility: .visible, presenting: restoring) { v in
                 Button("Use this plan") { try? app.store.restorePlan(v.id, byHand: true) }
             } message: { v in Text("Before: \(v.reason.glance(Limit.summary) ?? "a change your coach made"). What you've logged stays as it is.") }
@@ -54,28 +66,15 @@ struct PlanView: View {
                 let days = (1..<8).map(Day.today.adding), ahead = days.map { app.store.planDay($0) }
                 let quilt = ahead.contains(where: \.isRest) ? app.store.restCloths() : []
                 ForEach(Array(zip(days, ahead)), id: \.0) { d, a in
-                    ForEach(app.store.weekLines(above: d, in: days)) { line($0) }
+                    ForEach(app.store.weekLines(above: d, in: days)) { WeekLineRow(line: $0) }
                     day(d, a, quilt)
                 }
             }
         }
     }
 
-    /// A promise that can go on any day of the week, above the week it counts for.
-    private func line(_ l: WeekLine) -> some View {
-        Button { app.ask(l.ask) } label: {
-            HStack(alignment: type >= .accessibility1 ? .firstTextBaseline : .center, spacing: Space.s) {
-                Swatch(cloth: l.commitment.cloth ?? .teal, sewn: .open, size: 20)
-                Text(l.text).font(.ui(.subheadline)).foregroundStyle(.inkSoft).multilineTextAlignment(.leading)
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, Space.page).frame(minHeight: 44).contentShape(.rect)
-        }
-        .buttonStyle(.plain).accessibilityHint("Asks your coach to pick days").accessibilityIdentifier("any-day-\(l.id)")
-    }
-
-    @ViewBuilder private func day(_ d: Day, _ ahead: PlanDay, _ quilt: [[Cloth]]) -> some View {
-        let p = ahead.pieces, w = ahead.workout
+    private func day(_ d: Day, _ ahead: PlanDay, _ quilt: [[Cloth]]) -> some View {
+        let p = ahead.pieces
         let name = ahead.title, detail = ahead.detail + (app.store.isChanged(d) ? ", changed by coach" : "")
         let big = type >= .accessibility1
         let cloth = Group {
@@ -92,11 +91,14 @@ struct PlanView: View {
             }
             .multilineTextAlignment(.leading)
             Spacer(minLength: 0)
-            if !big { Text(d.date.formatted(.dateTime.weekday(.abbreviated))).font(.ui(.subheadline, .semibold)).foregroundStyle(.inkSoft) }
+            HStack(spacing: Space.s) {
+                if !big { Text(d.date.formatted(.dateTime.weekday(.abbreviated))).font(.ui(.subheadline, .semibold)).foregroundStyle(.inkSoft) }
+                Image(systemName: "chevron.right").font(.icon(14, .semibold)).foregroundStyle(.inkFaint)
+            }
         }
         .background(alignment: .leading) { if big { cloth.frame(width: 74) } }
         .padding(.trailing, Space.page).contentShape(.rect).accessibilityElement(children: .combine)
-        if let w { NavigationLink(value: w) { row }.buttonStyle(.plain) } else { row }
+        return NavigationLink(value: PlanPage.day(d)) { row }.buttonStyle(.plain).accessibilityHint("Shows what's due").accessibilityIdentifier("day-\(d.key)")
     }
 
     private func workouts(_ w: [Workout]) -> some View {
@@ -163,6 +165,8 @@ extension Workout: Hashable { func hash(into h: inout Hasher) { h.combine(id) } 
 struct WorkoutDetail: View {
     @Environment(AppModel.self) private var app
     let id: String
+    /// What the coach said about it on the day it was opened from.
+    var note: String?
 
     var body: some View {
         if let w = app.store.workout(id) ?? app.store.plan?.sessions?.first(where: { PlannedSession.prefix + $0.id == id }).flatMap(app.store.workout(of:)) {
@@ -173,6 +177,7 @@ struct WorkoutDetail: View {
                         WholeName(w.title)
                         Text([w.minutes.map(Fmt.minutes), w.focus?.glance(Limit.line)].compactMap { $0 }.joined(separator: ", ").tied).foregroundStyle(.inkSoft)
                         if let f = w.focus, f.count > Limit.line { Folded(f, Limit.line).font(.ui(.subheadline)).foregroundStyle(.inkSoft) }
+                        if let note, !note.isEmpty { Folded(note, Limit.folded).padding(.top, Space.xs) }
                     }
                     .padding(.horizontal, Space.xs)
                     ForEach(w.blocks) { b in
@@ -221,5 +226,27 @@ extension Exercise {
         guard same else { return sets.map(\.summary).joined(separator: ", ") }
         let one = f.headline + (f.reps != nil && sets.count == 1 ? " reps" : "")
         return [sets.count > 1 ? "\(sets.count) × \(one)" : one, f.loadText.map { "at \($0)" }, f.side].compactMap { $0 }.joined(separator: " ")
+    }
+}
+
+/// A promise that can go on any day of the week, above the week it counts for.
+struct WeekLineRow: View {
+    @Environment(\.dynamicTypeSize) private var type
+    @Environment(AppModel.self) private var app
+    let line: WeekLine
+    /// Among a day's promises, in line with their names.
+    var inCard = false
+
+    var body: some View {
+        let big = type >= .accessibility1
+        Button { app.ask(line.ask) } label: {
+            HStack(alignment: big ? .firstTextBaseline : .center, spacing: inCard ? Space.m : Space.s) {
+                Swatch(cloth: line.commitment.cloth ?? .teal, sewn: .open, size: 20).frame(width: inCard ? (big ? 26 : 32) : 20)
+                Text(line.text).font(.ui(.subheadline)).foregroundStyle(.inkSoft).multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, inCard ? Space.l : Space.page).frame(minHeight: 44).contentShape(.rect)
+        }
+        .buttonStyle(.plain).accessibilityHint("Asks your coach to pick days").accessibilityIdentifier("any-day-\(line.id)")
     }
 }

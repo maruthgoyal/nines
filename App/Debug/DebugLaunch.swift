@@ -117,4 +117,19 @@ enum DebugLaunch {
         if let t = arg("say") { try? await Task.sleep(for: .seconds(1)); app.coach.send(t) }
     }
 }
+
+extension PlanPage {
+    /// `-page day:3|promise:walk:3|food`: a page on Plan, so many days from today.
+    @MainActor private static var shown = false
+    @MainActor static func asked(_ store: Store) -> PlanPage? {
+        guard !shown, let p = UserDefaults.standard.string(forKey: "page")?.split(separator: ":").map(String.init), let kind = p.first else { return nil }
+        shown = true
+        let day = Day.today.adding(Int(p.last!) ?? 1)
+        return switch kind {
+        case "day": .day(day)
+        case "promise": store.commitment(p[1]).map { store.page(for: $0, on: day) }
+        default: .food
+        }
+    }
+}
 #endif
