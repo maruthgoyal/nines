@@ -28,21 +28,21 @@ struct AccountSettings: View {
                         Button { run { export = try await app.cloud.export() } } label: { row("Get a copy of your data", "arrow.down.doc") }.buttonStyle(.plain).disabled(busy)
                     }
                     Button { run { await app.backup?.send(); leaving = true } } label: { row("Sign out", me.email) }.buttonStyle(.plain).disabled(busy)
+                        .confirmationDialog("Sign out?", isPresented: $leaving, titleVisibility: .visible) {
+                            Button("Sign out") { app.signOut() }
+                        } message: { Text(signOutNote) }
                 }
                 if let problem { Text(problem).font(.ui(.subheadline, .medium)) }
                 Text("Your coach is Claude, made by Anthropic. It's sent what you share here so it can answer. It isn't a doctor and can be wrong, so check with one about anything medical.").font(.ui(.footnote)).foregroundStyle(.inkSoft)
                 LegalLinks()
                 Button("Delete account") { deleting = true }.buttonStyle(.admit).disabled(busy)
+                    .confirmationDialog("Delete your account?", isPresented: $deleting, titleVisibility: .visible) {
+                        if me.plan.isPaid, me.plan.renews { Button("Cancel my subscription first") { managing = true } }
+                        Button("Delete everything", role: .destructive) { run { try await app.deleteAccount() } }
+                    } message: { Text(deleteNote(me)) }
             }
             .manageSubscriptionsSheet(isPresented: $managing)
             .onChange(of: managing) { _, open in if !open { Task { try? await app.cloud.refresh() } } }
-            .confirmationDialog("Sign out?", isPresented: $leaving, titleVisibility: .visible) {
-                Button("Sign out") { app.signOut() }
-            } message: { Text(signOutNote) }
-            .confirmationDialog("Delete your account?", isPresented: $deleting, titleVisibility: .visible) {
-                if me.plan.isPaid, me.plan.renews { Button("Cancel my subscription first") { managing = true } }
-                Button("Delete everything", role: .destructive) { run { try await app.deleteAccount() } }
-            } message: { Text(deleteNote(me)) }
         }
     }
 
@@ -75,6 +75,7 @@ struct AccountSettings: View {
     }
 
     private var backup: String {
+        if app.cloud.isExpired { return "Paused until you sign in" }
         if app.backup?.problem != nil { return "Waiting to reach Nines" }
         return app.store.records.waiting > 0 ? "Saving" : "Up to date"
     }
