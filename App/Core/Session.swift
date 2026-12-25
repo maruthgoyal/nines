@@ -19,6 +19,10 @@ struct Session: Codable, Equatable, Identifiable {
     var ask: [FeltQuestion]?
     /// How the whole thing felt.
     var felt: [Felt]?
+    /// Questions they answered or skipped.
+    var asked: [String]?
+    /// The set whose real distance is still worth asking for.
+    var howFar: String?
     /// Reps done last time, set by set, for each exercise by lowercased name.
     var lastReps: [String: [Int?]]?
 
@@ -204,6 +208,7 @@ struct Session: Codable, Equatable, Identifiable {
         guard let last = steps.filter({ $0.set.finishedAt != nil }).max(by: { $0.set.finishedAt! < $1.set.finishedAt! }) else { return }
         mark(last.id, .pending)
         timer = nil
+        if howFar == last.id { howFar = nil }
         focus = last.id
     }
 
@@ -222,6 +227,7 @@ struct Session: Codable, Equatable, Identifiable {
     /// Done with the time it really took, and the planned distance until they say otherwise.
     mutating func stopCount(now: Date = .now) {
         guard let t = timer, t.kind == .count else { return }
+        if step(t.setID)?.asksHowFar == true { howFar = t.setID }
         mark(t.setID, .done, seconds: max(1, Int(t.elapsed(at: now).rounded(.down))), now: now)
     }
 

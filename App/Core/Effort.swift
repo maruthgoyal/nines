@@ -51,7 +51,8 @@ enum Pace {
     static func text(_ sport: String?, meters: Double?, seconds: Double?, home: DistanceUnit, unit: DistanceUnit? = nil) -> String? {
         guard let sport, let meters, let seconds, meters > 0, seconds > 0 else { return nil }
         func per(_ m: Double, _ name: String) -> String { Fmt.clock(Int((seconds / meters * m).rounded())) + " /" + name }
-        let long = home == .mi ? DistanceUnit.mi : .km
+        // In the unit the distance is written in, when that's one for long distances.
+        let long = unit == .mi || unit == .km ? unit! : home == .mi ? DistanceUnit.mi : .km
         if ["running", "walking", "hiking"].contains(where: { Sport.same($0, sport) }) { return per(long.meters, long.rawValue) }
         if ["cycling", "hand cycling"].contains(where: { Sport.same($0, sport) }) { return String(format: "%.1f ", meters / long.meters / (seconds / 3600)) + (long == .mi ? "mph" : "km/h") }
         if Sport.same("swimming", sport) { return unit == .yd ? per(100 * DistanceUnit.yd.meters, "100 yd") : per(100, "100 m") }

@@ -106,6 +106,11 @@ struct Road: Codable, Equatable {
     }
 
     func stretch(on day: Day) -> Stretch? { stretches.first { $0.from <= day && day <= $0.to } }
+    /// Where it's all heading: the last event ahead. One on the way there takes over for its own day and the day before.
+    func headline(on day: Day) -> Event? {
+        if let e = nextEvent(from: day), day.days(until: e.day) <= 1 { return e }
+        return events.filter { $0.day >= day }.max { $0.day < $1.day }
+    }
     func nextEvent(from day: Day) -> Event? { events.filter { $0.day >= day }.min { $0.day < $1.day } }
 
     /// What's wrong with it, in words the coach can act on.

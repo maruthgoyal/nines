@@ -100,6 +100,16 @@ struct RoadWeeks: Equatable {
         now = weeks.firstIndex { $0.contains(today) }
     }
 
+    /// No more than `most` weeks, with today among them.
+    func around(_ most: Int) -> RoadWeeks {
+        guard weeks.count > most else { return self }
+        let at = now ?? (weeks[0].start > today ? 0 : weeks.count - 1), from = min(max(0, at - most / 2), weeks.count - most)
+        var out = self
+        out.weeks = Array(weeks[from..<from + most])
+        out.now = now.map { $0 - from }
+        return out
+    }
+
     /// From the first thing on the road to the last. Planned sessions alone aren't a road.
     static func span(_ plan: Plan) -> ClosedRange<Day>? {
         guard let road = plan.road, !road.isEmpty else { return nil }

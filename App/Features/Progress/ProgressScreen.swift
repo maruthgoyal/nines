@@ -329,7 +329,7 @@ private struct PromiseDetail: View {
     }
 }
 
-private struct SessionDetail: View {
+struct SessionDetail: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     let session: Session

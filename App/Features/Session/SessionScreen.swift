@@ -7,6 +7,12 @@ struct SessionScreen: View {
     @State private var showList = false
     @State private var finished: Session?
     @State private var confirmEnd = false
+    /// The set they already did before opening this.
+    @State private var late: String?
+    /// The finished set whose numbers they're changing.
+    @State private var fixing: String?
+    @State private var felt: Asking?
+    private struct Asking: Identifiable { var id: String { setID ?? "" }; let setID: String?, cloth: Cloth }
 
     var body: some View {
         @Bindable var app = app
@@ -33,16 +39,21 @@ struct SessionScreen: View {
 
     @ViewBuilder private func live(_ s: Session) -> some View {
         Group {
-            if s.current == nil { AllDone(session: s, minimise: minimise, finish: finish) }
-            else if let t = s.timer, t.kind == .rest { RestView(session: s, timer: t, minimise: minimise) { menu(s) } }
+            if let id = late, let step = s.step(id), step.set.status == .pending { HowFarView(session: s, step: step, isLate: true) { late = nil } }
+            else if let id = fixing ?? s.howFar, let step = s.step(id), step.set.status == .done { HowFarView(session: s, step: step) { fixing = nil }.id(id) }
+            else if s.current == nil { AllDone(session: s, minimise: minimise, finish: finish) { menu(s) } }
+            else if let t = s.timer, t.kind == .rest { RestView(session: s, timer: t, minimise: minimise, change: { fixing = t.setID }) { menu(s) } }
+            else if let t = s.timer, t.kind == .count, let step = s.step(t.setID) { CountUpView(session: s, step: step, timer: t, minimise: minimise) { showList = true } }
             else if let t = s.timer, let step = s.step(t.setID) { HoldView(session: s, step: step, timer: t, minimise: minimise) { showList = true } }
-            else if let step = s.current { StepView(session: s, step: step, minimise: minimise) { showList = true }.id(step.exercise.id) }
+            else if let step = s.current { StepView(session: s, step: step, minimise: minimise, already: { late = step.id }, showAll: { showList = true }).id(step.exercise.slot ?? step.exercise.id) }
         }
         // Past this size the numbers and buttons no longer fit on a screen together.
         .dynamicTypeSize(...DynamicTypeSize.accessibility3)
         .transition(.opacity)
-        .animation(.quick, value: s.timer?.kind).animation(.standard, value: s.current?.exercise.id)
-        .sheet(isPresented: $showList) { SessionList { showList = false; confirmEnd = true } }
+        .animation(.quick, value: s.timer?.kind).animation(.standard, value: s.current.map { $0.exercise.slot ?? $0.exercise.id })
+        .animation(.standard, value: s.howFar).animation(.standard, value: late).animation(.standard, value: fixing)
+        .sheet(item: $felt) { FeltSheet(setID: $0.setID, cloth: $0.cloth) }
+        .sheet(isPresented: $showList) { SessionList(end: { showList = false; confirmEnd = true }, felt: { showList = false; askFelt(s) }) }
         .confirmationDialog("End this workout?", isPresented: $confirmEnd, titleVisibility: .visible) {
             Button("Finish and log it") { finish() }
             Button("Discard it", role: .destructive) { app.store.discardSession(); app.showSession = false }
@@ -55,10 +66,18 @@ struct SessionScreen: View {
         Menu {
             Button("All exercises", systemImage: "list.bullet") { showList = true }
             Button("Undo last set", systemImage: "arrow.uturn.backward") { try? app.store.updateSession { $0.undo() }; Haptics.soft() }
+            Button("Say how it felt", systemImage: "text.bubble") { askFelt(s) }
             Button("Form check", systemImage: "video") { app.sheet = .formCheck(exercise: s.current?.exercise.name) }
             Button("End workout", systemImage: "flag.checkered") { confirmEnd = true }
         } label: { Image(systemName: "ellipsis").font(.icon(20, .bold)).frame(width: 48, height: 48).contentShape(.rect) }
             .foregroundStyle(.ink).accessibilityLabel("More")
+    }
+
+    /// About the set they just did, or the one they're on.
+    private func askFelt(_ s: Session) {
+        let last = s.steps.filter { $0.set.status == .done }.max { ($0.set.finishedAt ?? .distantPast) < ($1.set.finishedAt ?? .distantPast) }
+        let step = s.current == nil ? nil : last ?? s.current
+        Task { try? await Task.sleep(for: .seconds(0.1)); felt = .init(setID: step?.id, cloth: step.flatMap { s.cloths[$0.exercise.id] } ?? .teal) }
     }
 
     private func finish() {
@@ -70,7 +89,7 @@ struct SessionScreen: View {
 
 // MARK: - Shared pieces
 
-private struct Minimise: View {
+struct Minimise: View {
     var ink = Color.ink
     let run: () -> Void
     var body: some View {
@@ -80,7 +99,7 @@ private struct Minimise: View {
 }
 
 /// How the block is coming along. Opens every set.
-private struct CabinTile: View {
+struct CabinTile: View {
     let session: Session
     let open: () -> Void
     var body: some View {
@@ -96,13 +115,13 @@ extension Session {
     var minutes: Int { max(1, Int((endedAt ?? .now).timeIntervalSince(startedAt) / 60)) }
 }
 
-private extension Session.Step {
+extension Session.Step {
     /// "Set 3 of 4, each side, aim for 8 to 10. Knees out, chest tall."
-    var line: String { place + (hint.map { " \($0)" } ?? "") }
-    var hint: String? { (exercise.cue ?? block.note).map { $0 + ($0.last?.isPunctuation == true ? "" : ".") } }
+    var line: String { [place, hint].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ") }
+    var hint: String? { (exercise.when ?? exercise.cue ?? block.note).map { $0 + ($0.last?.isPunctuation == true ? "" : ".") } }
     var place: String {
-        let place = ["Set \(number) of \(exercise.sets.count)", self.set.side, self.set.reps == nil && !self.set.isOpenEnded ? nil : self.set.label, self.set.aim, self.set.rpe.map { "RPE \(Fmt.number($0))" }].compactMap { $0 }.joined(separator: ", ")
-        return place + "."
+        let place = [countsUp && exercise.sets.count == 1 ? nil : "Set \(number) of \(exercise.sets.count)", self.set.side, self.set.reps == nil && !self.set.isOpenEnded ? nil : self.set.label, self.set.aim, self.set.rpe.map { "RPE \(Fmt.number($0))" }].compactMap { $0 }.joined(separator: ", ")
+        return place.isEmpty ? "" : place.capitalizedFirst + "."
     }
 }
 
@@ -128,7 +147,7 @@ private struct StepView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var type
     let session: Session, step: Session.Step
-    let minimise: () -> Void, showAll: () -> Void
+    let minimise: () -> Void, already: () -> Void, showAll: () -> Void
     @State private var waited: String?
 
     private var set: WorkSet { session.shown(step) }
@@ -192,8 +211,8 @@ private struct StepView: View {
             HStack(alignment: .top) { Minimise(ink: cloth.ink, run: minimise); Spacer(); CabinTile(session: session, open: showAll) }
                 .padding(.horizontal, Space.s).padding(.top, inset + Space.xs).background(cloth.floor)
         } else {
-            let least: CGFloat = n == 0 ? 190 : 150
-            picture(top: 28).frame(minHeight: least, idealHeight: least, maxHeight: .infinity)
+            let bare = n > 0 && VersionRow.isNeeded(step.exercise), least: CGFloat = n == 0 ? 190 : bare ? 180 : 150
+            picture(top: 28, bare: bare).frame(minHeight: least, idealHeight: least, maxHeight: .infinity)
         }
         band(drawing: n < 4)
     }
@@ -223,9 +242,13 @@ private struct StepView: View {
     private func bottom(_ n: Int) -> some View {
         VStack(spacing: Space.s) {
             buttons
-            if n < 5 || app.handsFree.isOn { VoiceRow { if n < 2, let last = lastTime { Text(last).font(.ui(.subheadline)).foregroundStyle(.inkSoft).monospacedDigit() } } }
+            if n < 5 || app.handsFree.isOn { VoiceRow { if n < 5, step.asksHowFar { alreadyDid } else if n < 2, let last = lastTime { Text(last).font(.ui(.subheadline)).foregroundStyle(.inkSoft).monospacedDigit() } } }
         }
         .padding(.horizontal, Space.page).padding(.bottom, Space.s)
+    }
+
+    private var alreadyDid: some View {
+        Button(action: already) { Text("Already did it").underline().frame(minHeight: 44).contentShape(.rect) }.buttonStyle(.plain).font(.ui(.subheadline, .medium)).accessibilityIdentifier("already-did-it")
     }
 
     @ViewBuilder private var askHowLoaded: some View {
@@ -247,7 +270,7 @@ private struct StepView: View {
             VStack(spacing: Space.m) {
                 buttons
                 VoiceRow {
-                    if demo == nil {
+                    if step.asksHowFar { alreadyDid } else if demo == nil {
                         Button { app.sheet = .movement(step.exercise.name) } label: { Text("See the steps").underline().frame(minHeight: 44).contentShape(.rect) }.buttonStyle(.plain).font(.ui(.subheadline, .medium)).foregroundStyle(.inkSoft)
                     } else if let last = lastTime { Text(last).font(.ui(.subheadline)).foregroundStyle(.inkSoft).monospacedDigit() }
                 }
@@ -266,7 +289,7 @@ private struct StepView: View {
             // the buttons in the corners instead of staying under them.
             let snug = loading != nil && g.size.height < 400
             VStack(spacing: 0) {
-                picture(top: snug || g.size.height < 300 ? 28 : 72)
+                picture(top: snug || g.size.height < 300 ? 28 : 72, bare: type >= .accessibility1 && VersionRow.isNeeded(step.exercise) && g.size.height < 260)
                 band(snug: snug)
             }
         }
@@ -278,22 +301,35 @@ private struct StepView: View {
     /// Where Minimise and the block are, on a stage this wide.
     private static func corners(_ width: CGFloat) -> [CGRect] { [CGRect(x: Space.s, y: 58, width: 48, height: 48), CGRect(x: width - 60 - Space.s, y: 58, width: 60, height: 60)] }
 
-    private func picture(top: CGFloat) -> some View {
+    /// `bare` leaves the figure out where it would be too small to copy.
+    private func picture(top: CGFloat, bare: Bool = false) -> some View {
         ZStack(alignment: .top) {
-            if let demo {
-                Button { app.sheet = .movement(demo.id) } label: { FigureStage(movement: demo, cloth: cloth, top: top, corners: Self.corners).contentShape(.rect) }
-                    .buttonStyle(.plain).accessibilityLabel("\(demo.name) in 3D")
-            } else {
-                PatternStage(name: step.exercise.name, cloth: cloth, top: top)
+            VStack(spacing: 0) {
+                if bare { cloth.color } else { figure(top: top) }
+                // On the floor in front of the figure, so it never covers its feet.
+                if VersionRow.isNeeded(step.exercise) {
+                    VersionRow(exercise: step.exercise, ink: cloth.ink, on: cloth.isDeep ? Cloth.pink.ink : .white).padding(.bottom, Space.m).padding(.top, Space.xs).background(cloth.floor)
+                }
             }
             HStack(alignment: .top) { Minimise(ink: cloth.ink, run: minimise); Spacer(); CabinTile(session: session, open: showAll) }
                 .padding(.horizontal, Space.s).safeAreaPadding(.top, 58)
         }
     }
 
+    @ViewBuilder private func figure(top: CGFloat) -> some View {
+        if let demo {
+            Button { app.sheet = .movement(demo.id) } label: { FigureStage(movement: demo, cloth: cloth, top: top, corners: Self.corners).contentShape(.rect) }
+                .buttonStyle(.plain).accessibilityLabel("\(demo.name) in 3D")
+        } else {
+            PatternStage(name: step.exercise.name, cloth: cloth, top: top)
+        }
+    }
+
     private var target: some View {
-        let hasWeight = (set.weight ?? 0) > 0
-        return HStack(alignment: .top, spacing: Space.m) {
+        let hasWeight = (set.weight ?? 0) > 0, load = hasWeight ? nil : set.load
+        // At the largest sizes there isn't room for words beside the number.
+        let layout = load != nil && type >= .accessibility1 ? AnyLayout(VStackLayout(spacing: Space.m)) : AnyLayout(HStackLayout(alignment: load == nil ? .top : .center, spacing: Space.m))
+        return Group { if step.countsUp { EffortTarget(set: set) } else { layout {
             if set.reps != nil || set.isOpenEnded {
                 let n = set.actualReps
                 Adjuster(value: n.map(String.init) ?? "–", unit: "reps", down: { adjust(reps: max(0, (n ?? 0) - 1)) }, up: { adjust(reps: (n ?? 0) + 1) })
@@ -307,7 +343,8 @@ private struct StepView: View {
                 let load = { (up: Bool) in bar.flatMap { $0.sides == 0 ? nil : (Loading.next(from: w, up: up, bar: $0, rack: rack) ?? w) } }
                 Adjuster(value: Fmt.number(w), unit: unit, down: { adjust(weight: load(false) ?? max(0, w - jump)) }, up: { adjust(weight: load(true) ?? w + jump) })
             }
-        }
+            if let load { Text(load.capitalizedFirst).display(24).multilineTextAlignment(.center).minimumScaleFactor(0.7).frame(maxWidth: .infinity) }
+        } } }
     }
 
     /// Kept with the workout, so the Lock Screen shows and logs the same number.
@@ -322,8 +359,8 @@ private struct StepView: View {
     private var usual: some View {
         HStack(spacing: Space.m) {
             Button("Missed") { app.mark(step.id, .missed) }.buttonStyle(.admit).containerRelativeFrame(.horizontal) { w, _ in w * 0.29 }
-            if set.isHold {
-                Button { Haptics.tap(); try? app.store.updateSession { $0.startHold() } } label: { Label("Start", systemImage: "play.fill") }.buttonStyle(.cloth(cloth)).accessibilityIdentifier("hold-start")
+            if set.isHold || step.countsUp {
+                Button { Haptics.tap(); try? app.store.updateSession { $0.startTimer() } } label: { Label("Start", systemImage: "play.fill") }.buttonStyle(.cloth(cloth)).accessibilityIdentifier("hold-start")
             } else {
                 Button { app.mark(step.id, .done) } label: { Label("Done", systemImage: "checkmark") }.buttonStyle(.cloth(cloth)).accessibilityIdentifier("set-done")
             }
@@ -331,6 +368,8 @@ private struct StepView: View {
     }
 
     private var lastTime: String? {
+        // In the middle of repeats, the one before says more than last week.
+        if step.countsUp, step.number > 1, let s = step.exercise.sets.prefix(step.number - 1).last(where: { $0.status == .done }), let t = s.actualSeconds { return "Last one \(Fmt.clock(t))" }
         let sets = app.store.lastSets(named: step.exercise.name)
         guard !sets.isEmpty else { return nil }
         return "Last time \(sets[min(step.number - 1, sets.count - 1)].summary)"
@@ -369,15 +408,53 @@ private struct Adjuster: View {
 private struct RestView<MenuButton: View>: View {
     @Environment(AppModel.self) private var app
     let session: Session, timer: Session.SetTimer
-    let minimise: () -> Void
+    let minimise: () -> Void, change: () -> Void
     @ViewBuilder var menu: MenuButton
+    @Environment(\.dynamicTypeSize) private var type
+    @State private var questions: [Session.Question] = []
+
+    private var big: Bool { type >= .accessibility1 }
 
     var body: some View {
         VStack(spacing: 0) {
             HStack { Minimise(run: minimise); Spacer(); menu }.padding(.horizontal, Space.s)
+            // Too much for one screen at the largest sizes: it scrolls, and the buttons stay.
+            if scrolls { ScrollView { VStack(spacing: 0) { middle }.padding(.bottom, Space.l) } } else { middle; Spacer(minLength: Space.l) }
+            VStack(spacing: Space.m) {
+                HStack(spacing: Space.m) {
+                    Button("+30 s") { try? app.store.updateSession { $0.extendTimer(by: 30) }; Haptics.tick() }.buttonStyle(.quiet).containerRelativeFrame(.horizontal) { w, _ in w * 0.29 }.accessibilityLabel("Add 30 seconds")
+                    Button("Skip rest") { try? app.store.updateSession { $0.timer = nil } }.buttonStyle(.primary)
+                }
+                VoiceRow { }
+            }
+            .padding(.horizontal, Space.page).padding(.bottom, Space.s)
+        }
+        .onCanvas()
+        // Holds sound off elsewhere; a finished set only needs the needle.
+        .onAppear {
+            if abs(timer.startedAt.timeIntervalSinceNow) < 1.5 { Haptics.sew() }
+            questions = session.questions(after: timer.setID).filter { session.asked?.contains($0.id) != true }
+        }
+        // Skipping the rest skips them too.
+        .onDisappear { let ids = questions.map(\.id); if !ids.isEmpty, app.store.activeSession?.id == session.id, app.store.activeSession?.timer?.setID != timer.setID { try? app.store.updateSession { $0.close(ids) } } }
+    }
+
+    private var next: Session.Step? { session.current }
+    private var scrolls: Bool { big && (!questions.isEmpty || last != nil || next.map { VersionRow.isNeeded($0.exercise) } == true) }
+    /// The repeat they just did, with its real time.
+    private var last: String? {
+        guard let s = session.step(timer.setID), s.countsUp, s.set.status == .done, let t = s.set.actualSeconds else { return nil }
+        return "Last one: " + (s.set.shownMeters.map { "\(Fmt.distance($0, s.set.distanceUnit)) in " } ?? "") + Fmt.clock(t)
+    }
+
+    @ViewBuilder private var middle: some View {
+            if !questions.isEmpty {
+                FeltCard(session: session, questions: questions) { withAnimation(.standard) { questions = [] } }.padding(.horizontal, Space.page).padding(.top, Space.l)
+                if !big { Spacer(minLength: Space.m) }
+            }
             CabinView(cabin: session.cabin, fresh: abs(timer.startedAt.timeIntervalSinceNow) < 1.5 ? timer.setID : nil)
                 .accessibilityElement().accessibilityLabel("Your block").accessibilityValue(session.spoken)
-                .frame(maxWidth: .infinity).layoutPriority(-1)
+                .frame(maxWidth: questions.isEmpty ? (scrolls ? 140 : .infinity) : 76).frame(maxWidth: .infinity).layoutPriority(-1)
             TimelineView(.animation(minimumInterval: 0.1, paused: timer.pausedRemaining != nil)) { t in
                 let left = timer.remaining(at: t.date)
                 VStack(alignment: .leading, spacing: Space.m) {
@@ -391,27 +468,18 @@ private struct RestView<MenuButton: View>: View {
                 }
             }
             .padding(.horizontal, Space.page).padding(.top, Space.l)
+            if let last {
+                HStack(spacing: Space.m) { Text(last).monospacedDigit(); Button(action: change) { Text("Change").underline().frame(minHeight: 44).contentShape(.rect) }.buttonStyle(.plain).accessibilityIdentifier("change-last"); Spacer(minLength: 0) }.padding(.horizontal, Space.page).padding(.top, Space.xs)
+            }
             if let n = session.current {
-                let same = session.step(timer.setID)?.exercise.id == n.exercise.id
+                let was = session.step(timer.setID)?.exercise, same = was?.id == n.exercise.id || (was?.slot != nil && was?.slot == n.exercise.slot)
                 Text(same ? "Next: set \(n.number), \(session.shown(n).summary)" : "Next: \(n.exercise.name), \(session.shown(n).summary)").foregroundStyle(.inkSoft).monospacedDigit()
                     .lineLimit(2).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Space.page).padding(.top, Space.m)
                 if let change = app.store.profile.plateChange(in: session, after: timer.setID) {
                     Text(change).display(22, .bold).monospacedDigit().lineLimit(2).minimumScaleFactor(0.7).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Space.page).padding(.top, Space.xs).accessibilityIdentifier("plate-change")
                 }
+                if VersionRow.isNeeded(n.exercise) { VersionRow(exercise: n.exercise).padding(.top, Space.m) }
             }
-            Spacer(minLength: Space.l)
-            VStack(spacing: Space.m) {
-                HStack(spacing: Space.m) {
-                    Button("+30 s") { try? app.store.updateSession { $0.extendTimer(by: 30) }; Haptics.tick() }.buttonStyle(.quiet).containerRelativeFrame(.horizontal) { w, _ in w * 0.29 }.accessibilityLabel("Add 30 seconds")
-                    Button("Skip rest") { try? app.store.updateSession { $0.timer = nil } }.buttonStyle(.primary)
-                }
-                VoiceRow { }
-            }
-            .padding(.horizontal, Space.page).padding(.bottom, Space.s)
-        }
-        .onCanvas()
-        // Holds sound off elsewhere; a finished set only needs the needle.
-        .onAppear { if abs(timer.startedAt.timeIntervalSinceNow) < 1.5 { Haptics.sew() } }
     }
 }
 
@@ -461,29 +529,33 @@ private struct HoldView: View {
         .background(cloth.color.ignoresSafeArea())
     }
 
-    /// The cloth's own ink as the button, so it reads on any of them.
-    private struct OnCloth: ButtonStyle {
-        let cloth: Cloth
-        func makeBody(configuration: Configuration) -> some View {
-            configuration.label.display(20, .bold).foregroundStyle(cloth.isDeep ? Cloth.pink.ink : .white)
-                .frame(maxWidth: .infinity, minHeight: 60).background(cloth.ink, in: .corner(.button)).opacity(configuration.isPressed ? 0.85 : 1)
-        }
+}
+
+/// The cloth's own ink as the button, so it reads on any of them.
+struct OnCloth: ButtonStyle {
+    let cloth: Cloth
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.display(20, .bold).foregroundStyle(cloth.isDeep ? Cloth.pink.ink : .white)
+            .frame(maxWidth: .infinity, minHeight: 60).background(cloth.ink, in: .corner(.button)).opacity(configuration.isPressed ? 0.85 : 1)
     }
 }
 
 // MARK: - The end
 
-private struct AllDone: View {
+private struct AllDone<MenuButton: View>: View {
     @Environment(AppModel.self) private var app
     let session: Session
     let minimise: () -> Void, finish: () -> Void
+    @ViewBuilder var menu: MenuButton
+    @State private var questions: [Session.Question] = []
 
     var body: some View {
         let last = session.steps.filter { $0.set.finishedAt != nil }.max { $0.set.finishedAt! < $1.set.finishedAt! }
         VStack(alignment: .leading, spacing: Space.m) {
-            HStack { Minimise(run: minimise); Spacer() }.padding(.horizontal, Space.s)
+            HStack { Minimise(run: minimise); Spacer(); menu }.padding(.horizontal, Space.s)
+            if !questions.isEmpty { ScrollView { FeltCard(session: session, questions: questions) { withAnimation(.standard) { questions = [] } }.padding(.horizontal, Space.page) }.scrollBounceBehavior(.basedOnSize).fixedSize(horizontal: false, vertical: true).layoutPriority(1) }
             CabinView(cabin: session.cabin, fresh: last.flatMap { abs($0.set.finishedAt!.timeIntervalSinceNow) < 1.5 ? $0.id : nil })
-                .frame(maxWidth: .infinity).layoutPriority(-1).accessibilityElement().accessibilityLabel("Your block").accessibilityValue(session.spoken)
+                .frame(maxWidth: questions.isEmpty ? .infinity : 76).frame(maxWidth: .infinity).layoutPriority(-1).accessibilityElement().accessibilityLabel("Your block").accessibilityValue(session.spoken)
             VStack(alignment: .leading, spacing: Space.xs) {
                 Text("Last piece is in").display(34)
                 Text("\(session.spoken.capitalizedFirst).").foregroundStyle(.inkSoft)
@@ -496,7 +568,7 @@ private struct AllDone: View {
             }
             .padding(.horizontal, Space.page).padding(.bottom, Space.s)
         }
-        .onCanvas().onAppear { Haptics.sew() }
+        .onCanvas().onAppear { Haptics.sew(); questions = session.lastQuestions.filter { session.asked?.contains($0.id) != true } }
     }
 }
 
@@ -576,7 +648,7 @@ private struct SharePicture: View {
 private struct SessionList: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
-    let end: () -> Void
+    let end: () -> Void, felt: () -> Void
 
     var body: some View {
         NavigationStack {
@@ -598,6 +670,7 @@ private struct SessionList: View {
                         }
                         VStack(spacing: Space.m) {
                             if s.steps.contains(where: { $0.set.finishedAt != nil }) { Button("Undo last set") { try? app.store.updateSession { $0.undo() }; Haptics.soft(); dismiss() }.buttonStyle(.quiet) }
+                            Button("Say how it felt", action: felt).buttonStyle(.quiet).accessibilityIdentifier("say-how-it-felt")
                             Button("End workout", action: end).buttonStyle(.primary)
                         }
                     }

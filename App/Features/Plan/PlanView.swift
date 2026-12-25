@@ -48,16 +48,17 @@ struct PlanView: View {
         let recent = app.store.planVersions.last.flatMap { $0.date > .now.addingTimeInterval(-7 * 86400) ? $0.reason : nil }
         return VStack(alignment: .leading, spacing: Space.l) {
             ScreenTitle("Next seven days").padding(.horizontal, Space.page)
-            MealsRow().padding(.horizontal, Space.page)
+            VStack(spacing: 10) { MealsRow(); RoadCard() }.padding(.horizontal, Space.page)
             if let recent = recent?.glance(Limit.summary) { CoachTexts(texts: [recent]).padding(.horizontal, Space.l) }
             VStack(spacing: 1) { ForEach(1..<8, id: \.self) { day(Day.today.adding($0)) } }
         }
     }
 
     @ViewBuilder private func day(_ d: Day) -> some View {
-        let p = app.store.pieces(on: d), w = p.lazy.compactMap { $0.commitment.workoutID }.compactMap(app.store.workout).first
-        let name = w?.title.label() ?? (p.isEmpty ? "Nothing due" : p.first { $0.commitment.isWorkout }?.commitment.title.label() ?? "Rest from training")
-        let detail = (p.isEmpty ? "A day off" : "\(p.count) promise\(p.count == 1 ? "" : "s")") + (app.store.isChanged(d) ? ", changed by coach" : "")
+        let p = app.store.pieces(on: d), train = p.lazy.compactMap { q in app.store.workout(for: q.commitment, on: d).map { (q.commitment, $0) } }.first, w = train?.1
+        let planned = train.flatMap { app.store.plan?.planned($0.0.id, on: d) }
+        let name = (planned?.title ?? w?.title)?.label() ?? (p.isEmpty ? "Nothing due" : p.first { $0.commitment.isWorkout }?.commitment.title.label() ?? "Rest from training")
+        let detail = (p.isEmpty ? "A day off" : planned?.outline?.glance(Limit.line) ?? "\(p.count) promise\(p.count == 1 ? "" : "s")") + (app.store.isChanged(d) ? ", changed by coach" : "")
         let big = type >= .accessibility1
         let row = HStack(alignment: big ? .top : .center, spacing: Space.l) {
             SmallDay(pieces: p, day: d, seam: 1.8, ahead: true).frame(width: 74, height: 72).background(p.isEmpty ? Color.restCloth.opacity(0.5) : .clear)
@@ -140,7 +141,7 @@ struct WorkoutDetail: View {
     let id: String
 
     var body: some View {
-        if let w = app.store.workout(id) {
+        if let w = app.store.workout(id) ?? app.store.plan?.sessions?.first(where: { PlannedSession.prefix + $0.id == id }).flatMap(app.store.workout(of:)) {
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.xxl) {
                     VStack(alignment: .leading, spacing: Space.xs) {

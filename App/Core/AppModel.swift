@@ -130,7 +130,7 @@ final class AppModel {
         store.onSessionFinished = { [weak self] s in
             guard let self else { return }
             if !store.isDemo, store.prefs.saveWorkoutsToHealth, store.prefs.healthConnected { Task { try? await health.save(s) } }
-            coach.notify("They just finished \(s.title): \(s.doneCount) of \(s.totalCount) sets done, \(s.missedCount) missed\(s.note.map { ". Their note: \($0)" } ?? ""). Look at how it went, adjust next time if needed, then one short text.")
+            coach.notify("They just finished \(s.title): \(s.doneCount) of \(s.totalCount) sets done, \(s.missedCount) missed\(s.note.map { ". Their note: \($0)" } ?? "")\(s.saidFelt.isEmpty ? "" : ". How it felt: \(s.saidFelt.joined(separator: "; "))"). Look at how it went, adjust next time if needed, then one short text.")
         }
         store.onFood = { [weak self] f in
             guard let self, !store.isDemo, store.prefs.healthConnected else { return }
@@ -174,7 +174,8 @@ final class AppModel {
 
         SessionActions.mark = { [weak self] id, done in self?.mark(id, done ? .done : .missed); await self?.settleLockScreen() }
         SessionActions.skipRest = { [weak self] in try? self?.store.updateSession { $0.timer = nil }; await self?.settleLockScreen() }
-        SessionActions.startHold = { [weak self] id in try? self?.store.updateSession { if $0.current?.id == id { $0.startHold(leadIn: 3) } }; await self?.settleLockScreen() }
+        SessionActions.startHold = { [weak self] id in try? self?.store.updateSession { if $0.current?.id == id { $0.startTimer() } }; await self?.settleLockScreen() }
+        SessionActions.pause = { [weak self] in try? self?.store.updateSession { if $0.timer?.isPaused == true { $0.resumeTimer() } else { $0.pauseTimer() } }; await self?.settleLockScreen() }
         handsFree.app = self
         handsFree.onMic = { [weak self] in if let s = self?.store.activeSession { self?.syncActivity(s) } }
         syncActivity(store.activeSession)
@@ -300,6 +301,21 @@ final class AppModel {
             if status == .done, let t = s.timer, t.kind != .rest, t.setID == setID { if t.kind == .hold { s.stopHold() } else { s.stopCount() } } else { s.mark(setID, status) }
         }
         status == .done ? Haptics.success() : Haptics.soft()
+    }
+
+    /// What their watch has for this workout: the same sport, at the same time, or earlier today when they're logging it late.
+    func recorded(_ sport: String, for s: Session, late: Bool) async -> Effort? {
+        guard store.prefs.healthConnected, !store.isDemo, let all = try? await health.efforts(days: 2) else { return nil }
+        let mine = Effort.once(all.filter { !$0.ours }.flatMap { [$0] + ($0.parts ?? []) }).filter { Sport.same($0.sport, sport) && $0.day == s.day }
+        return late ? mine.last : mine.last { $0.overlaps(s.startedAt, .now) }
+    }
+
+    /// Keeps how something felt. Pain goes to the coach straight away, the rest with the finished workout.
+    func feel(_ f: Felt, set setID: String? = nil, _ more: (inout Session) -> Void = { _ in }) {
+        _ = try? store.updateSession { $0.feel(f, set: setID); more(&$0) }
+        guard f.what.caseInsensitiveCompare("pain") == .orderedSame, f.score ?? 1 > 0, let s = store.activeSession else { return }
+        let step = setID.flatMap(s.step)
+        coach.notify("In the middle of \(s.title)\(step.map { ", after set \($0.number) of \($0.exercise.name)" } ?? ""), they said: \(f.line). If something should change, change it now and say so in one short text. If not, a few kind words at most.")
     }
 
     func tick() {

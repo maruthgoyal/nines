@@ -218,6 +218,19 @@ final class TrainingTests: XCTestCase {
         XCTAssertEqual([59, 600, 5400].map(Fmt.clock), ["0:59", "10:00", "1:30:00"])
     }
 
+    func testOnlyDaysThatWerePlannedCanBeChanged() async throws {
+        now = .today
+        await runner()
+        await ok("plan_sessions", ["sessions": [plan(1), plan(3)]])
+        XCTAssertFalse(store.isChanged(day(1)), "planned for the first time")
+        // Once that's the plan they know, moving a day is a change.
+        let known = try XCTUnwrap(store.plan)
+        store = Store(records: try RecordStore(name: nil)); store.changePlan(reason: "First") { $0 = known }
+        box = Toolbox(store: store, today: { [unowned self] in self.now })
+        await ok("plan_sessions", ["sessions": [["id": .string(store.plan!.planned("run", on: day(3))!.id), "day": d(4)]]])
+        XCTAssertFalse(store.isChanged(day(1))); XCTAssertTrue(store.isChanged(day(3))); XCTAssertTrue(store.isChanged(day(4)))
+    }
+
     func testDistancesFollowTheirUnitAndLapsStayInMeters() async {
         await runner()
         store.updateProfile { $0.distanceUnit = .mi }
