@@ -549,6 +549,8 @@ struct ChatMessage: Codable, Equatable, Identifiable {
     var commitmentID: String?
     /// Joints found in each attached still, when it's a form check. Unit square, origin bottom left.
     var joints: [[String: CGPoint]]?
+    /// Sent from your Mac while the app was closed.
+    var fromMac: Bool?
 
     struct Question: Codable, Equatable {
         var options: [String]

@@ -3,7 +3,8 @@ import Foundation
 import UIKit
 import UserNotifications
 
-/// The coach's check-ins and workout timers as local notifications. No server involved.
+/// The coach's check-ins and workout timers as local notifications, and what happens when any notification is tapped.
+/// Texts from your Mac come through Apple instead, and end up in the chat the same way.
 @MainActor
 final class Reminders: NSObject, UNUserNotificationCenterDelegate {
     private let center = UNUserNotificationCenter.current()
@@ -13,6 +14,8 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
     var isPrepInFront: () -> Bool = { false }
     /// A check-in came due with the app open.
     var onArrival: (() -> Void)?
+    /// The coach texted from your Mac.
+    var onText: ((MacLink.Text) -> Void)?
     /// What to play, asked each time something is booked. Nothing plays without the notification permission.
     var prefs: () -> Prefs = { Prefs() }
     var messageSound: UNNotificationSound? { prefs().playsMessageSound && !Sound.isQuiet ? Sound.message.notification : nil }
@@ -79,6 +82,13 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
         center.add(UNNotificationRequest(identifier: "coach-\(newID())", content: c, trigger: nil))
     }
 
+    nonisolated static func text(_ n: UNNotification) -> MacLink.Text? {
+        guard let c = n.request.content.userInfo["coach"] as? [String: Any], let id = c["id"] as? String else { return nil }
+        return .init(id: id, at: (c["at"] as? String).flatMap(Dates.parse) ?? n.date, text: n.request.content.body)
+    }
+    /// Texts from your Mac still on the Lock Screen. They're in the chat even if the Mac can't be reached now.
+    func arrived() async -> [MacLink.Text] { await center.deliveredNotifications().compactMap(Self.text).sorted { $0.at < $1.at } }
+
     /// Buzzes when a rest or hold ends while the phone is locked.
     func syncTimer(_ s: Session?) {
         center.removePendingNotificationRequests(withIdentifiers: ["timer"])
@@ -120,9 +130,10 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
     // and UIKit ends the app for that: every tap on a notification crashed it.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent n: UNNotification, withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
         // In the app, the chat and the timer already show it.
-        let id = n.request.identifier
+        let id = n.request.identifier, text = Self.text(n)
         nonisolated(unsafe) let done = done
         DispatchQueue.main.async {
+            if let text { self.onText?(text); return done([]) }
             // A kitchen timer has to be seen on any screen but its own, which rings by itself.
             if id.hasPrefix("prep-") { return done(self.isPrepInFront() ? [] : [.banner, .sound]) }
             if id != "timer" { self.onArrival?() }
@@ -130,9 +141,10 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
         }
     }
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive r: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
-        let id = r.notification.request.identifier
+        let id = r.notification.request.identifier, text = Self.text(r.notification)
         nonisolated(unsafe) let done = done
         DispatchQueue.main.async {
+            if let text { self.onText?(text) }
             if id.hasPrefix("prep-") { self.onOpenPrep?() } else if id != "timer" { self.onOpen?() }
             done()
         }
