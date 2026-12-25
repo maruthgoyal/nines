@@ -9,6 +9,8 @@ final class Shop {
 
     private(set) var plans: [Product] = []
     private(set) var problem: String?
+    /// From TestFlight, where Apple charges nobody.
+    private(set) var isTest = false
 
     @ObservationIgnored private let cloud: Cloud
     @ObservationIgnored private var listening: Task<Void, Never>?
@@ -19,13 +21,22 @@ final class Shop {
     func listen(then changed: @escaping @MainActor () -> Void) {
         guard listening == nil else { return }
         listening = Task { [weak self] in
-            for await t in Transaction.unfinished { if await self?.hand(over: t) == true { changed() } }
+            if await self?.collect() == true { changed() }
             for await t in Transaction.updates { if await self?.hand(over: t) == true { changed() } }
         }
     }
 
+    /// Hands over whatever is still waiting, like a code redeemed before they had an account. True if there was any.
+    @discardableResult
+    func collect() async -> Bool {
+        var any = false
+        for await t in Transaction.unfinished where await hand(over: t) { any = true }
+        return any
+    }
+
     func load() async {
         problem = nil
+        if case .verified(let a)? = try? await AppTransaction.shared { isTest = a.environment == .sandbox }
         do {
             plans = try await Product.products(for: Self.ids).sorted { $0.price < $1.price }
             if plans.isEmpty { problem = "The App Store has no plans to show right now. Try again in a bit." }

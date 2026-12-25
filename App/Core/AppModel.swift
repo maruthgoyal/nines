@@ -90,6 +90,7 @@ final class AppModel {
             }
         }
         start(.live, opened)
+        Task { [shop] in await shop.collect() }
     }
 
     /// Everything stays on this phone, under their account, for when they come back.

@@ -155,6 +155,8 @@ type plan struct {
 	ValidUntil *time.Time `json:"valid_until,omitempty"`
 	Renews     bool       `json:"renews"`
 	sandbox    bool
+	// A test purchase while friends are trying the app before launch.
+	friend bool
 }
 
 type usage struct {
@@ -169,17 +171,24 @@ type rower interface {
 
 func (s *Server) plan(ctx context.Context, db rower, uid string) (plan, error) {
 	var p plan
+	friends := s.cfg.FriendsUntil
 	err := db.QueryRow(ctx, `select 'apple', product, valid_until, auto_renew, sandbox from subscriptions
-		where user_id = $1 and valid_until > now() order by sandbox, valid_until desc limit 1`, uid).Scan(&p.Source, &p.Product, &p.ValidUntil, &p.Renews, &p.sandbox)
+		where user_id = $1 and (valid_until > now() or (sandbox and status <> 'refunded' and $2)) order by sandbox, valid_until desc limit 1`,
+		uid, s.now().Before(friends)).Scan(&p.Source, &p.Product, &p.ValidUntil, &p.Renews, &p.sandbox)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return plan{Source: "trial"}, nil
+	}
+	if err == nil && p.sandbox && s.now().Before(friends) {
+		// TestFlight ends every test plan after a week, whatever its length.
+		p.friend, p.Renews, p.ValidUntil = true, false, &friends
 	}
 	return p, err
 }
 
-// budget is what Claude may cost for this plan. Apple's test purchases are free, so they get no more than a trial's worth.
+// budget is what Claude may cost for this plan. Apple's test purchases are free, so they get no more than a trial's worth,
+// except while friends are trying the app.
 func (s *Server) budget(p plan) int64 {
-	if p.Source == "trial" || p.sandbox {
+	if p.Source == "trial" || (p.sandbox && !p.friend) {
 		return s.cfg.Claude.TrialMicros
 	}
 	return s.cfg.Claude.MonthlyMicros

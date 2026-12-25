@@ -52,7 +52,10 @@ final class CloudTests: XCTestCase {
         let changed = try await b.fetch(upTo: shelf.rev)
         XCTAssertTrue(changed)
         let new = Store(records: r)
-        XCTAssertEqual(new.profile, old.profile); XCTAssertEqual(new.prefs, old.prefs); XCTAssertEqual(new.chat, old.chat)
+        // Read back from the database, where dates are cut to the millisecond.
+        let kept = Store(records: old.records)
+        XCTAssertEqual(kept.chat.count, 9)
+        XCTAssertEqual(new.profile, kept.profile); XCTAssertEqual(new.prefs, kept.prefs); XCTAssertEqual(new.chat, kept.chat)
         XCTAssertEqual(r.waiting, 0, "what came from the server isn't sent back")
         XCTAssertEqual(r.rev, shelf.rev)
     }
@@ -175,9 +178,11 @@ final class CloudTests: XCTestCase {
     func testTheAppStoreHasBothPlansAndABuyerIsMarked() async throws {
         let shop = try SKTestSession(configurationFileNamed: "Nines")
         shop.resetToDefaultState(); shop.disableDialogs = true; shop.clearTransactions()
-        let s = Shop(cloud: Cloud()); await s.load()
+        let s = Shop(cloud: Cloud())
+        // On a simulator that has just started, the made-up App Store takes a moment to have anything.
+        for _ in 0..<20 where s.plans.isEmpty { await s.load(); if s.plans.isEmpty { try await Task.sleep(for: .seconds(0.5)) } }
         XCTAssertNil(s.problem); XCTAssertEqual(s.plans.map(\.id), Shop.ids)
-        let me = UUID(), result = try await s.plans[0].purchase(options: [.appAccountToken(me)])
+        let me = UUID(), result = try await XCTUnwrap(s.plans.first).purchase(options: [.appAccountToken(me)])
         guard case .success(let t) = result else { return XCTFail("\(result)") }
         XCTAssertEqual(t.unsafePayloadValue.appAccountToken, me); XCTAssertEqual(t.jwsRepresentation.split(separator: ".").count, 3)
         await t.unsafePayloadValue.finish()

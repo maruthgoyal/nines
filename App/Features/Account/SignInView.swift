@@ -76,6 +76,8 @@ struct SignInAgain: View {
         }
         .onCanvas()
         .onAppear { was = app.cloud.me?.id }
+        // Someone else signed in and didn't agree. They can't be left inside this person's log.
+        .onDisappear { if let me = app.cloud.me, me.id != was, !me.consented { app.signOut() } }
     }
 
     private func go(_ first: @escaping () async throws -> Void) {

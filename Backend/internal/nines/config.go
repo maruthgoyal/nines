@@ -33,6 +33,8 @@ type Config struct {
 	SupportEmail string
 	LegalName    string
 	DevLogin     bool
+	// Until then, test purchases count as the real thing, for friends on TestFlight.
+	FriendsUntil time.Time
 }
 
 type AppleConfig struct {
@@ -85,6 +87,19 @@ func (e *env) dollars(name, fallback string) int64 {
 	}
 	return int64(f * 1e6)
 }
+
+// day is the end of that day, in UTC. Left empty, it's long past.
+func (e *env) day(name string) time.Time {
+	v := e.str(name, "")
+	if v == "" {
+		return time.Time{}
+	}
+	t, err := time.Parse(time.DateOnly, v)
+	if err != nil {
+		e.errs = append(e.errs, fmt.Errorf("%s must be a day like 2027-03-31", name))
+	}
+	return t.AddDate(0, 0, 1)
+}
 func (e *env) key(name string) *ecdsa.PrivateKey {
 	v := e.str(name, "")
 	if v == "" {
@@ -116,6 +131,7 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		SupportEmail: e.must("SUPPORT_EMAIL"),
 		LegalName:    e.must("LEGAL_NAME"),
 		DevLogin:     e.flag("DEV_LOGIN"),
+		FriendsUntil: e.day("FRIENDS_UNTIL"),
 		Apple: AppleConfig{
 			TeamID:       e.str("APPLE_TEAM_ID", ""),
 			SignInKeyID:  e.str("APPLE_SIGNIN_KEY_ID", ""),
