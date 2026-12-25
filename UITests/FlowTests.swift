@@ -1155,13 +1155,13 @@ final class FlowTests: XCTestCase {
     /// Both rang while the phone lay there. Neither hides under the other once they look.
     func testTimersThatRangEarlierAreBothInSight() {
         turnOnNotifications()
-        meals("soon", "plan", ["-reopen", "1"]); openMeals(); let opened = Date.now
+        meals("soon", "plan", ["-reopen", "1"]); openMeals()
         scroll(to: see(button("prep"))); button("prep").tap(); see(app.staticTexts["prep-step"].firstMatch)
         app.terminate()
-        // The later one rings 45 seconds after the app opened.
-        while Date.now < opened.addingTimeInterval(52) { usleep(200_000) }
-        pullDownLockScreen(); snap("lock-prep-both-rang")
         func alert(_ name: String) -> XCUIElement { home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Time's up: \(name)")).firstMatch }
+        // While the later alert is still at the top of the screen, a swipe would pull that down, not the Lock Screen.
+        see(alert("Chili, simmer"), 90); XCTAssertTrue(alert("Chili, simmer").goesAway(within: 30), "The alert stays at the top of the screen")
+        pullDownLockScreen(); snap("lock-prep-both-rang")
         let top = see(alert("Chili, simmer"))
         // iOS can open the Lock Screen with every app's alerts in one pile. Both names can be read on it, but a test only
         // finds the top one, so it swipes the pile open the way a person would. Both still have to be there.
