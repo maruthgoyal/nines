@@ -114,14 +114,20 @@ public actor Watch {
     }
     private func tomorrow() -> Date { calendar.date(bySettingHour: Self.firstHour, minute: 30, second: 0, of: calendar.date(byAdding: .day, value: 1, to: now())!)! }
     private func today(_ d: Date) -> Bool { calendar.isDate(d, inSameDayAs: now()) }
-    private func put(off d: Date) { book.next = allowed(d); keep() }
+    private func put(off d: Date) {
+        // Told to forget while it was looking: nothing gets written again.
+        guard book.phone != nil else { return }
+        book.next = allowed(d); keep()
+    }
 
     /// Called about twice a minute. Picks up where it was after this Mac slept or restarted.
     public func tick() async {
         guard !isLooking, isOn, let due = book.next, due <= now(), let p = book.phone else { return }
         isLooking = true
         defer { isLooking = false }
-        if allowed(now()) != now() { return put(off: now()) }
+        // One reading of the clock: two are never equal.
+        let at = now()
+        if allowed(at) != at { return put(off: at) }
         // They have it in their hands.
         if now().timeIntervalSince(p.used) < Self.afterUse { return put(off: p.used + Self.afterUse) }
         // Someone who hasn't opened it for two weeks has heard enough. Opening the app starts it again.
@@ -149,11 +155,13 @@ public actor Watch {
         do {
             answer = try Self.read(await claude.ask(request(p), version: p.version, betas: p.betas))
         } catch {
-            book.failures += 1
             log("couldn't look: \(error)")
+            guard book.phone != nil else { return }
+            book.failures += 1
             // Soon at first, then less and less often.
             return put(off: now() + min(900 * pow(2, Double(book.failures - 1)), 6 * 3600))
         }
+        guard book.phone != nil else { return }
         book.failures = 0
         book.looks = book.looks.filter { now().timeIntervalSince($0) < 2 * 86400 } + [now()]
         // They may have opened the app, or turned this off, while it was thinking.
@@ -177,8 +185,9 @@ public actor Watch {
 
     /// Without somewhere to send a text there's no point in paying to think of one. The app sends its new address when it opens.
     private func lost(_ phone: Push.Phone) {
-        if book.phone?.push == phone { book.phone?.push = nil; book.next = nil }
         log("that phone is gone")
+        guard book.phone?.push == phone else { return }
+        book.phone?.push = nil; book.next = nil
         keep()
     }
 
@@ -197,7 +206,7 @@ public actor Watch {
     public func sendTest() async -> String {
         guard let push else { return "Push isn't set up. Run Tools/server.sh set-push." }
         guard let phone = book.phone?.push else { return "No phone yet. Open the app with this Mac chosen in Settings and notifications on." }
-        return switch await push.text("Test from your Mac. If you can read this, I can text you first.", id: "test", at: now(), to: phone) {
+        return switch await push.text("Test from your Mac. If you can read this, I can text you first.", id: "test" + UUID().uuidString.lowercased().prefix(8), at: now(), to: phone) {
         case .sent: "Apple took it. It should be on your phone in a moment."
         case .gone: "Apple says that phone doesn't have the app any more. Open the app once and try again."
         case .refused(let why): "Apple turned it down (\(why))."

@@ -214,9 +214,14 @@ struct SettingsView: View {
                             typingHost = false   // the answer shows up where the keyboard is
                             checkingHost = true
                             Task {
+                                let old = CoachServer.host
                                 hostProblem = await CoachServer.save(typedHost)
                                 checkingHost = false
-                                if hostProblem == nil { host = CoachServer.host; editingHost = false; await app.wake() }
+                                if hostProblem == nil { host = CoachServer.host; editingHost = false
+                                    // The one before would go on texting about old news.
+                                    if let old, old != host { app.mac.forget(at: URL(string: "https://\(old)")) }
+                                    await app.wake()
+                                }
                             }
                         }
                         .buttonStyle(SolidButton(height: 44)).fixedSize().disabled(typedHost.isEmpty || checkingHost)

@@ -150,6 +150,7 @@ final class AppModel {
         records(store)
         reminders.onText = { [weak self] t in self?.takeIn([t]) }
         mac.store = { [weak self] in self.flatMap { $0.mode == nil ? nil : $0.store } }
+        mac.isOpen = { [weak self] in self?.isInFront ?? false }
         mac.onTexts = { [weak self] in self?.takeIn($0) }
         PushDelegate.onToken = { [weak self] in self?.mac.pushToken = $0 }
         PushDelegate.onNudge = { [weak self] in await self?.freshen() }
@@ -188,7 +189,8 @@ final class AppModel {
         var added = false
         for t in texts {
             // Only the Mac's copy has the note, and it may come second.
-            if let n = t.note, mac.isNew(t.id + "-note") {
+            // It's for when they open the app: iOS would cut the coach off in the background. Until then the Mac keeps it.
+            if let n = t.note, isInFront, mac.isNew(t.id + "-note") {
                 mac.tookIn(t.id + "-note")
                 coach.notify("You looked in from their Mac while the app was closed, and left yourself this note: \(n)\nSee if it still makes sense. If you change something, say so in one short text.")
             }
@@ -202,6 +204,8 @@ final class AppModel {
         // With the app open there was no banner.
         if added { chime() }
     }
+
+    private var isInFront: Bool { UIApplication.shared.applicationState == .active }
 
     /// The Mac asked for what's new. iOS gives this about half a minute, with the app closed or the phone locked.
     private func freshen() async {
@@ -468,7 +472,7 @@ final class AppModel {
         // The demo coach shares this app's alerts, and iOS can drop them. Book them again.
         reminders.sync(store.checkIns)
         // Opening the app never waits for the Mac.
-        if !store.isDemo { if background { await mac.send() } else { Task { await mac.send() } } }
+        if !store.isDemo { if background { await mac.send(within: 6) } else { Task { await mac.send() } } }
         // The Mac looks in at better moments than iOS allows here.
         if background, mac.isLookingAfterThem { return }
         guard !store.isDemo, store.profile.onboarded, store.prefs.proactive, store.activeSession == nil, !coach.isWorking, Keychain.claudeKey != nil || CoachServer.host != nil else { return }

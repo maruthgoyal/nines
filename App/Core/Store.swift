@@ -508,6 +508,7 @@ final class Store {
     }
     /// A text the coach sent while the app was closed. It goes where it belongs by time.
     func insertChat(_ m: ChatMessage) {
+        guard !chat.contains(where: { $0.id == m.id }) else { return }
         let i = chat.lastIndex { $0.at <= m.at }.map { $0 + 1 } ?? 0
         chat.insert(m, at: i)
         records.put(.chat, key: m.id, order: m.at.timeIntervalSince1970, m)

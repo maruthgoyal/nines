@@ -136,13 +136,13 @@ final class CoachServerTests: XCTestCase {
 
     // MARK: What the Mac gets, for texting first
 
-    @MainActor private func link(_ store: Store) -> MacLink {
+    @MainActor private func link(_ store: Store, delay: Double = 15) -> MacLink {
         Net.asked = []
         let c = URLSessionConfiguration.ephemeral
         c.protocolClasses = [Net.self]
         let name = "mac-link-test", d = UserDefaults(suiteName: name)!
         d.removePersistentDomain(forName: name)
-        let l = MacLink(server: CoachServer(address: { URL(string: "https://mini.example.ts.net") }), session: URLSession(configuration: c), saved: d)
+        let l = MacLink(server: CoachServer(address: { URL(string: "https://mini.example.ts.net") }), session: URLSession(configuration: c), saved: d, delay: delay)
         l.store = { store }
         return l
     }
@@ -160,6 +160,8 @@ final class CoachServerTests: XCTestCase {
         await l.send(); await l.send()
         XCTAssertEqual(got.map(\.text), ["Hey"])
         XCTAssertEqual(got.first?.note, "Shorten it")
+        XCTAssertFalse(l.isLookingAfterThem, "It has nowhere to send a text yet")
+        l.pushToken = "ab"
         XCTAssertTrue(l.isLookingAfterThem)
         XCTAssertEqual(Net.asked.filter { $0.httpMethod == "PUT" }.count, 1, "Nothing changed the second time")
 
@@ -169,6 +171,54 @@ final class CoachServerTests: XCTestCase {
         XCTAssertEqual(letter["wanted"]?.bool, false, "Notifications are off")
         XCTAssertEqual(letter["push"]?["sandbox"]?.bool, true)
         XCTAssertFalse(letter.text.contains("sk-ant"))
+    }
+
+    @MainActor private func someone() throws -> Store {
+        let store = Store(records: try RecordStore(name: nil))
+        store.updateProfile { $0.name = "Sam"; $0.onboarded = true }
+        return store
+    }
+    private let taken = Net.Answer(headers: ["x-nines-server": "ok"], body: #"{"push":true,"tokens":false,"texts":[]}"#)
+    private var letters: [URLRequest] { Net.asked.filter { $0.httpMethod == "PUT" } }
+
+    @MainActor func testAChangeIsSentByItselfAWhileLater() async throws {
+        let taken = taken
+        Net.answer = { r in r.httpMethod == "PUT" ? taken : .init(status: 503) }
+        let l = link(try someone(), delay: 0.1)
+        l.changed(); l.changed()
+        XCTAssertTrue(letters.isEmpty)
+        for _ in 0..<50 where l.reach == nil { try await Task.sleep(for: .milliseconds(100)) }
+        XCTAssertNotNil(l.reach, "It arrived")
+        XCTAssertEqual(letters.count, 1)
+    }
+
+    @MainActor func testANoteStillComesAfterItsNotification() async throws {
+        Net.answer = { r in r.httpMethod == "PUT" ? .init(headers: ["x-nines-server": "ok"], body: #"{"push":true,"texts":[{"id":"mac1","at":"2026-12-20T09:00:00Z","text":"Hey","note":"Shorten it"}]}"#) : .init(status: 503) }
+        let store = try someone(), l = link(store)
+        // The notification was seen first, without the note.
+        l.tookIn("mac1")
+        func have() -> [String] { MacLink.letter(store, used: .now, token: nil, have: l.done)["have"]?.array?.compactMap(\.string) ?? [] }
+        var notes = 0
+        l.onTexts = { (t: [MacLink.Text]) in notes += t.filter { $0.note != nil }.count; l.tookIn("mac1-note") }
+        XCTAssertEqual(have(), [], "The Mac keeps it until the note is here")
+        await l.send()
+        XCTAssertEqual(notes, 1)
+        XCTAssertEqual(have(), ["mac1"])
+    }
+
+    @MainActor func testForgettingComesLastAndTextsStayKnown() async throws {
+        let taken = taken
+        Net.answer = { r in r.httpMethod == "PUT" ? taken : .init(status: 204) }
+        let l = link(try someone())
+        l.pushToken = "ab"
+        await l.send()
+        XCTAssertTrue(l.isLookingAfterThem)
+        l.tookIn("mac1")
+        l.forget()
+        for _ in 0..<50 where Net.asked.last?.httpMethod != "DELETE" { try await Task.sleep(for: .milliseconds(100)) }
+        XCTAssertEqual(Net.asked.last?.httpMethod, "DELETE")
+        XCTAssertFalse(l.isLookingAfterThem)
+        XCTAssertFalse(l.isNew("mac1"), "It may still be on the Lock Screen")
     }
 
     @MainActor func testSendsNothingFromTheDemoOrBeforeSetup() async throws {
@@ -186,6 +236,7 @@ final class CoachServerTests: XCTestCase {
         let start = Date.now
         store.appendChat(ChatMessage(role: .user, text: "one", at: start - 100))
         store.appendChat(ChatMessage(role: .user, text: "three", at: start))
+        store.insertChat(ChatMessage(id: "mac1", role: .coach, text: "two", at: start - 50, fromMac: true))
         store.insertChat(ChatMessage(id: "mac1", role: .coach, text: "two", at: start - 50, fromMac: true))
         XCTAssertEqual(store.chat.map(\.text), ["one", "two", "three"])
         XCTAssertEqual(Store(records: store.records).chat.map(\.text), ["one", "two", "three"])

@@ -24,6 +24,11 @@ final class WatchTests: XCTestCase {
         var reply: @Sendable ([String: Any]) throws -> Data
         func ask(_ request: [String: Any], version: String, betas: String?) async throws -> Data { try reply(request) }
     }
+    /// Something happens while Claude is thinking.
+    private struct Slow: Asking {
+        var reply: @Sendable () async throws -> Data
+        func ask(_ request: [String: Any], version: String, betas: String?) async throws -> Data { try await reply() }
+    }
     private static func says(_ text: String = "", next: String = "", note: String = "", stop: String = "end_turn") -> Data {
         let inner = String(decoding: try! JSONSerialization.data(withJSONObject: ["text": text, "look_again_at": next, "note_for_the_app": note]), as: UTF8.self)
         return try! JSONSerialization.data(withJSONObject: ["stop_reason": stop, "content": [["type": "thinking", "thinking": ""], ["type": "text", "text": inner]]])
@@ -79,6 +84,34 @@ final class WatchTests: XCTestCase {
         XCTAssertTrue(after.isEmpty)
         let next = await s.watch.state.next
         XCTAssertEqual(next, at("20T18:00"))
+    }
+
+    func testLooksWithAClockThatMoves() async throws {
+        let s = try await scene("20T09:00")
+        let clock = s.clock, asked = s.asked, answer = s.answer
+        let apple = try await serve { _, reply in reply.answer(200) }
+        // Every reading is a little later than the one before, like a real one.
+        let w = Watch(load: { nil }, save: { _ in }, claude: Fake { r in asked.change { $0.append(r) }; return answer.value }, push: try Push(.init(key: P256.Signing.PrivateKey().pemRepresentation, keyID: "K", team: "T"), service: { _ in apple }), wait: 0.1, now: { clock.change { $0 += 0.001 }; return clock.value })
+        _ = try await w.receive(phone(used: at("20T09:00")))
+        clock.value = at("20T12:01")
+        await w.tick()
+        XCTAssertEqual(asked.value.count, 1)
+    }
+
+    func testWritesNothingOnceToldToForget() async throws {
+        let s = try await scene("20T09:00"), watch = Box<Watch?>(nil), disk = s.disk, clock = s.clock
+        for fails in [false, true] {
+            let slow = Slow { await watch.value?.forget(); if fails { throw CancellationError() }; return Self.says("Hi") }
+            let apple = try await serve { _, reply in reply.answer(200) }
+            let w = Watch(load: { nil }, save: { disk.value = $0 }, claude: slow, push: try Push(.init(key: P256.Signing.PrivateKey().pemRepresentation, keyID: "K", team: "T"), service: { _ in apple }), wait: 0.1, now: { clock.value })
+            watch.value = w
+            clock.value = at("20T09:00")
+            _ = try await w.receive(phone(used: at("20T09:00")))
+            XCTAssertNotNil(disk.value)
+            clock.value = at("20T12:01")
+            await w.tick()
+            XCTAssertNil(disk.value)
+        }
     }
 
     func testStaysQuietWithoutPushing() async throws {

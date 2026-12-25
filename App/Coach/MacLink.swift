@@ -18,18 +18,23 @@ final class MacLink {
     @ObservationIgnored var store: () -> Store? = { nil }
     @ObservationIgnored var onTexts: ([Text]) -> Void = { _ in }
     @ObservationIgnored private var waiting: Task<Void, Never>?
-    @ObservationIgnored private var sending = false, again = false
+    @ObservationIgnored private var sending: Task<Void, Never>?
+    @ObservationIgnored private var again = false
     @ObservationIgnored private var lastSent: JSON?
+    /// The app is in front right now.
+    @ObservationIgnored var isOpen: () -> Bool = { false }
+    @ObservationIgnored private let delay: Double
 
-    private static let reachKey = "macReach" + Sandbox.suffix, tokenKey = "pushToken" + Sandbox.suffix, seenKey = "macTexts" + Sandbox.suffix, usedKey = "lastUsed" + Sandbox.suffix
+    private static let reachKey = "macReach" + Sandbox.suffix, tokenKey = "pushToken" + Sandbox.suffix, seenKey = "macTexts" + Sandbox.suffix, usedKey = "lastUsed" + Sandbox.suffix, doneKey = "macDone" + Sandbox.suffix
 
-    init(server: CoachServer = .shared, session: URLSession = URLSession(configuration: .ephemeral), saved: UserDefaults = .standard) {
+    init(server: CoachServer = .shared, session: URLSession = URLSession(configuration: .ephemeral), saved: UserDefaults = .standard, delay: Double = 15) {
+        self.delay = delay
         self.server = server; self.session = session; self.saved = saved
         reach = saved.data(forKey: Self.reachKey).flatMap { try? JSONDecoder().decode(Reach.self, from: $0) }
     }
 
-    /// The Mac has heard from this phone lately and can text, so the phone needn't look in by itself in the background.
-    var isLookingAfterThem: Bool { server.address() != nil && reach?.push == true && reach!.at.timeIntervalSinceNow > -86400 }
+    /// The Mac has heard from this phone lately and can text it, so the phone needn't look in by itself in the background.
+    var isLookingAfterThem: Bool { server.address() != nil && pushToken != nil && reach?.push == true && reach!.at.timeIntervalSinceNow > -86400 }
 
     /// This phone's address at Apple. It can change, and comes again each time the app starts.
     var pushToken: String? {
@@ -44,6 +49,13 @@ final class MacLink {
     func isNew(_ id: String) -> Bool { !seen.contains(id) }
     func tookIn(_ id: String) { if isNew(id) { saved.set(Array((seen + [id]).suffix(60)), forKey: Self.seenKey) } }
 
+    /// Taken over from the Mac completely, so it can let go of them. One that only came as a notification isn't: its note is still there.
+    var done: [String] { saved.stringArray(forKey: Self.doneKey) ?? [] }
+    private func finish(_ texts: [Text]) {
+        let ids = texts.filter { !isNew($0.id) && ($0.note == nil || !isNew($0.id + "-note")) }.map(\.id).filter { !done.contains($0) }
+        if !ids.isEmpty { saved.set(Array((done + ids).suffix(60)), forKey: Self.doneKey) }
+    }
+
     // MARK: Sending
 
     /// Something was saved. Sent a little later, so a set logged every minute doesn't mean a message every second.
@@ -51,31 +63,46 @@ final class MacLink {
         guard server.address() != nil else { return }
         waiting?.cancel()
         waiting = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(15))
-            if !Task.isCancelled { await self?.send() }
+            guard let delay = self?.delay else { return }
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled, let self else { return }
+            // Sending is no longer something the next change may cancel.
+            waiting = nil
+            await send()
         }
     }
 
-    func send() async {
+    /// Returns once what's here now has been sent, or couldn't be. `seconds` is how long the Mac gets to answer.
+    func send(within seconds: Double = 20) async {
         waiting?.cancel()
-        guard !sending else { again = true; return }
-        sending = true
-        defer { sending = false }
-        repeat { again = false; await sendOnce() } while again
-        await server.renewPass(session)
+        waiting = nil
+        again = true
+        if sending == nil {
+            sending = Task {
+                var reached = true
+                while again, !Task.isCancelled { again = false; reached = await sendOnce(seconds) }
+                if reached, !Task.isCancelled { await server.renewPass(session) }
+                sending = nil
+            }
+        }
+        await sending?.value
     }
 
-    private func sendOnce() async {
-        guard let address = server.address(), let store = store(), !store.isDemo, store.profile.onboarded else { return }
-        let body = Self.letter(store, used: saved.object(forKey: Self.usedKey) as? Date ?? .distantPast, token: pushToken, have: seen)
-        guard body != lastSent || (reach?.at ?? .distantPast).timeIntervalSinceNow < -600 else { return }
+    /// False when the Mac didn't answer.
+    private func sendOnce(_ seconds: Double) async -> Bool {
+        guard let address = server.address(), let store = store(), !store.isDemo, store.profile.onboarded else { return true }
+        // Or the Mac would think the app had been closed since it was opened.
+        if isOpen() { used() }
+        let body = Self.letter(store, used: saved.object(forKey: Self.usedKey) as? Date ?? .distantPast, token: pushToken, have: done)
+        guard body != lastSent || (reach?.at ?? .distantPast).timeIntervalSinceNow < -600 else { return true }
         var r = URLRequest(url: address.appending(path: "nines/phone"))
         r.httpMethod = "PUT"
-        r.timeoutInterval = 20
+        r.timeoutInterval = seconds
         r.httpBody = body.data
         r.setValue("application/json", forHTTPHeaderField: "content-type")
-        guard let (d, response) = try? await session.data(for: r), let http = response as? HTTPURLResponse, http.statusCode == 200,
-              http.value(forHTTPHeaderField: "x-nines-server") == "ok", let j = try? JSON(parsing: d), server.address() == address else { return }
+        guard let (d, response) = try? await session.data(for: r), let http = response as? HTTPURLResponse else { return false }
+        // Not if they stopped using this Mac, or erased everything, in the meantime.
+        guard !Task.isCancelled, http.statusCode == 200, http.value(forHTTPHeaderField: "x-nines-server") == "ok", let j = try? JSON(parsing: d), server.address() == address else { return true }
         lastSent = body
         reach = Reach(at: .now, push: j["push"]?.bool ?? false)
         saved.set(try? JSONEncoder().encode(reach), forKey: Self.reachKey)
@@ -83,19 +110,28 @@ final class MacLink {
             guard let id = t["id"]?.string, let text = t["text"]?.string, let at = t["at"]?.string.flatMap(Dates.parse) else { return nil }
             return Text(id: id, at: at, text: text, note: t["note"]?.string)
         }
-        if !texts.isEmpty { onTexts(texts) }
+        if !texts.isEmpty { onTexts(texts); finish(texts) }
+        return true
     }
 
-    /// Erases the Mac's copy. Called before its name is forgotten.
-    func forget() {
+    /// Erases the Mac's copy. Called before its name is forgotten, or with the old name once there's a new one.
+    /// Which texts were taken in stays known: they may still be on the Lock Screen, and would land in the chat again.
+    func forget(at old: URL? = nil) {
         waiting?.cancel()
+        waiting = nil
         lastSent = nil; reach = nil
-        for k in [Self.reachKey, Self.seenKey] { saved.removeObject(forKey: k) }
-        guard let address = server.address() else { return }
+        saved.removeObject(forKey: Self.reachKey)
+        // What's on its way must not arrive after this.
+        let last = sending
+        last?.cancel()
+        guard let address = old ?? server.address() else { return }
         var r = URLRequest(url: address.appending(path: "nines/phone"))
         r.httpMethod = "DELETE"
         r.timeoutInterval = 20
-        Task { [session] in _ = try? await session.data(for: r) }
+        Task { [session] in
+            await last?.value
+            _ = try? await session.data(for: r)
+        }
     }
 
     /// Everything the coach on the Mac gets to know.
@@ -105,7 +141,7 @@ final class MacLink {
             "used": .string(used.formatted(.iso8601)), "zone": .string(zone.identifier), "wanted": .bool(p.proactive && p.notifications),
             "model": .string(ClaudeClient.model), "effort": .string(p.effort), "version": .string(ClaudeClient.version), "betas": .string(ClaudeClient.betas),
             "system": .string(Prompt.system), "context": .string(Snapshot(store: store).away), "busy": .bool(store.activeSession != nil || store.activePrep != nil),
-            "push": token.map { ["token": .string($0), "topic": .string(Bundle.main.bundleIdentifier ?? ""), "sandbox": .bool(isTestService)].with("sound", p.playsMessageSound ? "message.caf" : nil) },
+            "push": token.map { JSON.obj(["token": .string($0), "topic": .string(Bundle.main.bundleIdentifier ?? ""), "sandbox": .bool(isTestService)]).with("sound", p.playsMessageSound ? "message.caf" : nil) },
             "have": .array(have.map(JSON.string)),
         ])
     }
