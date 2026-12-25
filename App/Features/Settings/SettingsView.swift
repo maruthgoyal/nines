@@ -38,6 +38,7 @@ struct SettingsView: View {
                 if !app.store.isDemo {
                     server
                     brain
+                    MoveSettings()
                     Button("Erase everything") { confirmWipe = true }.buttonStyle(.admit)
                 }
                 if app.store.profile.committed, app.store.activeSession == nil, !app.store.commitments.isEmpty {
@@ -64,7 +65,7 @@ struct SettingsView: View {
             Button("Leave") { dismiss(); app.leave() }
         } message: { Text("The sample data goes away. You can connect your own coach next.") }
         .confirmationDialog("Erase everything?", isPresented: $confirmWipe, titleVisibility: .visible) {
-            Button("Erase everything", role: .destructive) { dismiss(); app.mac.forget(); app.store.wipe(); Keychain.setClaudeKey(nil); CoachServer.forget(); app.leave() }
+            Button("Erase everything", role: .destructive) { dismiss(); app.mac.forget(); app.store.wipe(); app.stopReminders(false); Keychain.setClaudeKey(nil); CoachServer.forget(); app.leave() }
         } message: { Text("Your plan, logs, workouts, photos, chat and Claude key are deleted from this phone, and your Mac is told to erase its copy. Anything already saved to Apple Health stays there. This can't be undone.") }
     }
 
@@ -141,7 +142,8 @@ struct SettingsView: View {
                 Toggle("Texts you first", isOn: pref(\.proactive))
                 MenuRow("Thinks", pref(\.effort), [("low", "Quick"), ("medium", "Balanced"), ("high", "Deep, costs more")])
             }
-            if app.store.prefs.proactive, !app.store.prefs.notifications { Text("Notifications are off, so its texts wait in the chat until you open the app.").font(.ui(.footnote)).foregroundStyle(.inkSoft) }
+            if app.store.prefs.proactive, app.remindersOff != nil { Text("You stopped reminders here, so it only texts back.").font(.ui(.footnote)).foregroundStyle(.inkSoft) }
+            else if app.store.prefs.proactive, !app.store.prefs.notifications { Text("Notifications are off, so its texts wait in the chat until you open the app.").font(.ui(.footnote)).foregroundStyle(.inkSoft) }
         }
     }
 
@@ -229,7 +231,7 @@ struct SettingsView: View {
                 }
             }
             if let hostProblem { Text(hostProblem).font(.ui(.subheadline, .medium)) }
-            if host != nil, app.store.prefs.proactive, let r = app.mac.reach {
+            if host != nil, app.store.prefs.proactive, app.remindersOff == nil, let r = app.mac.reach {
                 Text(!r.push ? "It can't text you first yet. Run Tools/server.sh set-push on your Mac." : app.store.prefs.notifications ? "It can text you first, also with the app closed." : "Turn on notifications so it can text you first.").font(.ui(.subheadline, .medium)).accessibilityIdentifier("mac-reach")
             }
             Text("Your Mac keeps the Claude key and an encrypted copy of your plan, recent days and latest chat, so your coach can text you with the app closed. This phone reaches it over Tailscale. When it can't, workouts and logging go on as usual.").font(.ui(.footnote)).foregroundStyle(.inkSoft)
