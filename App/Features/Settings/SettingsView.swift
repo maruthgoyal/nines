@@ -32,7 +32,7 @@ struct SettingsView: View {
             .padding(.horizontal, Space.page).padding(.top, Space.xl).padding(.bottom, Space.xxl)
         }
         .scrollDismissesKeyboard(.interactively)
-        .onCanvas().tint(.toggle)
+        .onCanvas().toggleStyle(InkSwitch())
         .sheet(isPresented: $showLicence) {
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.l) {

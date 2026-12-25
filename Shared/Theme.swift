@@ -61,7 +61,7 @@ extension Color {
     static let batting = Hue.batting.color
     /// The chosen tab.
     static let chosen = Hue(0xE7E1E5, 0x4A3B44).color
-    static let toggle = Hue(0x1D1519, 0x8A7A84).color
+    static let switchOff = Hue(0xD9D2D6, 0x4A4046).color
 
     static let onPhoto = Color.white.opacity(0.9)
     static let photoScrim = Color.black.opacity(0.6)

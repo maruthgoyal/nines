@@ -390,7 +390,7 @@ struct RecipeScreen: View {
     }
 
     private func content(_ p: MealPlan, _ r: Recipe) -> some View {
-        let mine = p.meals.filter { $0.recipeID == r.id }, n = max(p.cooking(r), 1), check = MealPlan.checking(r, app.store.avoids), no = FoodCheck.warning(check.hits), ready = mine.first { $0.isWaiting && $0.place == .fridge && !p.isTooOld($0) && $0.day <= .today.adding(1) }
+        let mine = p.meals.filter { $0.recipeID == r.id }, n = max(p.cooking(r), 1), check = MealPlan.checking(r, app.store.avoids), no = FoodCheck.warning(check.hits), cooked = mine.contains { $0.isWaiting && $0.place != .toCook && !p.isTooOld($0) }, ready = mine.first { $0.isWaiting && $0.place == .fridge && !p.isTooOld($0) && $0.day <= .today }
         return ScrollView {
             VStack(alignment: .leading, spacing: Space.xl) {
                 VStack(alignment: .leading, spacing: 0) {
@@ -450,6 +450,7 @@ struct RecipeScreen: View {
                         }.accessibilityElement(children: .combine)
                     }
                     if let u = r.source.flatMap(URL.init(string:)) { Link("From \(u.host() ?? "the web")", destination: u).font(.ui(.subheadline, .semibold)).frame(minHeight: 44) }
+                    if ready != nil, no == nil, p.state == .active, type.isAccessibilitySize { Button("Cook again") { cook(r) }.buttonStyle(.quiet) }
                     Text("Nutrition is an estimate.").font(.ui(.footnote)).foregroundStyle(.inkSoft)
                 }
                 .padding(.horizontal, Space.page)
@@ -465,8 +466,9 @@ struct RecipeScreen: View {
                         if no != nil {
                             if let next = mine.first(where: { $0.isWaiting && $0.day >= .today }) { Button("Have something else") { changing = next }.buttonStyle(.quiet).accessibilityIdentifier("recipe-swap") }
                         } else if let m = ready {
-                            Button("Cook again") { cook(r) }.buttonStyle(.quiet).containerRelativeFrame(.horizontal) { w, _ in type.isAccessibilitySize ? w - 2 * Space.page : w * 0.36 }
-                            Button("Ate \(m.day == .today ? "today" : m.day.date.formatted(.dateTime.weekday(.wide)))'s") { do { try app.store.ate(m.id); Haptics.success() } catch { problem = error.localizedDescription } }.buttonStyle(.cloth(p.cloth(m)))
+                            if !type.isAccessibilitySize { Button("Cook again") { cook(r) }.buttonStyle(.quiet).containerRelativeFrame(.horizontal) { w, _ in w * 0.36 } }
+                            Button("Ate \(m.day == .today ? "today" : m.day.date.formatted(.dateTime.weekday(.wide)))'s") { do { try app.store.ate(m.id); Haptics.success() } catch { problem = error.localizedDescription } }.buttonStyle(SolidButton(cloth: p.cloth(m), most: 34))
+                        } else if cooked { Button("Cook again") { cook(r) }.buttonStyle(.quiet).accessibilityIdentifier("cook-this")
                         } else { Button("Cook this") { cook(r) }.buttonStyle(.cloth(r.cloth ?? .teal)).accessibilityIdentifier("cook-this") }
                     }
                 }

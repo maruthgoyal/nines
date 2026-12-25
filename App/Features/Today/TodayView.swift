@@ -92,8 +92,11 @@ private struct LatestTexts: View {
 /// A run of texts from the coach.
 struct CoachTexts: View {
     let texts: [String]
+    @Environment(\.dynamicTypeSize) private var type
     var body: some View {
-        HStack(alignment: .bottom, spacing: Space.s) {
+        // Beside large words the mark would leave room for one or two a line.
+        let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.s)) : AnyLayout(HStackLayout(alignment: .bottom, spacing: Space.s))
+        layout {
             CoachMark()
             VStack(alignment: .leading, spacing: Space.xs) {
                 ForEach(Array(texts.enumerated()), id: \.offset) { _, t in
@@ -101,9 +104,9 @@ struct CoachTexts: View {
                         .padding(.horizontal, 14).padding(.vertical, 9).background(Color.surface, in: .corner(.bubble))
                 }
             }
-            Spacer(minLength: 0)
+            if !type.isAccessibilitySize { Spacer(minLength: 0) }
         }
-        .accessibilityElement(children: .combine)
+        .frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine)
     }
 }
 
@@ -166,7 +169,7 @@ private struct FoodRow: View {
             VStack(alignment: .leading, spacing: Space.hair) {
                 Text(food.title.label()).font(.ui(.subheadline, .medium))
                 Text([food.nutrients["kcal"].map { "\(food.estimated ? "about " : "")\(Fmt.number($0.rounded())) kcal" }, food.nutrients["protein_g"].map { "\(Fmt.number($0.rounded())) g protein" }].compactMap { $0 }.joined(separator: ", ").tied)
-                    .font(.ui(.footnote)).foregroundStyle(.inkSoft).monospacedDigit()
+                    .font(.ui(.footnote)).foregroundStyle(.inkSoft)
             }
             Spacer()
             SolidMenu {
@@ -201,7 +204,7 @@ struct TargetBar: View {
             layout {
                 Text(target.label.label(Limit.name)).display(17, .bold)
                 if !type.isAccessibilitySize { Spacer() }
-                Text("\(Fmt.number(value.rounded())) of \(range)\(target.unit.count <= Limit.value ? " \(target.unit)" : "")".tied).font(.ui(.footnote)).foregroundStyle(.inkSoft).monospacedDigit()
+                Text("\(Fmt.number(value.rounded())) of \(range)\(target.unit.count <= Limit.value ? " \(target.unit)" : "")".tied).font(.ui(.footnote)).foregroundStyle(.inkSoft)
             }
             GeometryReader { g in
                 Color.raised

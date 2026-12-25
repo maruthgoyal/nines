@@ -16,9 +16,9 @@ struct SolidButton: ButtonStyle {
     var most: CGFloat = .infinity
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.display(19, .bold, most: most).foregroundStyle(cloth?.ink ?? .canvas).multilineTextAlignment(.center).lineLimit(most.isFinite ? 1 : 2).minimumScaleFactor(0.5)
+        configuration.label.display(19, .bold, most: most).foregroundStyle(enabled ? cloth?.ink ?? .canvas : .inkSoft).multilineTextAlignment(.center).lineLimit(most.isFinite ? 1 : 2).minimumScaleFactor(0.5)
             .padding(.horizontal, Space.m).frame(maxWidth: .infinity, minHeight: height)
-            .background(cloth?.color ?? .ink, in: .corner(.button)).opacity(enabled ? 1 : 0.35).pressed(configuration)
+            .background(enabled ? cloth?.color ?? .ink : .raised, in: .corner(.button)).pressed(configuration)
     }
 }
 
@@ -146,7 +146,30 @@ struct SectionTitle: View {
     }
     @Environment(\.dynamicTypeSize) private var type
     private var name: some View { Text(title).display(22).accessibilityAddTraits(.isHeader) }
-    @ViewBuilder private var more: some View { if let detail { Text(detail.tied).font(.ui(.subheadline)).foregroundStyle(.inkSoft).monospacedDigit() } }
+    @ViewBuilder private var more: some View { if let detail { Text(detail.tied).font(.ui(.subheadline)).foregroundStyle(.inkSoft) } }
+}
+
+/// A name on a cloth or in a row. A letter at its end stays with the word before it: "Full body A". VoiceOver and the tests get it as it was written.
+struct Name: View {
+    let name: String
+    init(_ name: String) { self.name = name }
+    var body: some View { Text(name.paired).accessibilityLabel(name) }
+}
+
+/// On and off, told apart by more than the side the knob is on: on is the color of the text, with a knob the color of the page.
+struct InkSwitch: ToggleStyle {
+    @Environment(\.isEnabled) private var enabled
+    func makeBody(configuration: Configuration) -> some View {
+        let on = configuration.isOn
+        HStack(spacing: Space.m) {
+            configuration.label.frame(maxWidth: .infinity, alignment: .leading)
+            Capsule().fill(on ? Color.ink : .switchOff).frame(width: 52, height: 32)
+                .overlay(alignment: on ? .trailing : .leading) { Circle().fill(on ? Color.canvas : .white).padding(3) }
+        }
+        .opacity(enabled ? 1 : 0.4).contentShape(.rect)
+        .onTapGesture { if enabled { Haptics.tick(); withAnimation(.quick) { configuration.isOn.toggle() } } }
+        .accessibilityRepresentation { Toggle(isOn: configuration.$isOn) { configuration.label }.toggleStyle(.switch) }
+    }
 }
 
 /// A screen's name, big and to the left, with room for something on the right.

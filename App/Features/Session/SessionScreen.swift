@@ -548,8 +548,7 @@ private struct RestView<MenuButton: View>: View {
                 layout { Text(last.tied).monospacedDigit(); Button(action: change) { Text("Change").underline().frame(minHeight: 44).contentShape(.rect) }.buttonStyle(.plain).accessibilityIdentifier("change-last") }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Space.page).padding(.top, Space.xs)
             }
             if let n = session.current {
-                let was = session.step(timer.setID)?.exercise, same = was?.id == n.exercise.id || (was?.slot != nil && was?.slot == n.exercise.slot)
-                Text((same ? "Next: set \(n.number), \(session.shown(n).summary)" : "Next: \(n.exercise.name.label()), \(session.shown(n).summary)").tied).foregroundStyle(.inkSoft).monospacedDigit()
+                Text("Next: \(session.shown(n).named(n.exercise.name.label()))".tied).foregroundStyle(.inkSoft).monospacedDigit()
                     .lineLimit(2).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Space.page).padding(.top, Space.m)
                 if let change = app.store.profile.plateChange(in: session, after: timer.setID) {
                     Text(change).display(22, .bold).monospacedDigit().lineLimit(2).minimumScaleFactor(0.7).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Space.page).padding(.top, Space.xs).accessibilityIdentifier("plate-change")

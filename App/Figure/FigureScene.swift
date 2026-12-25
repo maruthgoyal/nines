@@ -53,8 +53,8 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
         super.init()
         scene.background.contents = SceneColor.clear
         addBody(skin, style)
-        // A mat would only be a line under a silhouette.
-        for p in movement.props where detail == .full || p != .mat { add(p, style) }
+        // Under a silhouette a mat would only be a line, a wall would swallow the person, and lane lines would strike them through.
+        for p in movement.props where detail == .full || framing.water == nil && !p.isPlace { add(p, style) }
         addLights(style)
         if detail == .full {
             if let y = framing.water { addWater(y, style) } else if shot == .orbit { addFloor(style) }

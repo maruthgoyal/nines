@@ -20,7 +20,7 @@ struct ClothPicker: View {
         let all = app.store.pickable.sorted { ($0.isWorkout ? 0 : 1) < ($1.isWorkout ? 0 : 1) }, current = app.store.commitment(id), cloth = choice ?? current?.cloth ?? .teal
         ScrollView {
             VStack(alignment: .leading, spacing: Space.xl) {
-                if ids.count > 1 { CoachTexts(texts: ["last bit is fun. pick a cloth for each one", "I filled some in already"]).padding(.horizontal, Space.l) }
+                if ids.count > 1 { CoachTexts(texts: ["last bit is fun. pick a cloth for each one", "I filled some in already"]).padding(.horizontal, Space.page) }
                 else { ScreenTitle("Pick a cloth").padding(.horizontal, Space.page) }
                 Patchwork(items: all, key: "cloths") { _, c, o in
                     let mine = c.id == id, shown = mine ? cloth : after(cloth, c), sewn: Sewn = mine && ids.count > 1 ? .open : .kept

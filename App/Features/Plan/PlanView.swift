@@ -86,12 +86,13 @@ struct PlanView: View {
         let width: CGFloat = big ? 44 : 74
         let row = HStack(alignment: big ? .top : .center, spacing: Space.l) {
             // As tall as the words, which decide the row's height.
-            if big { Color.clear.frame(width: width, height: 72) } else { cloth.frame(width: width, height: 72) }
+            Color.clear.frame(width: width, height: 72)
             VStack(alignment: .leading, spacing: Space.hair) {
                 if big { Text(d.date.formatted(.dateTime.weekday(.wide))).font(.ui(.subheadline, .semibold)).foregroundStyle(.inkSoft) }
-                Text(name).display(20)
+                Name(name).display(20)
                 Text(detail.tied).font(.ui(.subheadline)).foregroundStyle(.inkSoft)
             }
+            .padding(.vertical, big ? 0 : 6)
             .multilineTextAlignment(.leading)
             if !big {
                 Spacer(minLength: 0)
@@ -102,7 +103,7 @@ struct PlanView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(alignment: .leading) { if big { cloth.frame(width: width) } }
+        .background(alignment: .leading) { cloth.frame(width: width) }
         .overlay(alignment: .topTrailing) { if big { chevron } }
         .padding(.trailing, Space.page).contentShape(.rect).accessibilityElement(children: .combine)
         return NavigationLink(value: PlanPage.day(d)) { row }.buttonStyle(.plain).accessibilityHint("Shows what's due").accessibilityIdentifier("day-\(d.key)")
@@ -117,7 +118,7 @@ struct PlanView: View {
                         SmallCabin(cabin: Session(workout: w).cabin).frame(width: 48, height: 48)
                     } words: {
                         VStack(alignment: .leading, spacing: Space.xs) {
-                            Text(w.title.label()).font(.ui(.headline))
+                            Name(w.title.label()).font(.ui(.headline))
                             Text(w.outline.tied).font(.ui(.subheadline)).foregroundStyle(.inkSoft)
                         }
                     } end: {
@@ -176,9 +177,11 @@ struct WorkoutDetail: View {
     /// What the coach said about it on the day it was opened from.
     var note: String?
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         if let w = app.store.workout(id) ?? app.store.plan?.sessions?.first(where: { PlannedSession.prefix + $0.id == id }).flatMap(app.store.workout(of:)) {
+            let planned = Session(workout: w), cloths = planned.cloths
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.xxl) {
                     VStack(alignment: .leading, spacing: Space.xs) {
@@ -188,9 +191,17 @@ struct WorkoutDetail: View {
                             Button { app.ask("In \(w.title.label()), I'd like to ") } label: { Image(systemName: "square.and.pencil").font(.icon(20, .semibold)).frame(width: 44, height: 44, alignment: .trailing).contentShape(.rect) }.buttonStyle(.plain).accessibilityLabel("Change this workout")
                         }
                         .padding(.bottom, -Space.xs)
-                        Text(w.title.label()).display(32).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
-                        WholeName(w.title)
-                        Text(w.outline.tied).foregroundStyle(.inkSoft)
+                        let block = SmallCabin(cabin: planned.cabin).frame(width: 96, height: 96).accessibilityHidden(true)
+                        if type.isAccessibilitySize { block.padding(.bottom, Space.s) }
+                        HStack(alignment: .top, spacing: Space.l) {
+                            VStack(alignment: .leading, spacing: Space.xs) {
+                                Name(w.title.label()).display(32).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                                WholeName(w.title)
+                                Text(w.outline.tied).foregroundStyle(.inkSoft)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            if !type.isAccessibilitySize { block }
+                        }
                         if let f = w.focus, f.count > Limit.line { Folded(f, Limit.line).font(.ui(.subheadline)).foregroundStyle(.inkSoft) }
                         if let note, !note.isEmpty { Folded(note, Limit.folded).padding(.top, Space.xs) }
                     }
@@ -200,7 +211,7 @@ struct WorkoutDetail: View {
                             VStack(spacing: 0) {
                                 ForEach(Array(b.exercises.enumerated()), id: \.element.id) { i, e in
                                     if i > 0 { Divider().padding(.leading, Space.l) }
-                                    row(e)
+                                    row(e, cloths[e.id] ?? .teal)
                                 }
                             }
                             .background(Color.surface, in: .corner(.card))
@@ -216,15 +227,17 @@ struct WorkoutDetail: View {
         }
     }
 
-    private func row(_ e: Exercise) -> some View {
+    private func row(_ e: Exercise, _ cloth: Cloth) -> some View {
         Button { app.sheet = .movement(app.store.demo(e)?.id ?? e.name) } label: {
-            HStack {
+            Patched {
+                Swatch(cloth: cloth, size: 28)
+            } words: {
                 VStack(alignment: .leading, spacing: Space.hair) {
                     Text(e.name.label()).font(.ui(.headline))
-                    Text(e.shape.tied).font(.ui(.subheadline)).foregroundStyle(.inkSoft).monospacedDigit()
+                    Text(e.shape.tied).font(.ui(.subheadline)).foregroundStyle(.inkSoft)
                 }
-                Spacer()
-                Image(systemName: "rotate.3d").foregroundStyle(.inkSoft)
+            } end: {
+                Image(systemName: "chevron.right").font(.icon(15, .semibold)).foregroundStyle(.inkFaint)
             }
             .padding(Space.l).contentShape(.rect)
         }

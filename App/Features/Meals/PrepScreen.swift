@@ -95,7 +95,9 @@ struct PrepScreen: View {
                 actions(s, step, bell, cloth)
                 if app.handsFree.prepID == s.id { HandsFreeBar { chat = true } }
                 else { HStack(spacing: Space.s) {
-                    Text(step.map { "Step \(s.number($0.id)) of \(s.steps.count)" } ?? "\(s.steps.count) steps").font(.ui(.subheadline)).foregroundStyle(.inkSoft)
+                    let place = step.map { "Step \(s.number($0.id)) of \(s.steps.count)" } ?? "\(s.steps.count) steps"
+                    // At the largest sizes it only has room for the numbers.
+                    Text((type.isAccessibilitySize ? step.map { "\(s.number($0.id)) of \(s.steps.count)" } : nil) ?? place).font(.ui(.subheadline)).foregroundStyle(.inkSoft).lineLimit(1).dynamicTypeSize(...DynamicTypeSize.accessibility1).accessibilityLabel(place)
                     Spacer()
                     if step != nil { HeadphonesButton(prep: s.id) }
                     CoachChip { chat = true }

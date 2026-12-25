@@ -35,6 +35,9 @@ extension String {
     /// Numbers stay on the same line as their unit: "51 g", "2 h 46". Only for showing, never for saving or reading back.
     var tied: String { replacing(/([0-9½¼¾⅓⅔⅛]) (?=(?:g|kg|mg|mcg|lb|oz|ml|l|km|mi|m|yd|cm|ft|h|min|s|kcal|cal|cups?|tbsp|tsp|cans?|hours?|days?|sets?|steps?|promises?|bpm)\b)/) { "\($0.1)\u{A0}" }.replacing(/([0-9]\u{A0}h) (?=[0-5]?[0-9]\b)/) { "\($0.1)\u{A0}" }.replacing(/([0-9])[ \u{A0}]%/) { "\($0.1)%" } }
 
+    /// A letter at the end never stands alone on a line. Only for showing.
+    var paired: String { replacing(/\ (\p{L})$/) { "\u{A0}\($0.1)" } }
+
     /// For a name, which has to say something: its first sentence or part of one, or as many whole words as fit.
     func label(_ limit: Int = Limit.exercise) -> String { name(limit).asTitle }
 

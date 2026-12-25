@@ -16,8 +16,16 @@ struct SessionLiveActivity: Widget {
         } dynamicIsland: { c in
             DynamicIsland {
                 let state = c.state.after(c.isStale)
-                DynamicIslandExpandedRegion(.leading) { SmallCabin(cabin: state.cabin).frame(width: 38, height: 38).padding(.leading, Space.s) }
-                DynamicIslandExpandedRegion(.trailing) { Clock(state: state, size: 28).frame(height: 38).padding(.trailing, Space.s) }
+                DynamicIslandExpandedRegion(.leading) { Block(state: state, size: 38).padding(.leading, Space.s) }
+                DynamicIslandExpandedRegion(.trailing) {
+                    if state.showsAmount {
+                        VStack(alignment: .trailing, spacing: 0) {
+                            Text(state.target).display(28, .black)
+                            Text(state.position).font(.ui(.subheadline)).foregroundStyle(.white.opacity(0.7))
+                        }
+                        .lineLimit(1).minimumScaleFactor(0.6).padding(.trailing, Space.s)
+                    } else { Clock(state: state, size: 28).frame(height: 38).padding(.trailing, Space.s) }
+                }
                 // One line for the words: the island is never taller than 160 points, and cuts off what doesn't fit.
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(spacing: Space.s) {
@@ -27,11 +35,28 @@ struct SessionLiveActivity: Widget {
                     .padding(.horizontal, Space.s).padding(.bottom, Space.xs)
                 }
             } compactLeading: {
-                SmallCabin(cabin: c.state.cabin, seam: 1).frame(width: 22, height: 22)
+                Block(state: c.state, size: 22)
             } compactTrailing: {
                 Clock(state: c.state.after(c.isStale), size: 14, counts: true).frame(maxWidth: 48)
             } minimal: {
-                SmallCabin(cabin: c.state.cabin, seam: 1).frame(width: 22, height: 22)
+                Block(state: c.state, size: 22)
+            }
+        }
+    }
+}
+
+private extension SessionActivityAttributes.ContentState {
+    /// In the open island, a set's reps and weight stand where a timer would. Longer ones stay in the line below.
+    var showsAmount: Bool { mode == .set && !target.isEmpty && target.count <= 14 }
+}
+
+/// The workout's block. One piece on its own says nothing, so whoever does the exercise stands on it.
+private struct Block: View {
+    let state: SessionActivityAttributes.ContentState, size: CGFloat
+    var body: some View {
+        SmallCabin(cabin: state.cabin, seam: size < 30 ? 1 : 1.4).frame(width: size, height: size).overlay {
+            if let f = state.figure, let i = UIImage(named: "Figures/\(f)") {
+                Image(uiImage: i).renderingMode(.template).resizable().scaledToFit().foregroundStyle(state.done > 0 ? state.cloth.ink.opacity(0.92) : .white.opacity(0.92)).frame(height: size * (size < 30 ? 0.7 : 0.55))
             }
         }
     }
@@ -43,7 +68,7 @@ private struct Card: View {
     var body: some View {
         VStack(spacing: 14) {
             HStack(spacing: 14) {
-                SmallCabin(cabin: state.cabin).frame(width: 54, height: 54)
+                Block(state: state, size: 54)
                 Names(state: state, isStale: isStale)
                 Spacer(minLength: 0)
                 Clock(state: state, size: 36)
@@ -69,22 +94,28 @@ private struct Names: View {
         if isStale { return "Open the app to carry on" }
         return switch state.mode {
         case .rest: state.last.map { "Last one: \($0)" } ?? "Next: \(state.upNext)"
-        case .hold: "\(state.position), hold"
+        case .hold: state.target.isEmpty ? state.position : [state.position, "hold"].filter { !$0.isEmpty }.joined(separator: ", ")
         case .paused: state.position.isEmpty ? "Paused" : "\(state.position), paused"
+        case .set where oneLine && state.showsAmount: ""
         case .set, .count: [state.position, state.target].filter { !$0.isEmpty }.joined(separator: ", ")
         case .finished: "Open the app to finish"
         }
     }
     var body: some View {
-        let layout = oneLine ? AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Space.s)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 3))
-        layout {
-            Text(state.mode == .rest ? "Rest" : state.exercise).display(oneLine ? 18 : 20, .bold).layoutPriority(1)
-            if oneLine { Spacer(minLength: 0) }
-            Text(detail).font(.ui(.subheadline)).foregroundStyle(.white.opacity(0.7))
-            // The island has no room for it.
-            if !oneLine, !isStale, let plates = state.mode == .rest ? state.plateChange : state.mode == .set ? state.plates : nil { Text(plates).display(17, .bold) }
+        let name = Text(state.mode == .rest ? "Rest" : state.exercise), more = Text(detail).font(.ui(.subheadline)).foregroundStyle(.white.opacity(0.7))
+        if oneLine {
+            // Every name is the same size, so the words beside a long one go under it.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: Space.s) { name.display(17, .bold).fixedSize(); Spacer(minLength: 0); more.fixedSize() }
+                VStack(alignment: .leading, spacing: 0) { name.display(17, .bold); if !detail.isEmpty { more.minimumScaleFactor(0.75) } }.frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .lineLimit(1)
+        } else { VStack(alignment: .leading, spacing: 3) {
+            name.display(20, .bold)
+            if !detail.isEmpty { more }
+            if !isStale, let plates = state.mode == .rest ? state.plateChange : state.mode == .set ? state.plates : nil { Text(plates).display(17, .bold) }
         }
-        .lineLimit(1).minimumScaleFactor(0.75)
+        .lineLimit(1).minimumScaleFactor(0.75) }
     }
 }
 
@@ -138,7 +169,8 @@ private struct Controls: View {
 
     private func pause(_ title: String) -> some View {
         Button(intent: PauseIntent()) {
-            label(title, nil).overlay { RoundedRectangle(cornerRadius: Corner.button.rawValue).inset(by: 1).stroke(.white.opacity(0.8), style: Stroke.admit) }.contentShape(.rect)
+            // Dashes are for a miss.
+            label(title, nil).overlay { RoundedRectangle(cornerRadius: Corner.button.rawValue).inset(by: 1).stroke(.white, lineWidth: Stroke.line) }.contentShape(.rect)
         }
         .buttonStyle(.plain).frame(maxWidth: 112)
     }

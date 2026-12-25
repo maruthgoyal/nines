@@ -57,7 +57,7 @@ struct PrepLiveActivity: Widget {
         private func timers(_ layout: AnyLayout) -> some View {
             HStack(spacing: Space.l) {
                 ForEach(state.timers, id: \.id) { t in layout { Text(t.name).font(.ui(.subheadline)).lineLimit(1); HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
-                        Countdown(t: t, size: 24)
+                        Countdown(t: t, size: 24, tight: true)
                         // iOS can take a minute or two to turn the card over once a timer is up. Until then it stands at 0:00, and this says when that was.
                         Text("ends \(Text(t.end, style: .time))").font(.ui(.footnote)).foregroundStyle(.white.opacity(0.7)).lineLimit(1).minimumScaleFactor(0.7)
                     } } }
@@ -69,10 +69,12 @@ struct PrepLiveActivity: Widget {
     private struct Countdown: View {
         let t: PrepActivityAttributes.ContentState.Timer, size: CGFloat
         var edge = Alignment.leading
+        /// Words stand right after it.
+        var tight = false
         var body: some View {
             Text(timerInterval: min(t.start, t.end)...t.end, countsDown: true).display(size, .black).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
                 // A running time fills whatever it's given, and its digits need telling where to stand in there.
-                .multilineTextAlignment(edge == .trailing ? .trailing : .leading).frame(maxWidth: size * (t.end.timeIntervalSince(t.start) >= 3600 ? 3.6 : 2.7), alignment: edge)
+                .multilineTextAlignment(edge == .trailing ? .trailing : .leading).frame(maxWidth: size * (t.end.timeIntervalSince(t.start) >= 3600 ? 3.6 : tight ? 2.4 : 2.7), alignment: edge)
         }
     }
     private struct Done: View {

@@ -40,8 +40,8 @@ struct RoadLayout: Equatable {
     }
 
     /// Where an event's star goes: over its week, and clear of the tallest cloth it reaches over.
-    func star(over i: Int, r: CGFloat, gap: CGFloat) -> CGPoint {
-        let x = min(max(frames[i].midX, r), max(width - r, r)), under = frames.filter { $0.minX < x + r && $0.maxX > x - r }.map(\.minY).min() ?? baseline
+    func star(over i: Int, r: CGFloat, gap: CGFloat, edge: CGFloat = 0) -> CGPoint {
+        let x = min(max(frames[i].midX, edge + r), max(width - edge - r, edge + r)), under = frames.filter { $0.minX < x + r && $0.maxX > x - r }.map(\.minY).min() ?? baseline
         return CGPoint(x: x, y: max(r, min(under, baseline - 2) - gap - r))
     }
     func week(at x: CGFloat) -> Int? { frames.indices.min { abs(frames[$0].midX - x) < abs(frames[$1].midX - x) } }
@@ -71,6 +71,9 @@ struct RoadStrip: View, Animatable {
         }
         .accessibilityHidden(true)
     }
+
+    /// The big one runs from edge to edge of the screen. Its names and its star don't.
+    private static let edge: CGFloat = 8
 
     private func week(_ g: GraphicsContext, _ i: Int, _ w: RoadWeeks.Week) {
         let f = layout.frames[i]
@@ -146,7 +149,7 @@ struct RoadStrip: View, Animatable {
     }
 
     private func star(_ g: GraphicsContext, over i: Int, past: Bool) {
-        let r: CGFloat = small ? 6 : 11, c = layout.star(over: i, r: r, gap: small ? 3 : 7)
+        let r: CGFloat = small ? 6 : 11, c = layout.star(over: i, r: r, gap: small ? 3 : 7, edge: small ? 0 : Self.edge)
         g.fill(Self.star(c, r: r), with: .color(past ? .inkSoft : .ink))
         g.fill(Path(CGRect(x: c.x - r * 0.225, y: c.y - r * 0.225, width: r * 0.45, height: r * 0.45)), with: .color(small ? Color.surface : .canvas))
     }
@@ -174,7 +177,7 @@ struct RoadStrip: View, Animatable {
         for (n, i) in starts.enumerated() {
             let s = road.weeks[i].stretch!, now = s.id == current
             let text = g.resolve(Text(s.title.label(Limit.name)).font(.custom(Typeface.display ?? "", fixedSize: 15).weight(now ? .heavy : .semibold)).foregroundStyle(now ? Color.ink : .inkSoft))
-            let wide = text.measure(in: CGSize(width: 400, height: 40)), x = layout.frames[i].minX, end = n + 1 < starts.count ? layout.frames[starts[n + 1]].minX - 6 : layout.width
+            let wide = text.measure(in: CGSize(width: 400, height: 40)), x = max(layout.frames[i].minX, Self.edge), end = n + 1 < starts.count ? layout.frames[starts[n + 1]].minX - 6 : layout.width - Self.edge
             guard x + wide.width <= end else { continue }
             g.draw(text, at: CGPoint(x: x, y: layout.baseline + 14), anchor: .topLeading)
         }
@@ -194,7 +197,7 @@ struct RoadCard: View {
                     HStack(spacing: Space.m) {
                         VStack(alignment: .leading, spacing: Space.hair) {
                             Text(words.name).display(20).fixedSize(horizontal: false, vertical: true)
-                            Text(words.line.tied).font(.ui(.subheadline)).foregroundStyle(.inkSoft).monospacedDigit().fixedSize(horizontal: false, vertical: true)
+                            Text(words.line.tied).font(.ui(.subheadline)).foregroundStyle(.inkSoft).fixedSize(horizontal: false, vertical: true)
                         }
                         Spacer(minLength: 0)
                         Image(systemName: "chevron.right").font(.ui(.body, .semibold)).foregroundStyle(.inkSoft)
@@ -357,7 +360,7 @@ private struct WeekCard: View {
     }
 
     private func sport(_ p: RoadWeeks.Part, _ w: RoadWeeks.Week) -> some View {
-        let name = Text(p.title.label()).font(.ui(.body)), amount = Text(all.amount(p, in: w).tied).display(17, .bold).monospacedDigit(), share = p.planned > 0 ? min(p.done / p.planned, 1) : p.done > 0 ? 1 : 0
+        let name = Text(p.title.label()).font(.ui(.body)), amount = Text(all.amount(p, in: w).tied).display(17, .bold), share = p.planned > 0 ? min(p.done / p.planned, 1) : p.done > 0 ? 1 : 0
         return HStack(alignment: big ? .top : .center, spacing: Space.m) {
             ZStack(alignment: .bottom) { p.cloth.ahead; p.cloth.color.frame(height: 32 * share) }.frame(width: 32, height: 32).accessibilityHidden(true)
             if big { VStack(alignment: .leading, spacing: Space.hair) { name; amount } } else { name; Spacer(minLength: Space.s); amount.lineLimit(1).fixedSize() }
@@ -380,7 +383,7 @@ private struct WeekCard: View {
             VStack(alignment: .leading, spacing: Space.hair) {
                 if big { Text(day).font(.ui(.subheadline, .semibold)).foregroundStyle(.inkSoft) }
                 Text(r.title).font(.ui(.body, .semibold))
-                if let o = r.outline { Text(o.tied).font(.ui(.subheadline)).foregroundStyle(.inkSoft).monospacedDigit() }
+                if let o = r.outline { Text(o.tied).font(.ui(.subheadline)).foregroundStyle(.inkSoft) }
             }
             .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)

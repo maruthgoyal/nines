@@ -520,6 +520,13 @@ struct WorkSet: Codable, Equatable, Identifiable {
         if let side { parts.append(side) }
         return ([parts.joined(separator: " "), timeText] + [load, label].map { $0 == headline ? nil : $0 }).compactMap { $0 }.joined(separator: ", ")
     }
+    /// After the exercise's name, without what that already says: "800 m repeats, 4:20 /km".
+    func named(_ name: String) -> String {
+        func plain(_ s: String) -> String { s.replacingOccurrences(of: "\u{A0}", with: " ") }
+        guard reps == nil, actualReps == nil, shownMeters != nil, plain(name).localizedCaseInsensitiveContains(plain(headline)) else { return "\(name), \(summary)" }
+        let rest = [load, label].compactMap { $0 }.filter { $0 != headline }
+        return ([name] + (rest.isEmpty ? [timeText].compactMap { $0 } : rest)).joined(separator: ", ")
+    }
 }
 
 enum Fmt {

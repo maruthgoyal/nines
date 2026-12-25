@@ -24,7 +24,7 @@ struct GroceriesScreen: View {
                     Spacer()
                     ShareLink(item: g.text) { Image(systemName: "square.and.arrow.up").font(.icon(18, .semibold)).frame(width: 44, height: 44, alignment: .trailing).contentShape(.rect) }.buttonStyle(.plain).disabled(g.text.isEmpty).accessibilityLabel("Share the list")
                 }
-                ScreenTitle(title: "Groceries") { Text("\(g.ticked) of \(g.count)").display(19, .bold).monospacedDigit().accessibilityLabel("\(g.ticked) of \(g.count) bought").accessibilityIdentifier("bought") }
+                ScreenTitle(title: "Groceries") { Text("\(g.ticked) of \(g.count)").display(19, .bold, most: 28).monospacedDigit().lineLimit(1).fixedSize().accessibilityLabel("\(g.ticked) of \(g.count) bought").accessibilityIdentifier("bought") }
                 if g.count > 0 { OnePerItem(count: g.count, done: g.ticked).frame(height: 6) }
             }
             if let problem { Text(problem).font(.ui(.subheadline, .medium)) }

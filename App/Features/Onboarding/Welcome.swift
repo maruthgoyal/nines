@@ -31,12 +31,12 @@ private struct Hero: View {
             if type.isAccessibilitySize {
                 // Too much to fit at once: the words scroll and the button stays put.
                 ScrollView { VStack(spacing: 0) { SampleQuilt().frame(height: 160); words } }
-                    .fades().safeAreaInset(edge: .bottom, spacing: 0) { start.padding(.horizontal, Space.xl).padding(.vertical, Space.s).pinned() }
+                    .fades().safeAreaInset(edge: .bottom, spacing: 0) { start.padding(.horizontal, Space.page).padding(.vertical, Space.s).pinned() }
             } else {
                 VStack(spacing: 0) {
                     SampleQuilt().frame(minHeight: 120, maxHeight: .infinity)
                     words
-                    start.padding(.horizontal, Space.xl).padding(.top, Space.l + Space.m).padding(.bottom, Space.l)
+                    start.padding(.horizontal, Space.page).padding(.top, Space.l + Space.m).padding(.bottom, Space.l)
                 }
             }
         }
@@ -51,7 +51,7 @@ private struct Hero: View {
                 Text("Every day you show up gets sewn in.").display(36).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                 Text("You pick the goal. I'll handle the plan. We only count what's in your control.").foregroundStyle(.inkSoft).fixedSize(horizontal: false, vertical: true)
             }
-            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Space.xl).padding(.top, Space.xxl)
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Space.page).padding(.top, Space.xxl)
     }
 }
 

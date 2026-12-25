@@ -190,6 +190,8 @@ struct PieceFace<Touch: ViewModifier>: View {
     var start: (label: String, run: () -> Void)?
     var touch: Touch
 
+    /// How much of the piece the words and the button take.
+    @State private var tall: CGFloat = 0
     /// While a kept piece is unpicked, its words stay light until the cloth under them has gone.
     @State private var fading: Color?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -205,9 +207,8 @@ struct PieceFace<Touch: ViewModifier>: View {
         ClothPiece(outline: outline, cloth: cloth, sewn: sewn, quiet: quiet) {
             if hero, !snug, let figure, sewn == .kept || sewn == .open || sewn == .partly {
                 // Left of the corner button and above the name.
-                // A name that takes two lines reaches a line higher.
-                let two = CGFloat(title.count) * 16 > outline.bounds.width - 40
-                let side = min(110, outline.bounds.height * 0.4, outline.bounds.height - (start == nil ? 110 : 170) - (two ? 40 : 0))
+                // Its feet stay 8 points above the name, however many lines that takes.
+                let side = min(110, outline.bounds.height * 0.4, outline.bounds.height - (tall > 0 ? tall + outline.insets(wordsAt: band(true)).bottom + 38 : start == nil ? 110 : 170))
                 if side >= 48 {
                     FigureSilhouette(movement: figure, color: sewn == .kept ? cloth.ink.opacity(0.92) : cloth.digit)
                         .frame(width: side, height: side).position(x: outline.bounds.width * 0.55 - 12, y: 30 + side / 2)
@@ -236,10 +237,10 @@ struct PieceFace<Touch: ViewModifier>: View {
 
     private func name(_ big: Bool, _ lines: Int, _ more: Int) -> some View {
         VStack(alignment: .leading, spacing: big ? 3 : 2) {
-            Text(title).display(big ? 32 : outline.bounds.height < 90 ? 16 : 19).lineLimit(lines).minimumScaleFactor(0.65).multilineTextAlignment(.leading)
+            Name(title).display(big ? 32 : outline.bounds.height < 90 ? 16 : 19).lineLimit(lines).minimumScaleFactor(0.65).multilineTextAlignment(.leading)
             // Left out when it wouldn't fit whole. The promise's own page has all of it.
             if more > 0, let detail, big || CGFloat(detail.count) * 8 <= (outline.bounds.width - 40) * CGFloat(more) {
-                Text(detail.tied).font(.ui(big ? .subheadline : .footnote)).opacity(0.9).lineLimit(more).minimumScaleFactor(0.8).multilineTextAlignment(.leading).monospacedDigit()
+                Text(detail.tied).font(.ui(big ? .subheadline : .footnote)).opacity(0.9).lineLimit(more).minimumScaleFactor(0.8).multilineTextAlignment(.leading)
             }
         }
     }
@@ -252,14 +253,17 @@ struct PieceFace<Touch: ViewModifier>: View {
             }
             // On a half-sewn piece the cloth is top left, so the words go there.
             if sewn != .partly { Spacer(minLength: 0) }
+            VStack(alignment: .leading, spacing: big ? 3 : 2) {
             if cornered, start == nil {
                 ViewThatFits(in: .vertical) { name(big, 3, 2); name(big, 3, 0); name(big, 2, 0) }.frame(maxHeight: room, alignment: .bottomLeading)
             } else { name(big, big ? 2 : start != nil ? 1 : 3, big ? 2 : start != nil ? 0 : outline.bounds.height < 110 ? 1 : 2) }
-            if sewn == .partly { Spacer(minLength: 0) }
             if let start {
                 Button(start.label, action: start.run).buttonStyle(.cloth(cloth, height: big ? 48 : 44)).frame(maxWidth: 156).padding(.top, big ? Space.s : Space.hair)
                     .accessibilityIdentifier("start-workout")
             }
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { tall = $0 }
+            if sewn == .partly { Spacer(minLength: 0) }
         }
         .foregroundStyle(fading ?? ink)
         .padding(outline.insets(wordsAt: band(big)))
@@ -345,8 +349,8 @@ private struct DayRow: View {
                     Swatch(cloth: piece.cloth, sewn: Sewn(piece.outcome), size: 44)
                 } words: {
                     VStack(alignment: .leading, spacing: Space.hair) {
-                        Text(act.workout?.title ?? piece.commitment.title).display(18, .bold)
-                        Text(app.said(piece, on: day).tied).font(.ui(.footnote)).foregroundStyle(.inkSoft)
+                        Name(act.workout?.title ?? piece.commitment.title).display(18, .bold)
+                        Text(app.said(piece, on: day, apart: true).tied).font(.ui(.footnote)).foregroundStyle(.inkSoft)
                     }
                 }
                 .contentShape(.rect)
@@ -404,10 +408,11 @@ extension Workout {
 extension AppModel {
     /// The line under a piece's name: progress while it's open, what happened once it isn't.
     /// State and detail in words, without saying the same thing twice.
-    func said(_ p: DayPiece, on day: Day) -> String {
+    func said(_ p: DayPiece, on day: Day, apart: Bool = false) -> String {
         guard let d = detail(p, on: day), p.outcome != .excused || d == p.outcome.spoken else { return detail(p, on: day) ?? p.outcome.spoken }
         guard d != p.outcome.spoken else { return p.outcome.spoken }
-        return "\(p.outcome.spoken), \(d)"
+        // What's still open is in the coach's own words, which start with a capital.
+        return p.outcome.spoken + (apart && p.outcome == .pending ? "\n" : ", ") + d
     }
 
     /// The practice run asks about a copy, so what's really logged doesn't come into it.
