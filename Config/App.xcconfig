@@ -11,4 +11,6 @@ NINES_SERVER = https:/$()/nines-909153507227.us-west1.run.app
 
 // For the first version that talks to Claude by itself, which only its owner has: if Claude turns the phone away, the chat goes
 // through our server as before, and the server's log says why. Take this out, and the code behind it, before anyone else gets the app.
+// Setting this here replaces the DEBUG that Xcode's project would set, so the Debug line has to say it again.
 SWIFT_ACTIVE_COMPILATION_CONDITIONS = TRYOUT
+SWIFT_ACTIVE_COMPILATION_CONDITIONS[config=Debug] = DEBUG TRYOUT
