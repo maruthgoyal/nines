@@ -97,6 +97,84 @@ final class MovementCheckTests: XCTestCase {
         }
     }
 
+    /// Skin heights by bone, at one moment.
+    private func heights(_ s: Skeleton, _ skin: Skin, _ rest: [simd_float4x4], _ some: [Int]) -> [Float] {
+        let turn = zip(s.bones, rest).map { $0.matrix * $1 }
+        var y = [Float](repeating: 9, count: Bone.allCases.count)
+        for v in some {
+            let j = skin.joints[v], w = skin.weights[v], at = SIMD4(skin.positions[v], 1)
+            var q: Float = 0
+            for k in 0..<4 where w[k] > 0 { q += (turn[Int(j[k])] * at).y * w[k] }
+            y[Int(j[0])] = min(y[Int(j[0])], q)
+        }
+        return y
+    }
+
+    /// What lies on the floor in each exercise, all the way through. A new one has to say what does.
+    private static let feet: [Bone] = [.footL, .footR]
+    private static let down: [String: [Bone]] = {
+        var out: [String: [Bone]] = [
+            "glute-bridge": feet + [.head, .neck, .chest, .upperArmL, .upperArmR, .forearmL, .forearmR, .handL, .handR],
+            "crunch": feet + [.pelvis], "dead-bug": [.pelvis, .spine, .chest, .neck, .head], "leg-raise": [.pelvis, .spine, .chest, .neck, .head, .upperArmL, .upperArmR, .forearmL, .forearmR, .handL, .handR],
+            "childs-pose": feet + [.shinL, .shinR, .thighL, .thighR, .head, .forearmL, .forearmR, .handL, .handR], "cat-cow": feet + [.shinL, .shinR, .handL, .handR], "hip-flexor-stretch": feet + [.shinR],
+            "push-up": feet + [.handL, .handR], "mountain-climber": [.handL, .handR], "plank": feet + [.forearmL, .forearmR, .handL, .handR], "side-plank": [.footR, .forearmR, .handR],
+            // Either side in turn, a foot on a bench or a plate, or in the air.
+            "reverse-lunge": [], "bird-dog": [], "bulgarian-split-squat": [.footL], "one-arm-dumbbell-row": [.footR], "jumping-jack": [], "pull-up": [], "seated-cable-row": [], "calf-raise": [],
+        ]
+        for id in ["back-squat", "goblet-squat", "bodyweight-squat", "wall-sit", "deadlift", "romanian-deadlift", "kettlebell-swing", "hip-thrust", "bench-press", "dumbbell-bench-press", "incline-dumbbell-press", "overhead-press", "dumbbell-shoulder-press", "lateral-raise", "barbell-row", "lat-pulldown", "biceps-curl", "triceps-pushdown", "arm-circles", "standing-forward-fold"] { out[id] = feet }
+        return out
+    }()
+
+    func testWhatRestsOnTheFloorStaysThere() throws {
+        let skin = try XCTUnwrap(FigureScene.skin), rest = Pose.bind.solve().bones.map { $0.matrix.inverse }, some = Array(stride(from: 0, to: skin.positions.count, by: 3))
+        XCTAssertEqual(Set(Self.down.keys), Set(MovementLibrary.keys))
+        for m in MovementLibrary.all {
+            var high = [Float](repeating: 0, count: Bone.allCases.count), oneFoot: Float = 0
+            walk(m, 24) { _, _, s in
+                let y = heights(s, skin, rest, some)
+                for b in Self.down[m.id]! { high[b.rawValue] = max(high[b.rawValue], y[b.rawValue]) }
+                oneFoot = max(oneFoot, min(y[Bone.footL.rawValue], y[Bone.footR.rawValue]))
+            }
+            // Arms and the neck are round, so a little air under them is right.
+            for b in Self.down[m.id]! { XCTAssertLessThan(high[b.rawValue], Self.feet.contains(b) ? 0.024 : [.thighL, .thighR].contains(b) ? 0.05 : 0.042, "\(m.id): \(b) comes off the floor") }
+            if m.id == "reverse-lunge" { XCTAssertLessThan(oneFoot, 0.01, "one foot is always down") }
+        }
+    }
+
+    /// At the bottom the back toes are on the floor and the knee nearly is. The hips sit on the heels.
+    func testTheLowPointsAreLow() throws {
+        let skin = try XCTUnwrap(FigureScene.skin), rest = Pose.bind.solve().bones.map { $0.matrix.inverse }, all = Array(skin.positions.indices)
+        let m = try XCTUnwrap(MovementLibrary.movement("reverse-lunge")), least = heights(m.pose(at: m.hardest * Double(m.duration)).solve(), skin, rest, all)
+        XCTAssertLessThan(least[Bone.footR.rawValue], 0.005); XCTAssertLessThan(min(least[Bone.shinR.rawValue], least[Bone.thighR.rawValue]), 0.05); XCTAssertLessThan(least[Bone.footL.rawValue], 0.005)
+        let c = try XCTUnwrap(MovementLibrary.movement("childs-pose")).pose(at: 0).solve()
+        // Skin to skin.
+        let turn = zip(c.bones, rest).map { $0.matrix * $1 }
+        func skinOf(_ bones: Set<Bone>) -> [V3] {
+            all.filter { bones.contains(Bone(rawValue: Int(skin.joints[$0][0]))!) }.map { v in
+                var q = SIMD4<Float>.zero
+                for k in 0..<4 where skin.weights[v][k] > 0 { q += turn[Int(skin.joints[v][k])] * SIMD4(skin.positions[v], 1) * skin.weights[v][k] }
+                return V3(q.x, q.y, q.z)
+            }
+        }
+        let heel = skinOf([.footL]), hip = skinOf([.pelvis, .thighL]), gap = heel.map { h in hip.map { simd_distance($0, h) }.min()! }.min()!
+        XCTAssertLessThan(gap, 0.02, "the hips are off the heels")
+    }
+
+    /// The whole figure and the plates it lifts, all the way round the loop, in the shapes the app shows it in.
+    func testNothingLeavesThePicture() throws {
+        for m in MovementLibrary.all + (try drills()) {
+            for shot in [FigureScene.Shot.stage, .orbit] {
+                let framing = Framing(m, shot), round = framing.bulk()
+                for size in [CGSize(width: 1, height: 1), CGSize(width: 375, height: 300), CGSize(width: 375, height: 470), CGSize(width: 440, height: 520)] {
+                    let c = framing.camera(size), eye = c.node.inverse, w = c.tan * Float(size.width / size.height)
+                    var over: Float = 0
+                    for (at, r) in round { let v = eye * SIMD4(at, 1), d = -v.z; over = max(over, (abs(v.x) + r) / (d * w), (abs(v.y) + r) / (d * c.tan)) }
+                    XCTAssertLessThanOrEqual(over, 1, "\(m.id) \(shot) \(Int(size.width))x\(Int(size.height)): cut off")
+                }
+            }
+        }
+    }
+
     func testPlatesStandOnTheFloorBetweenDeadlifts() throws {
         let m = try XCTUnwrap(MovementLibrary.movement("deadlift")), y = m.keys[0].pose.handL.at.y
         XCTAssertEqual(y, 0.21, accuracy: 0.012)

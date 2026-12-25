@@ -3,7 +3,8 @@ import Foundation
 extension Store {
     var mealPlan: MealPlan? { mealPlans.last { $0.state == .active } }
     var suggestedMeals: MealPlan? { mealPlans.last { $0.state == .suggested } }
-    var avoids: [Avoid] { profile.avoid ?? [] }
+    /// One food each, also for what was saved as "nuts and eggs".
+    var avoids: [Avoid] { Avoid.split(profile.avoid ?? []) }
 
     private func put(_ p: MealPlan) {
         if let i = mealPlans.firstIndex(where: { $0.id == p.id }) { mealPlans[i] = p } else { mealPlans.append(p) }
@@ -16,10 +17,10 @@ extension Store {
     @discardableResult
     func changeMeals(_ id: String? = nil, _ change: (inout MealPlan) throws -> Void) throws -> MealPlan {
         guard var p = id == nil ? mealPlan ?? suggestedMeals : mealPlans.first(where: { $0.id == id }) else { throw StoreError(id == nil ? "There's no meal plan yet." : "No meal plan with id \(id!).") }
-        let before = Set(p.problems(avoiding: avoids))
+        let before = Set(p.problems(avoiding: avoids)), was = p
         try change(&p)
         p.fillCloths()
-        let new = p.problems(avoiding: avoids).filter { !before.contains($0) }
+        let new = p.problems(avoiding: avoids).filter { !before.contains($0) } + p.checked(avoids).planned(in: p, since: was)
         guard new.isEmpty else { throw StoreError(new.prefix(8).joined(separator: "\n")) }
         p.meals.sort { $0.day < $1.day }
         put(p)
@@ -108,6 +109,7 @@ extension Store {
     /// One recipe a step at a time, on the same screen as a prep session.
     func cookThis(_ recipe: String, on day: Day = .today) throws -> String {
         guard let plan = mealPlan, let r = plan.recipe(recipe) else { throw StoreError("That recipe isn't in the plan you're using.") }
+        if let no = FoodCheck.warning(plan.checked(avoids).recipe(recipe)) { throw StoreError(no) }
         if let s = plan.prep.last(where: { $0.finishedAt == nil && $0.single == recipe }) { return s.id }
         let s = PrepSession(title: r.title, day: day, steps: r.steps.map { .init(recipeID: r.id, title: $0) }, single: recipe)
         try changeMeals(plan.id) { p in p.prep.removeAll { $0.single != nil && $0.startedAt == nil }; p.prep.append(s) }

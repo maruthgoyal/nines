@@ -208,16 +208,7 @@ struct MealPlan: Codable, Equatable, Identifiable {
             }
         }
         for r in recipes { out += r.problems }
-        for r in recipes { for f in Avoid.found(in: r, avoid) { out.append("\(r.title) has \(f.ingredient), and they avoid \(f.avoid.name)\(f.avoid.isAllergy ? " because of an allergy" : "").") } }
-        for m in meals where m.recipeID == nil && m.state != .open { for a in avoid where a.isIn(m.title ?? "") { out.append("\(m.title ?? "") on \(m.day.key) sounds like it has \(a.name), which they avoid.") } }
-        return out
-    }
-    /// What can't be told from the ingredients. Said out loud rather than guessed.
-    func unchecked(avoiding avoid: [Avoid]) -> [String] {
-        guard avoid.contains(where: \.isAllergy) else { return [] }
-        let plain = meals.filter { $0.recipeID == nil && $0.state != .open }.compactMap(\.title)
-        let bought = recipes.flatMap { r in r.ingredients.filter { Avoid.isReadyMade($0.name) }.map(\.name) }
-        return Array(Set(plain + bought)).sorted()
+        return out + checked(avoid).problems(in: self)
     }
 }
 
@@ -230,79 +221,5 @@ extension Recipe {
         if ingredients.contains(where: { ($0.amount ?? 1) <= 0 || ($0.amount ?? 1) > 100_000 }) { out.append("\(title) has an amount that can't be right.") }
         if hasPoultry, !steps.isEmpty, !steps.contains(where: { $0.contains("165") }) { out.append("\(title) has poultry, so the step that cooks it has to end with \"165°F in the middle\".") }
         return out
-    }
-}
-
-/// Something they can't or won't eat, checked against ingredient names here as well as by the coach.
-struct Avoid: Codable, Equatable, Identifiable {
-    var name: String
-    var allergy: Bool?
-    var id: String { name.lowercased() }
-    var isAllergy: Bool { allergy == true }
-
-    private static let families: [(names: [String], members: [String])] = [
-        (["nut", "tree nut", "treenut"], ["nut", "almond", "cashew", "walnut", "pecan", "pistachio", "hazelnut", "macadamia", "brazil nut", "pine nut", "praline", "marzipan", "frangipane", "nutella", "pesto", "chestnut", "nougat", "amaretto"]),
-        // Someone who says "nuts" may well mean peanuts too. "Tree nuts" leaves them out.
-        (["nut"], ["peanut", "groundnut", "satay"]),
-        (["peanut", "groundnut"], ["peanut", "groundnut", "satay"]),
-        (["dairy", "milk", "lactose"], ["milk", "butter", "cream", "cheese", "yogurt", "yoghurt", "whey", "casein", "ghee", "kefir", "custard", "parmesan", "mozzarella", "cheddar", "feta", "ricotta", "halloumi", "paneer", "gouda", "brie", "mascarpone", "skyr", "quark", "buttermilk", "creme fraiche", "pesto", "burrata", "camembert", "gruyere", "provolone", "pecorino", "manchego", "stilton", "labneh", "half and half", "gelato", "ranch"]),
-        (["gluten", "wheat", "coeliac", "celiac"], ["wheat", "flour", "bread", "breadcrumb", "pasta", "spaghetti", "noodle", "couscous", "bulgur", "barley", "rye", "farro", "spelt", "semolina", "seitan", "panko", "pita", "bagel", "cracker", "baguette", "bun", "roll", "naan", "sourdough", "tortilla", "soy sauce", "malt", "orzo", "macaroni", "penne", "lasagne", "lasagna", "ramen", "udon", "beer", "croissant", "crouton", "filo", "phyllo", "pastry", "pizza", "gnocchi", "matzo", "fettuccine", "linguine", "rigatoni", "fusilli", "ravioli", "wonton", "gyoza", "teriyaki"]),
-        (["egg"], ["egg", "mayonnaise", "mayo", "meringue", "aioli", "hollandaise", "frittata", "omelette", "omelet"]),
-        (["shellfish", "crustacean", "seafood"], ["shrimp", "prawn", "crab", "lobster", "crayfish", "langoustine", "clam", "mussel", "oyster", "scallop", "squid", "calamari", "octopus", "shellfish", "crawfish", "cockle", "whelk", "krill", "scampi", "langoustine"]),
-        (["fish", "seafood"], ["fish", "salmon", "tuna", "cod", "haddock", "tilapia", "trout", "sardine", "anchovy", "mackerel", "halibut", "bass", "herring", "pollock", "worcestershire", "snapper", "grouper", "catfish", "swordfish", "monkfish", "sole", "flounder", "perch", "hake", "mahi", "barramundi", "turbot", "eel", "caviar", "roe", "kipper", "branzino", "plaice", "surimi"]),
-        (["soy", "soya"], ["soy", "soya", "tofu", "tempeh", "edamame", "miso", "tamari", "soybean", "natto", "teriyaki", "hoisin"]),
-        (["sesame"], ["sesame", "tahini", "hummus", "houmous", "halva", "zaatar", "za'atar", "gomasio"]),
-        (["pork"], ["pork", "bacon", "ham", "prosciutto", "pancetta", "chorizo", "salami", "lard", "gelatin", "gelatine", "pepperoni", "guanciale", "mortadella", "gammon"]),
-        (["meat"], ["beef", "pork", "lamb", "chicken", "turkey", "duck", "bacon", "ham", "sausage", "mince", "steak", "veal", "venison", "chorizo", "salami", "prosciutto", "pancetta", "pepperoni", "gammon", "bison", "goat", "rabbit", "goose", "quail", "guanciale", "mortadella"]),
-        (["mustard"], ["mustard"]), (["celery"], ["celery", "celeriac"]), (["lupin"], ["lupin"]), (["mollusc", "mollusk"], ["clam", "mussel", "oyster", "scallop", "squid", "calamari", "octopus", "snail"]),
-    ]
-    /// Names that hold a word without holding the food.
-    private static let harmless: [(avoid: String, name: String)] = [
-        ("dairy", "coconut milk"), ("dairy", "almond milk"), ("dairy", "oat milk"), ("dairy", "soy milk"), ("dairy", "rice milk"), ("dairy", "coconut cream"), ("dairy", "peanut butter"), ("dairy", "almond butter"), ("dairy", "cashew butter"), ("dairy", "nut butter"), ("dairy", "cocoa butter"), ("dairy", "butter bean"), ("dairy", "butter lettuce"), ("dairy", "butternut"), ("dairy", "cream of tartar"), ("dairy", "dairy free"), ("dairy", "vegan"),
-        ("gluten", "gluten free"), ("gluten", "corn tortilla"), ("gluten", "rice noodle"), ("gluten", "almond flour"), ("gluten", "rice flour"), ("gluten", "coconut flour"), ("gluten", "corn flour"), ("gluten", "cornflour"), ("gluten", "chickpea flour"), ("gluten", "buckwheat"), ("gluten", "chickpea pasta"), ("gluten", "lentil pasta"), ("gluten", "tapioca flour"),
-        ("nut", "nutmeg"), ("nut", "coconut"), ("nut", "butternut"), ("nut", "water chestnut"), ("nut", "doughnut"), ("nut", "nut free"),
-        ("egg", "eggplant"), ("egg", "egg free"), ("fish", "shellfish"),
-    ]
-
-    /// Lowercase, one of each: "Eggs" is "egg" and "Berries" is "berry".
-    static func words(_ s: String) -> [String] {
-        s.lowercased().folding(options: .diacriticInsensitive, locale: Locale(identifier: "en")).split { !$0.isLetter && !$0.isNumber }.map { w in
-            let w = String(w)
-            if w.count > 4, w.hasSuffix("ies") { return w == "anchovies" ? "anchovy" : w.dropLast(3) + "y" }
-            if w.count > 4, ["oes", "shes", "ches", "sses", "xes"].contains(where: w.hasSuffix) { return String(w.dropLast(2)) }
-            return w.count > 3 && w.hasSuffix("s") && !w.hasSuffix("ss") && !["couscous", "hummus", "houmous", "asparagus", "octopus"].contains(w) ? String(w.dropLast()) : w
-        }
-    }
-    private static func has(_ w: [String], _ part: [String]) -> Bool { !part.isEmpty && w.count >= part.count && (0...(w.count - part.count)).contains { Array(w[$0..<($0 + part.count)]) == part } }
-
-    func isIn(_ ingredient: String) -> Bool {
-        var mine = Self.words(name).filter { !["allergy", "allergic", "allergie", "intolerance", "intolerant", "to", "free", "no", "all", "any", "product"].contains($0) }
-        if mine.isEmpty { mine = Self.words(name) }
-        let said = mine.joined(separator: " ")
-        let family = Self.families.filter { $0.names.contains(said) }
-        let kinds = Set(family.flatMap(\.names)).union([said])
-        var it = Self.words(ingredient)
-        // Takes the harmless part out, so "coconut milk and cream" still has cream in it.
-        for h in Self.harmless where kinds.contains(h.avoid) {
-            let p = Self.words(h.name)
-            if h.name.hasSuffix(" free") || h.name == "vegan" { if Self.has(it, p) { return false } }
-            while it.count >= p.count, let at = (0...(it.count - p.count)).first(where: { Array(it[$0..<($0 + p.count)]) == p }) { it.removeSubrange(at..<(at + p.count)) }
-        }
-        return Self.has(it, mine) || family.contains { $0.members.contains { Self.has(it, Self.words($0)) } }
-    }
-
-    static func found(in r: Recipe, _ avoid: [Avoid]) -> [(ingredient: String, avoid: Avoid)] {
-        avoid.flatMap { a in r.ingredients.filter { a.isIn($0.name) }.map { ($0.name, a) } + (r.ingredients.isEmpty && a.isIn(r.title) ? [(r.title, a)] : []) }
-    }
-
-    /// Named after a meat without being a piece of it. A chicken sausage is still raw chicken.
-    static func isMadeFrom(_ s: String) -> Bool {
-        let w = words(s)
-        return ["sauce", "paste", "stock", "broth", "cube", "bouillon", "seasoning", "gravy", "soup"].contains { has(w, [$0]) }
-    }
-    /// Its own ingredients are on a label nobody here has read.
-    static func isReadyMade(_ s: String) -> Bool {
-        let w = words(s)
-        return ["sauce", "paste", "stock", "broth", "cube", "bouillon", "dressing", "marinade", "seasoning", "mix", "sausage", "burger", "granola", "bar", "pesto", "gravy", "curry", "soup", "protein powder", "ready meal"].contains { has(w, words($0)) }
     }
 }

@@ -11,7 +11,7 @@ extension Toolbox {
             "amount": S.number(min: 0), "unit": S.string("g, kg, ml, l, oz, lb, cup, tbsp, tsp, can, bunch… Leave out for things you count, like eggs."),
             "aisle": S.string("Where a shop keeps it: Produce, Meat, Fish, Dairy, Frozen, Pantry, Bakery."),
             "at_home": S.bool("true for salt, pepper, oil and other things they probably have."),
-        ], required: ["name"]), "Every ingredient, including sauces and garnish: allergies are checked against these.", min: 1),
+        ], required: ["name"]), "Every ingredient, including sauces and garnish: allergies are checked against these, and against the steps.", min: 1),
         "steps": S.array(S.string(), "Three to eight. A step that cooks poultry ends with \"165°F in the middle\", never with time alone.", min: 1),
         "nutrients": S.map("For one portion, your best estimate: the same keys as log_food, always with kcal and protein_g."),
         "keeps_days": S.integer("In the fridge once cooked. 4 at most; 2 for fish.", min: 0, max: 4), "freezes": S.bool("false when it doesn't freeze well."),
@@ -53,9 +53,9 @@ extension Toolbox {
         guard store.profile.avoid != nil else { throw StoreError("Ask first whether they have any food allergies, or foods they can't stand. Save the answer with set_foods_to_avoid, also when there's nothing.") }
     }
     private func result(_ p: MealPlan) -> JSON {
-        let g = p.groceries, blind = p.unchecked(avoiding: store.avoids)
+        let g = p.groceries, c = p.checked(store.avoids), blind = c.labels.map { "\($0.food) (\($0.avoids.joined(separator: ", ")))" } + c.asks
         return .obj(["plan": Self.brief(p), "groceries": .num(g.count), "couldnt_check_for_allergies": blind.isEmpty ? nil : .array(blind.map { .string($0) }),
-                     "tell_them": blind.isEmpty ? nil : "Nobody can see what's inside those. Say so, and that they should read the label."])
+                     "tell_them": blind.isEmpty && c.onlyWords.isEmpty ? nil : .string([blind.isEmpty ? nil : "Nobody can see what's inside those. Say so, and that they should read the label.", c.onlyWordNote.map { "\($0) You know what else those are in, so look yourself, and tell them it's only checked by name." }].compactMap { $0 }.joined(separator: " ") + " Never call anything safe.")])
     }
     static func brief(_ p: MealPlan) -> JSON {
         .obj(["id": .string(p.id), "title": .string(p.title), "state": .string(p.state.rawValue),
@@ -78,13 +78,13 @@ extension Toolbox {
         struct List: Decodable { struct Item: Decodable { var name: String, amount: String? }; var add: [Item]?, tick: [String]?, untick: [String]?, remove: [String]?, ran_out: [String]? }
 
         return [
-            CoachTool("set_foods_to_avoid", "Save the whole list of foods they're allergic to or can't stand. An empty list means you asked and there's nothing. Every meal is checked against it, so use plain names: peanuts, dairy, shellfish, cilantro.", S.object([
+            CoachTool("set_foods_to_avoid", "Save the whole list of foods they're allergic to or can't stand. An empty list means you asked and there's nothing. Every meal is checked against it, so use plain names, one food each: peanuts, dairy, shellfish, cilantro.", S.object([
                 "foods": S.array(S.object(["name": S.string(), "allergy": S.bool("true for an allergy, intolerance or anything that would make them ill.")], required: ["name", "allergy"])),
             ], required: ["foods"])) { (i: AvoidIn) in
-                let foods = i.foods.map { Avoid(name: $0.name.trimmingCharacters(in: .whitespaces), allergy: $0.allergy) }.filter { !$0.name.isEmpty }
+                let foods = Avoid.split(i.foods.map { Avoid(name: $0.name.trimmingCharacters(in: .whitespaces), allergy: $0.allergy) })
                 store.updateProfile { $0.avoid = foods }
-                let now = (store.mealPlan?.problems(avoiding: foods) ?? []).filter { $0.contains("they avoid") }
-                return .init(.obj(["ok": true, "in_their_current_meals": now.isEmpty ? nil : .array(now.map(JSON.string))]), activity: ("leaf", foods.isEmpty ? "No foods to avoid" : "Avoiding \(foods.map(\.name).formatted(.list(type: .and).locale(Locale(identifier: "en_US"))))"))
+                let plan = store.mealPlan, c = plan?.checked(foods), now = plan.flatMap { c?.problems(in: $0) } ?? [], sum = plan.flatMap { c?.summary(in: $0) }
+                return .init(.obj(["ok": true, "in_their_current_meals": now.isEmpty ? nil : .array(now.map(JSON.string)), "tell_them": sum.map { .string("\($0) The app marks them. Offer to swap them now.") }, "only_checked_by_name": c.flatMap { $0.onlyWords.isEmpty ? nil : .array($0.onlyWords.map(JSON.string)) } ?? nil]), activity: ("leaf", foods.isEmpty ? "No foods to avoid" : "Avoiding \(foods.map(\.name).formatted(.list(type: .and).locale(Locale(identifier: "en_US"))))"))
             },
             CoachTool("suggest_meals", "Suggest a meal plan. They get a card with Use it and Look first, and nothing changes until they say yes. Any number of days and meals: one dinner, ten days, only lunches. Meals aren't promises. For a long plan, call it several times with a few days each: more_coming true until the last, and add true from the second on, so days appear as you go. The app works out the groceries.", S.object([
                 "title": S.string("Short, e.g. A week from one Sunday."), "recipes": S.array(Self.recipeSpec), "meals": S.array(Self.mealSpec, min: 1),

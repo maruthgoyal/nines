@@ -282,6 +282,16 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
             scene.rootNode.addChildNode(line)
             cable = (line, from, middle)
             scene.rootNode.addChildNode(node(rod(0.045, 0.03), steel, at: from, along: V3(1, 0, 0)))
+            // A low pulley sits on a post. A high one is out of the picture.
+            if from.y < 1 { scene.rootNode.addChildNode(leg(look, V3(from.x, 0, from.z + 0.07), from.y + 0.06)) }
+        case .footplate(let ankle, let pitch):
+            // Against the soles, on two struts and a rail back to the seat.
+            let turn = simd_quatf(angle: pitch * .pi / 180, axis: V3(1, 0, 0)), at = ankle + turn.act(V3(0, -Body.ankle - 0.012, 0.05))
+            let n = node(SCNBox(width: 0.46, height: 0.024, length: 0.32, chamferRadius: 0.01), material(look.pad, rough: 0.8), at: at)
+            n.simdOrientation = turn
+            scene.rootNode.addChildNode(n)
+            for x: Float in [-0.15, 0.15] { let p = at + turn.act(V3(0, -0.02, 0)); scene.rootNode.addChildNode(leg(look, V3(x, 0, p.z + 0.02), p.y)) }
+            scene.rootNode.addChildNode(node(SCNBox(width: 0.06, height: 0.04, length: CGFloat(at.z + 0.6), chamferRadius: 0.01), material(look.metal, rough: 0.35, metal: 0.6), at: V3(0, 0.02, (at.z + 0.6) / 2 - 0.13)))
         case .wall(let z):
             let n = node(SCNBox(width: 1.7, height: 1.75, length: 0.05, chamferRadius: 0.02), material(look.pad, rough: 0.9), at: V3(0, 0.875, z - 0.025))
             scene.rootNode.addChildNode(n)
@@ -332,14 +342,16 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
     /// A round of darker cloth to stand on.
     private func addFloor(_ look: FigureLook) {
         let c = SceneColor(red: CGFloat(look.floor.x), green: CGFloat(look.floor.y), blue: CGFloat(look.floor.z), alpha: 1)
+        // Right under the soles, or they seem to float over their shadow. A mat lies on it.
+        let floor: Float = movement.props.contains(.mat) ? -0.008 : -0.001
         let rug = rod(CGFloat(radius * 1.25), 0.004)
         rug.radialSegmentCount = 120
-        let n = node(rug, Self.flat(c), at: V3(focus.x, -0.012, focus.z))
+        let n = node(rug, Self.flat(c), at: V3(focus.x, floor - 0.004, focus.z))
         n.castsShadow = false
         scene.rootNode.addChildNode(n)
         let m = SCNMaterial()
         m.lightingModel = .shadowOnly
-        let shade = node(rod(CGFloat(radius * 1.25), 0.001), m, at: V3(focus.x, -0.008, focus.z))
+        let shade = node(rod(CGFloat(radius * 1.25), 0.001), m, at: V3(focus.x, floor, focus.z))
         shade.castsShadow = false
         scene.rootNode.addChildNode(shade)
     }

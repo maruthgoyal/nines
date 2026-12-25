@@ -102,21 +102,24 @@ struct MealPlanCard: View {
 
     var body: some View {
         if let p = app.store.mealPlans.first(where: { $0.id == id }) {
+            let check = p.checked(app.store.avoids), no = !check.hits.isEmpty
             VStack(alignment: .leading, spacing: 0) {
                 WeekCloth(plan: p, seam: 1.8, wobble: 4).frame(height: 132).background(Color.canvas)
                 VStack(alignment: .leading, spacing: Space.m) {
                     VStack(alignment: .leading, spacing: Space.hair) {
                         Text(p.title).display(22)
                         Text(p.shape).font(.ui(.subheadline)).foregroundStyle(.inkSoft)
-                        let blind = p.unchecked(avoiding: app.store.avoids)
-                        if !blind.isEmpty { Text("Check the label for allergies: \(blind.joined(separator: ", ").lowercased()).").font(.ui(.footnote, .medium)).padding(.top, Space.xs) }
+                        if !FoodNotes.isEmpty(check, p) {
+                            Button { app.sheet = .meals(id) } label: { FoodNotes(plan: p, check: check).frame(minHeight: 32).contentShape(.rect) }.buttonStyle(.plain).padding(.top, Space.xs).accessibilityHint("Shows which").accessibilityIdentifier("plan-notes")
+                        }
                     }
                     if p.unfinished == true {
                         if app.coach.isWorking { HStack(spacing: Space.s) { CoachMark(size: 26); Text("Working out the next days").font(.ui(.subheadline)) } }
                         else { Button("Try again") { app.coach.send("Carry on with the meal plan") }.buttonStyle(.quiet) }
                     } else if p.state == .suggested {
                         HStack(spacing: Space.s) {
-                            Button("Use it") { do { try app.store.useMeals(id); Haptics.success(); app.coach.notify("They tapped Use it on \(p.title), so that's their meal plan now. If they cook ahead and it has no prep session yet, set one up. Then one short text.") } catch { problem = error.localizedDescription } }.buttonStyle(SolidButton(height: 50)).accessibilityIdentifier("use-meals")
+                            if no { Button("Change it") { app.ask("Can you take out what I can't have? ") }.buttonStyle(SolidButton(height: 50)) }
+                            else { Button("Use it") { do { try app.store.useMeals(id); Haptics.success(); app.coach.notify("They tapped Use it on \(p.title), so that's their meal plan now. If they cook ahead and it has no prep session yet, set one up. Then one short text.") } catch { problem = error.localizedDescription } }.buttonStyle(SolidButton(height: 50)).accessibilityIdentifier("use-meals") }
                             Button("Look first") { app.sheet = .meals(id) }.buttonStyle(QuietButton(height: 50))
                         }
                     } else { Button(p.state == .active ? "See it" : "Look back") { app.sheet = .meals(id) }.buttonStyle(QuietButton(height: 50)) }
@@ -147,6 +150,7 @@ struct RecipeSuggestion: View {
     var body: some View {
         let mine = app.store.mealPlans.first { $0.id == plan }
         if let p = mine, let r = p.recipe(id) {
+            let check = p.checked(app.store.avoids), no = FoodCheck.warning(check.hits)
             VStack(alignment: .leading, spacing: Space.s) {
                 HStack(spacing: Space.m) {
                     RoundedRectangle(cornerRadius: 3).fill(Color.raised).frame(width: 56, height: 56)
@@ -154,8 +158,11 @@ struct RecipeSuggestion: View {
                         VStack(alignment: .leading, spacing: Space.hair) { Text(r.title).display(19).multilineTextAlignment(.leading); Text(r.facts).font(.ui(.footnote)).foregroundStyle(.inkSoft) }.frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
                     }
                     .buttonStyle(.plain)
-                    if p.state == .suggested { Button("Add it") { add(p, r) }.buttonStyle(SolidButton(height: 46)).fixedSize() } else { Text("Added").foregroundStyle(.inkSoft) }
+                    if no != nil { EmptyView() } else if p.state == .suggested { Button("Add it") { add(p, r) }.buttonStyle(SolidButton(height: 46)).fixedSize() } else { Text("Added").foregroundStyle(.inkSoft) }
                 }
+                if let no { LabelNote(no: no) }
+                if let c = FoodCheck.count(check.labels) { LabelNote(c) }
+                if let o = check.onlyWordNote { LabelNote(o) }
                 if let problem { Text(problem).font(.ui(.footnote)).foregroundStyle(.inkSoft) }
             }
             .card(Space.m)

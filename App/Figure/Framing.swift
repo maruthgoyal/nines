@@ -20,7 +20,12 @@ struct Framing {
             for h in [k.pose.handL.at, k.pose.handR.at] { low = simd_min(low, h - 0.12); high = simd_max(high, h + 0.12) }
         }
         low.y = 0
+        // Plates are bigger than the hands that hold them.
+        let all = bulk()
+        for (at, r) in all { high.y = max(high.y, at.y + r) }
+        round = all
     }
+    private var round: [(V3, Float)] = []
 
     /// From the side the figure faces right. Moves that spread sideways are seen from in front.
     private var angle: Float {
@@ -55,6 +60,13 @@ struct Framing {
             d = max(wide / (t * aspect), half.y / t) * 1.06 + deep
         }
         d = max(d, 2)
+        // The box is only around the joints. Heads, plates and reaching limbs are rounder than that.
+        let c = shot == .orbit ? focus - V3(0, radius * 0.12, 0) : focus, x = right, y = simd_cross(back, right)
+        for (at, r) in round {
+            let v = at - c, k = r * 1.04
+            if shot == .orbit { d = max(d, (simd_length(v) + k) / sin(atan(t * min(aspect, 1)))) }
+            else { d = max(d, (abs(simd_dot(v, x)) + k) / (t * aspect) + simd_dot(v, back), (abs(simd_dot(v, y)) + k) / t + simd_dot(v, back)) }
+        }
         // In the viewer the figure stands a little high, clear of the words under it.
         let target = shot == .orbit ? focus - V3(0, radius * 0.12, 0) : focus
         return Camera(at: target + back * d, target: target, tan: t, distance: d, size: size)
@@ -63,7 +75,7 @@ struct Framing {
     // MARK: Staying clear of buttons
 
     /// Round things that cover the body and any plates, all through the movement.
-    private func bulk() -> [(V3, Float)] {
+    func bulk() -> [(V3, Float)] {
         var out: [(V3, Float)] = []
         for i in 0..<30 {
             let p = movement.pose(at: Double(movement.duration) * Double(i) / 30), s = p.solve()
@@ -93,7 +105,7 @@ struct Framing {
 
     /// How far down the view starts, and how far in from the sides, for the biggest figure that keeps 12 pt from the buttons in the corners.
     static func room(for m: Movement, in stage: CGSize, from top: CGFloat, corners: [CGRect]) -> (top: CGFloat, sides: CGFloat) {
-        let framing = Framing(m, .stage), bulk = framing.bulk(), kept = corners.map { $0.insetBy(dx: -12, dy: -12) }
+        let framing = Framing(m, .stage), bulk = framing.round, kept = corners.map { $0.insetBy(dx: -12, dy: -12) }
         let lowest = max(top, min((kept.map(\.maxY).max() ?? top), stage.height - 80))
         var best: (top: CGFloat, sides: CGFloat)?, scale = Float.infinity
         for sides: CGFloat in [0, 20, 40, 60, 80] {

@@ -46,19 +46,25 @@ struct MealsScreen: View {
     }
 
     @ViewBuilder private func filled(_ p: MealPlan) -> some View {
+        let check = p.checked(app.store.avoids)
         let chosen = day ?? (p.days.contains(.today) ? .today : p.days.first ?? .today)
         bar(p).padding(.horizontal, Space.page)
+        if !FoodNotes.isEmpty(check, p) {
+            VStack(alignment: .leading, spacing: Space.m) {
+                FoodNotes(plan: p, check: check, named: true)
+                if !check.waiting(in: p).isEmpty { Button("Swap them") { app.sheet = nil; app.ask("Can you swap the meals I can't have? ") }.buttonStyle(QuietButton(height: 46)).fixedSize().accessibilityIdentifier("swap-refused") }
+            }
+            .padding(.horizontal, Space.page)
+        }
         if let problem { Text(problem).font(.ui(.subheadline, .medium)).padding(.horizontal, Space.page) }
         if type >= .accessibility1 {
-            ForEach(p.days, id: \.self) { d in if !p.meals(on: d).isEmpty { list(p, d) } }
+            ForEach(p.days, id: \.self) { d in if !p.meals(on: d).isEmpty { list(p, d, check) } }
         } else {
             week(p, chosen)
-            list(p, chosen)
+            list(p, chosen, check)
         }
         if p.state == .active, let s = app.store.missedPrep { MissedPrep(prep: s).padding(.horizontal, Space.page) }
         if p.state == .active { tiles(p).padding(.horizontal, Space.page) }
-        let blind = p.unchecked(avoiding: app.store.avoids)
-        if !blind.isEmpty { Text("I can't see what's in these, so check the label for allergies: \(blind.joined(separator: ", ").lowercased()).").font(.ui(.subheadline)).foregroundStyle(.inkSoft).padding(.horizontal, Space.page) }
         recipes(p).padding(.horizontal, Space.page)
     }
 
@@ -105,7 +111,7 @@ struct MealsScreen: View {
 
     // MARK: A day
 
-    private func list(_ p: MealPlan, _ d: Day) -> some View {
+    private func list(_ p: MealPlan, _ d: Day, _ check: FoodCheck) -> some View {
         let meals = p.meals(on: d), protein = meals.compactMap { p.recipe($0.recipeID)?.nutrients["protein_g"] }.reduce(0, +)
         return VStack(alignment: .leading, spacing: Space.m) {
             SectionTitle(d.date.formatted(.dateTime.weekday(.wide)), detail: protein > 0 ? "about \(Fmt.number(protein.rounded())) g protein" : nil)
@@ -114,7 +120,7 @@ struct MealsScreen: View {
                 VStack(spacing: 0) {
                     ForEach(Array(meals.enumerated()), id: \.element.id) { i, m in
                         if i > 0 { Divider().padding(.leading, Space.l) }
-                        MealRow(plan: p, meal: m, change: { changing = m }, cook: { cook(p, m) }, failed: { problem = $0 }).contextMenu { menu(p, m) }
+                        MealRow(plan: p, meal: m, no: m.isWaiting ? FoodCheck.warning(check.meal(m)) : nil, change: { changing = m }, cook: { cook(p, m) }, failed: { problem = $0 }).contextMenu { menu(p, m) }
                     }
                 }
                 .background(Color.surface, in: .corner(.card))
@@ -194,6 +200,8 @@ private struct MealRow: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var type
     let plan: MealPlan, meal: PlannedMeal
+    /// Why they can't have it any more.
+    let no: String?
     let change: () -> Void, cook: () -> Void, failed: (String) -> Void
 
     var body: some View {
@@ -211,7 +219,9 @@ private struct MealRow: View {
             VStack(alignment: .leading, spacing: 1) {
                 if let l = meal.label { Text(l).font(.ui(.footnote)).foregroundStyle(.inkSoft) }
                 Text(meal.state == .open ? "Open" : plan.title(meal)).display(18, .bold)
-                Text(plan.standing(meal)).font(.ui(.footnote)).foregroundStyle(.inkSoft)
+                // The tick beside it says it's eaten.
+                if let s = meal.state == .eaten ? plan.recipe(meal.recipeID)?.nutrients["protein_g"].map({ "\(Fmt.number($0.rounded())) g protein" }) : plan.standing(meal) { Text(s).font(.ui(.footnote)).foregroundStyle(.inkSoft) }
+                if let no { LabelNote(no: no).padding(.top, Space.hair) }
             }
             .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -223,7 +233,8 @@ private struct MealRow: View {
         case .eaten: Label("Eaten", systemImage: "checkmark").font(.ui(.subheadline, .semibold))
         case .open: Button("Ideas", action: change).buttonStyle(QuietButton(height: 46)).fixedSize()
         case .planned:
-            if plan.isTooOld(meal) { Button("Bin it") { do { try app.store.skipMeal(meal.id) } catch { failed(error.localizedDescription) } }.buttonStyle(QuietButton(height: 46)).fixedSize() }
+            if no != nil { Button("Swap", action: change).buttonStyle(QuietButton(height: 46)).fixedSize().accessibilityIdentifier("swap-\(meal.id)") }
+            else if plan.isTooOld(meal) { Button("Bin it") { do { try app.store.skipMeal(meal.id) } catch { failed(error.localizedDescription) } }.buttonStyle(QuietButton(height: 46)).fixedSize() }
             else if meal.day > .today { EmptyView() }
             else if meal.recipeID != nil, meal.place == .toCook { Button("Cook", action: cook).buttonStyle(.cloth(cloth, height: 46)).fixedSize().accessibilityIdentifier("cook-\(meal.id)") }
             else { Button("Ate it") { do { try app.store.ate(meal.id); Haptics.success() } catch { failed(error.localizedDescription) } }.buttonStyle(.cloth(cloth, height: 46)).fixedSize().accessibilityIdentifier("ate-\(meal.id)") }
@@ -289,7 +300,7 @@ struct MealsRow: View {
                     WeekCloth(plan: p, seam: 1.2, wobble: 1.5).frame(width: 74, height: 72)
                     VStack(alignment: .leading, spacing: Space.hair) {
                         Text("Meals").display(20)
-                        Text(p.meals.first { $0.isWaiting && $0.day >= .today }.map { "Next: \(p.title($0).lowercasedFirst)" } ?? "All eaten").font(.ui(.subheadline)).foregroundStyle(.inkSoft)
+                        Text(p.checked(app.store.avoids).summary(in: p) ?? p.meals.first { $0.isWaiting && $0.day >= .today }.map { "Next: \(p.title($0).lowercasedFirst)" } ?? "All eaten").font(.ui(.subheadline)).foregroundStyle(.inkSoft)
                     }
                     .multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
@@ -325,7 +336,7 @@ struct RecipeScreen: View {
     }
 
     private func content(_ p: MealPlan, _ r: Recipe) -> some View {
-        let mine = p.meals.filter { $0.recipeID == r.id }, n = max(p.cooking(r), 1), ready = mine.first { $0.isWaiting && $0.place == .fridge && !p.isTooOld($0) && $0.day <= .today.adding(1) }
+        let mine = p.meals.filter { $0.recipeID == r.id }, n = max(p.cooking(r), 1), check = MealPlan.checking(r, app.store.avoids), no = FoodCheck.warning(check.hits), ready = mine.first { $0.isWaiting && $0.place == .fridge && !p.isTooOld($0) && $0.day <= .today.adding(1) }
         return ScrollView {
             VStack(alignment: .leading, spacing: Space.xl) {
                 VStack(alignment: .leading, spacing: 0) {
@@ -336,6 +347,12 @@ struct RecipeScreen: View {
                     }
                     Text(r.title).display(32).accessibilityAddTraits(.isHeader)
                     Text([r.minutes.map { "\($0) min." }, about(r)].compactMap { $0 }.joined(separator: " ")).foregroundStyle(.inkSoft).padding(.top, Space.xs)
+                    VStack(alignment: .leading, spacing: Space.xs) {
+                        if let no { LabelNote(no: no).accessibilityIdentifier("recipe-refused") }
+                        if let c = FoodCheck.count(check.labels) { LabelNote(c).accessibilityIdentifier("recipe-labels") }
+                        if let o = check.onlyWordNote { LabelNote(o) }
+                    }
+                    .padding(.top, Space.s)
                 }
                 .padding(.horizontal, Space.page)
                 if !mine.isEmpty { strip(p, mine) }
@@ -353,7 +370,10 @@ struct RecipeScreen: View {
                         ForEach(Array(r.ingredients.enumerated()), id: \.offset) { i, g in
                             if i > 0 { Divider().padding(.leading, Space.l) }
                             HStack(alignment: .firstTextBaseline) {
-                                Text(g.name.capitalizedFirst)
+                                VStack(alignment: .leading, spacing: Space.xs) {
+                                    Text(g.name.capitalizedFirst)
+                                    if let l = check.label(g.name) { LabelNote(l.note) }
+                                }
                                 Spacer(minLength: Space.m)
                                 Text((Amounts(g.amount, g.unit) * (Double(n) / Double(max(r.portions, 1)))).kitchen ?? "").font(.ui(.body, .semibold)).multilineTextAlignment(.trailing)
                             }
@@ -366,7 +386,13 @@ struct RecipeScreen: View {
                 VStack(alignment: .leading, spacing: Space.m) {
                     Text("How").display(22).accessibilityAddTraits(.isHeader)
                     ForEach(Array(r.steps.enumerated()), id: \.offset) { i, s in
-                        HStack(alignment: .firstTextBaseline, spacing: Space.m) { Text("\(i + 1)").display(20).frame(width: 24, alignment: .leading); Text(s) }.accessibilityElement(children: .combine)
+                        HStack(alignment: .firstTextBaseline, spacing: Space.m) { Text("\(i + 1)").display(20).frame(width: 24, alignment: .leading)
+                            VStack(alignment: .leading, spacing: Space.xs) {
+                                Text(s)
+                                // Something only the step mentions has no row of its own above.
+                                ForEach(check.labels.filter { l in !r.ingredients.contains { Groceries.key($0.name) == l.id } && Groceries.key(s).contains(l.id) }) { LabelNote("\($0.note), \($0.food.lowercased())") }
+                            }
+                        }.accessibilityElement(children: .combine)
                     }
                     if let u = r.source.flatMap(URL.init(string:)) { Link("From \(u.host() ?? "the web")", destination: u).font(.ui(.subheadline, .semibold)).frame(minHeight: 44) }
                     Text("Nutrition is an estimate.").font(.ui(.footnote)).foregroundStyle(.inkSoft)
@@ -381,7 +407,9 @@ struct RecipeScreen: View {
                 VStack(spacing: Space.s) {
                     if let problem { Text(problem).font(.ui(.footnote)).foregroundStyle(.inkSoft) }
                     Pair {
-                        if let m = ready {
+                        if no != nil {
+                            if let next = mine.first(where: { $0.isWaiting && $0.day >= .today }) { Button("Have something else") { changing = next }.buttonStyle(.quiet).accessibilityIdentifier("recipe-swap") }
+                        } else if let m = ready {
                             Button("Cook again") { cook(r) }.buttonStyle(.quiet).containerRelativeFrame(.horizontal) { w, _ in type.isAccessibilitySize ? w - 2 * Space.page : w * 0.36 }
                             Button("Ate \(m.day == .today ? "today" : m.day.date.formatted(.dateTime.weekday(.wide)))'s") { do { try app.store.ate(m.id); Haptics.success() } catch { problem = error.localizedDescription } }.buttonStyle(.cloth(p.cloth(m)))
                         } else { Button("Cook this") { cook(r) }.buttonStyle(.cloth(r.cloth ?? .teal)).accessibilityIdentifier("cook-this") }
@@ -487,6 +515,7 @@ struct MealSwap: View {
                                         Text(idea.recipe.title).display(20)
                                         Text(idea.recipe.facts).foregroundStyle(.inkSoft)
                                         Text(idea.need).font(.ui(.subheadline, .semibold))
+                                        if let c = FoodCheck.count(MealPlan.checking(idea.recipe, app.store.avoids).labels) { LabelNote(c) }
                                     }
                                     .multilineTextAlignment(.leading)
                                     Spacer(minLength: Space.s)
@@ -499,6 +528,7 @@ struct MealSwap: View {
                     }
                     .background(Color.surface, in: .corner(.card))
                 }
+                if let o = p.checked(app.store.avoids).onlyWordNote, !ideas.isEmpty { LabelNote(o) }
                 if let left = p.leftover(m) { Text(left).foregroundStyle(.inkSoft) }
                 if let problem { Text(problem).font(.ui(.subheadline, .medium)) }
                 if m.state != .open {
@@ -540,7 +570,7 @@ extension MealPlan {
     /// At most three. What's already cooked or bought comes first.
     func ideas(for m: PlannedMeal, others: [Recipe], avoiding avoid: [Avoid]) -> [(recipe: Recipe, need: String)] {
         var seen = Set([m.recipeID].compactMap { $0 }), out: [(Recipe, String, Int)] = []
-        for r in recipes + others where seen.insert(r.id).inserted && r.problems.isEmpty && Avoid.found(in: r, avoid).isEmpty {
+        for r in recipes + others where seen.insert(r.id).inserted && r.problems.isEmpty && Self.checking(r, avoid).hits.isEmpty {
             var p = self
             if p.recipe(r.id) == nil { p.recipes.append(r) }
             p.meals.append(.init(day: m.day, recipeID: r.id))
@@ -580,7 +610,7 @@ struct TodayMeal: View {
                 .task(id: just.id) { try? await Task.sleep(for: .seconds(5)); if !Task.isCancelled { self.just = nil } }
             } else if let p = app.store.mealPlan {
                 if let s = app.store.missedPrep { MissedPrep(prep: s) }
-                if let m = p.thawTonight() { thaw(p, m) }
+                if let m = p.thawTonight(), p.checked(app.store.avoids).meal(m).isEmpty { thaw(p, m) }
                 // Nothing to eat yet from a prep that never happened.
                 if let m = app.store.nextMeal, app.store.missedPrep.map({ p.uncooked($0).contains { $0.id == m.id } }) != true { card(p, m) }
             }
@@ -590,7 +620,7 @@ struct TodayMeal: View {
     }
 
     private func card(_ p: MealPlan, _ m: PlannedMeal) -> some View {
-        let old = p.isTooOld(m), r = p.recipe(m.recipeID)
+        let old = p.isTooOld(m), r = p.recipe(m.recipeID), no = FoodCheck.warning(p.checked(app.store.avoids).meal(m))
         return VStack(alignment: .leading, spacing: Space.m) {
             Button { app.sheet = .meals(nil) } label: {
                 HStack {
@@ -606,9 +636,11 @@ struct TodayMeal: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain).accessibilityHint("Opens your meals")
+            if let no { LabelNote(no: no).accessibilityIdentifier("today-refused") }
             if let problem { Text(problem).font(.ui(.footnote)).foregroundStyle(.inkSoft) }
             Pair {
-                if old { Button("Binned it") { do { try app.store.skipMeal(m.id) } catch { problem = error.localizedDescription } }.buttonStyle(SolidButton(height: 54)) }
+                if no != nil { Button("Swap it") { changing = m }.buttonStyle(SolidButton(height: 54)).accessibilityIdentifier("today-swap") }
+                else if old { Button("Binned it") { do { try app.store.skipMeal(m.id) } catch { problem = error.localizedDescription } }.buttonStyle(SolidButton(height: 54)) }
                 else { Button("Ate it") { ate(p, m) }.buttonStyle(SolidButton(cloth: cloth, height: 54)).accessibilityIdentifier("ate-it") }
                 Button("Something else") { app.replacing = m.id; app.sheet = .food }.buttonStyle(QuietButton(height: 54)).accessibilityIdentifier("ate-something-else")
             }

@@ -23,6 +23,9 @@ struct PrepScreen: View {
     let prepID: String
     @State private var problem: String?
     @State private var chat = false
+    /// Heights, to tell whether what comes next still fits.
+    @State private var used: CGFloat = 0
+    @State private var line: CGFloat = 0
 
     private var plan: MealPlan? { app.store.mealPlans.last { $0.prep.contains { $0.id == prepID } } }
 
@@ -55,20 +58,22 @@ struct PrepScreen: View {
     @ViewBuilder private func content(_ p: MealPlan, _ s: PrepSession, _ now: Date) -> some View {
         let bell = s.ringing(now).first, step = bell.flatMap { b in s.steps.first { $0.id == b.id } } ?? s.current, cloth = s.cloth(step ?? s.steps.last, in: p)
         let words = VStack(alignment: .leading, spacing: Space.l) {
+            if let no = FoodCheck.warning(p.checked(app.store.avoids).recipe(step?.recipeID)) { LabelNote(no: no).foregroundStyle(cloth.ink).accessibilityIdentifier("prep-refused") }
             if let bell, let step { ringing(bell, step) } else if let step { doing(step) } else { over(p, s, now) }
         }
         .foregroundStyle(cloth.ink).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Space.page)
         let under = VStack(alignment: .leading, spacing: Space.l) {
             timers(p, s, now)
             if !s.running(now).isEmpty, !app.store.prefs.notifications { silent }
-            if let next = next(s, after: bell == nil ? step : nil) { Text("Next: \(next.title.lowercasedFirst)").foregroundStyle(.inkSoft).lineLimit(type >= .accessibility1 ? nil : 1) }
             if let problem { Text(problem).font(.ui(.subheadline, .medium)) }
         }
         .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Space.page).padding(.top, Space.l)
+        let after = next(s, after: bell == nil ? step : nil).map { Text("Next: \($0.title.lowercasedFirst)").foregroundStyle(.inkSoft).lineLimit(type >= .accessibility1 ? nil : 1).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Space.page).padding(.top, Space.l) }
         VStack(spacing: 0) {
             GeometryReader { g in
                 ScrollView {
                     VStack(spacing: 0) {
+                        VStack(spacing: 0) {
                         VStack(alignment: .leading, spacing: Space.l) {
                             top(p, s, step, cloth)
                             words
@@ -77,7 +82,12 @@ struct PrepScreen: View {
                         .frame(minHeight: type >= .accessibility1 ? 0 : g.size.height * 0.68, alignment: .top)
                         .background { Rectangle().fill(cloth.color).padding(.top, -600) }
                         under
+                        }
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { used = $0 }
+                        // Half a line above the buttons is worse than none.
+                        if used + line <= g.size.height { after }
                     }
+                    .background(alignment: .top) { after.fixedSize(horizontal: false, vertical: true).hidden().accessibilityHidden(true).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { line = $0 } }
                 }
                 .scrollBounceBehavior(.basedOnSize)
             }

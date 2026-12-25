@@ -42,15 +42,24 @@ struct PrepLiveActivity: Widget {
                 }
                 if let r = state.ringing { Ringing(t: r, height: 44) }
                 else if !state.timers.isEmpty {
-                    HStack(spacing: Space.l) {
-                        ForEach(state.timers, id: \.id) { t in
-                            HStack(alignment: .firstTextBaseline, spacing: Space.s) { Text(t.name).font(.ui(.subheadline)).lineLimit(1); Countdown(t: t, size: 24) }
-                        }
-                        Spacer(minLength: 0)
+                    // The name above its time where they don't fit on one line.
+                    ViewThatFits(in: .horizontal) {
+                        timers(AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Space.s)))
+                        timers(AnyLayout(VStackLayout(alignment: .leading, spacing: 0)))
                     }
                 }
             }
             .foregroundStyle(.white)
+        }
+        private func timers(_ layout: AnyLayout) -> some View {
+            HStack(spacing: Space.l) {
+                ForEach(state.timers, id: \.id) { t in layout { Text(t.name).font(.ui(.subheadline)).lineLimit(1); HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
+                        Countdown(t: t, size: 24)
+                        // iOS can take a minute or two to turn the card over once a timer is up. Until then it stands at 0:00, and this says when that was.
+                        Text("ends \(Text(t.end, style: .time))").font(.ui(.footnote)).foregroundStyle(.white.opacity(0.7)).lineLimit(1).minimumScaleFactor(0.7)
+                    } } }
+                Spacer(minLength: 0)
+            }
         }
     }
 

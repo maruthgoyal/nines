@@ -53,7 +53,7 @@ struct Snapshot {
         } else {
             lines.append("No plan yet.")
         }
-        if let a = p.avoid { lines.append("Foods to avoid: " + (a.isEmpty ? "none, they were asked" : a.map { $0.name + ($0.isAllergy ? " (allergy)" : "") }.joined(separator: ", "))) }
+        if let a = p.avoid.map(Avoid.split) { lines.append("Foods to avoid: " + (a.isEmpty ? "none, they were asked" : a.map { $0.name + ($0.isAllergy ? " (allergy)" : "") }.joined(separator: ", "))) }
         if let m = store.mealPlan {
             let near = m.meals.filter { $0.day >= today && $0.day <= today.adding(2) }
             lines.append("Meal plan: \(m.title) [\(m.id)], \(m.days.first?.key ?? "") to \(m.days.last?.key ?? ""). Next days: " + near.map { "\($0.day.key) \($0.label ?? "meal"): \(m.title($0)) [\($0.id)] \(m.isTooOld($0) ? "too old to eat" : $0.isWaiting ? ($0.isFrozen ? "freezer" : $0.place == .toCook ? "to cook" : "in the fridge") : $0.state.rawValue)" }.joined(separator: "; "))
@@ -96,7 +96,7 @@ struct Snapshot {
                 })
             case "workout_history": v = .array(store.sessions.filter { !$0.isActive && $0.day >= from }.suffix(30).map(Self.session))
             case "meals":
-                v = .obj(["avoid": store.profile.avoid.map(JSON.encoding) ?? "Not asked yet.", "plan": store.mealPlan.map(JSON.encoding), "suggested": store.suggestedMeals.map(JSON.encoding), "groceries_left": store.mealPlan.map { .string($0.groceries.text) }])
+                v = .obj(["avoid": store.profile.avoid.map { JSON.encoding(Avoid.split($0)) } ?? "Not asked yet.", "plan": store.mealPlan.map(JSON.encoding), "suggested": store.suggestedMeals.map(JSON.encoding), "groceries_left": store.mealPlan.map { .string($0.groceries.text) }])
             case "food": v = .array(store.foods.filter { $0.day >= from }.sorted { $0.at < $1.at }.suffix(200).map(JSON.encoding))
             case "measurements": v = .array(store.measurements.filter { $0.at >= from.start }.suffix(300).map(JSON.encoding))
             case "check_ins": v = .array(store.checkIns.filter { !$0.delivered }.map(JSON.encoding))

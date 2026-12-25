@@ -16,7 +16,8 @@ struct GroceriesScreen: View {
     }
 
     private func content(_ p: MealPlan, _ g: Groceries) -> some View {
-        VStack(alignment: .leading, spacing: Space.xl) {
+        let check = p.checked(app.store.avoids)
+        return VStack(alignment: .leading, spacing: Space.xl) {
             VStack(alignment: .leading, spacing: Space.s) {
                 HStack {
                     Button { dismiss() } label: { Image(systemName: "chevron.left").font(.icon(19, .bold)).frame(width: 44, height: 44, alignment: .leading).contentShape(.rect) }.buttonStyle(.plain).accessibilityLabel("Back")
@@ -28,10 +29,10 @@ struct GroceriesScreen: View {
             }
             if let problem { Text(problem).font(.ui(.subheadline, .medium)) }
             let late = p.addedLate(g)
-            if !late.isEmpty { section("\(late.count) more thing\(late.count == 1 ? "" : "s")\(p.firstDay(late).map { " for \($0.date.formatted(.dateTime.weekday(.wide)))" } ?? "")", late, p) }
+            if !late.isEmpty { section("\(late.count) more thing\(late.count == 1 ? "" : "s")\(p.firstDay(late).map { " for \($0.date.formatted(.dateTime.weekday(.wide)))" } ?? "")", late, p, check) }
             ForEach(g.aisles) { a in
                 let items = a.items.filter { i in !late.contains { $0.id == i.id } }
-                if !items.isEmpty { section(a.name, items, p) }
+                if !items.isEmpty { section(a.name, items, p, check) }
             }
             if !g.extras.isEmpty {
                 VStack(alignment: .leading, spacing: Space.s) {
@@ -47,7 +48,10 @@ struct GroceriesScreen: View {
                     VStack(alignment: .leading, spacing: 1) { Text("Probably at home").display(17, .bold).accessibilityAddTraits(.isHeader); Text("Tap what you've run out of").font(.ui(.footnote)).foregroundStyle(.inkSoft) }
                     FlowLayout(spacing: Space.s) {
                         ForEach(g.atHome) { i in
-                            Button { attempt { try app.store.changeMeals(p.id) { $0.ranOut.insert(i.id) } }; Haptics.tick() } label: { Text([i.name, i.amount].compactMap { $0 }.joined(separator: ", ")).font(.ui(.subheadline, .medium)).padding(.horizontal, Space.m).frame(minHeight: 44).background(Color.surface, in: .corner(.button)) }
+                            Button { attempt { try app.store.changeMeals(p.id) { $0.ranOut.insert(i.id) } }; Haptics.tick() } label: { VStack(alignment: .leading, spacing: Space.hair) {
+                                Text([i.name, i.amount].compactMap { $0 }.joined(separator: ", ")).font(.ui(.subheadline, .medium))
+                                if let l = check.label(i.name) { LabelNote(l.note) }
+                            }.padding(.vertical, Space.xs).padding(.horizontal, Space.m).frame(minHeight: 44).background(Color.surface, in: .corner(.button)) }
                                 .buttonStyle(.plain).accessibilityHint("Puts it on the list")
                         }
                     }
@@ -62,12 +66,12 @@ struct GroceriesScreen: View {
         }
     }
 
-    private func section(_ name: String, _ items: [Groceries.Item], _ p: MealPlan) -> some View {
+    private func section(_ name: String, _ items: [Groceries.Item], _ p: MealPlan, _ check: FoodCheck) -> some View {
         VStack(alignment: .leading, spacing: Space.s) {
             Text(name).display(17, .bold).accessibilityAddTraits(.isHeader)
             rows(items) { i in
-                let r = i.recipes.compactMap(p.recipe)
-                GroceryRow(name: i.name, amount: i.more.map { "\($0) more" } ?? i.amount, ticked: i.ticked, cloths: r.compactMap(\.cloth), spoken: r.isEmpty ? "" : "for \(r.map { $0.title.lowercased() }.formatted(.list(type: .and).locale(Locale(identifier: "en_US"))))") { tick(i.id, !i.ticked) }
+                let r = i.recipes.compactMap(p.recipe), no = check.hits.filter { $0.place == .ingredient && Groceries.key($0.what) == i.id }.map(\.avoid.name)
+                GroceryRow(no: no.isEmpty ? nil : "You avoid \(FoodCheck.list(no))", note: check.label(i.name)?.note, name: i.name, amount: i.more.map { "\($0) more" } ?? i.amount, ticked: i.ticked, cloths: r.compactMap(\.cloth), spoken: r.isEmpty ? "" : "for \(r.map { $0.title.lowercased() }.formatted(.list(type: .and).locale(Locale(identifier: "en_US"))))") { tick(i.id, !i.ticked) }
             }
         }
     }
@@ -102,6 +106,8 @@ struct GroceriesScreen: View {
 private struct GroceryRow: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var type
+    var no: String?
+    var note: String?
     let name: String, amount: String?, ticked: Bool, cloths: [Cloth], spoken: String
     let tap: () -> Void
 
@@ -116,8 +122,11 @@ private struct GroceryRow: View {
                 .frame(width: 26, height: 26)
                 let layout = type >= .accessibility1 ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(spacing: Space.m))
                 layout {
+                    VStack(alignment: .leading, spacing: Space.xs) {
                     Text(name).foregroundStyle(ticked ? .inkSoft : .ink).multilineTextAlignment(.leading)
                         .overlay(alignment: .bottom) { Under().trim(from: 0, to: ticked ? 1 : 0).stroke(Color.ink, style: .init(lineWidth: 2, lineCap: .round, dash: [5, 4])).frame(height: 2).offset(y: 3).animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: ticked) }
+                        if let no { LabelNote(no: no) } else if let note { LabelNote(note) }
+                    }
                     if type < .accessibility1 { Spacer(minLength: Space.s) }
                     if let amount { Text(amount).font(.ui(.subheadline, .semibold)).foregroundStyle(ticked ? .inkSoft : .ink).multilineTextAlignment(.trailing) }
                 }
@@ -126,7 +135,7 @@ private struct GroceryRow: View {
             }
             .padding(.horizontal, Space.l).padding(.vertical, Space.s).frame(minHeight: 56).contentShape(.rect)
         }
-        .buttonStyle(.plain).accessibilityElement(children: .ignore).accessibilityLabel([name, amount, spoken].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")).accessibilityAddTraits(ticked ? [.isButton, .isSelected] : .isButton).accessibilityIdentifier("buy-\(name.lowercased())")
+        .buttonStyle(.plain).accessibilityElement(children: .ignore).accessibilityLabel([name, amount, no ?? note, spoken].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")).accessibilityAddTraits(ticked ? [.isButton, .isSelected] : .isButton).accessibilityIdentifier("buy-\(name.lowercased())")
     }
     private struct Under: Shape { func path(in r: CGRect) -> Path { Path { $0.move(to: .init(x: 1, y: r.midY)); $0.addLine(to: .init(x: r.maxX - 1, y: r.midY)) } } }
 }

@@ -778,8 +778,10 @@ final class FlowTests: XCTestCase {
         launch("coach")
         let field = see(app.descendants(matching: .any)["composer"].firstMatch); field.tap(); field.typeText("Can you plan my meals for the week?"); send()
         see(text("allergies"), 30); snap("meals-ask")
-        field.tap(); field.typeText("No allergies"); send()
+        field.tap(); field.typeText("I'm allergic to nuts"); send()
         let use = see(button("use-meals"), 40); scroll(to: use); snap("meals-plan-card")
+        // A label to read doesn't stand in the way, and shows which one.
+        button("plan-notes").tap(); see(text("Whole wheat bread")); snap("meals-look-labels"); button("Close").tap()
         button("Look first").tap(); see(text("This week's food")); snap("meals-look"); button("Close").tap()
         see(use).tap(); see(button("See it"), 20).tap()
         see(button("groceries")); snap("meals-week")
@@ -812,6 +814,29 @@ final class FlowTests: XCTestCase {
         app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'idea-'")).firstMatch.tap()
         see(button("Back")).tap(); scroll(to: see(button("groceries"))); button("groceries").tap()
         see(app.descendants(matching: .any)["bought"].firstMatch); snap("groceries-after")
+    }
+
+    /// What only a label can say is on the plan, the recipe, the list and the swap, and never in the way.
+    func testCheckTheLabelIsEverywhereItMatters() {
+        meals("open", "plan", ["-avoid", "nuts, kiwi"]); openMeals()
+        see(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Check 1 label for nuts'")).firstMatch); see(text("Only checked for the word kiwi")); snap("labels-meals")
+        scroll(to: see(button("recipe-eggs"))); button("recipe-eggs").tap()
+        see(text("Check 1 label for nuts")); snap("labels-recipe")
+        scroll(to: app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Check the label for nuts'")).firstMatch); snap("labels-recipe-row"); button("Back").tap()
+        scroll(to: see(button("groceries"))); button("groceries").tap()
+        let bread = app.buttons.matching(NSPredicate(format: "label CONTAINS 'bread' AND label CONTAINS 'Check the label for nuts'")).firstMatch
+        scroll(to: see(bread)); snap("labels-groceries"); bread.tap(); XCTAssertTrue(bread.isSelected); sleep(1); snap("labels-groceries-ticked")
+    }
+
+    /// An allergy that comes after the plan: nothing with it can be cooked or eaten from here, frozen or not.
+    func testAnAllergyThatComesLater() {
+        meals("active", "today", ["-avoid", "dairy"])
+        scroll(to: see(button("today-swap"))); snap("later-today"); XCTAssertFalse(button("ate-it").exists)
+        button("today-swap").tap(); see(text("Have this instead")); XCTAssertFalse(app.buttons["idea-oats"].exists); snap("later-swap"); button("Close").tap()
+        openMeals(); see(text("dairy in them")); see(button("swap-refused")); snap("later-meals")
+        scroll(to: see(button("recipe-bowl"))); button("recipe-bowl").tap()
+        see(text("You avoid dairy")); XCTAssertFalse(button("Cook again").exists); XCTAssertFalse(button("cook-this").exists); snap("later-recipe"); button("Back").tap()
+        scroll(to: see(button("groceries"))); button("groceries").tap(); see(app.buttons.matching(NSPredicate(format: "label CONTAINS 'You avoid dairy'")).firstMatch); snap("later-groceries")
     }
 
     func testTickingGroceries() {
@@ -867,7 +892,10 @@ final class FlowTests: XCTestCase {
         app.terminate()
         pullDownLockScreen()
         for name in ["Time's up: Chicken, oven", "Time's up: Chili, simmer"] { see(home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch, 60) }
-        snap("lock-prep-alerts")
+        // Until iOS turns it over, it says when they ended.
+        see(home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'ends '")).firstMatch); snap("lock-prep-alerts")
+        // The card turns over by itself, though the app is gone.
+        see(home.buttons["It's ready"].firstMatch, 150); sleep(1); snap("lock-prep-turned")
     }
 
     /// Done, 5 more minutes and It's ready, pressed on the Lock Screen while the app is in the background.

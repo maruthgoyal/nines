@@ -53,6 +53,8 @@ enum DebugLaunch {
         app.store.updateProfile { $0.committed = true; $0.toured = arg("tour") == "ask" ? nil : arg("tour") != "run" }
         if arg("tour") == "run" { app.startTour(); return }
         if let m = arg("meals") { await DemoMeals.fill(app.store, m) }
+        // `-avoid "nuts, dairy"`: an allergy they only mention once there's a plan.
+        if let a = arg("avoid") { app.store.updateProfile { $0.avoid = Avoid.split([.init(name: a, allergy: true)]) } }
         guard let s = arg("screen") else { return }
         if s.hasPrefix("session") {
             app.start(app.store.workout(arg("workout") ?? "full-a")!)

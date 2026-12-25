@@ -33,19 +33,38 @@ struct Amounts: Equatable {
     /// What's still missing when some was bought already. A little less than a hundredth more isn't.
     func beyond(_ had: [String: Double]) -> Amounts {
         var out = self
-        out.parts = parts.compactMapValues { $0 }.reduce(into: [:]) { o, p in let more = p.value - (had[p.key] ?? 0); if more > max(0.001, p.value * 0.01) { o[p.key] = more } }
+        out.parts = parts.reduce(into: [:]) { o, p in
+            // Three whole cans were bought for 2.4 of them, so 2.8 needs no more.
+            let whole = Self.isCounted(p.key), up = { (v: Double) in whole ? (v - 0.001).rounded(.up) : v }
+            let more = up(p.value) - up(had[p.key] ?? 0); if more > max(0.001, p.value * 0.01) { o[p.key] = more }
+        }
         return out
     }
     var isEmpty: Bool { parts.isEmpty }
+    /// Cans, jars, bunches and whole vegetables. Nobody opens 2.4 cans.
+    private static func isCounted(_ unit: String) -> Bool { unit != "g" && unit != "ml" }
+    /// To the nearest half, but never to nothing, and a recipe's own quarter of an onion stays one.
+    private static func half(_ v: Double) -> Double { v < 1 && (abs(v - 0.25) < 0.01 || abs(v - 0.75) < 0.01) ? v : max(0.5, (v * 2).rounded() / 2) }
+    /// What a recipe asks for once it's been rounded for a kitchen, so that shopping covers it.
+    var asCooked: Amounts { var out = self; out.parts = parts.reduce(into: [:]) { $0[$1.key] = Self.isCounted($1.key) ? max($1.value, Self.half($1.value)) : $1.value }; return out }
 
     /// Fractions the way a recipe has them: "½ cup".
     var kitchen: String? {
-        text(shop: false).map { s in
-            s.split(separator: " ").map { w -> String in
-                guard let d = Double(w), d < 10, d != d.rounded() else { return String(w) }
+        var a = self
+        a.parts = parts.reduce(into: [:]) { $0[$1.key] = Self.isCounted($1.key) ? Self.half($1.value) : $1.value }
+        return a.text(shop: false).map { s in
+            let w = s.split(separator: " ").map(String.init)
+            return w.indices.map { i -> String in
+                guard let d = Double(w[i]), d < 10, d != d.rounded() else { return w[i] }
+                let unit = i + 1 < w.count ? w[i + 1] : ""
+                // Scales read decimals of a kilo. Spoons and cups come in these.
+                guard !["kg", "l", "g", "ml"].contains(unit) else { return w[i] }
                 let whole = Int(d), part = d - Double(whole)
-                guard let f = [(0.25, "¼"), (0.33, "⅓"), (0.5, "½"), (0.67, "⅔"), (0.75, "¾")].first(where: { abs($0.0 - part) < 0.02 }) else { return String(w) }
-                return (whole > 0 ? "\(whole)" : "") + f.1
+                var signs: [(Double, String)] = [(0, ""), (0.25, "¼"), (0.33, "⅓"), (0.5, "½"), (0.67, "⅔"), (0.75, "¾"), (1, "")]
+                if whole == 0 { signs[0] = (0.125, "⅛") }
+                if unit.hasPrefix("lb") || unit == "oz" { signs.removeAll { $0.1 == "⅓" || $0.1 == "⅔" } }
+                let f = signs.min { abs($0.0 - part) < abs($1.0 - part) }!
+                return f.0 == 1 ? "\(whole + 1)" : (whole > 0 ? "\(whole)" : "") + f.1
             }.joined(separator: " ")
         }
     }
@@ -107,7 +126,7 @@ struct Groceries: Equatable {
                 let k = Self.key(i.name)
                 guard !k.isEmpty else { continue }
                 if needs[k] == nil { needs[k] = Need(name: i.name, aisle: i.aisle); order.append(k) }
-                needs[k]!.amounts = needs[k]!.amounts + Amounts(i.amount, i.unit) * (Double(n) / Double(r.portions))
+                needs[k]!.amounts = needs[k]!.amounts + (Amounts(i.amount, i.unit) * (Double(n) / Double(r.portions))).asCooked
                 if !needs[k]!.recipes.contains(r.id) { needs[k]!.recipes.append(r.id) }
                 needs[k]!.aisle = needs[k]!.aisle ?? i.aisle
                 if i.atHome != true { needs[k]!.home = false }
