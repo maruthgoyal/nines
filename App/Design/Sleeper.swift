@@ -5,7 +5,7 @@ import SwiftUI
 enum SleeperArt {
     static let size = CGSize(width: 390, height: 272)
     /// Above the knees there's nothing but z's.
-    static let air: CGFloat = 88
+    static let air: CGFloat = 78
     /// What a rest day shows of it on Plan.
     static let crop = CGRect(x: 208, y: 84, width: 111, height: 108)
     static let columns = 6, rows = 4
