@@ -1,6 +1,7 @@
 #!/bin/bash
 # Runs every test, unless they've already passed on this code, then signs the app and sends it to TestFlight. Uses only what's on GitHub, on the branch that's checked out here.
 #   Tools/release.sh            test, sign and send
+#   Tools/release.sh tested     sign and send without testing here, when the tests that matter for the change have already passed
 #   Tools/release.sh check      sign without testing or sending, to check the Apple setup
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -8,7 +9,7 @@ export DEVELOPER_DIR=${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer
 stop() { echo "$1" >&2; exit 1; }
 
 mode=${1:-send}
-case "$mode" in send | check) ;; *) stop "Use Tools/release.sh, or Tools/release.sh check." ;; esac
+case "$mode" in send | tested | check) ;; *) stop "Use Tools/release.sh, Tools/release.sh tested, or Tools/release.sh check." ;; esac
 team=$(sed -nE 's/^ *DEVELOPMENT_TEAM *= *([A-Z0-9]{10}).*/\1/p' Config/Local.xcconfig 2> /dev/null || true)
 [ -n "$team" ] || stop "Config/Local.xcconfig needs a line DEVELOPMENT_TEAM = your 10-character team ID. See docs/RELEASING.md."
 
@@ -27,7 +28,7 @@ if [ ${#keys[@]} -gt 0 ]; then
   auth=(-authenticationKeyPath "$key" -authenticationKeyID "${id%.p8}" -authenticationKeyIssuerID "$issuer")
 fi
 
-if [ "$mode" = send ]; then
+if [ "$mode" != check ]; then
   [ -z "$(git status --porcelain)" ] || stop "There are changes here that aren't committed."
   branch=$(git branch --show-current)
   [ -n "$branch" ] || stop "Check out a branch first."
@@ -35,7 +36,9 @@ if [ "$mode" = send ]; then
   [ "$(git rev-parse HEAD)" = "$(git rev-parse FETCH_HEAD)" ] || stop "This isn't the newest version of $branch on GitHub."
   # Test again only if something other than these tools and the docs changed since every test last passed here.
   tested=$(cat build/tested 2> /dev/null || true)
-  if [ -n "$tested" ] && git diff --quiet "$tested" HEAD -- . ':!Tools' ':!docs' 2> /dev/null; then
+  if [ "$mode" = tested ]; then
+    echo "Not running the tests here."
+  elif [ -n "$tested" ] && git diff --quiet "$tested" HEAD -- . ':!Tools' ':!docs' 2> /dev/null; then
     echo "Every test already passed on this code, at $(git rev-parse --short "$tested")."
   else
     Tools/test.sh
@@ -71,7 +74,7 @@ export_app ipa
 unzip -q "$out"/ipa/*.ipa -d "$out/unpacked"
 codesign -d --entitlements - --xml "$out/unpacked/Payload/Coach.app" 2> /dev/null | plutil -convert xml1 -o "$out/entitlements.plist" -
 grep -q com.apple.developer.healthkit "$out/entitlements.plist" || stop "The signed app has lost its Apple Health entitlement."
-[ "$mode" = send ] || { echo "Signed. Nothing was sent."; exit 0; }
+[ "$mode" != check ] || { echo "Signed. Nothing was sent."; exit 0; }
 
 echo "Sending."
 plutil -replace destination -string upload "$out/export.plist"

@@ -14,6 +14,7 @@ struct PlansView: View {
     @State private var problem: String?
     @State private var redeeming = false
     @State private var asked = false
+    @State private var closing = false
 
     init(start: (() async throws -> Void)? = nil) { self.start = start }
 
@@ -54,8 +55,11 @@ struct PlansView: View {
         .onCanvas()
         .task {
             // They may have been given a plan since the app last asked. Then there's nothing to pick, and this closes.
-            if start == nil { try? await app.cloud.refresh() }
-            if start != nil || app.cloud.me?.plan.isPaid != true { await app.shop.load() }
+            if start == nil {
+                try? await app.cloud.refresh()
+                if app.cloud.me?.plan.isPaid == true { return finish() }
+            }
+            await app.shop.load()
             asked = true
         }
         // Apple's own sheet, the only way an app may take codes. What it gives comes in like any purchase.
@@ -148,6 +152,8 @@ struct PlansView: View {
     }
 
     private func finish() {
+        guard !closing else { return }
+        closing = true
         Haptics.success()
         dismiss()
         app.resumeCoach()
