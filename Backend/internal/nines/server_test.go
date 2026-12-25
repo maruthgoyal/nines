@@ -298,6 +298,7 @@ func TestWhatARequestCouldCost(t *testing.T) {
 		t.Error("text dressed up as a photo is still text", hidden)
 	}
 	want(t, "a document", read(`{"type":"document","source":{"type":"base64","media_type":"application/pdf","data":"AAAA"}}`)[1], mostInput)
+	want(t, "a document by address", read(`{"type":"document","source":{"type":"url","url":"https://x.test/a.pdf"}}`)[1], mostInput)
 }
 
 func TestRoom(t *testing.T) {
