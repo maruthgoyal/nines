@@ -77,9 +77,14 @@ setup() {
     --display-name "Nines" --budget-amount 25 --filter-projects "projects/$project" \
     --threshold-rule percent=0.5 --threshold-rule percent=0.9 --threshold-rule percent=1.0
   gcloud monitoring policies list --format 'value(displayName)' | grep -qx "Nines logged an error" || gcloud monitoring policies create --policy-from-file cloudrun/alert.yaml
+  # Sends that alert to whoever runs this.
+  local policy channel
+  policy=$(gcloud monitoring policies list --filter 'displayName="Nines logged an error"' --format 'value(name)')
+  channel=$(gcloud beta monitoring channels list --filter 'displayName="Nines"' --format 'value(name)')
+  [ -n "$channel" ] || channel=$(gcloud beta monitoring channels create --display-name Nines --type email --channel-labels "email_address=$me" --format 'value(name)')
+  gcloud monitoring policies update "$policy" --add-notification-channels "$channel"
   echo "Without a Google Workspace, turn the admin page's login on once by hand (Security, Identity-Aware Proxy):"
   echo "  https://console.cloud.google.com/run/detail/$region/nines-admin/security?project=$project"
-  echo "Now add your email to the alert: https://console.cloud.google.com/monitoring/alerting?project=$project"
 }
 
 case "${1:-deploy}" in deploy | setup) "${1:-deploy}" ;; *) sed -n '2,6p' "../Tools/$(basename "$0")"; exit 1 ;; esac

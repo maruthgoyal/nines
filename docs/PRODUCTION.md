@@ -85,14 +85,14 @@ The admin page is on :8081. Then run the app in the simulator with `-server http
 5. **Google Cloud**: a project with billing on. Fill in `Backend/cloudrun/env.yaml`, then run
    `Tools/deploy-server.sh setup`. It asks for the five secrets and does the rest, with a budget that emails at $25 a month.
    Google can't stop spending at a limit, so the server never runs on more than two machines. Both
-   busy every second of the month would be about $140. After that, add your email to the alert.
+   busy every second of the month would be about $140.
    Without a Google Workspace, the admin page's login has to be turned on once by hand; the script prints the link.
 6. **A domain**, so the host can change without an app update. Cloud Run can map one for free, but Google calls that a
    preview and not ready for production. Its load balancer is, for about $18 a month. Starting with the first and moving
    later doesn't change the address. The load balancer needs another `CLIENT_IP_HEADER`; see the note in `env.yaml`.
 7. Put the address in `Config/App.xcconfig` (`NINES_SERVER`) and `PUBLIC_URL`.
 8. **A lawyer's look** at `/privacy` and `/terms`. They're honest drafts, not legal advice.
-9. An outside uptime check at `/healthz`. Don't use `/readyz`, which would keep the database awake.
+9. An outside uptime check at `/health`. Don't use `/readyz`, which would keep the database awake.
 
 `MASTER_KEYS`: make it with `nines newkey` and keep a copy outside the host. **Losing it loses every backup.**
 
