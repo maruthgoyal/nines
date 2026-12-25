@@ -575,11 +575,11 @@ final class AppModel {
     /// Asks how the account stands, brings in what another phone saved, and sends what this one did.
     func sync() async {
         guard mode == .live, let backup, !cloud.isExpired else { return }
-        var isFresh = false
-        do { try await cloud.refresh(); isFresh = true } catch { backup.missed(error) }
+        var isFresh = false, older: Int?
+        do { older = try await backup.older { [cloud] in try await cloud.refresh(); return cloud.me?.rev }; isFresh = true } catch { backup.missed(error) }
         if isFresh, let me = cloud.me, me.lock != nil { unlock(backup, me) }
         guard !backup.needsKey else { return }
-        if let me = cloud.me, me.rev < store.records.rev { store.records.resendAll(from: me.rev) }
+        if let older { backup.records.resendAll(from: older) }
         // Never underneath a workout, or while the coach is changing things.
         if let me = cloud.me, me.consented, me.rev > store.records.rev, store.activeSession == nil, store.activePrep == nil, !coach.isWorking,
            (try? await backup.fetch(upTo: me.rev)) == true, backup === self.backup {

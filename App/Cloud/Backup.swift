@@ -48,6 +48,16 @@ final class Backup {
     /// The account couldn't be reached. Without a key, or with one these records don't know yet, nothing is even tried, so this is all there is to say why nothing goes out.
     func missed(_ e: Error) { if lock == nil || records.lockedWith != lock?.id, !(e is CancellationError) { problem = e.spoken } }
 
+    /// Asks the server how far it is. The answer comes back only if the server went back to an older copy of itself, and needs everything again.
+    ///
+    /// What counts is how far this phone was before it asked. A change can go out while the answer is on its way, and then the answer
+    /// is only late. An answer from last time says nothing either, so offline there's none.
+    func older(_ ask: () async throws -> Int?) async throws -> Int? {
+        let seen = records.rev
+        guard let newest = try await ask(), newest < seen else { return nil }
+        return newest
+    }
+
     /// A few seconds after the last change, so a workout's taps go together.
     private func soon() {
         waiting?.cancel()

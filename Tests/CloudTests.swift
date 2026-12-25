@@ -141,8 +141,26 @@ final class CloudTests: XCTestCase {
         let shelf = Shelf(), (s, b) = try phone(shelf)
         s.updateProfile { $0.name = "Sam" }; s.appendChat(ChatMessage(role: .user, text: "hi")); await b.send()
         shelf.rows = [:]; shelf.rev = 1
+        let older = try await b.older { shelf.rev }
+        XCTAssertEqual(older, 1)
         s.records.resendAll(from: 1); await b.send()
         XCTAssertEqual(Set(shelf.opened().keys), ["profile/me", "chat/\(s.chat[0].id)"]); XCTAssertEqual(s.records.rev, shelf.rev); XCTAssertEqual(s.records.waiting, 0)
+    }
+
+    func testALateAnswerOrNoneSendsNothingAgain() async throws {
+        let shelf = Shelf(), (s, b) = try phone(shelf)
+        s.updateProfile { $0.name = "Sam" }; await b.send()
+        let late = try await b.older {
+            let rev = shelf.rev
+            s.appendChat(ChatMessage(role: .user, text: "hi")); await b.send()
+            XCTAssertGreaterThan(s.records.rev, rev)
+            return rev
+        }
+        XCTAssertNil(late, "A change went out while the server was answering")
+        let same = try await b.older { shelf.rev }
+        XCTAssertNil(same)
+        do { _ = try await b.older { throw URLError(.notConnectedToInternet) }; XCTFail("Offline there's no answer") } catch {}
+        XCTAssertEqual(s.records.waiting, 0)
     }
 
     func testTheDemoAndErasingNeverReachTheServer() async throws {
