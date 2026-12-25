@@ -11,7 +11,7 @@ one() { sed -nE "s/^ *static let $1 = \"([^\"]+)\".*/\1/p" App/Coach/ClaudeClien
 
 auth=()
 if [ "${1:-}" = register ]; then
-  key=$(ls ~/.appstoreconnect/private_keys/AuthKey_*.p8) && [ "$(wc -l <<< "$key")" = 1 ] || stop "Keep one key in ~/.appstoreconnect/private_keys."
+  key=$(ls ~/.appstoreconnect/private_keys/AuthKey_*.p8) && [ "$(wc -l <<< "$key")" -eq 1 ] || stop "Keep one key in ~/.appstoreconnect/private_keys."
   issuer=$(sed -nE 's/^ *ASC_ISSUER_ID *= *([0-9a-fA-F-]{36}).*/\1/p' Config/Local.xcconfig)
   id=${key##*/AuthKey_}
   auth=(-allowProvisioningUpdates -allowProvisioningDeviceRegistration -authenticationKeyPath "$key" -authenticationKeyID "${id%.p8}" -authenticationKeyIssuerID "$issuer")
