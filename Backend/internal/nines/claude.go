@@ -491,6 +491,7 @@ func (s *Server) messages(w http.ResponseWriter, r *http.Request, u user) error 
 	defer res.Body.Close()
 	s.m.firstByte.Observe(time.Since(start).Seconds())
 	note(r.Context(), "claude_request", res.Header.Get("request-id"))
+	note(r.Context(), "claude_workspace", res.Header.Get("anthropic-workspace-id"))
 	if res.StatusCode != 200 {
 		return s.claudeRefusal(res)
 	}
