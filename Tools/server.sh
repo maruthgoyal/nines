@@ -29,10 +29,11 @@ network() {
   id=$(plutil -extract Self.UserID raw - <<< "$json")
   login=$(plutil -extract "User.$id.LoginName" raw - <<< "$json") || stop "Can't tell who this Mac is signed in to Tailscale as."
 }
-https_taken() { "$tailscale" serve status --json | grep -Eq '"([^"]*:)?443"'; }
+# Read whole first: grep -q leaves at the first match, and with pipefail Tailscale's broken pipe would count as "no".
+https_taken() { local s; s=$("$tailscale" serve status --json) && grep -Eq '"([^"]*:)?443"' <<< "$s"; }
 running() { launchctl print "gui/$UID/$label" > /dev/null 2>&1; }
 ready() { curl --silent --output /dev/null --max-time 10 --write-out '%{http_code}' "https://$host/ready" || true; }
-shared() { "$tailscale" serve status 2> /dev/null | grep -q "http://127.0.0.1:$port"; }
+shared() { local s; s=$("$tailscale" serve status 2> /dev/null) && grep -q "http://127.0.0.1:$port" <<< "$s"; }
 
 case "${1:-}" in
   install)
