@@ -52,6 +52,13 @@ final class FlowTests: XCTestCase {
     }
     /// Taps something in a menu. iOS ignores taps on one that's still opening.
     private func choose(_ name: String, file: StaticString = #filePath, line: UInt = #line) { see(button(name), file: file, line: line); usleep(400_000); button(name).tap() }
+    /// Taps Back once its page has stopped sliding in. On a busy Mac a tap before that lands on the page behind.
+    private func goBack(file: StaticString = #filePath, line: UInt = #line) {
+        let b = see(button("Back"), file: file, line: line), end = Date.now.addingTimeInterval(5)
+        var last = CGRect.zero, still = 0
+        while still < 3, Date.now < end { let f = b.exists ? b.frame : .zero; still = f == last && f != .zero ? still + 1 : 0; last = f; usleep(100_000) }
+        b.tap()
+    }
     private func scroll(to e: XCUIElement) { for _ in 0..<8 where !e.exists || !e.isHittable { app.swipeUp(velocity: .slow) } }
 
     /// iOS hides the keyboard for a moment when a test types, which moves Send. A tap on its old place would hit the delete key.
@@ -1317,9 +1324,9 @@ final class FlowTests: XCTestCase {
             snap("xxxl-today-\(state)"); XCTAssertTrue(first.isHittable, state) }
         meals("open", "plan", Self.largest); openMeals(); snap("xxxl-meals")
         let recipe = app.buttons.matching(NSPredicate(format: "label CONTAINS 'burrito bowl'")).firstMatch
-        scroll(to: recipe); recipe.tap(); see(button("More portions")); snap("xxxl-recipe"); button("Back").tap()
+        scroll(to: recipe); recipe.tap(); see(button("More portions")); snap("xxxl-recipe"); goBack()
         see(button("Change it"))
-        scroll(to: button("groceries")); button("groceries").tap(); snap("xxxl-groceries", after: 1); button("Back").tap()
+        scroll(to: button("groceries")); button("groceries").tap(); snap("xxxl-groceries", after: 1); goBack()
         scroll(to: button("prep")); button("prep").tap()
         see(button("prep-done")); snap("xxxl-prep"); XCTAssertTrue(button("prep-done").isHittable); XCTAssertTrue(button("Skip").isHittable)
     }
