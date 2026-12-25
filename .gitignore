@@ -6,3 +6,6 @@ xcuserdata/
 *.xcuserstate
 Config/Local.xcconfig
 .local/
+
+# Swift package builds
+.build/

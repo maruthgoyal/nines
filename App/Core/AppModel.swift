@@ -34,6 +34,7 @@ final class AppModel {
     @ObservationIgnored let health = HealthService()
     @ObservationIgnored let calendar = CalendarService()
     @ObservationIgnored let reminders = Reminders()
+    let mac = MacLink()
     @ObservationIgnored let activity = LiveActivityController()
     @ObservationIgnored let prepActivity = PrepActivityController()
     let handsFree: HandsFree
@@ -114,7 +115,7 @@ final class AppModel {
                 guard let self else { return }
                 if complaint != nil { drills.again(name, complaint: complaint) } else if let e = store.exercise(named: name) { drills.want(e, now: true) } else { drills.want(.init(name: name), now: true) }
             })
-        let claude = ClaudeClient(key: { Keychain.claudeKey })
+        let claude = ClaudeClient(key: { Keychain.claudeKey }, server: .shared)
         coach = CoachEngine(store: store, client: store.isDemo ? DemoModel() : claude, services: services)
         drills.stop()
         drills = DrillMaker(store: store, client: store.isDemo || mode == nil ? nil : claude)
@@ -146,6 +147,13 @@ final class AppModel {
             reminders.sync(store.checkIns)
         }
         store.onMeals = { [weak self] in self?.syncPrep() }
+        records(store)
+        reminders.onText = { [weak self] t in self?.takeIn([t]) }
+        mac.store = { [weak self] in self.flatMap { $0.mode == nil ? nil : $0.store } }
+        mac.isOpen = { [weak self] in self?.isInFront ?? false }
+        mac.onTexts = { [weak self] in self?.takeIn($0) }
+        PushDelegate.onToken = { [weak self] in self?.mac.pushToken = $0 }
+        PushDelegate.onNudge = { [weak self] in await self?.freshen() }
         reminders.isPrepInFront = { [weak self] in self?.prepInFront != nil }
         reminders.onOpenPrep = { [weak self] in
             guard let self, prepInFront == nil, let s = store.activePrep else { return }
@@ -172,6 +180,54 @@ final class AppModel {
         syncActivity(store.activeSession)
         if let s = store.activeSession { drills.prepare(s) }
     }
+
+    private func records(_ store: Store) { store.records.onChange = store.isDemo ? nil : { [weak self] in self?.mac.changed() } }
+
+    /// Texts the coach sent from the Mac, into the chat. Each can come twice: as a notification and from the Mac itself.
+    private func takeIn(_ texts: [MacLink.Text]) {
+        guard mode != nil, !store.isDemo else { return }
+        var added = false
+        for t in texts {
+            // Only the Mac's copy has the note, and it may come second.
+            // It's for when they open the app: iOS would cut the coach off in the background. Until then the Mac keeps it.
+            if let n = t.note, isInFront, mac.isNew(t.id + "-note") {
+                mac.tookIn(t.id + "-note")
+                coach.notify("You looked in from their Mac while the app was closed, and left yourself this note: \(n)\nSee if it still makes sense. If you change something, say so in one short text.")
+            }
+            guard mac.isNew(t.id) else { continue }
+            mac.tookIn(t.id)
+            for (i, b) in CoachEngine.bubbles(t.text).enumerated() {
+                store.insertChat(ChatMessage(id: i == 0 ? t.id : "\(t.id)-\(i)", role: .coach, text: b, at: t.at.addingTimeInterval(Double(i) / 1000), fromMac: true))
+                added = true
+            }
+        }
+        // With the app open there was no banner.
+        if added { chime() }
+    }
+
+    private var isInFront: Bool { UIApplication.shared.applicationState == .active }
+
+    /// The Mac asked for what's new. iOS gives this about half a minute, with the app closed or the phone locked.
+    private func freshen() async {
+        guard mode != nil, !store.isDemo else { return }
+        store.settleChecks()
+        await syncHealth()
+        await mac.send()
+    }
+
+    /// iOS gives the app a few seconds more when it's put away, so the Mac has the latest.
+    func putAway() {
+        guard mode == .live else { return }
+        mac.used()
+        guard CoachServer.host != nil else { return }
+        var id = UIBackgroundTaskIdentifier.invalid
+        let end = { if id != .invalid { UIApplication.shared.endBackgroundTask(id); id = .invalid } }
+        id = UIApplication.shared.beginBackgroundTask { end() }
+        Task { await mac.send(); end() }
+    }
+
+    /// Stops using the Mac, and erases what it has.
+    func leaveMac() { mac.forget(); CoachServer.host = nil }
 
     /// With the phone locked, the card says when the microphone is on. Without a card nothing would, so it goes off.
     func awayChanged(_ away: Bool) {
@@ -376,6 +432,7 @@ final class AppModel {
         store.updatePrefs { $0.notifications = ok }
         // Timers already running were turned away before.
         if ok { syncPrep() }
+        if ok, !store.isDemo, CoachServer.host != nil { UIApplication.shared.registerForRemoteNotifications() }
         reminders.sync(store.checkIns)
         return ok
     }
@@ -411,12 +468,21 @@ final class AppModel {
         guard store.profile.onboarded else { return }
         tick()
         store.settleChecks()
+        if !store.isDemo {
+            if !background { mac.used() }
+            takeIn(await reminders.arrived())
+            if allowed, CoachServer.host != nil { UIApplication.shared.registerForRemoteNotifications() }
+        }
         await syncHealth()
         deliver(quietly: true)
         // The demo coach shares this app's alerts, and iOS can drop them. Book them again.
         reminders.sync(store.checkIns)
         if background { await reminders.settle() }
-        guard !store.isDemo, store.profile.onboarded, store.prefs.proactive, store.activeSession == nil, !coach.isWorking, Keychain.claudeKey != nil else { return }
+        // Opening the app never waits for the Mac.
+        if !store.isDemo { if background { await mac.send(within: 6) } else { Task { await mac.send() } } }
+        // The Mac looks in at better moments than iOS allows here.
+        if background, mac.isLookingAfterThem { return }
+        guard !store.isDemo, store.profile.onboarded, store.prefs.proactive, store.activeSession == nil, !coach.isWorking, Keychain.claudeKey != nil || CoachServer.host != nil else { return }
         let last = store.prefs.lastHeartbeat ?? .distantPast
         guard Day(containing: last) != .today, !background || Calendar.current.component(.hour, from: .now) >= 7 else { return }
         store.updatePrefs { $0.lastHeartbeat = .now }

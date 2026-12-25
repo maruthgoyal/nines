@@ -3,4 +3,7 @@
 APP_DISPLAY_NAME = Nines
 
 // Optional, git-ignored: DEVELOPMENT_TEAM = XXXXXXXXXX for running on a real iPhone.
+// Also optional and git-ignored: COACH_SERVER = your-mac.your-tailnet.ts.net, the Mac that keeps the Claude key
+// (see docs/SERVER.md). Copies built with it need no key. It can be changed in Settings.
+COACH_SERVER =
 #include? "Local.xcconfig"

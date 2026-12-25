@@ -171,6 +171,9 @@ struct ConnectBrain: View {
                     note("iphone", "Everything else stays on this phone.")
                 }
                 .card()
+                if app.mode == nil, let host = CoachServer.host {
+                    Button("Use the coach on my Mac") { useServer(host) }.buttonStyle(.quiet).disabled(checking)
+                }
                 Button("Look around with a demo coach") { app.start(.demo) }.buttonStyle(.quiet)
                 if app.mode == nil, Keychain.claudeKey != nil {
                     Button("Continue with the key on this phone") { app.start(.live) }.buttonStyle(.quiet)
@@ -186,6 +189,16 @@ struct ConnectBrain: View {
         HStack(alignment: .firstTextBaseline, spacing: Space.m) {
             Image(systemName: symbol).font(.ui(.footnote)).foregroundStyle(.inkSoft).frame(width: 18)
             Text(text).font(.ui(.subheadline)).foregroundStyle(.inkSoft)
+        }
+    }
+
+    private func useServer(_ host: String) {
+        checking = true
+        problem = nil
+        Task {
+            problem = await CoachServer.save(host)
+            checking = false
+            if problem == nil { app.start(.live) }
         }
     }
 

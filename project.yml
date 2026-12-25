@@ -31,10 +31,12 @@ targets:
       path: Config/Coach.entitlements
       properties:
         com.apple.developer.healthkit: true
+        aps-environment: development
     info:
       path: Config/Coach-Info.plist
       properties:
         CFBundleDisplayName: $(APP_DISPLAY_NAME)
+        CoachServer: $(COACH_SERVER)
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UIAppFonts: [Gabarito.ttf]
@@ -42,7 +44,7 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         ITSAppUsesNonExemptEncryption: false
         NSSupportsLiveActivities: true
-        UIBackgroundModes: [fetch, processing, audio]
+        UIBackgroundModes: [fetch, processing, audio, remote-notification]
         BGTaskSchedulerPermittedIdentifiers: [com.maruthgoyal.coach.checkin]
         NSHealthShareUsageDescription: Your coach reads steps, sleep, heart, body and workout data to shape your plan and check off things you've done.
         NSHealthUpdateUsageDescription: Finished workouts and logged food can be saved to Apple Health.

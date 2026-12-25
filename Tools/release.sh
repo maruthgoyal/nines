@@ -69,6 +69,7 @@ export_app ipa
 unzip -q "$out"/ipa/*.ipa -d "$out/unpacked"
 codesign -d --entitlements - --xml "$out/unpacked/Payload/Coach.app" 2> /dev/null | plutil -convert xml1 -o "$out/entitlements.plist" -
 grep -q com.apple.developer.healthkit "$out/entitlements.plist" || stop "The signed app has lost its Apple Health entitlement."
+[ "$(plutil -extract aps-environment raw "$out/entitlements.plist" 2> /dev/null || true)" = production ] || stop "The signed app can't get push notifications. Turn on Push Notifications for the app ID at developer.apple.com and try again."
 [ "$mode" = send ] || { echo "Signed. Nothing was sent."; exit 0; }
 
 echo "Sending."
