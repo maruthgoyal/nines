@@ -419,7 +419,8 @@ final class FlowTests: XCTestCase {
 
     /// What the phone asks the first time, on a simulator that has never run the app.
     private func allowEverything() {
-        for name in ["Allow", "Always Allow"] where home.buttons[name].exists { home.buttons[name].tap(); sleep(1) }
+        // Each card on the Lock Screen asks for itself, and an earlier test's can still be there.
+        for name in ["Allow", "Always Allow"] { for _ in 0..<4 where home.buttons[name].firstMatch.exists { home.buttons[name].firstMatch.tap(); sleep(1) } }
     }
 
     private static var notificationsOn = false
