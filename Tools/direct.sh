@@ -2,6 +2,8 @@
 # Asks each of the app's models for one word straight from this Mac, with a real pass from Apple and Anthropic. Costs less than a cent.
 # Needs macOS 27, someone logged in, and this Mac registered as a device in the Apple account.
 #   Tools/direct.sh             check
+#   Tools/direct.sh chat [model]   a made-up chat with the whole prompt and every tool, and a look at whether to text first. About 50 cents.
+#                               Wants the file that testTheServerAcceptsWhatTheCoachSends writes with TEST_RUNNER_REQUESTS=<here>/build/direct/requests
 #   Tools/direct.sh register    also let Xcode register this Mac and make its profile. Once
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -24,7 +26,12 @@ xcodebuild build -project Tools/direct/Direct.xcodeproj -scheme Direct -configur
   -derivedDataPath "$out/made" ${auth[@]+"${auth[@]}"} > "$out/build.log" 2>&1 || { tail -40 "$out/build.log"; exit 1; }
 
 : > "$out/said"
-open -W -n --stdout "$out/said" --stderr "$out/errors" --env VERSION="$(one version)" --env BETAS="$(one betas)" \
-  "$out/made/Build/Products/Release/Direct.app" --args "$(one model)" "$(one spare)"
+asked=("$(one model)" "$(one spare)") input=/dev/null
+if [ "${1:-}" = chat ]; then
+  input=$out/requests; asked=(chat "${2:-$(one model)}")
+  [ -s "$input" ] || stop "Write the chat first, see above."
+fi
+open -W -n --stdin "$input" --stdout "$out/said" --stderr "$out/errors" --env VERSION="$(one version)" --env BETAS="$(one betas)" \
+  "$out/made/Build/Products/Release/Direct.app" --args "${asked[@]}"
 cat "$out/said"
 grep -qx 'Every model answered.' "$out/said"
