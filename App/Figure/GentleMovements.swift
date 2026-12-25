@@ -322,8 +322,10 @@ extension MovementLibrary {
                  props: [.wall(z: 0.6)], keys: {
                      func at(_ z: Float) -> Pose {
                          pose { p in
-                             p.pelvis = V3(0, 0.868 - z * 0.45, z); p.pitch = 12
-                             p.footL = Limb(at: V3(0.1, Body.ankle, 0.22), bend: V3(0, 0, 1)); p.footR = Limb(at: V3(-0.09, Body.ankle, -0.40), bend: V3(0, 0, 1))
+                             // As high as the straight back leg lets the hips be.
+                             let back = V3(-0.09, Body.ankle, -0.46), hip = z - Body.hipDrop * 0.208
+                             p.pelvis = V3(0, back.y + (0.849 * 0.849 - (hip - back.z) * (hip - back.z)).squareRoot() + Body.hipDrop * 0.978, z); p.pitch = 12
+                             p.footL = Limb(at: V3(0.1, Body.ankle, 0.22), bend: V3(0, 0, 1)); p.footR = Limb(at: back, bend: V3(0, 0, 1))
                              p.hands { p, s in Limb(at: V3(0.2 * s, 1.27, 0.562), bend: V3(0.5 * s, -1, -0.3), aim: V3(0, 1, 0.08)) }
                          }
                      }
@@ -385,7 +387,7 @@ extension MovementLibrary {
         pose { p in
             p.pelvis = V3(0, 0.115, 0); p.pitch = -90; p.neck = -8
             p.feet { s in Limb(at: V3(0.1 * s, 0.072, 0.885), bend: V3(0, 1, 0), pitch: -72) }
-            p.hands { _, s in Limb(at: V3(0.27 * s, 0.05, 0.1), bend: V3(1 * s, 0, 0)) }
+            p.hands { _, s in Limb(at: V3(0.26 * s, 0.045, 0.211), bend: V3(1 * s, -0.12, 0)) }
             edit(&p)
         }
     }

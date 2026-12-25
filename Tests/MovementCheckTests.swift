@@ -321,6 +321,97 @@ final class MovementCheckTests: XCTestCase {
             }
         }
     }
+    /// What the steps say in words, measured on the figure.
+    func testTheFigureDoesWhatTheStepsSay() throws {
+        func at(_ id: String, _ t: Double) throws -> (Pose, Skeleton) { let m = try XCTUnwrap(MovementLibrary.movement(id)), p = m.pose(at: t * Double(m.duration)); return (p, p.solve()) }
+        func bend(_ s: Skeleton, _ a: Bone, _ b: Bone, _ c: Bone) -> Float {
+            let x = simd_normalize(s[b].origin - s[a].origin), y = simd_normalize(s[c].origin - s[b].origin)
+            return acos(simd_clamp(simd_dot(x, y), -1, 1)) * 180 / .pi
+        }
+        func all(_ id: String) throws -> [(Pose, Skeleton)] { try (0..<60).map { try at(id, Double($0) / 60) } }
+
+        // "Sit back on your heels", with the back rounded and the head down.
+        for (_, s) in try all("childs-pose") {
+            let hip = s[.thighL].origin, ankle = s[.footL].origin
+            XCTAssertLessThan(hip.y - ankle.y, 0.18); XCTAssertLessThan(abs(hip.z - ankle.z), 0.12, "the hips are over the heels")
+            XCTAssertLessThan(s[.neck].origin.y, hip.y, "the back slopes down to the head")
+        }
+        // The back leg is the stretch.
+        for (p, s) in try all("wall-calf-stretch") {
+            let left = p.footL.at.z < p.footR.at.z
+            XCTAssertLessThan(left ? bend(s, .thighL, .shinL, .footL) : bend(s, .thighR, .shinR, .footR), 10, "the back knee bends")
+            XCTAssertEqual((left ? p.footL : p.footR).at.y, Body.ankle, accuracy: 0.01, "the heel comes up")
+        }
+        // Reached out, the leg is one line from the hip to the heel.
+        let dog = try all("bird-dog").max { a, b in simd_distance(a.1[.thighR].origin, a.1[.footR].origin) < simd_distance(b.1[.thighR].origin, b.1[.footR].origin) }!.1
+        XCTAssertLessThan(bend(dog, .thighR, .shinR, .footR), 10); XCTAssertEqual(dog[.thighR].origin.y, dog[.footR].origin.y, accuracy: 0.12)
+        // Chin over the bar.
+        let up = try all("pull-up").max { $0.0.pelvis.y < $1.0.pelvis.y }!
+        XCTAssertGreaterThan(up.1[.head].point(V3(0, 0.02, 0.08)).y, up.0.handL.at.y)
+        // The ball of the back foot stays on the floor while it's behind.
+        for (p, s) in try all("reverse-lunge") {
+            for (foot, b) in [(p.footL, Bone.footL), (p.footR, .footR)] where foot.at.z < -0.68 {
+                let ball = s[b].point(V3(0, -Body.ankle, 0.12)).y
+                XCTAssertLessThan(ball, 0.035); XCTAssertGreaterThan(foot.at.y, Body.ankle + 0.04, "the heel is up")
+            }
+        }
+        // Only the upper back leaves the mat.
+        let curls = try all("crunch"), low = curls.map { $0.1[.pelvis].origin.y }, high = curls.map { $0.1[.upperArmL].origin.y }
+        XCTAssertLessThan(low.max()! - low.min()!, 0.02); XCTAssertEqual(high.max()! - high.min()!, 0.12, accuracy: 0.03)
+        // Lying down, the arms rest beside the body.
+        for id in ["glute-bridge", "leg-raise", "heel-slide", "straight-leg-raise"] {
+            for (p, s) in try all(id) { XCTAssertLessThan(bend(s, .upperArmL, .forearmL, .handL), 20, id); XCTAssertLessThan(abs(p.handL.at.x) - abs(s[.thighL].origin.x), 0.2, id); XCTAssertLessThan(p.handL.at.y, 0.07, id) }
+        }
+        // Upper arms well under the shoulders in a bench press, not out to the sides.
+        let press = try all("bench-press").min { $0.0.handL.at.y < $1.0.handL.at.y }!.1
+        let arm = simd_normalize(press[.forearmL].origin - press[.upperArmL].origin), body = simd_normalize(press[.pelvis].origin - press[.neck].origin)
+        let out = acos(abs(simd_dot(simd_normalize(V3(arm.x, 0, arm.z)), simd_normalize(V3(body.x, 0, body.z))))) * 180 / .pi
+        XCTAssertGreaterThan(out, 40); XCTAssertLessThan(out, 65)
+    }
+
+    // MARK: The dashed path
+
+    func testOnlyTheJointThatLeadsLeavesAPath() throws {
+        let lead: [(Lead.Joint, [String])] = [
+            (.hip, ["back-squat", "goblet-squat", "bodyweight-squat", "sit-to-stand", "glute-bridge", "hip-thrust", "pull-up"]),
+            (.hand, ["biceps-curl", "bench-press", "overhead-press", "lateral-raise", "deadlift", "romanian-deadlift", "kettlebell-swing", "barbell-row", "lat-pulldown", "rowing-machine", "freestyle-swim", "one-arm-dumbbell-row"]),
+            (.ankle, ["reverse-lunge", "running", "walking", "cycling", "leg-raise", "heel-slide", "supported-knee-curl"]),
+            (.shoulder, ["push-up", "wall-push-up", "crunch"]), (.knee, ["mountain-climber", "clamshell"])]
+        for (joint, ids) in lead { for id in ids { XCTAssertEqual(Lead(try XCTUnwrap(MovementLibrary.movement(id)))?.joint, joint, id) } }
+        for id in ["plank", "side-plank", "wall-sit", "childs-pose"] { XCTAssertNil(Lead(try XCTUnwrap(MovementLibrary.movement(id))), id) }
+    }
+    func testAPathHasNoSharpCorner() throws {
+        for m in MovementLibrary.all + (try drills()) {
+            for p in Lead(m)?.paths ?? [] {
+                let way = zip(p.points, p.points.dropFirst()).map { $1 - $0 }.filter { simd_length($0) > 1e-4 }.map { simd_normalize($0) }
+                for (a, b) in zip(way, way.dropFirst()) { XCTAssertGreaterThan(simd_dot(a, b), 0.7, m.id) }
+            }
+        }
+    }
+    func testDashesAreAsLongFromEverySide() throws {
+        let way = try XCTUnwrap(Lead(try XCTUnwrap(MovementLibrary.movement("biceps-curl")))?.paths.first).points
+        for turn in stride(from: Float(0), to: 180, by: 15) {
+            let q = simd_quatf(angle: turn * .pi / 180, axis: V3(0, 1, 0)), flat = { (v: V3) -> SIMD2<Float> in let x = q.act(v) * 300; return SIMD2(x.x, x.y) }
+            let bars = Lead.dashes(way, flat)
+            XCTAssertGreaterThan(bars.count, 5)
+            for i in stride(from: 0, to: bars.count, by: 3) { XCTAssertEqual(bars[i..<i + 3].reduce(0) { $0 + simd_distance(flat($1.0), flat($1.1)) }, 7, accuracy: 0.4, "\(turn)") }
+        }
+        XCTAssertTrue(Lead.dashes([.zero, V3(23, 0, 0)]) { SIMD2($0.x, $0.y) }.isEmpty)
+        XCTAssertFalse(Lead.dashes([.zero, V3(25, 0, 0)]) { SIMD2($0.x, $0.y) }.isEmpty)
+    }
+
+    func testTheSwimmerFillsTheWater() throws {
+        let m = try XCTUnwrap(MovementLibrary.movement("freestyle-swim"))
+        for shot in [FigureScene.Shot.stage, .orbit] { for size in [CGSize(width: 375, height: 300), CGSize(width: 440, height: 520)] {
+            let f = Framing(m, shot), c = f.camera(size), eye = c.node.inverse, w = c.tan * Float(size.width / size.height)
+            var side: Float = 0
+            for (at, r) in f.bulk() { let v = eye * SIMD4(at, 1); side = max(side, (abs(v.x) + r) / (-v.z * w)) }
+            XCTAssertEqual(side, 0.84, accuracy: 0.02)
+            let line = eye * SIMD4(c.target.x, try XCTUnwrap(f.water), c.target.z, 1), down = 0.5 - line.y / -line.z / c.tan / 2
+            XCTAssertGreaterThan(down, 0.38); XCTAssertLessThan(down, 0.5)
+        } }
+    }
+
     func testTheSeatedRowStartsWithLongArms() {
         let m = MovementLibrary.movement("seated-band-row")!, s = m.keys[0].pose.solve()
         for (a, b, c) in [(Bone.upperArmL, Bone.forearmL, Bone.handL), (.upperArmR, .forearmR, .handR)] {
