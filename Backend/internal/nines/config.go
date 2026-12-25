@@ -184,7 +184,7 @@ func LoadConfig(command string, getenv func(string) string) (Config, error) {
 		id, raw, _ := strings.Cut(part, ":")
 		b, err := base64.StdEncoding.DecodeString(raw)
 		n, idErr := strconv.ParseUint(id, 10, 8)
-		if part != "" && (err != nil || idErr != nil || len(b) != 32) {
+		if (part != "" || len(keys) > 1) && (err != nil || idErr != nil || len(b) != 32) {
 			e.errs = append(e.errs, errors.New("MASTER_KEYS must look like 1:<32 bytes in base64>, newest first"))
 			break
 		}

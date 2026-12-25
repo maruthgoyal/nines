@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
@@ -32,6 +33,7 @@ type Server struct {
 	byUser *limiter
 	room   *room
 	now    func() time.Time
+	life   context.Context // ends when even the last replies have to stop
 }
 
 func New(cfg Config, db *pgxpool.Pool, log *slog.Logger) *Server {
@@ -47,6 +49,7 @@ func New(cfg Config, db *pgxpool.Pool, log *slog.Logger) *Server {
 		byUser: newLimiter(240, time.Minute),
 		room:   newRoom(),
 		now:    time.Now,
+		life:   context.Background(),
 	}
 	s.keys = &appleKeys{url: cfg.Apple.JWKSURL, client: s.out}
 	return s
@@ -138,6 +141,9 @@ func readJSON(w http.ResponseWriter, r *http.Request, most int64, into any) erro
 	if err != nil {
 		return &apiError{Status: 400, Type: "invalid_request_error", Message: "The request broke off.", cause: err}
 	}
+	if tooManyValues(b) {
+		return fail(413, "too_large", "That's too much to send at once.")
+	}
 	if err := json.Unmarshal(b, into); err != nil {
 		return &apiError{Status: 400, Type: "invalid_request_error", Message: "The request couldn't be read.", cause: err}
 	}
@@ -217,7 +223,10 @@ func (s *Server) wrap(pattern string, h handler) http.Handler {
 		level := slog.LevelInfo
 		if err != nil {
 			var e *apiError
-			if !errors.As(err, &e) {
+			var pg *pgconn.PgError
+			if errors.As(err, &pg) && (pg.Code == "22021" || pg.Code == "22P05") {
+				e = &apiError{Status: 400, Type: "invalid_request_error", Message: "Some of that text can't be saved.", cause: err}
+			} else if !errors.As(err, &e) {
 				e = &apiError{Status: 500, Type: "api_error", Message: "Something broke on our side. Try again in a minute.", cause: err}
 			}
 			if r.Context().Err() != nil && w.status == 0 {
@@ -250,7 +259,7 @@ func (s *Server) wrap(pattern string, h handler) http.Handler {
 		if route != "/v1/messages" {
 			s.m.seconds.WithLabelValues(route).Observe(took.Seconds())
 		}
-		s.log.Log(r.Context(), level, "request", append([]any{"id", id, "route", route, "method", r.Method, "status", w.status, "ms", took.Milliseconds(), "bytes", w.bytes, "app", r.Header.Get("x-nines-app")}, extra...)...)
+		s.log.Log(r.Context(), level, "request", append([]any{"id", id, "route", route, "method", r.Method, "status", w.status, "ms", took.Milliseconds(), "bytes", w.bytes, "app", fmt.Sprintf("%.20s", r.Header.Get("x-nines-app"))}, extra...)...)
 	})
 }
 
@@ -281,7 +290,7 @@ func (s *Server) signedIn(h userHandler) handler {
 		if !ok || len(token) < 40 || len(token) > 100 {
 			return errSignedOut
 		}
-		u := user{token: hash(token)}
+		u := user{token: s.cfg.keyed("session", token)}
 		var used time.Time
 		err := s.db.QueryRow(r.Context(), `select s.user_id, s.last_used_at, u.consent_version, u.banned_at is not null from sessions s join users u on u.id = s.user_id
 			where s.token_hash = $1 and s.expires_at > now()`, u.token).Scan(&u.id, &used, &u.consent, &u.banned)

@@ -10,10 +10,12 @@ import (
 
 const (
 	// How many bytes of big requests this machine holds at once. Working on one takes about five times its size,
-	// so this has to stay well under a fifth of the machine's memory.
-	mostRoom = 96 << 20
+	// so this has to stay under a fifth of the machine's memory, which is 2 GB.
+	mostRoom = 192 << 20
 	// One person can't take all of it.
 	mostRoomEach = mostRequest
+	// How many values a big request may hold. Each takes memory of its own, however small it was on the way here.
+	mostValues = 500_000
 )
 
 // room keeps big requests from filling the memory.
@@ -53,6 +55,22 @@ func size(r *http.Request, most int64) int64 {
 		return most
 	}
 	return min(r.ContentLength, most)
+}
+
+// tooManyValues counts before anything is parsed: every value but the first follows one of these.
+func tooManyValues(b []byte) bool {
+	n, inText := 0, false
+	for i := 0; i < len(b); i++ {
+		switch c := b[i]; {
+		case inText && c == '\\':
+			i++
+		case c == '"':
+			inText = !inText
+		case !inText && (c == ',' || c == '[' || c == '{'):
+			n++
+		}
+	}
+	return n > mostValues
 }
 
 // parcel is a request body that can be let go of once it's sent, though the reply may take minutes more.

@@ -34,7 +34,7 @@ deploy() {
   gcloud run jobs deploy nines-chores "${common[@]}" "${full[@]}" --args chores --max-retries 1 --task-timeout 10m
   # A coach reply may take 15 minutes. Google has no spending limit, so the most machines is what caps the bill:
   # two can write 160 replies at once. Raise it when more people come. Each also takes a few of the smallest Neon's 105 connections.
-  gcloud run deploy nines "${common[@]}" "${full[@]}" --allow-unauthenticated --timeout 960 --cpu 1 --memory 1Gi --concurrency 80 \
+  gcloud run deploy nines "${common[@]}" "${full[@]}" --allow-unauthenticated --timeout 960 --cpu 1 --memory 2Gi --concurrency 80 \
     --min-instances 0 --max-instances 2 --cpu-throttling --cpu-boost
   # Google asks who it is before anyone reaches this one.
   gcloud run deploy nines-admin "${common[@]}" "${bare[@]}" --args admin --no-allow-unauthenticated --iap --cpu 1 --memory 512Mi --min-instances 0 --max-instances 1
