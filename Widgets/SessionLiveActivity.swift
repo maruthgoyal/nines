@@ -47,6 +47,13 @@ private struct Card: View {
                 Names(state: state, isStale: isStale)
                 Spacer(minLength: 0)
                 Clock(state: state, size: 36)
+                if state.micOn == true {
+                    VStack(spacing: Space.xs) {
+                        Image(systemName: "mic").font(.icon(17, .semibold)).foregroundStyle(Color.live).frame(width: 38, height: 38).background(.white, in: .circle)
+                        Text("Mic on").font(.ui(.caption, .semibold)).lineLimit(1).fixedSize()
+                    }
+                    .accessibilityElement(children: .ignore).accessibilityLabel("Microphone on")
+                }
             }
             Controls(state: state)
         }
@@ -134,7 +141,7 @@ private struct Controls: View {
         Button(intent: intent) { label(title, symbol).background(Cloth.teal.color, in: .corner(.button)) }.buttonStyle(.plain)
     }
     private func label(_ title: String, _ symbol: String?) -> some View {
-        HStack(spacing: Space.xs) { if let symbol { Image(systemName: symbol).font(.ui(.subheadline, .bold)) }; Text(title).display(17, .bold) }
+        HStack(spacing: Space.xs) { if let symbol { Image(systemName: symbol) }; Text(title) }.display(17, .bold)
             .foregroundStyle(.white).frame(maxWidth: .infinity, minHeight: height)
     }
 }

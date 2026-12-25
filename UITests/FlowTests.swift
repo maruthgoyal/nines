@@ -236,7 +236,7 @@ final class FlowTests: XCTestCase {
         var keys = try XCTUnwrap(d["keys"] as? [[String: Any]])
         if !good { keys[0]["hips"] = [0, 3, 0] }
         let steps = call("write_steps", ["steps": d["steps"]!, "primary": d["primary"]!, "secondary": d["secondary"]!])
-        let draw = call("animate", ["keys": keys, "gear": d["gear"]!, "view": d["view"]!], after: pause)
+        let draw = call("animate", ["touching": ["left_foot", "right_foot"], "clear": [String](), "keys": keys, "gear": d["gear"]!, "view": d["view"]!], after: pause)
         let replies = good ? [steps, draw, call("keep", [:])] : [steps] + (0..<10).map { _ in draw }
         app = XCUIApplication()
         app.launchArguments = ["-store", "uitest-draw", "-fakekey", "1", "-quiet", "1", "-duetoday", "1", "-net", "script", "-stream", "1", "-filled", "1", "-mode", "live", "-exercise", name]
@@ -271,6 +271,50 @@ final class FlowTests: XCTestCase {
         see(text("No animation yet")); see(text("Brace, and press it up")); see(button("Try again")); snap("failed-steps")
         button("Got it").tap()
         see(button("set-done")).tap(); see(button("Skip rest"))
+    }
+
+    // MARK: Hands-free
+
+    /// The microphone is a made-up one that hears `phrases`, one each time it's on for a moment. "" is silence.
+    private func launchHandsFree(_ phrases: [String], ears: String = "script", _ extra: [String] = ["-workout", "full-b", "-sets", "2"]) {
+        app = XCUIApplication()
+        app.launchArguments = ["-store", "uitest", "-fakekey", "1", "-duetoday", "1", "-quiet", "1", "-ears", ears, "-mode", "demo", "-demo", "main", "-screen", "session"] + extra
+        app.launchEnvironment["HEARD"] = String(data: try! JSONSerialization.data(withJSONObject: phrases), encoding: .utf8)
+        app.launch()
+    }
+    private var bar: XCUIElement { button("hands-free-bar") }
+    private func says(_ part: String, _ seconds: Double = 20, file: StaticString = #filePath, line: UInt = #line) {
+        let e = app.buttons.matching(NSPredicate(format: "identifier == 'hands-free-bar' AND label CONTAINS %@", part)).firstMatch
+        XCTAssertTrue(e.waitForExistence(timeout: seconds), "The bar says \(bar.exists ? bar.label : "nothing"), not \(part)", file: file, line: line)
+    }
+
+    func testHandsFreeLogsWhatItHears() {
+        launchHandsFree(["", "18", "", "", "eight", "", "", "skip rest", "missed"])
+        see(button("hands-free")).tap()
+        says("Romanian deadlift"); snap("voice-speaking")
+        says("Listening"); snap("voice-listening")
+        says("Was that 8 or 18?"); see(button("18 reps")); XCTAssertFalse(button("set-done").exists); snap("voice-unsure")
+        says("8 at 50 logged"); see(button("Undo")); see(button("Skip rest")); snap("voice-logged")
+        see(button("set-done"), 20)
+        says("Set 2 missed"); wait(button("all-exercises"), value: "3 of 12 sets done, 1 missed")
+        button("hands-free-stop").tap()
+        see(button("hands-free")); XCTAssertFalse(bar.exists)
+    }
+
+    func testHandsFreeWithoutAMicStillReadsAndButtonsWork() {
+        launchHandsFree([], ears: "refused")
+        see(button("hands-free")).tap()
+        says("Can't use the mic"); see(button("Fix")); snap("voice-no-mic")
+        button("set-done").tap(); says("Rest 2 minutes"); see(button("Skip rest"))
+    }
+
+    func testTheLockScreenSaysWhenTheMicIsOn() {
+        launchHandsFree([])
+        see(button("hands-free")).tap(); says("Listening")
+        XCUIDevice.shared.press(.home); sleep(2)
+        pullDownLockScreen()
+        see(home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Microphone on")).firstMatch); snap("lock-mic")
+        app.activate(); see(button("hands-free-stop")).tap(); see(button("hands-free"))
     }
 
     // MARK: Plates and sounds
@@ -736,9 +780,44 @@ final class FlowTests: XCTestCase {
         }
     }
 
+    private static let largest = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+
+    func testTheWorkoutStartsAtTheLargestText() {
+        launch("today", Self.largest)
+        let start = see(button("start-workout"))
+        scroll(to: start); snap("largest-start")
+        XCTAssertTrue(start.isHittable)
+        let cant = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'cant-'")).firstMatch
+        XCTAssertTrue(start.frame.minY < cant.frame.minY || start.frame.minX < cant.frame.minX, "Start comes first")
+        start.tap()
+        // It opens with a hold.
+        see(button("hold-start"))
+        button("Minimise").tap()
+        XCTAssertEqual(see(button("start-workout")).label, "Back to it"); snap("largest-running")
+    }
+
+    /// Nothing they need in the middle of a set is a scroll away, whatever the text size.
+    func testASetFitsTheScreenAtTheLargestText() {
+        for (name, extra) in [("plates", ["-workout", "full-b", "-sets", "2"]), ("plain", ["-workout", "full-a", "-sets", "1"]), ("hold", ["-workout", "full-a", "-sets", "0"])] {
+            launch("session", Self.largest + extra)
+            let done = button(name == "hold" ? "hold-start" : "set-done")
+            see(done); sleep(2); snap("largest-set-\(name)")
+            let screen = app.windows.firstMatch.frame
+            var seen = [done, button("Missed"), button("exercise-name"), button("Minimise"), button("all-exercises")]
+            if name != "hold" { seen.append(app.descendants(matching: .any)["reps"].firstMatch) }
+            if name == "plates" { seen += [app.descendants(matching: .any)["kg"].firstMatch, app.descendants(matching: .any)["plates"].firstMatch] }
+            for (i, e) in seen.enumerated() {
+                XCTAssertTrue(e.exists && screen.contains(e.frame.insetBy(dx: 0, dy: 1)), "\(name) \(i) is off the screen: \(e.exists ? "\(e.frame)" : "missing")")
+                for o in seen.dropFirst(i + 1) where e.exists && o.exists { XCTAssertFalse(e.frame.insetBy(dx: 2, dy: 2).intersects(o.frame.insetBy(dx: 2, dy: 2)), "\(name): \(e) is under \(o)") }
+            }
+            button("exercise-name").tap()
+            see(button("Reset view")); app.terminate()
+        }
+    }
+
     func testLargestText() {
         for screen in ["today", "progress", "plan", "coach", "settings", "session", "session-rest", "session-hold"] {
-            launch(screen, ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+            launch(screen, Self.largest)
             sleep(5); snap("xxxl-\(screen)")
         }
     }

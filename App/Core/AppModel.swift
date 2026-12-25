@@ -33,8 +33,10 @@ final class AppModel {
     @ObservationIgnored let calendar = CalendarService()
     @ObservationIgnored let reminders = Reminders()
     @ObservationIgnored let activity = LiveActivityController()
+    let handsFree: HandsFree
 
-    init() {
+    init(handsFree: HandsFree? = nil) {
+        self.handsFree = handsFree ?? .make()
         let saved = Sandbox.mode.flatMap(Mode.init)
         let (records, problem) = Self.open(saved)
         let store = Store(records: records, isDemo: saved == .demo)
@@ -75,6 +77,7 @@ final class AppModel {
     /// Back to the welcome screen. The other mode's data stays where it is.
     func leave() {
         coach.stop()
+        handsFree.stop()
         if store.isDemo { store.wipe() }
         activity.sync(nil)
         Sandbox.mode = nil
@@ -105,7 +108,8 @@ final class AppModel {
         drills = DrillMaker(store: store, client: store.isDemo || mode == nil ? nil : claude)
 
         store.onSession = { [weak self] s in
-            self?.activity.sync(s, profile: self?.store.profile ?? Profile())
+            self?.handsFree.follow(s)
+            self?.syncActivity(s)
             self?.reminders.syncTimer(s)
             // Anything without an animation gets one while they train.
             if let s { self?.drills.prepare(s) }
@@ -139,9 +143,16 @@ final class AppModel {
         SessionActions.mark = { [weak self] id, done in self?.mark(id, done ? .done : .missed); await self?.activity.settle() }
         SessionActions.skipRest = { [weak self] in try? self?.store.updateSession { $0.timer = nil }; await self?.activity.settle() }
         SessionActions.startHold = { [weak self] id in try? self?.store.updateSession { if $0.current?.id == id { $0.startHold(leadIn: 3) } }; await self?.activity.settle() }
-        activity.sync(store.activeSession, profile: store.profile)
+        handsFree.app = self
+        handsFree.onMic = { [weak self] in if let s = self?.store.activeSession { self?.syncActivity(s) } }
+        syncActivity(store.activeSession)
         if let s = store.activeSession { drills.prepare(s) }
     }
+
+    /// With the phone locked, the card says when the microphone is on. Without a card nothing would, so it goes off.
+    func awayChanged(_ away: Bool) { if !activity.isShowing { handsFree.cover(away || sheet != nil || !showSession) } }
+
+    private func syncActivity(_ s: Session?) { activity.sync(s, profile: store.profile, micOn: handsFree.micOn) }
 
     /// Puts due check-ins in the chat. Quietly when their notification already made its sound.
     private func deliver(quietly: Bool = false) {

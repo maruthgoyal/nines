@@ -206,7 +206,7 @@ struct PieceFace<Touch: ViewModifier>: View {
                 // Left of the corner button and above the name.
                 let side = min(110, outline.bounds.height * 0.4, outline.bounds.height - (start == nil ? 110 : 170))
                 FigureSilhouette(movement: figure, color: sewn == .kept ? cloth.ink.opacity(0.92) : cloth.digit)
-                    .frame(width: side, height: side).position(x: outline.bounds.width * 0.55, y: 30 + side / 2)
+                    .frame(width: side, height: side).position(x: outline.bounds.width * 0.55 - 12, y: 30 + side / 2)
             }
             words.modifier(touch)
         }
@@ -347,11 +347,29 @@ private struct DayRow: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain).accessibilityHint(act.hint).accessibilityIdentifier("piece-\(piece.commitment.id)")
-            if let kind = act.corner { CornerButton(kind: kind, name: piece.commitment.title, height: 52, run: act.press).padding(.leading, type.isAccessibilitySize ? 44 + Space.m : 0).accessibilityIdentifier("cant-\(piece.commitment.id)") }
-            else { Menu { act.menu } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44).contentShape(.rect) }.accessibilityLabel("More for \(piece.commitment.title)") }
+            if type.isAccessibilitySize {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: Space.m) { buttons(act) }
+                    VStack(alignment: .leading, spacing: Space.s) { buttons(act) }
+                }
+                .padding(.leading, 44 + Space.m)
+            } else { corner(act) }
         }
         .contextMenu { act.menu }
         .foregroundStyle(.ink).padding(.horizontal, Space.page).padding(.vertical, Space.m)
+    }
+
+    @ViewBuilder private func buttons(_ act: PieceActions) -> some View {
+        if let workout = act.workout, day == .today, piece.outcome == .pending {
+            Button { app.start(workout) } label: { Text(act.running ? "Back to it" : "Start").fixedSize().padding(.horizontal, Space.s) }
+                .buttonStyle(.cloth(piece.cloth, height: 52)).fixedSize(horizontal: true, vertical: false).accessibilityIdentifier("start-workout")
+        }
+        corner(act)
+    }
+    @ViewBuilder private func corner(_ act: PieceActions) -> some View {
+        if let kind = act.corner { CornerButton(kind: kind, name: piece.commitment.title, height: 52, run: act.press).fixedSize().accessibilityIdentifier("cant-\(piece.commitment.id)") }
+        // Under the words the dots start where the words do.
+        else { Menu { act.menu } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44, alignment: type.isAccessibilitySize ? .leading : .center).contentShape(.rect) }.accessibilityLabel("More for \(piece.commitment.title)") }
     }
 }
 

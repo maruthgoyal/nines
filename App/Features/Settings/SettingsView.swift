@@ -25,6 +25,7 @@ struct SettingsView: View {
                 if !app.store.pickable.isEmpty { cloths }
                 coach
                 PlatesSettings()
+                HandsFreeSettings()
                 sounds
                 connected
                 Memories()

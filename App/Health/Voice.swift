@@ -16,7 +16,7 @@ final class Voice {
     func start() async {
         problem = nil
         text = ""
-        let speech = await withCheckedContinuation { c in SFSpeechRecognizer.requestAuthorization { c.resume(returning: $0) } }
+        let speech = await withCheckedContinuation { c in SFSpeechRecognizer.requestAuthorization { @Sendable in c.resume(returning: $0) } }
         guard speech == .authorized, await AVAudioApplication.requestRecordPermission() else {
             problem = "Turn on the microphone and speech recognition for \(Brand.name) in Settings."
             return
@@ -38,7 +38,7 @@ final class Voice {
             try engine.start()
             request = r
             isListening = true
-            task = recognizer.recognitionTask(with: r) { [weak self] result, error in
+            task = recognizer.recognitionTask(with: r) { @Sendable [weak self] result, error in
                 let heard = result?.bestTranscription.formattedString
                 let ended = error != nil || result?.isFinal == true
                 Task { @MainActor in

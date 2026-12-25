@@ -62,6 +62,7 @@ Apple's audit still gives contrast warnings for them, and for text that is part-
 - How fast the Lock Screen buttons react. The simulator took about 5 seconds, nearly all of it iOS starting its own process
 - Real Health data, including from a watch
 - Talking to the coach by voice
+- Hands-free for real: how well it hears over a gym, whether the mic starts again after it speaks with the phone locked, calls and headphones coming and going, music getting quieter, and how the voice sounds
 - VoiceOver by ear
 - Heat, battery and how smooth it feels in a full workout
 
@@ -75,9 +76,14 @@ Apple's audit still gives contrast warnings for them, and for text that is part-
 
 In a debug build, `-net script -stream 1` plays the replies in `REPLIES` in uneven pieces with pauses, searches and dropped connections. The debug port's `{"trace":"start"}` and `{"trace":"stop"}` write the chat's position on every frame to `Documents/debug/trace.csv`. Numbers alone missed a blank chat once, so record a video too. Run one or two simulators at most: a busy Mac causes pauses that aren't the app's.
 
+## Checking hands-free without a microphone
+
+In a debug build, `-ears script` hears the phrases in `HEARD`, one per listen, `-ears refused` acts as if the microphone was turned down, `-ears none` as if the phone can't recognise speech by itself, and `-ears busy` as if another app has the microphone. Nothing is said aloud then. The recogniser itself can only be tried on a real iPhone.
+
 ## Checking an animation
 
 `Tools/figure.sh drills out.png Tests/Fixtures/drills.json` runs the app's own checks on animations in the coach's format and draws them from the side and front. The checks can't tell whether it's the right exercise, so look at the picture.
+`Tools/figure.sh corners 375 194 28 Tests/Fixtures/drills.json` draws every exercise at the size of a set on the smallest phone, all through its movement, and measures how close it comes to the buttons in the corners. 12 pt is the least. A cable may run past them.
 In a debug build, `-net script -filled 1 -exercise "Landmine press"` starts a workout of that one exercise, and `DRAWN` in the environment holds the replies that draw it.
 
 ## Checking an update against older saved data
