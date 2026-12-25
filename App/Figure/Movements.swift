@@ -41,7 +41,8 @@ enum Prop: Equatable {
     /// General pieces, in the room or fastened to the body: a cane, a rail, a wheel, a cushion between the knees, a shelf.
     case rod(from: Spot, to: Spot, radius: Float)
     case disc(at: Spot, axis: V3, radius: Float)
-    case sphere(at: Spot, radius: Float)
+    /// With a second place it's a ball held between the two, squashed to fit.
+    case sphere(at: Spot, radius: Float, to: Spot? = nil)
     case block(at: Spot, size: V3, turn: Float)
     /// A thin hoop, by the way through its middle: the rim of a wheel, a gymnastics ring.
     case ring(at: Spot, axis: V3, radius: Float)
@@ -514,7 +515,7 @@ enum MovementLibrary {
     private static func straighten(_ p: inout Pose, pitch: Float, foot: Float, z: Float) {
         let a = pitch * .pi / 180, ankle = V3(0, 0.155, z), line = V3(0, cos(a), sin(a))
         p.pitch = pitch
-        p.pelvis = ankle + line * (Body.shin + Body.thigh + Body.hipDrop - 0.001)
+        p.pelvis = ankle + line * (Body.shin + Body.thigh + Body.hipDrop - 0.0003)
         p.feet { s in Limb(at: ankle + V3(0.08 * s, 0, 0), bend: V3(0, -1, 0.1), pitch: foot) }
     }
 

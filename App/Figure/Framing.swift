@@ -114,7 +114,7 @@ struct Framing {
                 case .kettlebell, .goblet, .ball: out.append((hands - V3(0, 0.08, 0), 0.17))
                 case .landmine: out.append((hands, 0.12))
                 case .rod(let from, let to, let r): on(from, r); on(to, r)
-                case .disc(let at, _, let r), .ring(let at, _, let r), .sphere(let at, let r): on(at, r)
+                case .disc(let at, _, let r), .ring(let at, _, let r), .sphere(let at, let r, _): on(at, r)
                 case .block(let at, let size, _): on(at, simd_length(size) / 2)
                 default: break
                 }
@@ -227,7 +227,7 @@ private extension Prop {
         case .barbell, .dumbbells, .dumbbell, .kettlebell, .ball, .landmine, .cable: true
         case .band(let b): b.path.contains(where: hand)
         case .rod(let a, let b, _): hand(a) || hand(b)
-        case .disc(let at, _, _), .ring(let at, _, _), .sphere(let at, _), .block(let at, _, _): hand(at)
+        case .disc(let at, _, _), .ring(let at, _, _), .sphere(let at, _, _), .block(let at, _, _): hand(at)
         default: false
         }
     }

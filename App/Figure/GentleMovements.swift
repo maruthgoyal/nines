@@ -310,7 +310,7 @@ extension MovementLibrary {
                      func at(_ lean: Float) -> Pose {
                          pose { p in
                              let a = lean * .pi / 180
-                             p.pitch = lean; p.pelvis = V3(0, Body.ankle + cos(a) * 0.886, -0.12 + sin(a) * 0.886)
+                             p.pitch = lean; p.pelvis = V3(0, Body.ankle + cos(a) * 0.8897, -0.12 + sin(a) * 0.8897)
                              p.feet { s in Limb(at: V3(0.1 * s, Body.ankle, -0.12), bend: V3(0, 0, 1), yaw: 3) }
                              p.hands { p, s in Limb(at: V3(0.24 * s, 1.30, 0.562), bend: V3(0.8 * s, -1, -0.2), aim: V3(0, 1, 0.08)) }
                          }
@@ -372,10 +372,11 @@ extension MovementLibrary {
                  props: [.mat, .band(Band(path: [.on(.leftKnee), .on(.rightKnee)], loop: true))], keys: {
                      func at(_ open: Float) -> Pose {
                          pose { p in
-                             p.pelvis = V3(0, 0.173, 0); p.roll = 81
+                             p.pelvis = V3(0, 0.183, 0); p.roll = 87; p.tilt = 30
                              p.footR = Limb(at: V3(0.50, 0.062, -0.03), bend: V3(0.2, 0, 1), yaw: -40)
                              p.footL = Limb(at: V3(0.50, 0.145, -0.03), bend: V3(0.2, open, 1), yaw: 40)
-                             p.handR = Limb(at: V3(-0.76, 0.05, 0.24), bend: V3(-0.2, 0, 1))
+                             // The head rests on the lower arm.
+                             p.handR = Limb(at: V3(-0.99, 0.045, 0.05), bend: V3(0, -0.1, 1))
                              p.handL = Limb(at: V3(-0.27, 0.036, 0.31), bend: V3(0.4, 0.6, 0.6), aim: V3(-0.5, -0.1, 0.8))
                          }
                      }

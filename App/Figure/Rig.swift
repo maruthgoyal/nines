@@ -53,6 +53,8 @@ struct Pose: Equatable {
 
     /// Whether the shoulders go up with the arms.
     var rises = true
+    /// Drops the head to the figure's right, such as onto an arm when lying on that side.
+    var tilt: Float = 0
 
     static func mix(_ a: Pose, _ b: Pose, _ t: Float) -> Pose {
         func m(_ x: Float, _ y: Float) -> Float { x + (y - x) * t }
@@ -62,7 +64,7 @@ struct Pose: Equatable {
         }
         var p = Pose(pelvis: simd_mix(a.pelvis, b.pelvis, V3(repeating: t)), pitch: m(a.pitch, b.pitch), roll: m(a.roll, b.roll), yaw: m(a.yaw, b.yaw),
                     spine: m(a.spine, b.spine), twist: m(a.twist, b.twist), neck: m(a.neck, b.neck),
-                    handL: limb(a.handL, b.handL), handR: limb(a.handR, b.handR), footL: limb(a.footL, b.footL), footR: limb(a.footR, b.footR), rises: a.rises && b.rises)
+                    handL: limb(a.handL, b.handL), handR: limb(a.handR, b.handR), footL: limb(a.footL, b.footL), footR: limb(a.footR, b.footR), rises: a.rises && b.rises, tilt: m(a.tilt, b.tilt))
         p.handL.at = p.swing(1, a, b, a.handL, b.handL, t) ?? p.handL.at
         p.handR.at = p.swing(-1, a, b, a.handR, b.handR, t) ?? p.handR.at
         return p
@@ -185,7 +187,7 @@ extension Pose {
         out[Bone.pelvis.rawValue] = Frame(origin: pelvis, rotation: t.pelvis)
         out[Bone.spine.rawValue] = Frame(origin: pelvis, rotation: t.spine)
         out[Bone.chest.rawValue] = Frame(origin: t.mid, rotation: t.chest)
-        let n = t.chest * quat(neck * 0.5, V3(1, 0, 0)), h = t.chest * quat(neck, V3(1, 0, 0))
+        let n = t.chest * quat(tilt * 0.5, V3(0, 0, 1)) * quat(neck * 0.5, V3(1, 0, 0)), h = t.chest * quat(tilt, V3(0, 0, 1)) * quat(neck, V3(1, 0, 0))
         out[Bone.neck.rawValue] = Frame(origin: t.neck, rotation: n)
         out[Bone.head.rawValue] = Frame(origin: t.neck + n.act(V3(0, Body.neck, 0)), rotation: h)
 

@@ -59,12 +59,25 @@ struct Band: Equatable {
             let near = out.last, next = i + 1 < path.count ? path[i + 1].point(p, s) : nil
             switch spot.part {
             case .leftFoot, .rightFoot:
+                let f = s[spot.side! > 0 ? .footL : .footR], n = 13
+                // One that ends at a foot and comes in low is looped around the front of it. One from above is stood on.
+                if let other = near ?? next, path.count == 2, !loop {
+                    let way = simd_normalize(other - f.origin)
+                    if way.y < 0.5 {
+                        let turn = f.rotation.inverse.act(way), start = atan2(turn.y, turn.x)
+                        var ring = (0..<n).map { i -> V3 in let a = start + Float(i) / Float(n - 1) * 2 * .pi; return f.point(V3(cos(a) * 0.05, -0.046 + sin(a) * 0.034, 0.1)) + spot.at }
+                        if near == nil { ring.reverse() }
+                        out += ring
+                        continue
+                    }
+                }
                 // Under the arch, from one edge to the other.
-                let f = s[spot.side! > 0 ? .footL : .footR]
                 var edges = [Float(0.047), -0.047].map { f.point(V3($0 * spot.side!, -Body.ankle - 0.002, 0.045)) + spot.at }
                 func far(_ e: [V3]) -> Float { (near.map { simd_distance($0, e[0]) } ?? 0) + (next.map { simd_distance(e[1], $0) } ?? 0) }
                 if far(edges.reversed()) < far(edges) { edges.reverse() }
                 out += edges
+                // As many points as the loop, or a band that rises would lose a piece.
+                if path.count == 2, !loop { out += Array(repeating: edges[1], count: n - 2) }
             case .back:
                 // Under the arms and flat across the shoulder blades.
                 let c = s[.chest], from: Float = path[..<i].last?.side ?? path[(i + 1)...].first?.side.map { -$0 } ?? 1
@@ -149,7 +162,7 @@ extension Prop {
         case .disc(let at, let axis, let r) where at.part == nil, .ring(let at, let axis, let r) where at.part == nil:
             let n = simd_normalize(axis), x = simd_normalize(simd_cross(n, abs(n.y) < 0.9 ? V3(0, 1, 0) : V3(1, 0, 0))) * r, y = simd_cross(n, x)
             return [at.at + x, at.at - x, at.at + y, at.at - y]
-        case .sphere(let at, let r) where at.part == nil: return [V3(r, 0, 0), V3(0, r, 0), V3(0, 0, r)].flatMap { [at.at + $0, at.at - $0] }
+        case .sphere(let at, let r, _) where at.part == nil: return [V3(r, 0, 0), V3(0, r, 0), V3(0, 0, r)].flatMap { [at.at + $0, at.at - $0] }
         default: return []
         }
     }

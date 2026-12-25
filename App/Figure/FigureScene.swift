@@ -393,10 +393,20 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
             // One that stands in the room only has to be put there once.
             if from.part == nil, to.part == nil { lay(from.at, to.at) } else { pulled.append { p, s in lay(from.point(p, s), to.point(p, s)) } }
         case .disc(let at, let axis, let r): follow(node(rod(CGFloat(r), 0.03), material(look.rubber, rough: 0.7)), at, simd_quatf(from: V3(0, 1, 0), to: simd_normalize(axis)))
-        case .sphere(let at, let r):
+        case .sphere(let at, let r, let to):
             let b = SCNSphere(radius: CGFloat(r))
             b.segmentCount = 48
-            follow(node(b, material(look.metal, rough: 0.8)), at)
+            let n = node(b, material(look.metal, rough: 0.8))
+            guard let to else { return follow(n, at) }
+            scene.rootNode.addChildNode(n)
+            pulled.append { p, s in
+                // Between the skin on either side. What it loses in width it gains all round.
+                let a = at.point(p, s), b = to.point(p, s), d = b - a, long = max(simd_length(d), 1e-4)
+                let half = max(0.3 * r, (long - (at.round(p, s)?.thick ?? 0) - (to.round(p, s)?.thick ?? 0)) / 2), thin = min(1, half / r)
+                n.simdPosition = (a + b) / 2
+                n.simdOrientation = simd_quatf(from: V3(0, 1, 0), to: d / long)
+                n.simdScale = V3(1 / thin.squareRoot(), thin, 1 / thin.squareRoot())
+            }
         case .ring(let at, let axis, let r):
             let t = SCNTorus(ringRadius: CGFloat(r), pipeRadius: 0.013)
             t.ringSegmentCount = 96
