@@ -99,4 +99,57 @@ final class PlanDayTests: XCTestCase {
         try await plan([walk])
         XCTAssertEqual(store.planDay(day(5), today: monday).title, "Rest day")
     }
+
+    // MARK: Nothing due today
+
+    func testTheQuiltIsWhatWasKept() async throws {
+        try await plan([promise("train", "workout", .weekdays([1, 3, 5]), workout: "gym"), protein, walk])
+        store.changePlan(reason: "cloths") { p in for (i, c) in [Cloth.crimson, .navy, .pink].enumerated() { p.commitments[i].cloth = c } }
+        XCTAssertEqual(store.restCloths(today: monday), [[.crimson, .navy, .pink]], "nothing kept yet")
+        store.log("walk", on: day(-3), .missed); store.log("protein", on: day(-3), .excused)
+        XCTAssertEqual(store.restCloths(today: monday), [[.crimson, .navy, .pink]], "a miss sews nothing")
+        store.log("protein", on: day(-2), .kept); store.log("walk", on: day(-7), .kept); store.log("train", on: day(-7), .kept); store.log("protein", on: day(-7), .missed)
+        store.log("protein", on: day(-28), .kept)
+        XCTAssertEqual(store.restCloths(today: monday), [[.navy], [.crimson, .pink]], "newest first, and only four weeks")
+    }
+
+    func testAQuiltOfOnePromiseAndOfNone() async throws {
+        try await plan([walk]); store.changePlan(reason: "cloth") { $0.commitments[0].cloth = .sky }
+        XCTAssertEqual(store.restCloths(today: monday), [[.sky]])
+        let one = SleeperArt.patches([[.sky]]); XCTAssertEqual(one.count, 24); XCTAssertTrue(one.allSatisfy { $0.cloth == .sky })
+        XCTAssertEqual(SleeperArt.patches([[.sky, .navy], [.pink]]).count, 36, "repeated to fill it")
+        XCTAssertTrue(SleeperArt.patches([]).isEmpty)
+        let empty = Store(records: try RecordStore(name: nil)); XCTAssertFalse(empty.restCloths(today: monday).joined().isEmpty)
+    }
+
+    func testWhatComesAfterRest() async throws {
+        try await plan([promise("train", "workout", .weekdays([2]), workout: "gym")])
+        XCTAssertEqual(store.restLine(today: monday), "Rest up. Gym is next, tomorrow.")
+        XCTAssertEqual(store.restLine(today: day(2)), "Rest up. Gym is next, on Tuesday.")
+        XCTAssertNil(store.dayLine(on: day(2)), "so nothing is said twice")
+        // One with no day of its own isn't next, and neither is one with no workout.
+        for c in [promise("train", "workout", .timesPerWeek(3), workout: "gym"), promise("train", "workout", .weekdays([3])), protein] {
+            try await plan([c]); XCTAssertEqual(store.restLine(today: monday), "Rest is part of it.")
+        }
+    }
+
+    func testRestOnPlanIsNothingDueAndNothingToPlan() async throws {
+        try await plan([promise("train", "workout", .weekdays([1, 3, 5]), workout: "gym"), walk])
+        XCTAssertEqual((1...7).map { store.planDay(day($0), today: monday).isRest }, [false, false, false, false, true, true, false])
+        try await plan([promise("train", "workout", .timesPerWeek(4), workout: "gym")])
+        XCTAssertFalse(store.planDay(day(5), today: monday).isRest)
+        XCTAssertEqual(store.planStart, day(-14))
+    }
+
+    func testItOnlyBreathesWhenSomeoneCanSeeIt() {
+        func b(_ shown: Bool = true, _ on: Bool = true, _ active: Bool = true, motion: Bool = false, saving: Bool = false, quiet: Bool = false) -> Bool {
+            Sleeper.breathes(shown: shown, onScreen: on, active: active, reduceMotion: motion, saving: saving, quiet: quiet)
+        }
+        XCTAssertTrue(b())
+        for still in [b(false), b(true, false), b(true, true, false), b(motion: true), b(saving: true), b(quiet: true)] { XCTAssertFalse(still) }
+        XCTAssertEqual(SleeperArt.breath(at: 0), 0, accuracy: 0.001); XCTAssertEqual(SleeperArt.breath(at: 2), 2.5, accuracy: 0.001); XCTAssertEqual(SleeperArt.breath(at: 4), 0, accuracy: 0.001)
+        // Only the chest: the knees and the feet stay where they are.
+        XCTAssertGreaterThan(SleeperArt.at(0.17, 0, 0).y - SleeperArt.at(0.17, 0, 2.5).y, 2)
+        XCTAssertEqual(SleeperArt.at(0.8, 0, 0).y, SleeperArt.at(0.8, 0, 2.5).y, accuracy: 0.05)
+    }
 }

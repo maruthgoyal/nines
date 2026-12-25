@@ -80,7 +80,20 @@ enum DebugLaunch {
         if let w = arg("wordy") { LongText.fillAll(app.store, atLimits: w == "limits") }
         // `-weekly 4`: they train so many times a week, on any days.
         let weekly = UserDefaults.standard.integer(forKey: "weekly")
-        if weekly > 0 { app.store.changePlan(reason: "Train on any days") { p in for i in p.commitments.indices where p.commitments[i].isWorkout { p.commitments[i].setSchedule(.timesPerWeek(weekly), from: .today) } } }
+        if weekly > 0 { app.store.changePlan(reason: "Train on any days", versioned: false) { p in for i in p.commitments.indices where p.commitments[i].isWorkout { p.commitments[i].setSchedule(.timesPerWeek(weekly), from: .today) } } }
+        // `-rest 1`: nothing is due today. `-rest new`: and nothing was ever kept. `-rest text`: and the coach said something.
+        if let r = arg("rest") {
+            app.store.changePlan(reason: "Rest today", versioned: false) { p in
+                for i in p.commitments.indices {
+                    var days = Set(1...7)
+                    if case .weekdays(let d)? = p.commitments[i].schedule(on: .today) { days = d }
+                    p.commitments[i].setSchedule(.weekdays(days.subtracting([Day.today.weekday])), from: .today)
+                }
+            }
+            for c in app.store.commitments { app.store.clearLog(c.id, on: .today) }
+            if r == "new" { for c in app.store.commitments { for n in 0..<60 { app.store.clearLog(c.id, on: Day.today.adding(-n)) } } }
+            if r == "text" { app.store.appendChat(ChatMessage(role: .coach, text: "Nothing on today. Put your feet up.")) }
+        }
         // `-changed 1`: the coach changed something this week. Its reason belongs under What changed, further down Plan.
         if UserDefaults.standard.bool(forKey: "changed") { app.store.changePlan(reason: "Moved your legs to Friday since Thursday's your late one.") { $0.summary += " " } }
         // `-avoid "nuts, dairy"`: an allergy they only mention once there's a plan.

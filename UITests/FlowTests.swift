@@ -597,6 +597,13 @@ final class FlowTests: XCTestCase {
         XCTAssertTrue((field.value as? String ?? "").hasPrefix("pick days for my workouts:"), "\(field.value ?? "")"); snap("plan-weekly-asked")
     }
 
+    func testADayWithNothingDue() {
+        launch("today", ["-rest", "1"])
+        let words = app.descendants(matching: .any)["rest-day"].firstMatch
+        see(words); XCTAssertTrue(words.label.contains("Nothing due today") && words.label.contains("Rest up. Full body"), words.label)
+        XCTAssertFalse(app.descendants(matching: .any)["day-line"].exists); XCTAssertFalse(button("cooked").exists); snap("today-rest")
+    }
+
     func testSettings() {
         launch("settings")
         see(button("95%")).tap()

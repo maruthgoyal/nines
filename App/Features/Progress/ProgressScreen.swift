@@ -190,7 +190,8 @@ private struct QuiltGrid: View {
     private func cell(_ day: Day) -> some View {
         let p = app.store.pieces(on: day), picked = app.quiltDay == day, r = Reliability(p.map { .init(commitmentID: $0.id, day: day, outcome: $0.outcome) })
         return Button { app.quiltDay = picked ? nil : day; Haptics.tick() } label: {
-            SmallDay(pieces: p, day: day).frame(height: 62)
+            // A day of rest is part of the quilt. A day before the plan began isn't.
+            SmallDay(pieces: p, day: day).background(p.isEmpty && app.store.planStart.map { day >= $0 } == true ? Color.restCloth : .clear).frame(height: 62)
                 .overlay { Rectangle().stroke(Color.batting, lineWidth: 1) }
                 .overlay { if picked { Rectangle().inset(by: 1.5).stroke(Cloth.mustard.color, lineWidth: 3) } else if day == .today { Rectangle().inset(by: 1.25).stroke(.white, lineWidth: 2.5) } }
                 .contentShape(.rect)

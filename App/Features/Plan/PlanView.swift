@@ -50,11 +50,12 @@ struct PlanView: View {
             ScreenTitle("Next seven days").padding(.horizontal, Space.page)
             VStack(spacing: 10) { MealsRow(); RoadCard() }.padding(.horizontal, Space.page)
             // At the largest sizes a day is as tall as the screen, and needs to end somewhere.
-            VStack(spacing: type >= .accessibility1 ? 20 : 1) { 
-                let days = (1..<8).map(Day.today.adding)
-                ForEach(days, id: \.self) { d in
+            VStack(spacing: type >= .accessibility1 ? 20 : 1) {
+                let days = (1..<8).map(Day.today.adding), ahead = days.map { app.store.planDay($0) }
+                let quilt = ahead.contains(where: \.isRest) ? app.store.restCloths() : []
+                ForEach(Array(zip(days, ahead)), id: \.0) { d, a in
                     ForEach(app.store.weekLines(above: d, in: days)) { line($0) }
-                    day(d)
+                    day(d, a, quilt)
                 }
             }
         }
@@ -73,11 +74,14 @@ struct PlanView: View {
         .buttonStyle(.plain).accessibilityHint("Asks your coach to pick days").accessibilityIdentifier("any-day-\(l.id)")
     }
 
-    @ViewBuilder private func day(_ d: Day) -> some View {
-        let ahead = app.store.planDay(d), p = ahead.pieces, w = ahead.workout
+    @ViewBuilder private func day(_ d: Day, _ ahead: PlanDay, _ quilt: [[Cloth]]) -> some View {
+        let p = ahead.pieces, w = ahead.workout
         let name = ahead.title, detail = ahead.detail + (app.store.isChanged(d) ? ", changed by coach" : "")
         let big = type >= .accessibility1
-        let cloth = SmallDay(pieces: p, day: d, seam: 1.8, ahead: ahead.set).background(p.isEmpty ? Color.restCloth.opacity(0.5) : .clear)
+        let cloth = Group {
+            if ahead.isRest { SleeperCrop(days: quilt) }
+            else { SmallDay(pieces: p, day: d, seam: 1.8, ahead: ahead.set).background(p.isEmpty ? Color.restCloth.opacity(0.5) : .clear) }
+        }
         let row = HStack(alignment: big ? .top : .center, spacing: Space.l) {
             // As tall as the words, which decide the row's height.
             if big { Color.clear.frame(width: 74, height: 72) } else { cloth.frame(width: 74, height: 72) }

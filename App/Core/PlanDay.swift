@@ -8,6 +8,8 @@ struct PlanDay: Equatable {
     var set: Set<String> = []
     var workout: Workout?
     var title = "", detail = ""
+    /// Nothing due and nothing still to find a day for.
+    var isRest = false
 }
 
 /// What's left of a "so many times a week" promise in one week.
@@ -72,7 +74,8 @@ extension Store {
             out.title = mine.count == 1 ? first.title.label() : promises
             out.detail = mine.count == 1 ? promises : "\(first.title.label()) and \(mine.count - 1) more"
         } else {
-            out.title = trains.contains { stillNeedsDays($0, in: day, today: today) } ? "No workout set" : "Rest day"
+            let open = trains.contains { stillNeedsDays($0, in: day, today: today) }
+            out.title = open ? "No workout set" : "Rest day"; out.isRest = !open && mine.isEmpty
             out.detail = count
         }
         return out
