@@ -42,7 +42,7 @@ deploy() {
 
 setup() {
   gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com secretmanager.googleapis.com \
-    cloudscheduler.googleapis.com billingbudgets.googleapis.com iap.googleapis.com monitoring.googleapis.com
+    cloudscheduler.googleapis.com cloudresourcemanager.googleapis.com billingbudgets.googleapis.com iap.googleapis.com monitoring.googleapis.com
   has gcloud artifacts repositories describe nines --location "$region" || gcloud artifacts repositories create nines --repository-format docker --location "$region"
   has gcloud iam service-accounts describe "$runner" || gcloud iam service-accounts create nines-server
   has gcloud iam service-accounts describe "$keyless" || gcloud iam service-accounts create nines-admin
