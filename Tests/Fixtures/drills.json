@@ -668,5 +668,538 @@
   ],
   "view": 82,
   "version": 1
+ },
+ {
+  "name": "Seated ball squeeze",
+  "steps": [
+   "Sit tall with a ball between your knees.",
+   "Squeeze it gently and hold.",
+   "Ease off without dropping it."
+  ],
+  "primary": [
+   "quads"
+  ],
+  "secondary": [
+   "core"
+  ],
+  "version": 1,
+  "view": 18,
+  "touching": [
+   "hips",
+   "feet"
+  ],
+  "clear": [],
+  "gear": [
+   {
+    "type": "chair"
+   },
+   {
+    "type": "sphere",
+    "radius": 0.1,
+    "path": [
+     {
+      "on": "left_knee",
+      "at": [
+       -0.166,
+       0,
+       0.03
+      ]
+     }
+    ]
+   }
+  ],
+  "keys": [
+   {
+    "hips": [
+     0,
+     0.565,
+     -0.02
+    ],
+    "lean": 0,
+    "feet": {
+     "at": [
+      0.15,
+      0.08,
+      0.42
+     ],
+     "knee": [
+      0.22,
+      1,
+      0.6
+     ],
+     "toes_out": 5
+    },
+    "seconds": 1,
+    "hands": {
+     "at": [
+      0.29,
+      0.47,
+      -0.02
+     ],
+     "elbow": [
+      0.6,
+      0,
+      -1
+     ]
+    }
+   },
+   {
+    "seconds": 1.2,
+    "feet": {
+     "at": [
+      0.15,
+      0.08,
+      0.42
+     ],
+     "knee": [
+      0.17,
+      1,
+      0.6
+     ],
+     "toes_out": 5
+    }
+   },
+   {
+    "seconds": 0.8
+   }
+  ]
+ },
+ {
+  "name": "Standing march with a cane",
+  "steps": [
+   "Stand tall with your cane in one hand.",
+   "Lift one knee to a comfortable height.",
+   "Set it down softly and stand tall."
+  ],
+  "primary": [
+   "hip flexors"
+  ],
+  "secondary": [
+   "core",
+   "glutes"
+  ],
+  "version": 1,
+  "view": 65,
+  "touching": [
+   "left_foot"
+  ],
+  "clear": [
+   "right_foot"
+  ],
+  "gear": [
+   {
+    "type": "rod",
+    "radius": 0.012,
+    "path": [
+     {
+      "on": "left_hand"
+     },
+     {
+      "at": [
+       0.32,
+       0,
+       0.14
+      ]
+     }
+    ]
+   }
+  ],
+  "keys": [
+   {
+    "seconds": 0.6,
+    "hips": [
+     0.02,
+     0.962,
+     0
+    ],
+    "lean": 0,
+    "left_hand": {
+     "at": [
+      0.3,
+      0.86,
+      0.12
+     ],
+     "elbow": [
+      0.4,
+      0,
+      -1
+     ]
+    },
+    "right_hand": {
+     "from": "shoulder",
+     "at": [
+      0.07,
+      -0.608,
+      0.05
+     ],
+     "elbow": [
+      0.3,
+      0,
+      -1
+     ]
+    },
+    "feet": {
+     "at": [
+      0.1,
+      0.08,
+      0
+     ],
+     "knee": [
+      0.1,
+      0,
+      1
+     ],
+     "toes_out": 6
+    }
+   },
+   {
+    "seconds": 1,
+    "hips": [
+     0.07,
+     0.962,
+     0
+    ],
+    "right_foot": {
+     "at": [
+      0.1,
+      0.44,
+      0.22
+     ],
+     "knee": [
+      0.05,
+      0.3,
+      1
+     ],
+     "toes_down": 15
+    }
+   },
+   {
+    "seconds": 0.4
+   },
+   {
+    "seconds": 1,
+    "hips": [
+     0.02,
+     0.962,
+     0
+    ],
+    "right_foot": {
+     "at": [
+      0.1,
+      0.08,
+      0
+     ],
+     "knee": [
+      0.1,
+      0,
+      1
+     ],
+     "toes_down": 0,
+     "toes_out": 6
+    }
+   }
+  ]
+ },
+ {
+  "name": "Banded ankle push-out",
+  "steps": [
+   "Sit tall, band tied to a post in front of the other foot and around this one.",
+   "Turn that foot out against the band.",
+   "Come back slowly."
+  ],
+  "primary": [
+   "calves"
+  ],
+  "secondary": [],
+  "version": 1,
+  "view": 15,
+  "touching": [
+   "hips"
+  ],
+  "clear": [],
+  "gear": [
+   {
+    "type": "chair",
+    "arms": true
+   },
+   {
+    "type": "band",
+    "path": [
+     {
+      "at": [
+       -0.55,
+       0.1,
+       0.72
+      ]
+     },
+     {
+      "on": "left_foot"
+     }
+    ]
+   }
+  ],
+  "keys": [
+   {
+    "hips": [
+     0,
+     0.565,
+     -0.02
+    ],
+    "lean": 0,
+    "feet": {
+     "at": [
+      0.12,
+      0.08,
+      0.3
+     ],
+     "knee": [
+      0.05,
+      1,
+      0.6
+     ],
+     "toes_out": 5
+    },
+    "seconds": 1,
+    "hands": {
+     "at": [
+      0.13,
+      0.622,
+      0.26
+     ],
+     "elbow": [
+      0.7,
+      -0.2,
+      -1
+     ]
+    },
+    "left_foot": {
+     "at": [
+      0.13,
+      0.1,
+      0.44
+     ],
+     "knee": [
+      0.05,
+      1,
+      0.6
+     ],
+     "toes_out": -8
+    }
+   },
+   {
+    "seconds": 1,
+    "left_foot": {
+     "at": [
+      0.2,
+      0.1,
+      0.44
+     ],
+     "knee": [
+      0.05,
+      1,
+      0.6
+     ],
+     "toes_out": 30
+    }
+   },
+   {
+    "seconds": 0.6
+   }
+  ]
+ },
+ {
+  "name": "Counter push-up",
+  "steps": [
+   "Hands on a sturdy counter, feet a step back.",
+   "Bend your elbows and lower your chest to it.",
+   "Push away, body in one line."
+  ],
+  "primary": [
+   "chest",
+   "triceps"
+  ],
+  "secondary": [
+   "core"
+  ],
+  "version": 1,
+  "view": 75,
+  "touching": [
+   "hands",
+   "feet"
+  ],
+  "clear": [],
+  "gear": [
+   {
+    "type": "box",
+    "at": [
+     0,
+     0,
+     0.75
+    ],
+    "size": [
+     1.2,
+     0.9,
+     0.5
+    ]
+   }
+  ],
+  "keys": [
+   {
+    "seconds": 0.5,
+    "hips": [
+     0,
+     0.866,
+     -0.075
+    ],
+    "lean": 29,
+    "feet": {
+     "at": [
+      0.1,
+      0.1,
+      -0.5
+     ],
+     "knee": [
+      0,
+      0,
+      1
+     ],
+     "toes_down": 10
+    },
+    "hands": {
+     "at": [
+      0.24,
+      0.935,
+      0.58
+     ],
+     "elbow": [
+      0.7,
+      0.2,
+      -1
+     ],
+     "fingers": [
+      0,
+      -0.1,
+      1
+     ]
+    }
+   },
+   {
+    "seconds": 1.4,
+    "hips": [
+     0,
+     0.751,
+     0.086
+    ],
+    "lean": 42,
+    "feet": {
+     "at": [
+      0.1,
+      0.1,
+      -0.5
+     ],
+     "knee": [
+      0,
+      0,
+      1
+     ],
+     "toes_down": 10
+    },
+    "hands": {
+     "at": [
+      0.24,
+      0.935,
+      0.58
+     ],
+     "elbow": [
+      0.7,
+      0.2,
+      -1
+     ],
+     "fingers": [
+      0,
+      -0.1,
+      1
+     ]
+    }
+   },
+   {
+    "seconds": 0.3,
+    "hips": [
+     0,
+     0.751,
+     0.086
+    ],
+    "lean": 42,
+    "feet": {
+     "at": [
+      0.1,
+      0.1,
+      -0.5
+     ],
+     "knee": [
+      0,
+      0,
+      1
+     ],
+     "toes_down": 10
+    },
+    "hands": {
+     "at": [
+      0.24,
+      0.935,
+      0.58
+     ],
+     "elbow": [
+      0.7,
+      0.2,
+      -1
+     ],
+     "fingers": [
+      0,
+      -0.1,
+      1
+     ]
+    }
+   },
+   {
+    "seconds": 1,
+    "hips": [
+     0,
+     0.866,
+     -0.075
+    ],
+    "lean": 29,
+    "feet": {
+     "at": [
+      0.1,
+      0.1,
+      -0.5
+     ],
+     "knee": [
+      0,
+      0,
+      1
+     ],
+     "toes_down": 10
+    },
+    "hands": {
+     "at": [
+      0.24,
+      0.935,
+      0.58
+     ],
+     "elbow": [
+      0.7,
+      0.2,
+      -1
+     ],
+     "fingers": [
+      0,
+      -0.1,
+      1
+     ]
+    }
+   }
+  ]
  }
 ]
