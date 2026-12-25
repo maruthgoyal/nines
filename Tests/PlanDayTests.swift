@@ -174,6 +174,25 @@ final class PlanDayTests: XCTestCase {
         XCTAssertEqual(store.dayPlan(at(2)).rows[0].page, .workout("short", promise: "train", day: at(2)))
     }
 
+    /// The quilt starts where the first promise came due. Days before it aren't gaps.
+    func testWhereTheQuiltStarts() async throws {
+        XCTAssertNil(store.quiltStart(today: monday), "no plan yet")
+        // The plan began on a Wednesday, and nothing was due before Friday.
+        let wednesday = day(-5), friday = day(-3)
+        var walk = promise("walk", "habit", .weekdays([5])); walk.phases = [.init(from: wednesday, schedule: .weekdays([5]))]
+        try await plan([walk])
+        XCTAssertNil(store.quiltStart(today: day(-4)), "nothing has come due")
+        XCTAssertEqual(store.quiltStart(today: friday), friday, "due today counts")
+        XCTAssertEqual(store.quiltStart(today: monday), friday)
+        // A new plan retires it. Their quilt still starts where it did.
+        store.changePlan(reason: "New plan") { p in
+            p.commitments[0].setSchedule(nil, from: self.monday)
+            var run = self.promise("run", "workout", .weekdays([1])); run.phases = [.init(from: self.monday, schedule: .weekdays([1]))]
+            p.commitments.append(run)
+        }
+        XCTAssertEqual(store.quiltStart(today: day(1)), friday)
+    }
+
     func testACommaTakesOnlyOrdinaryCapitals() {
         XCTAssertEqual(["Squat, push, pull", "RDL and rows", "Romanian deadlifts", "I pick", "Full-body", "5 rounds", ""].map(\.midSentence), ["squat, push, pull", "RDL and rows", "Romanian deadlifts", "I pick", "full-body", "5 rounds", ""])
         XCTAssertEqual(Workout(title: "A", focus: "Legs", minutes: 40, blocks: []).outline, "40 min, legs"); XCTAssertEqual(Workout(title: "A", focus: "Legs", blocks: []).outline, "Legs")
