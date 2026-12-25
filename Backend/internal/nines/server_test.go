@@ -848,7 +848,7 @@ func TestPagesAndHealthAndMetrics(t *testing.T) {
 		}
 	}
 	want(t, "nowhere", w.send("GET", "/admin", "", nil, nil).kind(), "not_found")
-	want(t, "health", w.send("GET", "/healthz", "", nil, nil).status, 204)
+	want(t, "health", w.send("GET", "/health", "", nil, nil).status, 204)
 	want(t, "ready", w.send("GET", "/readyz", "", nil, nil).status, 204)
 	want(t, "metrics aren't public", w.send("GET", "/metrics", "", nil, nil).status, 404)
 	want(t, "crash", w.send("POST", "/v1/crashes", "", `{"app_version":"1.0","os_version":"iOS 26","report":{"x":1}}`, nil).status, 204)

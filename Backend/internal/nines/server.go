@@ -62,7 +62,7 @@ func (s *Server) Handler() http.Handler {
 	limited := func(pattern string, h handler) { open(pattern, s.limitIP(h)) }
 	signedIn := func(pattern string, h userHandler) { open(pattern, s.signedIn(h)) }
 
-	open("GET /healthz", func(w http.ResponseWriter, r *http.Request) error { w.WriteHeader(204); return nil })
+	open("GET /health", func(w http.ResponseWriter, r *http.Request) error { w.WriteHeader(204); return nil })
 	open("GET /readyz", s.ready)
 
 	limited("POST /v1/auth/apple", s.signInWithApple)
@@ -257,7 +257,7 @@ func (s *Server) wrap(pattern string, h handler) http.Handler {
 		}
 		took := time.Since(start)
 		s.m.requests.WithLabelValues(route, strconv.Itoa(w.status)).Inc()
-		if route == "/healthz" || route == "/readyz" {
+		if route == "/health" || route == "/readyz" {
 			if level == slog.LevelInfo {
 				return
 			}
