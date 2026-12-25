@@ -52,7 +52,7 @@ struct FoodSheet: View {
                                         let row = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
                                         HStack {
                                             row {
-                                                Text(f.title).multilineTextAlignment(.leading)
+                                                Text(f.title.label()).multilineTextAlignment(.leading)
                                                 if !type.isAccessibilitySize { Spacer() }
                                             if let k = f.nutrients["kcal"] { Text("\(Fmt.number(k.rounded())) kcal").font(.ui(.subheadline)).foregroundStyle(.inkSoft).monospacedDigit() }
                                             }
@@ -73,7 +73,7 @@ struct FoodSheet: View {
             .scrollDismissesKeyboard(.interactively)
             .onCanvas()
             .toolbarVisibility(.hidden, for: .navigationBar)
-            .safeAreaInset(edge: .bottom) {
+            .fades(photo != nil || !text.isEmpty).safeAreaInset(edge: .bottom, spacing: 0) {
                 if photo != nil || !text.isEmpty { Button("Log it") { send() }.buttonStyle(.cloth(app.foodCloth)).padding(.horizontal, Space.page).padding(.vertical, Space.s).pinned().disabled(app.coach.isWorking) }
             }
             .onChange(of: picked) { _, p in

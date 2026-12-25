@@ -68,7 +68,7 @@ struct PrepScreen: View {
             if let problem { Text(problem).font(.ui(.subheadline, .medium)) }
         }
         .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Space.page).padding(.top, Space.l)
-        let after = next(s, after: bell == nil ? step : nil).map { Text("Next: \($0.title.lowercasedFirst)").foregroundStyle(.inkSoft).lineLimit(type >= .accessibility1 ? nil : 1).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Space.page).padding(.top, Space.l) }
+        let after = next(s, after: bell == nil ? step : nil).map { Text("Next: \($0.title.label(Limit.line).lowercasedFirst)").foregroundStyle(.inkSoft).lineLimit(type >= .accessibility1 ? nil : 1).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Space.page).padding(.top, Space.l) }
         VStack(spacing: 0) {
             GeometryReader { g in
                 ScrollView {
@@ -89,7 +89,7 @@ struct PrepScreen: View {
                     }
                     .background(alignment: .top) { after.fixedSize(horizontal: false, vertical: true).hidden().accessibilityHidden(true).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { line = $0 } }
                 }
-                .scrollBounceBehavior(.basedOnSize)
+                .scrollBounceBehavior(.basedOnSize).fades()
             }
             VStack(spacing: Space.m) {
                 actions(s, step, bell, cloth)
@@ -123,14 +123,14 @@ struct PrepScreen: View {
 
     @ViewBuilder private func doing(_ step: PrepSession.Step) -> some View {
         // A recipe's own steps are whole sentences.
-        Text(step.title).display(step.title.count > 34 ? 30 : 42).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader).accessibilityIdentifier("prep-step")
+        Text(step.title).display(step.title.count > 160 ? 22 : step.title.count > 34 ? 30 : 42).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader).accessibilityIdentifier("prep-step")
         VStack(alignment: .leading, spacing: Space.m) {
             ForEach(Array(Self.rows(step.lines).enumerated()), id: \.offset) { _, r in
                 switch r {
                 case .words(let s): Text(s).font(.ui(.title3)).fixedSize(horizontal: false, vertical: true)
                 case .amounts(let all):
                     // In a column, so they can be found again from across the kitchen.
-                    if type >= .accessibility1 { ForEach(Array(all.enumerated()), id: \.offset) { _, a in (Text(a.amount).bold() + Text(" ") + Text(a.of)).font(.ui(.title3)).fixedSize(horizontal: false, vertical: true) } }
+                    if type >= .accessibility1 { ForEach(Array(all.enumerated()), id: \.offset) { _, a in Text("\(Text(verbatim: a.amount).bold()) \(Text(verbatim: a.of))").font(.ui(.title3)).fixedSize(horizontal: false, vertical: true) } }
                     else {
                         Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: Space.l, verticalSpacing: Space.m) {
                             ForEach(Array(all.enumerated()), id: \.offset) { _, a in
@@ -144,10 +144,12 @@ struct PrepScreen: View {
     }
 
     @ViewBuilder private func ringing(_ t: PrepSession.Timer, _ step: PrepSession.Step) -> some View {
-        let check = step.check ?? "", hot = check.contains("165")
-        Text(step.title).display(step.title.count > 34 ? 30 : 42).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+        let check = step.check ?? "", hot = check.isOnly165
+        Text(step.title).display(step.title.count > 160 ? 22 : step.title.count > 34 ? 30 : 42).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
         Text(hot ? "Time's up. It's ready when the middle of the thickest piece reads" : check.isEmpty ? "Time's up." : "Time's up. \(check)").font(.ui(.title3)).fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("prep-ringing")
         if hot { Text("165°F").display(76, .black) }
+        // Nothing about how to check it goes missing.
+        if hot, check.count > Limit.line { Text(check).font(.ui(.title3)).fixedSize(horizontal: false, vertical: true) }
     }
 
     @ViewBuilder private func over(_ p: MealPlan, _ s: PrepSession, _ now: Date) -> some View {
@@ -180,7 +182,7 @@ struct PrepScreen: View {
                     HStack(spacing: Space.m) {
                         Rectangle().fill(s.cloth(s.steps.first { $0.id == t.id }, in: p).color).frame(width: 30, height: 30)
                         VStack(alignment: .leading, spacing: Space.s) {
-                            Text(t.title).font(.ui(.body, .medium)).lineLimit(1)
+                            Text(t.title.label(Limit.name)).font(.ui(.body, .medium)).fixedSize(horizontal: false, vertical: true)
                             StitchRow(progress: now.timeIntervalSince(t.startedAt) / max(1, t.endsAt.timeIntervalSince(t.startedAt)), width: 3.5).frame(height: 5)
                         }
                         Text(Fmt.clock(Int(t.endsAt.timeIntervalSince(now).rounded(.up)))).display(30, .black).monospacedDigit().lineLimit(1).fixedSize()

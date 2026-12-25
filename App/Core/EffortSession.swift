@@ -97,3 +97,31 @@ extension WorkSet {
         (actualSeconds ?? seconds).map { s in s >= 3600 ? (Fmt.clock(s), "hours") : s % 60 == 0 ? ("\(s / 60)", "min") : s < 60 ? ("\(s)", "seconds") : (Fmt.clock(s), "min") }
     }
 }
+
+// MARK: - One unit throughout
+
+extension Store {
+    /// Kilometers or miles, whichever this workout already uses for the sport, or else the plan does, or else they do.
+    func home(for sport: String?, in session: Session? = nil) -> DistanceUnit {
+        // A long distance without a unit was planned in kilometers, and says so on the screen.
+        func long(_ m: Double?, _ u: DistanceUnit?) -> DistanceUnit? { u == .km || u == .mi ? u : u == nil && (m ?? 0) >= 1000 ? .km : nil }
+        func used(_ e: [Exercise]) -> [(sport: String?, unit: DistanceUnit)] { e.flatMap { e in e.sets.compactMap { s in long(s.meters, s.distanceUnit).map { (e.sport, $0) } } } }
+        let here = used(session?.blocks.flatMap(\.exercises) ?? [])
+        let planned = (plan?.sessions ?? []).compactMap { s in long(s.meters, s.distanceUnit).map { (sport: s.sport, unit: $0) } } + used(plan?.workouts.flatMap(\.exercises) ?? [])
+        for all in [here, planned] {
+            if let u = (all.first { a in sport.map { Sport.same($0, a.sport ?? "") } == true } ?? all.first)?.unit { return u }
+        }
+        return profile.distance
+    }
+
+    /// What a set's distance is asked for and shown in.
+    func unit(of step: Session.Step, in session: Session) -> DistanceUnit {
+        if let u = step.set.distanceUnit { return u }
+        if let m = step.set.meters { return m >= 1000 ? .km : .m }
+        let sport = step.exercise.sport ?? ""
+        guard ["swimming", "rowing"].contains(where: { Sport.same($0, sport) }) else { return home(for: sport, in: session) }
+        // In the water it's meters, or yards where the plan counts laps in them.
+        let laps = (session.blocks.flatMap(\.exercises) + (plan?.workouts.flatMap(\.exercises) ?? [])).filter { Sport.same($0.sport ?? "", sport) }.flatMap(\.sets).map(\.distanceUnit) + (plan?.sessions ?? []).filter { Sport.same($0.sport ?? "", sport) }.map(\.distanceUnit)
+        return laps.contains(.yd) ? .yd : .m
+    }
+}

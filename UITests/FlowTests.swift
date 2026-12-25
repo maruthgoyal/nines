@@ -585,6 +585,68 @@ final class FlowTests: XCTestCase {
         XCTAssertFalse(app.keyboards.firstMatch.exists)
     }
 
+    /// A coach's note without its context, right under the title, only confused people.
+    func testPlanKeepsReasonsUnderWhatChanged() {
+        launch("plan", ["-changed", "1"])
+        see(text("Next seven days")); snap("plan-after-a-change")
+        // Coach texts are read out as one element, so look at every kind, wherever Plan is scrolled to.
+        let reason = NSPredicate(format: "label CONTAINS 'Moved your legs to Friday'"), heading = text("What changed")
+        func check(line: UInt = #line) {
+            for e in app.descendants(matching: .any).matching(reason).allElementsBoundByIndex { XCTAssertGreaterThan(e.frame.minY, heading.frame.minY, line: line) }
+        }
+        see(heading); check()
+        scroll(to: app.staticTexts.matching(reason).firstMatch); XCTAssertTrue(app.staticTexts.matching(reason).firstMatch.isHittable)
+        check(); snap("plan-what-changed")
+    }
+
+    func testTrainingOnAnyDaysBelongsToTheWeek() {
+        launch("plan", ["-weekly", "4"])
+        // The days shown always include next Monday, and nothing in that week is done.
+        let line = app.buttons.matching(NSPredicate(format: "label == 'Train 4 times, any days'")).firstMatch
+        see(line); snap("plan-weekly")
+        see(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'No workout set'")).firstMatch)
+        // Workouts are only named in the list further down, never as a day.
+        let named = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Full body'")).allElementsBoundByIndex
+        XCTAssertFalse(named.isEmpty)
+        for b in named { XCTAssertGreaterThan(b.frame.minY, text("Workouts").frame.minY) }
+        scroll(to: line); line.tap()
+        let field = see(app.descendants(matching: .any)["composer"].firstMatch)
+        XCTAssertTrue((field.value as? String ?? "").hasPrefix("pick days for my workouts:"), "\(field.value ?? "")"); snap("plan-weekly-asked")
+    }
+
+    func testADayWithNothingDue() {
+        launch("today", ["-rest", "1"])
+        let words = app.descendants(matching: .any)["rest-day"].firstMatch
+        see(words); XCTAssertTrue(words.label.contains("Nothing due today") && words.label.contains("Rest up. Full body"), words.label)
+        XCTAssertFalse(app.descendants(matching: .any)["day-line"].exists); XCTAssertFalse(button("cooked").exists); snap("today-rest")
+    }
+
+    /// Scrolls a page to its very end and checks that its last button stands clear of the bar.
+    private func endIsClear(_ last: XCUIElement, _ when: String, bar: XCUIElement? = nil, line: UInt = #line) {
+        see(last, line: line)
+        var y = CGFloat.infinity
+        for _ in 0..<25 where last.frame.maxY != y { y = last.frame.maxY; app.swipeUp(velocity: .fast) }
+        let top = (bar ?? button("tab-plan")).frame.minY
+        XCTAssertLessThanOrEqual(last.frame.maxY, top - 20, "\(when): the end of the page is at \(last.frame.maxY), the bar at \(top)", line: line)
+        snap("end-" + when.replacingOccurrences(of: " ", with: "-"))
+    }
+
+    func testTheEndOfAPageStandsClearOfTheBar() {
+        continueAfterFailure = true
+        launch("plan"); let last = button("Change something")
+        endIsClear(last, "opened on Plan")
+        // The bar leaves for the keyboard and comes back.
+        button("tab-coach").tap(); see(app.descendants(matching: .any)["composer"].firstMatch).tap(); see(app.keyboards.firstMatch)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.32)).tap()
+        see(button("tab-plan")).tap(); endIsClear(last, "after typing in chat")
+        // A page pushed on top, and back.
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Full body B'")).firstMatch.tap(); see(button("Start workout"))
+        XCTAssertLessThanOrEqual(button("Start workout").frame.maxY, button("tab-plan").frame.minY, "Start workout is behind the bar"); snap("end-pushed")
+        button("Start workout").tap(); let less = see(button("Minimise")); less.tap()
+        let running = see(button("Back to workout")); snap("end-pushed-running")
+        app.navigationBars.buttons.firstMatch.tap(); endIsClear(last, "with a workout running", bar: running)
+    }
+
     func testSettings() {
         launch("settings")
         see(button("95%")).tap()
@@ -624,6 +686,7 @@ final class FlowTests: XCTestCase {
         // Gone after a restart too.
         launch("settings", demo: nil, ["-mode", "live"], store: "uitest-filled")
         sleep(4); XCTAssertFalse(button("piece-walk").exists); snap("erased-2")
+        XCTAssertGreaterThan(see(button("What should I do today?")).frame.width, 150, "The greeting is squeezed")
     }
 
     func testOnboardingWithTheDemoCoach() {
@@ -845,7 +908,7 @@ final class FlowTests: XCTestCase {
         see(button("groceries")); snap("meals-week")
     }
 
-    private var largeText: Bool { UIScreen.main.traitCollection.preferredContentSizeCategory.isAccessibilityCategory }
+    private var largeText: Bool { UIApplication.shared.preferredContentSizeCategory.isAccessibilityCategory }
     /// In the top half at ordinary text sizes. Cards grow with larger text, but all of it still has to be clear of the tab bar.
     private func seenWithoutScrolling(_ e: XCUIElement, line: UInt = #line) {
         let end = largeText ? button("tab-plan").frame.minY : app.windows.firstMatch.frame.height * 0.45
@@ -866,6 +929,33 @@ final class FlowTests: XCTestCase {
         note.tap(); see(text("Plan the weekend before")); app.swipeUp(velocity: .slow); snap("food-details-open")
         scroll(to: button("change-food")); snap("food-details-end"); button("change-food").tap()
         let field = see(app.descendants(matching: .any)["composer"].firstMatch); XCTAssertEqual(field.value as? String, "change my food plan: ")
+    }
+
+    /// Every screen with the coach's words on it, with each of them at its limit and as long as they once got.
+    /// Buttons stay on the screen and can be tapped, and what makes food safe is there to the last word.
+    func testEveryScreenHoldsLongText() {
+        for w in ["limits", "old"] {
+            func open(_ screen: String, _ extra: [String] = []) { launch(screen, demo: "main", ["-wordy", w] + extra) }
+            let hot = "It's ready when the middle reads 165°F."
+            open("today", ["-meals", "active"]); see(button("start-workout")); snap("wordy-\(w)-today")
+            let ate = button("ate-it"); scroll(to: ate); XCTAssertTrue(ate.isHittable); snap("wordy-\(w)-today-meal")
+            button("tab-progress").tap(); sleep(1); snap("wordy-\(w)-quilt")
+            button("tab-plan").tap(); see(button("meals")); snap("wordy-\(w)-plan"); button("meals").tap(); see(button("groceries")); snap("wordy-\(w)-meals")
+            let recipe = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'recipe-'")).firstMatch
+            scroll(to: recipe); recipe.tap(); see(text("How")); scroll(to: text(hot)); snap("wordy-\(w)-recipe")
+            open("plan"); let details = button("food-details"); scroll(to: details); snap("wordy-\(w)-plan-food")
+            open("settings"); scroll(to: text("What your coach remembers")); snap("wordy-\(w)-settings")
+            open("session", ["-sets", "4"]); XCTAssertTrue(see(button("set-done")).isHittable); snap("wordy-\(w)-session")
+            button("all-exercises").tap(); sleep(1); snap("wordy-\(w)-exercises")
+            open("session-rest"); sleep(2); snap("wordy-\(w)-rest")
+            open("plan", ["-road", "marathon"]); let road = button("road"); scroll(to: road); snap("wordy-\(w)-plan-road"); road.tap(); see(app.staticTexts["week-name"].firstMatch); snap("wordy-\(w)-road")
+            open("set", ["-set", "distance"]); XCTAssertTrue(see(button("Start")).isHittable); snap("wordy-\(w)-distance")
+            open("count", ["-set", "distance", "-so", "600"]); XCTAssertTrue(see(button("count-done")).isHittable); snap("wordy-\(w)-count")
+            open("set", ["-set", "versions"]); XCTAssertTrue(see(button("set-done")).isHittable); XCTAssertTrue(button("version-1").exists); snap("wordy-\(w)-versions")
+            open("rest", ["-set", "ask", "-sets", "3"]); XCTAssertTrue(see(app.descendants(matching: .any)["felt-scale"].firstMatch).isHittable); XCTAssertTrue(button("Skip rest").isHittable); snap("wordy-\(w)-ask")
+            open("plan", ["-meals", "prep"]); see(button("meals")).tap(); scroll(to: button("prep")); button("prep").tap()
+            see(app.staticTexts["prep-step"].firstMatch); see(text(hot)); snap("wordy-\(w)-prep")
+        }
     }
 
     func testTheFoodCardAndItsDetails() {
@@ -1173,7 +1263,7 @@ final class FlowTests: XCTestCase {
             button("already-did-it").tap()
             XCTAssertTrue(see(text("How long was it?")).frame.minY < see(app.textFields["how-far"].firstMatch).frame.minY, "The time comes first"); snap("time-late\(size.isEmpty ? "" : "-largest")")
             onScreen(button("save-effort")); XCTAssertTrue(button("save-effort").isEnabled, "Nobody has to know how far it was")
-            button("save-effort").tap(); see(button("finish-workout")); wait(app.descendants(matching: .any)["Your block"].firstMatch, value: "1 of 1")
+            button("save-effort").tap(); see(button("finish-workout")); wait(app.descendants(matching: .any)["Your block"].firstMatch, value: "all done")
         }
     }
 

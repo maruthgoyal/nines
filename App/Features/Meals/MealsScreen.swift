@@ -27,21 +27,22 @@ struct MealsScreen: View {
         .onCanvas().toolbarVisibility(.hidden, for: .navigationBar)
         .sheet(item: $changing) { m in if let p = plan { MealSwap(planID: p.id, mealID: m.id).environment(app) } }
         .fullScreenCover(item: $cooking) { PrepScreen(prepID: $0.id).environment(app) }
-        .safeAreaInset(edge: .bottom) {
+        .fades(plan?.state == .suggested).safeAreaInset(edge: .bottom, spacing: 0) {
             if let p = plan, p.state == .suggested {
                 Button("Use it") { do { try app.store.useMeals(p.id); Haptics.success(); if inSheet { app.sheet = nil } } catch { problem = error.localizedDescription } }
-                    .buttonStyle(.primary).padding(.horizontal, Space.page).padding(.vertical, Space.s)
+                    .buttonStyle(.primary).padding(.horizontal, Space.page).padding(.top, Space.s).padding(.bottom, Space.m)
                     // The list fades out above it, or its next title reads as the button's own.
                     .pinned()
             }
         }
+        .underBar()
     }
 
     private func bar(_ p: MealPlan?) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Button { dismiss() } label: { Image(systemName: inSheet ? "xmark" : "chevron.left").font(.icon(19, .bold)).frame(width: 44, height: 44, alignment: .leading).contentShape(.rect) }
                 .buttonStyle(.plain).accessibilityLabel(inSheet ? "Close" : "Back")
-            ScreenTitle(title: p.map { $0.state == .active ? "Meals" : $0.title } ?? "Meals") {
+            ScreenTitle(title: p.map { $0.state == .active ? "Meals" : $0.title.label() } ?? "Meals") {
                 if p?.state == .active { Button("Change it") { app.sheet = nil; app.ask("Can you change my meals: ") }.buttonStyle(QuietButton(height: 46)).fixedSize() }
             }
         }
@@ -182,7 +183,7 @@ struct MealsScreen: View {
                         if i > 0 { Divider().padding(.leading, Space.l) }
                         NavigationLink { RecipeScreen(planID: p.id, recipeID: r.id) } label: {
                             HStack(spacing: Space.m) {
-                                Text(r.title).font(.ui(.body, .semibold)).multilineTextAlignment(.leading)
+                                Text(r.title.label()).font(.ui(.body, .semibold)).multilineTextAlignment(.leading)
                                 Spacer(minLength: Space.s)
                                 HStack(spacing: 3) { ForEach(p.meals.filter { $0.recipeID == r.id }.prefix(7)) { MealSwatch(plan: p, meal: $0, size: 18) } }
                                 Image(systemName: "chevron.right").font(.icon(13, .bold)).foregroundStyle(.inkSoft)
@@ -219,8 +220,8 @@ private struct MealRow: View {
         HStack(spacing: Space.m) {
             MealSwatch(plan: plan, meal: meal)
             VStack(alignment: .leading, spacing: 1) {
-                if let l = meal.label { Text(l).font(.ui(.footnote)).foregroundStyle(.inkSoft) }
-                Text(meal.state == .open ? "Open" : plan.title(meal)).display(18, .bold)
+                if let l = meal.label { Text(l.label()).font(.ui(.footnote)).foregroundStyle(.inkSoft) }
+                Text(meal.state == .open ? "Open" : plan.title(meal).label()).display(18, .bold)
                 // The tick beside it says it's eaten.
                 if let s = meal.state == .eaten ? plan.recipe(meal.recipeID)?.nutrients["protein_g"].map({ "\(Fmt.number($0.rounded())) g protein" }) : plan.standing(meal) { Text(s.tied).font(.ui(.footnote)).foregroundStyle(.inkSoft) }
                 if let no { LabelNote(no: no).padding(.top, Space.hair) }
@@ -374,7 +375,8 @@ struct RecipeScreen: View {
                         Spacer()
                         if p.state == .active, let next = mine.first(where: { $0.isWaiting && $0.day >= .today }) { Button("Swap it") { changing = next }.buttonStyle(.plain).display(17, .bold).frame(minHeight: 44) }
                     }
-                    Text(r.title).display(32).accessibilityAddTraits(.isHeader)
+                    Text(r.title.label()).display(32).accessibilityAddTraits(.isHeader)
+                    WholeName(r.title)
                     Text([r.minutes.map { "\($0) min." }, about(r)].compactMap { $0 }.joined(separator: " ")).foregroundStyle(.inkSoft).padding(.top, Space.xs)
                     VStack(alignment: .leading, spacing: Space.xs) {
                         if let no { LabelNote(no: no).accessibilityIdentifier("recipe-refused") }
@@ -431,7 +433,7 @@ struct RecipeScreen: View {
             .padding(.top, Space.s).padding(.bottom, Space.xl)
         }
         .onCanvas().toolbarVisibility(.hidden, for: .navigationBar)
-        .safeAreaInset(edge: .bottom) {
+        .fades(p.state == .active).safeAreaInset(edge: .bottom, spacing: 0) {
             if p.state == .active {
                 VStack(spacing: Space.s) {
                     if let problem { Text(problem).font(.ui(.footnote)).foregroundStyle(.inkSoft) }
@@ -490,8 +492,10 @@ struct RecipeScreen: View {
                 }
             }
             .frame(height: 150).dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-            let r = p.recipe(meals[0].recipeID)!, frozen = meals.filter { $0.isFrozen && $0.isWaiting }
-            Text("Keeps \(r.fridgeDays) day\(r.fridgeDays == 1 ? "" : "s").\(frozen.isEmpty ? "" : " \(frozen.map { $0.day.date.formatted(.dateTime.weekday(.wide)) }.formatted(.list(type: .and).locale(Locale(identifier: "en_US"))))'s \(frozen[0].cookedOn == nil ? "goes" : "is") in the freezer.")").font(.ui(.subheadline)).foregroundStyle(.inkSoft).padding(.horizontal, Space.page)
+            let frozen = meals.filter { $0.isFrozen && $0.isWaiting }
+            if let r = p.recipe(meals.first?.recipeID) {
+                Text("Keeps \(r.fridgeDays) day\(r.fridgeDays == 1 ? "" : "s").\(frozen.isEmpty ? "" : " \(frozen.map { $0.day.date.formatted(.dateTime.weekday(.wide)) }.formatted(.list(type: .and).locale(Locale(identifier: "en_US"))))'s \(frozen[0].cookedOn == nil ? "goes" : "is") in the freezer.")").font(.ui(.subheadline)).foregroundStyle(.inkSoft).padding(.horizontal, Space.page)
+            }
         }
     }
     private func piece(_ i: Int, _ n: Int, _ s: CGSize) -> PieceOutline {
@@ -526,7 +530,7 @@ struct MealSwap: View {
                     HStack(spacing: Space.m) {
                         MealSwatch(plan: p, meal: m)
                         VStack(alignment: .leading, spacing: Space.hair) {
-                            Text(p.title(m)).display(20)
+                            Text(p.title(m).label()).display(20)
                             Text(p.standing(m) + (m.place == .fridge && !p.isTooOld(m) ? p.lastDay(m).map { ", eat by \($0.date.formatted(.dateTime.weekday(.wide)))" } ?? "" : "")).font(.ui(.subheadline)).foregroundStyle(.inkSoft)
                         }
                         Spacer(minLength: 0)
@@ -541,7 +545,7 @@ struct MealSwap: View {
                             Button { swap(p, m, idea.recipe) } label: {
                                 HStack {
                                     VStack(alignment: .leading, spacing: Space.hair) {
-                                        Text(idea.recipe.title).display(20)
+                                        Text(idea.recipe.title.label()).display(20)
                                         Text(idea.recipe.facts).foregroundStyle(.inkSoft)
                                         Text(idea.need).font(.ui(.subheadline, .semibold))
                                         if let c = FoodCheck.count(MealPlan.checking(idea.recipe, app.store.avoids).labels) { LabelNote(c) }
@@ -573,7 +577,7 @@ struct MealSwap: View {
         .confirmationDialog("Move it to", isPresented: $moving, titleVisibility: .visible) {
             ForEach((0..<7).map(Day.today.adding).filter { $0 != m.day }, id: \.self) { d in Button(d.date.formatted(.dateTime.weekday(.wide))) { attempt { try app.store.moveMeal(m.id, to: d) } } }
         }
-        .safeAreaInset(edge: .bottom) {
+        .fades().safeAreaInset(edge: .bottom, spacing: 0) {
             HStack(spacing: 0) {
                 TextField("Or say what you fancy", text: $fancy).padding(.leading, Space.l).frame(minHeight: 52).onSubmit(say)
                 Button(action: say) { Image(systemName: "arrow.up").font(.icon(17, .bold)).foregroundStyle(.canvas).frame(width: 44, height: 44).background(Color.ink, in: .circle) }.buttonStyle(.plain).padding(Space.xs).accessibilityLabel("Send").disabled(fancy.isEmpty).opacity(fancy.isEmpty ? 0.35 : 1)
@@ -654,8 +658,8 @@ struct TodayMeal: View {
             Button { app.sheet = .meals(nil) } label: {
                 HStack {
                     VStack(alignment: .leading, spacing: Space.hair) {
-                        Text([m.label, m.label == nil ? p.standing(m) : p.standing(m).lowercasedFirst].compactMap { $0 }.joined(separator: ", ").tied).font(.ui(.subheadline)).foregroundStyle(.inkSoft)
-                        Text(p.title(m)).display(23)
+                        Text([m.label?.label(), m.label == nil ? p.standing(m) : p.standing(m).lowercasedFirst].compactMap { $0 }.joined(separator: ", ").tied).font(.ui(.subheadline)).foregroundStyle(.inkSoft)
+                        Text(p.title(m).label()).display(23)
                         if !old, let g = r?.nutrients["protein_g"] { Text("About \(Fmt.number(g.rounded())) g protein".tied).font(.ui(.subheadline)).foregroundStyle(.inkSoft) }
                     }
                     .multilineTextAlignment(.leading)
@@ -679,7 +683,7 @@ struct TodayMeal: View {
 
     private func thaw(_ p: MealPlan, _ m: PlannedMeal) -> some View {
         VStack(alignment: .leading, spacing: Space.m) {
-            VStack(alignment: .leading, spacing: Space.hair) { Text("\(p.title(m)) is still frozen").display(20); Text("It's for tomorrow. Move it to the fridge tonight.").font(.ui(.subheadline)).foregroundStyle(.inkSoft) }
+            VStack(alignment: .leading, spacing: Space.hair) { Text("\(p.title(m).label()) is still frozen").display(20); Text("It's for tomorrow. Move it to the fridge tonight.").font(.ui(.subheadline)).foregroundStyle(.inkSoft) }
             Pair {
                 Button("Moved it") { do { try app.store.thaw(m.id); Haptics.success() } catch { problem = error.localizedDescription } }.buttonStyle(SolidButton(height: 50))
                 Button("Swap it") { changing = m }.buttonStyle(QuietButton(height: 50))

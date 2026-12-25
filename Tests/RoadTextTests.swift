@@ -107,6 +107,41 @@ final class RoadTextTests: XCTestCase {
         XCTAssertEqual(s.step(id)?.set.summary, "1 h 30, zone 2, legs light")
     }
 
+    /// The plan runs in kilometers, so a ride with only a time asks in kilometers too, wherever they live.
+    func testOneUnitThroughout() throws {
+        let store = try start("time"), ride = store.activeSession!, set = ride.current!
+        store.updateProfile { $0.distanceUnit = .mi }
+        XCTAssertEqual(store.unit(of: set, in: ride), .mi, "nothing else says, so it's theirs")
+        store.changePlan(reason: "t") { p in p.sessions = [PlannedSession(promiseID: "run", day: .today, title: "Run", sport: "running", meters: 16000)] }
+        XCTAssertEqual(store.unit(of: set, in: ride), .km, "16 km was planned, and is written so")
+        store.changePlan(reason: "t") { p in p.sessions?.append(PlannedSession(promiseID: "ride", day: .today, title: "Ride", sport: "cycling", meters: 40233.6, distanceUnit: .mi)) }
+        XCTAssertEqual(store.unit(of: set, in: ride), .mi, "the same sport comes first")
+        var both = ride
+        both.blocks[0].exercises.append(Exercise(name: "Run off the bike", sets: [WorkSet(meters: 5000, distanceUnit: .km)], sport: "running"))
+        XCTAssertEqual(store.unit(of: set, in: both), .km, "this workout comes before the plan")
+        // What a set says itself always counts, and the water has its own.
+        func unit(_ s: WorkSet, _ sport: String) -> DistanceUnit { store.unit(of: .init(block: ride.blocks[0], exercise: Exercise(name: "x", sets: [s], sport: sport), set: s, number: 1), in: ride) }
+        XCTAssertEqual(unit(WorkSet(meters: 5000), "running"), .km); XCTAssertEqual(unit(WorkSet(meters: 5000, distanceUnit: .mi), "running"), .mi); XCTAssertEqual(unit(WorkSet(meters: 400), "running"), .m)
+        XCTAssertEqual(unit(WorkSet(seconds: 1800), "swimming"), .m)
+        store.changePlan(reason: "t") { p in p.sessions?.append(PlannedSession(promiseID: "swim", day: .today, title: "Swim", sport: "swimming", meters: 914.4, distanceUnit: .yd)) }
+        XCTAssertEqual(unit(WorkSet(seconds: 1800), "swimming"), .yd)
+    }
+
+    func testOneRunIsAllDone() throws {
+        var s = try start("distance").activeSession!
+        XCTAssertEqual(s.totalCount, 1); XCTAssertEqual(s.spoken, "0 of 1 sets done")
+        s.mark(s.current!.id, .done, seconds: 9100)
+        XCTAssertEqual(s.spoken, "all done"); XCTAssertEqual(s.pieces, "One piece")
+        s = try start("repeats").activeSession!
+        XCTAssertTrue(s.spoken.hasSuffix("sets done")); XCTAssertTrue(s.pieces.hasSuffix("pieces"))
+    }
+
+    /// The fade means there's more to read, so it's only there when there is.
+    func testTheFadeIsThereOnlyWhileThereIsMore() {
+        func more(_ content: CGFloat, _ offset: CGFloat) -> Bool { FadesBelow.isMore(content: content, offset: offset, height: 700, inset: 100) }
+        XCTAssertFalse(more(400, 0)); XCTAssertFalse(more(600, 0)); XCTAssertTrue(more(640, 0)); XCTAssertTrue(more(640, 20)); XCTAssertFalse(more(640, 40)); XCTAssertFalse(more(640, 70), "pulled past the end")
+    }
+
     /// The star of a short race week stands between tall weeks.
     func testAStarClearsTheTallestClothItReachesOver() throws {
         var l = RoadLayout(RoadWeeks(Store(records: try RecordStore(name: nil))), in: .zero, small: true)

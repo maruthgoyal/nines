@@ -88,7 +88,7 @@ struct FoodDetails: View {
             }
             .padding(.horizontal, Space.page).padding(.top, Space.s).padding(.bottom, Space.xxl)
         }
-        .onCanvas().toolbarVisibility(.hidden, for: .navigationBar)
+        .onCanvas().underBar().toolbarVisibility(.hidden, for: .navigationBar)
     }
 
     private func section(_ title: String, @ViewBuilder _ body: () -> some View) -> some View {
@@ -111,6 +111,13 @@ struct FoodDetails: View {
             }
         } else { Text(title).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).padding(.horizontal, Space.l) }
     }
+}
+
+/// Under a name that was too long to show whole: the way to all of it. Nothing at all for a name that fits.
+struct WholeName: View {
+    let name: String
+    init(_ name: String) { self.name = name }
+    var body: some View { if name.label() != name { Folded(name, 0).font(.ui(.subheadline)).foregroundStyle(.inkSoft) } }
 }
 
 /// Text from the coach that may be from before there were limits. Too long, it shows its first sentence if that fits, and the rest with a tap.

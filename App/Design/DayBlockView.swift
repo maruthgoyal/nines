@@ -204,9 +204,13 @@ struct PieceFace<Touch: ViewModifier>: View {
         ClothPiece(outline: outline, cloth: cloth, sewn: sewn, quiet: quiet) {
             if hero, !snug, let figure, sewn == .kept || sewn == .open || sewn == .partly {
                 // Left of the corner button and above the name.
-                let side = min(110, outline.bounds.height * 0.4, outline.bounds.height - (start == nil ? 110 : 170))
-                FigureSilhouette(movement: figure, color: sewn == .kept ? cloth.ink.opacity(0.92) : cloth.digit)
-                    .frame(width: side, height: side).position(x: outline.bounds.width * 0.55 - 12, y: 30 + side / 2)
+                // A name that takes two lines reaches a line higher.
+                let two = CGFloat(title.count) * 16 > outline.bounds.width - 40
+                let side = min(110, outline.bounds.height * 0.4, outline.bounds.height - (start == nil ? 110 : 170) - (two ? 40 : 0))
+                if side >= 48 {
+                    FigureSilhouette(movement: figure, color: sewn == .kept ? cloth.ink.opacity(0.92) : cloth.digit)
+                        .frame(width: side, height: side).position(x: outline.bounds.width * 0.55 - 12, y: 30 + side / 2)
+                }
             }
             words.modifier(touch)
         }
@@ -232,7 +236,8 @@ struct PieceFace<Touch: ViewModifier>: View {
     private func name(_ big: Bool, _ lines: Int, _ more: Int) -> some View {
         VStack(alignment: .leading, spacing: big ? 3 : 2) {
             Text(title).display(big ? 32 : outline.bounds.height < 90 ? 16 : 19).lineLimit(lines).minimumScaleFactor(0.65).multilineTextAlignment(.leading)
-            if more > 0, let detail {
+            // Left out when it wouldn't fit whole. The promise's own page has all of it.
+            if more > 0, let detail, big || CGFloat(detail.count) * 8 <= (outline.bounds.width - 40) * CGFloat(more) {
                 Text(detail.tied).font(.ui(big ? .subheadline : .footnote)).opacity(0.9).lineLimit(more).minimumScaleFactor(0.8).multilineTextAlignment(.leading).monospacedDigit()
             }
         }
@@ -272,12 +277,12 @@ private struct DayPieceView: View {
     var body: some View {
         let act = PieceActions(app: app, piece: piece, day: day), workout = act.workout, sewn = Sewn(piece.outcome)
         let hero = lead && workout != nil && !past, starts = hero && sewn == .open
-        PieceFace(outline: outline, cloth: piece.cloth, sewn: sewn, title: workout?.title ?? piece.commitment.title, detail: app.detail(piece, on: day), hero: hero, figure: workout?.lead(app.store), quiet: quiet, cornered: act.corner != nil,
+        PieceFace(outline: outline, cloth: piece.cloth, sewn: sewn, title: (workout?.title ?? piece.commitment.title).label(), detail: app.detail(piece, on: day), hero: hero, figure: workout?.lead(app.store), quiet: quiet, cornered: act.corner != nil,
                   start: starts ? (act.running ? "Back to it" : "Start", { app.start(workout!) }) : nil,
                   touch: Touch(act: act, shape: outline.path, starts: starts, asks: past && sewn == .blank))
             .contentShape(.contextMenuPreview, outline.path)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(piece.commitment.title).accessibilityValue(app.said(piece, on: day))
+            .accessibilityLabel(piece.commitment.title.label()).accessibilityValue(app.said(piece, on: day))
             .accessibilityHint(act.hint).accessibilityAddTraits(.isButton).accessibilityAction { act.tap() }
             .accessibilityActions { LogMenu(commitment: piece.commitment, day: day) }
             .accessibilityIdentifier("piece-\(piece.commitment.id)")
@@ -417,7 +422,7 @@ extension AppModel {
         case .kept(let f):
             if f < 1 { return "Partly" }
             if c.isWorkout, let s = store.sessions.last(where: { $0.day == day && !$0.isActive && $0.doneCount > 0 }) {
-                return "\(max(1, Int((s.endedAt ?? s.startedAt).timeIntervalSince(s.startedAt) / 60))) min, \(s.doneCount) of \(s.totalCount) sets"
+                return "\(max(1, Int((s.stoppedAt ?? s.startedAt).timeIntervalSince(s.startedAt) / 60))) min, \(s.doneCount) of \(s.totalCount) sets"
             }
             let noted = entry?.source == "auto" ? entry?.note.flatMap { Double($0.replacingOccurrences(of: ",", with: "")) } : nil
             // A number only when it really meets the promise; their word for it is enough otherwise.
@@ -426,7 +431,7 @@ extension AppModel {
         case .pending:
             if let s = store.plan?.planned(c.id, on: day), s.workoutID == nil, let o = s.outline { return o }
             if let w = store.workout(for: c, on: day) { return w.shape }
-            guard let check = c.check, let goal = check.min ?? check.max else { return c.detail }
+            guard let check = c.check, let goal = check.min ?? check.max else { return c.detail?.glance(Limit.line) }
             return measured(check, on: day).map { "\(Fmt.number($0.rounded())) of \(amount(goal, check.metric))" } ?? c.detail
         }
     }
