@@ -43,7 +43,10 @@ actor CoachTime {
     func send(_ server: Server) async {
         if let sending { return await sending.value }
         let t = Task {
-            for r in waiting {
+            // Looked up each time, so one written down meanwhile goes too.
+            var tried: Set<String> = []
+            while let r = waiting.first(where: { !tried.contains($0) }) {
+                tried.insert(r)
                 do { try await server.call("POST", "/v1/coach/done", raw: Data(r.utf8)) } catch {
                     // Our side has to be able to read these. One it never will mustn't hold up the rest.
                     guard let e = error as? ServerError, [400, 413].contains(e.status) else { return }
