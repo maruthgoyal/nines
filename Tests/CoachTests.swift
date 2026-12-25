@@ -464,6 +464,21 @@ final class ToolTests: XCTestCase {
         }
     }
 
+    /// The plan has an A and a B, so Plan has to go on from the last one done, on whatever day the demo starts.
+    func testTheDemosWorkoutsTakeTurns() async throws {
+        for ahead in 0..<7 {
+            let demo = Store(records: try RecordStore(name: nil), isDemo: true), day = Day.today.adding(ahead)
+            _ = await Toolbox(store: demo, services: ToolServices()).call("set_plan", DemoData.plan)
+            DemoData.seedHistory(demo, today: day)
+            let train = try XCTUnwrap(demo.commitment("train")), done = demo.sessions.sorted { $0.day < $1.day }.map(\.title)
+            let next = (0..<28).map(day.adding).filter { d in demo.due(on: d, today: day).contains { $0.commitment.id == "train" } }
+            XCTAssertEqual(next.count, 12, day.key); XCTAssertTrue(next.allSatisfy { [1, 3, 5].contains($0.weekday) })
+            let all = done + next.compactMap { demo.workout(for: train, on: $0)?.title }
+            XCTAssertEqual(all.count, done.count + 12)
+            for (x, y) in zip(all, all.dropFirst()) { XCTAssertNotEqual(x, y, day.key) }
+        }
+    }
+
     func testCheckInsAreHonestAboutNotifications() async throws {
         let soon: JSON = ["at": .string(Dates.iso(.now.addingTimeInterval(86400))), "message": "How'd it go?"]
         let off = await box.call("schedule_check_in", soon)

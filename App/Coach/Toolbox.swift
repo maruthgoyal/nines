@@ -146,7 +146,7 @@ struct Toolbox {
     private static let day = S.string("Day as YYYY-MM-DD. Defaults to today.")
 
     private static let schedule = S.object([
-        "type": S.string("planned is due on exactly the days you give it with plan_sessions, for a build where each week differs. The others repeat.", oneOf: ["weekdays", "every_days", "times_per_week", "dates", "planned"]),
+        "type": S.string("planned is due on exactly the days you give it with plan_sessions, for a build where each week differs or workouts that take turns. The others repeat.", oneOf: ["weekdays", "every_days", "times_per_week", "dates", "planned"]),
         "weekdays": S.array(S.integer(min: 1, max: 7), "For weekdays: 1 = Monday to 7 = Sunday."),
         "every_days": S.integer("For every_days: 1 is daily, 2 is every other day.", min: 1, max: 365),
         "from": S.string("For every_days: the day counting starts, YYYY-MM-DD."),
@@ -235,7 +235,7 @@ struct Toolbox {
         "detail": S.string("One short line.", limit: Limit.line),
         "kind": S.string("workout for any kind of training, nutrition, sleep, habit, or your own word. Food promises must be nutrition so the one-tap honest button covers them."),
         "symbol": S.string("SF Symbol name."),
-        "workout_id": S.string("Workout this promise starts. Finishing it keeps the promise."),
+        "workout_id": S.string("The workout this promise starts, the same one every time. Finishing it keeps the promise. Workouts that take turns, like A and B or push, pull and legs, go on their days instead: schedule type planned, then plan_sessions. With times_per_week, change this to the next one after each workout."),
         "schedule": schedule,
         "check": S.object([
             "source": S.string("health reads Apple Health. food reads what they log here.", oneOf: ["health", "food"]),

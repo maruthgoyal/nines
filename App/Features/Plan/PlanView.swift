@@ -81,22 +81,29 @@ struct PlanView: View {
             if ahead.isRest { SleeperCrop(days: quilt) }
             else { SmallDay(pieces: p, day: d, seam: 1.8, ahead: ahead.set).background(p.isEmpty ? Color.restCloth.opacity(0.5) : .clear) }
         }
+        let chevron = Image(systemName: "chevron.right").font(.icon(14, .semibold)).foregroundStyle(.inkFaint)
+        // Large words need the width more than the cloth and the chevron do.
+        let width: CGFloat = big ? 44 : 74
         let row = HStack(alignment: big ? .top : .center, spacing: Space.l) {
             // As tall as the words, which decide the row's height.
-            if big { Color.clear.frame(width: 74, height: 72) } else { cloth.frame(width: 74, height: 72) }
+            if big { Color.clear.frame(width: width, height: 72) } else { cloth.frame(width: width, height: 72) }
             VStack(alignment: .leading, spacing: Space.hair) {
                 if big { Text(d.date.formatted(.dateTime.weekday(.wide))).font(.ui(.subheadline, .semibold)).foregroundStyle(.inkSoft) }
                 Text(name).display(20)
                 Text(detail.tied).font(.ui(.subheadline)).foregroundStyle(.inkSoft)
             }
             .multilineTextAlignment(.leading)
-            Spacer(minLength: 0)
-            HStack(spacing: Space.s) {
-                if !big { Text(d.date.formatted(.dateTime.weekday(.abbreviated))).font(.ui(.subheadline, .semibold)).foregroundStyle(.inkSoft) }
-                Image(systemName: "chevron.right").font(.icon(14, .semibold)).foregroundStyle(.inkFaint)
+            if !big {
+                Spacer(minLength: 0)
+                HStack(spacing: Space.s) {
+                    Text(d.date.formatted(.dateTime.weekday(.abbreviated))).font(.ui(.subheadline, .semibold)).foregroundStyle(.inkSoft)
+                    chevron
+                }
             }
         }
-        .background(alignment: .leading) { if big { cloth.frame(width: 74) } }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(alignment: .leading) { if big { cloth.frame(width: width) } }
+        .overlay(alignment: .topTrailing) { if big { chevron } }
         .padding(.trailing, Space.page).contentShape(.rect).accessibilityElement(children: .combine)
         return NavigationLink(value: PlanPage.day(d)) { row }.buttonStyle(.plain).accessibilityHint("Shows what's due").accessibilityIdentifier("day-\(d.key)")
     }

@@ -80,12 +80,13 @@ enum DebugLaunch {
         if let w = arg("wordy") { LongText.fillAll(app.store, atLimits: w == "limits") }
         // `-weekly 4`: they train so many times a week, on any days.
         let weekly = UserDefaults.standard.integer(forKey: "weekly")
-        if weekly > 0 { app.store.changePlan(reason: "Train on any days", versioned: false) { p in for i in p.commitments.indices where p.commitments[i].isWorkout { p.commitments[i].setSchedule(.timesPerWeek(weekly), from: .today) } } }
+        if weekly > 0 { app.store.changePlan(reason: "Train on any days", versioned: false) { p in for i in p.commitments.indices where p.commitments[i].isWorkout { p.commitments[i].plannedFrom = nil; p.commitments[i].setSchedule(.timesPerWeek(weekly), from: .today) }; p.settleSessions(today: .today) } }
         // `-rest 1`: nothing is due today. `-rest new`: and nothing was ever kept. `-rest text`: and the coach said something. `-rest tomorrow`: nothing is due then.
         if let r = arg("rest") {
             let off = Day.today.adding(r == "tomorrow" ? 1 : 0)
             app.store.changePlan(reason: "Rest today", versioned: false) { p in
-                for i in p.commitments.indices {
+                p.sessions?.removeAll { $0.day >= .today && $0.day.weekday == off.weekday }; p.settleSessions(today: .today)
+                for i in p.commitments.indices where p.commitments[i].plannedFrom == nil {
                     var days = Set(1...7)
                     if case .weekdays(let d)? = p.commitments[i].schedule(on: .today) { days = d }
                     p.commitments[i].setSchedule(.weekdays(days.subtracting([off.weekday])), from: .today)
@@ -106,13 +107,9 @@ enum DebugLaunch {
         if UserDefaults.standard.bool(forKey: "changed") { app.store.changePlan(reason: "Moved your legs to Friday since Thursday's your late one.") { $0.summary += " " } }
         // `-changed day`: the coach gave their next training day another workout.
         if arg("changed") == "day" {
-            app.store.changePlan(reason: "Swapped one day for the hinge workout.") { p in
-                guard let i = p.commitments.firstIndex(where: \.isWorkout) else { return }
-                let c = p.commitments[i], days = (0..<14).map(Day.today.adding).filter { d in if case .weekdays(let w)? = c.schedule(on: d) { w.contains(d.weekday) } else { false } }
-                let next = days.first { $0 > .today }
-                p.commitments[i].plannedFrom = .today; p.commitments[i].setSchedule(.dates([]), from: .today)
-                p.sessions = days.map { PlannedSession(promiseID: c.id, day: $0, title: $0 == next ? "Full body B" : "Full body A", workoutID: $0 == next ? "full-b" : "full-a") }
-                p.settleSessions(today: .today)
+            app.store.changePlan(reason: "Swapped one day for the other workout.") { p in
+                guard let i = p.sessions?.firstIndex(where: { $0.day > .today }), let other = p.workouts.first(where: { $0.id != p.sessions![i].workoutID }) else { return }
+                p.sessions![i].title = other.title; p.sessions![i].workoutID = other.id
             }
         }
         // `-avoid "nuts, dairy"`: an allergy they only mention once there's a plan.
@@ -121,7 +118,10 @@ enum DebugLaunch {
         if let b = arg("began").flatMap(Int.init) {
             let first = Day.today.adding(-b)
             app.store.changePlan(reason: "Began", versioned: false) { p in
-                for i in p.commitments.indices { if let s = p.commitments[i].phases.last { p.commitments[i].phases = [.init(from: first, schedule: s.schedule)] } }
+                for i in p.commitments.indices {
+                    p.commitments[i].phases[0].from = first
+                    if p.commitments[i].phases.count > 1, p.commitments[i].phases[1].from <= first { p.commitments[i].phases.removeFirst() }
+                }
             }
             for c in app.store.commitments { for n in b + 1..<90 { app.store.clearLog(c.id, on: Day.today.adding(-n)) } }
             for s in app.store.sessions where s.day < first { app.store.deleteSession(s.id) }

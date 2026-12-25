@@ -617,8 +617,8 @@ extension MealPlan {
     /// What happens to a portion that's already cooked.
     func leftover(_ m: PlannedMeal) -> String? {
         guard m.isWaiting, m.cookedOn != nil, !isTooOld(m) else { return nil }
-        if m.isFrozen { return "The \(title(m).lowercased()) stays in the freezer." }
-        return lastDay(m).map { "The \(title(m).lowercased()) in the fridge keeps until \($0.date.formatted(.dateTime.weekday(.wide)))." }
+        if m.isFrozen { return "\(title(m)): stays in the freezer." }
+        return lastDay(m).map { "\(title(m)): good in the fridge until \($0.date.formatted(.dateTime.weekday(.wide)))." }
     }
 }
 

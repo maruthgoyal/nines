@@ -644,7 +644,7 @@ final class FlowTests: XCTestCase {
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.32)).tap()
         see(button("tab-plan")).tap(); endIsClear(last, "after typing in chat")
         // A page pushed on top, and back.
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Full body B'")).firstMatch.tap(); see(button("Start workout"))
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Full body B, 40 min'")).firstMatch.tap(); see(button("Start workout"))
         XCTAssertLessThanOrEqual(button("Start workout").frame.maxY, button("tab-plan").frame.minY, "Start workout is behind the bar"); snap("end-pushed")
         button("Start workout").tap(); let less = see(button("Minimise")); less.tap()
         let running = see(button("Back to workout")); snap("end-pushed-running")
