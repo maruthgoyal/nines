@@ -163,7 +163,7 @@ extension Drill.Gear {
     var problem: String? {
         let least = [.band: 2, .rod: 2, .disc: 1, .sphere: 1, .block: 1, .ring: 1][type] ?? 0
         if spots.count != (path ?? []).count { return "A place in the \(type.rawValue)'s path needs on, a part of the body, or at, three numbers." }
-        if spots.count < least || (least > 0 && type != .band && spots.count > least) { return "A \(type.rawValue) needs \(type == .band ? "at least 2" : "\(least)") place\(least == 1 ? "" : "s") in path." }
+        if spots.count < least || (least > 0 && type != .band && spots.count > (type == .sphere ? 2 : least)) { return "A \(type.rawValue) needs \(type == .band ? "at least 2" : "\(least)") place\(least == 1 ? "" : "s") in path." }
         if type == .band, spots.count > 8 { return "A band's path has 8 places at most." }
         return nil
     }
@@ -189,7 +189,7 @@ extension Drill.Gear {
         case .band: spots.count < 2 ? nil : .band(Band(path: spots, loop: loop ?? false))
         case .rod: spots.count != 2 ? nil : .rod(from: spots[0], to: spots[1], radius: thick(0.0135, 0.1))
         case .disc: spots.first.map { .disc(at: $0, axis: vec(axis, V3(1, 0, 0)), radius: thick(0.2, 1)) }
-        case .sphere: spots.first.map { .sphere(at: $0, radius: thick(0.12, 0.5)) }
+        case .sphere: spots.first.map { .sphere(at: $0, radius: thick(0.12, 0.5), to: spots.count > 1 ? spots[1] : nil) }
         case .block: spots.first.map { .block(at: $0, size: simd_clamp(vec(size, V3(0.3, 0.1, 0.3)), V3(repeating: 0.01), V3(repeating: 2.5)), turn: angle) }
         case .ring: spots.first.map { .ring(at: $0, axis: vec(axis, V3(1, 0, 0)), radius: thick(0.3, 1)) }
         case .water: .water(y: simd_clamp(vec(at, V3(0, 1, 0)).y, 0.1, 2))
@@ -230,7 +230,7 @@ extension Drill {
             case .band(let b): Gear(type: .band, path: b.path.map(place), loop: b.loop ? true : nil)
             case .rod(let from, let to, let radius): Gear(type: .rod, path: [place(from), place(to)], radius: r(radius))
             case .disc(let at, let axis, let radius): Gear(type: .disc, axis: a(axis, 1), path: [place(at)], radius: r(radius))
-            case .sphere(let at, let radius): Gear(type: .sphere, path: [place(at)], radius: r(radius))
+            case .sphere(let at, let radius, let to): Gear(type: .sphere, path: [place(at)] + (to.map { [place($0)] } ?? []), radius: r(radius))
             case .block(let at, let size, let turn): Gear(type: .block, size: a(size, 1), path: [place(at)], turn: turn == 0 ? nil : r(turn))
             case .ring(let at, let axis, let radius): Gear(type: .ring, axis: a(axis, 1), path: [place(at)], radius: r(radius))
             case .water(let y): Gear(type: .water, at: [0, r(y), 0])

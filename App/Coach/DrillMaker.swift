@@ -146,6 +146,7 @@ final class DrillMaker {
         var talk = talks[o.key]?.said ?? [["role": "user", "content": .array(opening(o))]]
         var passed = talks[o.key]?.passed, wrote = store.drill(o.name)?.steps.isEmpty == false && (o.again || talk.count > 1)
         var rounds = talk.filter { $0["role"]?.string == "assistant" }.count
+        var isNudged = false
         while rounds < Self.tries + 2 {
             talks[o.key] = (talk, passed)
             let reply = try await client.send(Self.request(talk)) { _ in }
@@ -176,8 +177,9 @@ final class DrillMaker {
                         var d = store.drill(o.name) ?? Drill(name: o.name, steps: [])
                         d.keys = a.keys; d.gear = a.gear; d.view = a.view; d.touching = a.touching; d.clear = a.clear
                         if o.again || d.version > 1 { d.version += 1 }
-                        let found: [String]
+                        var found: [String]
                         do { _ = try Drill.poses(a.keys); found = d.movement.map { DrillCheck.problems(d, $0) } ?? ["There are no keys."] } catch { found = [error.localizedDescription] }
+                        if found.isEmpty, !isNudged, let m = d.movement { found = DrillCheck.looks(m); isNudged = !found.isEmpty }
                         guard found.isEmpty, let m = d.movement else {
                             passed = nil
                             text("It didn't pass. Fix these and send the whole animation again:\n" + found.prefix(8).map { "- " + $0 }.joined(separator: "\n"))
@@ -332,16 +334,19 @@ final class DrillMaker {
     - box and bench: at is the middle on the floor and size is [width, height, depth]. A person lying on a bench along z needs size [0.29, 0.45, 1.1]. The body rests about 0.11 above a surface when lying, and hips are 0.11 above a seat.
     - wall: at [0, 0, z]. Negative z is behind the figure, positive in front, for hands that push on it: palms 0.038 before it, fingers [0, 1, 0.08]. mat: for floor work.
     - chair: at is the floor under the middle of the seat, which is 0.44 wide, 0.42 deep and 0.45 high (the middle number of size changes the height). Its back is 0.21 to 0.245 behind the middle and 0.9 high. Sitting tall: hips at [0, 0.565, -0.02], ankles at [0.12, 0.08, 0.42], palms on the thighs at [0.13, 0.622, 0.26], or holding the seat at [0.29, 0.47, -0.02]. For support while standing: chair at [0, 0, 0.66] with palms on its back at [0.16, 0.935, 0.43].
-    - band: a resistance band, strap or towel, pulled straight along its path. Between the hands: left_hand, right_hand. Under the feet: left_hand, left_foot, right_foot, right_hand. Around the back for a press: left_hand, back, right_hand. Tied to a door or post: a point in the room, then the part that pulls. A loop around both legs: left_knee, right_knee with loop (it sits just above the knees), or the ankles or feet. It has to get longer in the hard part of the exercise, and nothing may be in its way.
+    - band: a resistance band, strap or towel, pulled straight along its path. Between the hands: left_hand, right_hand. Under the feet: left_hand, left_foot, right_foot, right_hand. Around the back for a press: left_hand, back, right_hand. Tied to a door or post: a point in the room, then the part that pulls. A loop around both legs: left_knee, right_knee with loop (it sits just above the knees), or the ankles or feet. A band that pulls on a foot goes around the front of it: tie it to the foot itself, not the ankle, and end the path there. It has to get longer in the hard part of the exercise, and nothing may be in its way.
     - rod: a straight bar between two places, with a radius: a rail at hand height, a post, or a cane from left_hand to a point on the floor. A hand on a rail or cane counts as support. A stick held level in both hands is a short_bar.
-    - sphere, disc and block: a ball between the knees (path left_knee with at [-0.13, 0, 0.03]), a wheel, a cushion under or behind a part. In the room, a block's place is its middle, and it can be leaned on.
+    - sphere, disc and block: a ball squeezed between two parts (sphere with both in its path, such as left_knee and right_knee: it's squashed as they close, so choose a radius just over half the gap at the start, less 0.066 for each knee), a wheel, a cushion under or behind a part. In the room, a block's place is its middle, and it can be leaned on.
     - ring: a thin hoop, such as the rim of a wheel, with a middle in path, an axis through it and a radius. water: the surface of a pool, at [0, y, 0], for swimming: it takes the place of the floor, and holds the body up.
-    Build anything else from these: a counter is a box 0.9 high, a machine is a chair with rods or a cable, a step is a box. If their plan names a weight or a band, show it.
+    Build anything else from these: a counter is a box 0.9 high, a machine is a chair with rods or a cable, a leg extension's roller is a rod of radius 0.045 from left_ankle to right_ankle, both with at [0, 0.06, 0.06], a step is a box. If their plan names a weight or a band, show it.
 
     # On the floor
     touching and clear say what rests and what doesn't. They have to agree with your steps, and the poses with both.
-    - What's clear has to look clear: at least 5 cm. A knee rests when its joint is 0.055 up, a palm at 0.035, a lying body's hips at 0.115.
+    - What's clear has to look clear: at least 5 cm, and 8 for the knees in a bear hold, with their joints 0.135 up. A knee rests when its joint is 0.055 up, a palm at 0.035, a lying body's hips at 0.115.
     - Lower back pressed down, for someone on their back: tip the pelvis with a lean of about -100, then bring the shoulders up with spine 25 or more. A lean of -90 with only the shoulders lifted leaves a gap under the back.
+    - A push-up or plank, on the floor or against anything else, is one straight line from the shoulders through the hips and knees to the ankles, in every key.
+    - The two ends have to look different, even in a small movement such as squeezing a ball: the part that works moves at least 6 cm.
+    - Someone who lies on their side has the lower arm under the head, stretched out along the floor.
     - Someone who holds on to a chair, wall or rail for balance keeps those hands still in every key.
     - Arms that hold the body up are straight unless the exercise bends them: the palm under its shoulder, and the wrist 0.54 to 0.55 from it.
     - Arms that hang from or reach to a weight are straight too, the palm 0.61 to 0.62 from the shoulder: a deadlift, a carry, a shrug, the bottom of a row, the top of a press. An arm that's straight in two keys stays straight between them. If a step says the arms are straight, they have to be.

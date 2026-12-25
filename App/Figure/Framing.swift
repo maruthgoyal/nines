@@ -19,7 +19,8 @@ struct Framing {
             low = simd_min(low, head); high = simd_max(high, head)
             for h in [k.pose.handL.at, k.pose.handR.at] { low = simd_min(low, h - 0.12); high = simd_max(high, h + 0.12) }
         }
-        for c in m.props.flatMap(\.corners) { low = simd_min(low, c - 0.03); high = simd_max(high, c + 0.03) }
+        // The rope in the water runs on, out of the picture.
+        for c in water == nil ? m.props.flatMap(\.corners) : [] { low = simd_min(low, c - 0.03); high = simd_max(high, c + 0.03) }
         if water == nil { low.y = 0 }
         // Plates are bigger than the hands that hold them.
         let all = bulk()
@@ -51,6 +52,7 @@ struct Framing {
 
     /// Steps back far enough for the whole movement to fit a view of this shape.
     func camera(_ size: CGSize) -> Camera {
+        if let water { return swum(size, water) }
         let a = angle * .pi / 180, up: Float = (shot == .stage ? 3 : 12) * .pi / 180
         let back = V3(sin(a) * cos(up), sin(up), cos(a) * cos(up)), right = V3(cos(a), 0, -sin(a))
         let t = tan(Float(14) * .pi / 180), aspect = Float(size.width / size.height)
@@ -75,11 +77,22 @@ struct Framing {
         return Camera(at: target + back * d, target: target, tan: t, distance: d, size: size)
     }
 
+    /// Close enough for a swimmer to fill 84% of the width, with the water a little above the middle.
+    private func swum(_ size: CGSize, _ water: Float) -> Camera {
+        let a = angle * .pi / 180, up: Float = (shot == .stage ? 3 : 12) * .pi / 180
+        let back = V3(sin(a) * cos(up), sin(up), cos(a) * cos(up)), x = V3(cos(a), 0, -sin(a)), y = simd_cross(back, x)
+        let t = tan(Float(14) * .pi / 180), wide = t * Float(size.width / size.height) * 0.84
+        let target = V3(focus.x, water - 0.06, focus.z)
+        var d: Float = 2
+        for (at, r) in round { let v = at - target; d = max(d, (abs(simd_dot(v, x)) + r) / wide + simd_dot(v, back), (abs(simd_dot(v, y)) + r) / t * 1.04 + simd_dot(v, back)) }
+        return Camera(at: target + back * d, target: target, tan: t, distance: d, size: size)
+    }
+
     // MARK: Staying clear of buttons
 
     /// Round things that cover the body and any plates, all through the movement.
     func bulk() -> [(V3, Float)] {
-        var out: [(V3, Float)] = movement.props.flatMap(\.corners).map { ($0, 0.03) }
+        var out: [(V3, Float)] = water == nil ? movement.props.flatMap(\.corners).map { ($0, 0.03) } : []
         for i in 0..<30 {
             let p = movement.pose(at: Double(movement.duration) * Double(i) / 30), s = p.solve()
             func limb(_ a: V3, _ b: V3, _ r: Float) { for f: Float in [0, 0.33, 0.67, 1] { out.append((simd_mix(a, b, V3(repeating: f)), r)) } }
@@ -101,7 +114,7 @@ struct Framing {
                 case .kettlebell, .goblet, .ball: out.append((hands - V3(0, 0.08, 0), 0.17))
                 case .landmine: out.append((hands, 0.12))
                 case .rod(let from, let to, let r): on(from, r); on(to, r)
-                case .disc(let at, _, let r), .ring(let at, _, let r), .sphere(let at, let r): on(at, r)
+                case .disc(let at, _, let r), .ring(let at, _, let r), .sphere(let at, let r, _): on(at, r)
                 case .block(let at, let size, _): on(at, simd_length(size) / 2)
                 default: break
                 }
@@ -120,7 +133,8 @@ struct Framing {
                 let size = CGSize(width: stage.width - sides * 2, height: stage.height - y)
                 guard size.width > 60, size.height > 60 else { continue }
                 let c = framing.camera(size)
-                guard c.point < scale else { continue }
+                // A hair bigger isn't worth moving down for.
+                guard c.point < scale * 0.99 else { continue }
                 let toView = c.node.inverse, h = Float(size.height), w = Float(size.width)
                 let clear = bulk.allSatisfy { at, r in
                     let v = toView * SIMD4(at, 1), k = h / 2 / (c.tan * -v.z), x = CGFloat(w / 2 + v.x * k) + sides, yy = CGFloat(h / 2 - v.y * k) + y, rr = CGFloat(r * k)
@@ -130,5 +144,95 @@ struct Framing {
             }
         }
         return best ?? (lowest, 0)
+    }
+}
+
+/// The line a movement leaves behind: one joint, the one that leads.
+struct Lead {
+    enum Joint: CaseIterable { case ankle, knee, hip, hand, shoulder }
+    let joint: Joint
+    /// One for each side that makes the movement.
+    let paths: [(sign: Float, points: [V3])]
+
+    init?(_ m: Movement) {
+        guard m.keys.count > 1 else { return nil }
+        let stops = (0..<60).map { i -> (Pose, Skeleton) in let p = m.pose(at: Double(m.duration) * Double(i) / 60); return (p, p.solve()) }
+        func far(_ p: [V3]) -> Float { p.map { simd_distance($0, p[0]) }.max() ?? 0 }
+        func path(_ j: Joint, _ sign: Float) -> [V3] {
+            stops.map { p, s in
+                switch j {
+                case .ankle: s[sign > 0 ? .footL : .footR].origin
+                case .knee: s[sign > 0 ? .shinL : .shinR].origin
+                case .hip: s[sign > 0 ? .thighL : .thighR].origin
+                case .hand: FigureScene.lineEnd(s, sign > 0 ? .forearmL : .forearmR, sign > 0 ? .handL : .handR)
+                case .shoulder: s[sign > 0 ? .upperArmL : .upperArmR].origin
+                }
+            }
+        }
+        let holds = m.props.contains(where: \.isHeld)
+        func score(_ j: Joint, _ sign: Float) -> Float {
+            let way = far(path(j, sign))
+            switch j {
+            // Hands that only ride along on the body don't lead. Hands that move a weight do, more than the back that leans with them. Empty ones mostly balance the body.
+            case .hand:
+                let own = far(zip(path(j, sign), stops).map { h, x in x.1[.chest].rotation.inverse.act(h - x.1[.chest].origin) })
+                return min(way, own) * (holds ? 1.2 : 0.6)
+            case .hip: return way * 1.1
+            case .shoulder: return way * 0.8
+            default: return way
+            }
+        }
+        let all = Joint.allCases.map { j in (j, [Float(1), -1].map { score(j, $0) }) }
+        var best = all[0]
+        for x in all where x.1.max()! > best.1.max()! + 0.005 { best = x }
+        let most = best.1.max()!
+        guard most > 0.08 else { return nil }
+        joint = best.0
+        paths = zip([Float(1), -1], best.1).filter { $0.1 > most / 2 }.map { ($0.0, Self.smooth(path(best.0, $0.0))) }
+    }
+
+    /// Out to the far end and no further, as the way back is the same line, with every corner rounded.
+    private static func smooth(_ all: [V3]) -> [V3] {
+        // One that first moves back a little starts from there.
+        let last = all.indices.max { simd_distance(all[$0], all[0]) < simd_distance(all[$1], all[0]) }!
+        let path = Array(all[(0...last).max { simd_distance(all[$0], all[last]) < simd_distance(all[$1], all[last]) }!...])
+        let end = path.indices.max { simd_distance(path[$0], path[0]) < simd_distance(path[$1], path[0]) }!
+        var way = [path[0]]
+        for p in path[...end] where simd_distance(p, way.last!) > 0.004 { way.append(p) }
+        guard way.count > 2 else { return [path[0], path[end]] }
+        // Even steps, so a slow corner is rounded as much as a fast one.
+        var far: [Float] = [0]
+        for (a, b) in zip(way, way.dropFirst()) { far.append(far.last! + simd_distance(a, b)) }
+        var out = (0...40).map { at(far.last! * Float($0) / 40, way, far) }
+        for _ in 0..<12 { out = out.indices.map { $0 == 0 || $0 == out.count - 1 ? out[$0] : out[$0] / 2 + (out[$0 - 1] + out[$0 + 1]) / 4 } }
+        return out
+    }
+    private static func at(_ d: Float, _ way: [V3], _ far: [Float]) -> V3 {
+        guard let i = far.firstIndex(where: { $0 >= d }), i > 0 else { return d <= 0 ? way[0] : way.last! }
+        return simd_mix(way[i - 1], way[i], V3(repeating: (d - far[i - 1]) / max(far[i] - far[i - 1], 1e-6)))
+    }
+
+    /// Dashes of 7 pt with gaps of 6, as they are on the screen from this side. None when the whole path is shorter than 24 pt.
+    static func dashes(_ way: [V3], _ project: (V3) -> SIMD2<Float>) -> [(V3, V3)] {
+        let flat = way.map(project)
+        var far: [Float] = [0]
+        for (a, b) in zip(flat, flat.dropFirst()) { far.append(far.last! + simd_distance(a, b)) }
+        guard far.last! >= 24 else { return [] }
+        // A last dash that would come out short is left off.
+        return stride(from: Float(0), through: far.last! - 7, by: 13).flatMap { s in (0..<3).map { k in (at(s + 7 * Float(k) / 3, way, far), at(s + 7 * Float(k + 1) / 3, way, far)) } }
+    }
+}
+
+private extension Prop {
+    /// Something the hands move.
+    var isHeld: Bool {
+        func hand(_ s: Spot) -> Bool { s.part == .leftHand || s.part == .rightHand }
+        return switch self {
+        case .barbell, .dumbbells, .dumbbell, .kettlebell, .ball, .landmine, .cable: true
+        case .band(let b): b.path.contains(where: hand)
+        case .rod(let a, let b, _): hand(a) || hand(b)
+        case .disc(let at, _, _), .ring(let at, _, _), .sphere(let at, _, _), .block(let at, _, _): hand(at)
+        default: false
+        }
     }
 }

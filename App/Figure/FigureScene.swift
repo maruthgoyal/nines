@@ -20,6 +20,7 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
     /// What it looks at and turns around.
     var target: V3 { framing.camera(CGSize(width: 1, height: 1)).target }
     private var radius: Float { framing.radius }
+    var isInWater: Bool { framing.water != nil }
     private let framing: Framing
     var playing = true
     var speed = 1.0
@@ -45,18 +46,18 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
         return Skin(data: d)
     }()
 
-    init(movement: Movement, look: FigureLook, skin: Skin, shot: Shot = .orbit, detail: Detail = .full) {
+    init(movement: Movement, look style: FigureLook, skin: Skin, shot: Shot = .orbit, detail: Detail = .full) {
         self.movement = movement
         self.shot = shot
         framing = Framing(movement, shot)
         super.init()
         scene.background.contents = SceneColor.clear
-        addBody(skin, look)
+        addBody(skin, style)
         // A mat would only be a line under a silhouette.
-        for p in movement.props where detail == .full || p != .mat { add(p, look) }
-        addLights(look)
+        for p in movement.props where detail == .full || p != .mat { add(p, style) }
+        addLights(style)
         if detail == .full {
-            if let y = framing.water { addWater(y, look) } else if shot == .orbit { addFloor(look) }
+            if let y = framing.water { addWater(y, style) } else if shot == .orbit { addFloor(style) }
             joints = Joints(movement: movement, scale: radius, stage: shot == .stage, in: scene.rootNode)
         } else {
             scene.rootNode.enumerateHierarchy { n, _ in n.geometry?.materials = [Self.flat(.white)] }
@@ -69,7 +70,9 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
 
     func renderer(_ renderer: SCNSceneRenderer, updateAtTime time: TimeInterval) {
         defer { last = time }
-        guard let last, playing else { return }
+        guard let last else { return }
+        if let eye = renderer.pointOfView { look(from: eye.presentation, over: time - last) }
+        guard playing else { return }
         clock += min(time - last, 0.1) * speed
         apply(movement.pose(at: clock))
         if let onPosition, time - told > 0.1 {
@@ -86,11 +89,22 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
         seek(0)
     }
 
-    func seek(_ t: Double) { clock = t; apply(movement.pose(at: t)) }
+    func seek(_ t: Double) { clock = t; apply(movement.pose(at: t)); look(from: camera) }
+
+    /// Where it's seen from decides which side is near, how long the dashes are, and what's in the way of the body.
+    private func look(from eye: SCNNode, over seconds: Double = 1) {
+        let node = eye.simdWorldTransform, at = V3(node.columns.3.x, node.columns.3.y, node.columns.3.z)
+        let t = tan(Float(eye.camera?.fieldOfView ?? Self.angle) * .pi / 360)
+        joints?.look(body, node, tan: t, height: height)
+        if let water { let d = at - water.simdPosition; if hypot(d.x, d.z) > 0.01 { water.simdOrientation = simd_quatf(angle: atan2(d.x, d.z), axis: V3(0, 1, 0)) } }
+        for s in screens { s.look(from: at, body, seconds) }
+    }
+    private var body = Pose.bind.solve(), height: Float = 1, water: SCNNode?, screens: [Backdrop] = []
 
     private func apply(_ pose: Pose) {
         let s = pose.solve()
-        joints?.follow(s, camera: camera.presentation.simdWorldPosition - focus)
+        body = s
+        joints?.follow(s)
         for (n, f) in zip(boneNodes, s.bones) { n.simdTransform = f.matrix }
         for (n, f) in moving { n.simdTransform = f(pose).matrix }
         pulled.forEach { $0(pose, s) }
@@ -246,6 +260,9 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
         for at in b.path where at.part == nil { scene.rootNode.addChildNode(node(rod(0.03, 0.03), material(look.metal, rough: 0.3, metal: 0.75), at: at.at, along: V3(1, 0, 0))) }
     }
 
+    /// A block this high is a counter or a wall.
+    private static let counter: Float = 0.6
+
     private func add(_ p: Prop, _ look: FigureLook) {
         func follow(_ n: SCNNode, _ at: Spot, _ turn: simd_quatf = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)) {
             scene.rootNode.addChildNode(n)
@@ -278,7 +295,9 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
                 scene.rootNode.addChildNode(n)
                 for x: Float in [-1, 1] { for z: Float in [-1, 1] { scene.rootNode.addChildNode(leg(look, V3(at.x + x * max(0.03, size.x / 2 - 0.06), 0, at.z + z * max(0.03, size.z / 2 - 0.1)), max(0.02, size.y - 0.075))) } }
             } else {
-                scene.rootNode.addChildNode(node(SCNBox(width: CGFloat(size.x), height: CGFloat(size.y), length: CGFloat(size.z), chamferRadius: 0.012), material(look.pad, rough: 0.8), at: V3(at.x, size.y / 2, at.z)))
+                let n = node(SCNBox(width: CGFloat(size.x), height: CGFloat(size.y), length: CGFloat(size.z), chamferRadius: 0.012), material(size.y >= Self.counter ? look.wall : look.pad, rough: 0.8), at: V3(at.x, size.y / 2, at.z))
+                scene.rootNode.addChildNode(n)
+                if size.y >= Self.counter { screens.append(Backdrop(n, size, look)) }
             }
         case .kettlebell:
             track(kettlebell(look)) { pose in
@@ -343,10 +362,11 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
             for x: Float in [-0.15, 0.15] { let p = at + turn.act(V3(0, -0.02, 0)); scene.rootNode.addChildNode(leg(look, V3(x, 0, p.z + 0.02), p.y)) }
             scene.rootNode.addChildNode(node(SCNBox(width: 0.06, height: 0.04, length: CGFloat(at.z + 0.6), chamferRadius: 0.01), material(look.metal, rough: 0.35, metal: 0.6), at: V3(0, 0.02, (at.z + 0.6) / 2 - 0.13)))
         case .wall(let z):
-            // One in front of the body lets it show through.
-            let n = node(SCNBox(width: 1.7, height: 1.75, length: 0.05, chamferRadius: 0.02), material(look.pad, rough: 0.9), at: V3(0, 0.875, z + (z > 0 ? 0.025 : -0.025)))
-            if z > 0 { n.opacity = 0.7; n.castsShadow = false }
+            // The hands on one in front of the body show through.
+            let size = V3(1.7, 1.75, 0.05), n = node(SCNBox(width: 1.7, height: 1.75, length: 0.05, chamferRadius: 0.02), material(look.wall, rough: 0.9), at: V3(0, 0.875, z + (z > 0 ? 0.025 : -0.025)))
+            if z > 0 { n.castsShadow = false }
             scene.rootNode.addChildNode(n)
+            screens.append(Backdrop(n, size, look, full: z > 0 ? 0.7 : 1))
         case .step(let z, let h):
             let n = pad(V3(0.6, h, 0.24), look)
             n.simdPosition = V3(0, h / 2, z + 0.1)
@@ -358,7 +378,9 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
         case .chair(let at, let turn, let seat, let arms):
             let n = SCNNode()
             for x in Prop.Chair.parts(seat: seat, arms: arms) {
-                n.addChildNode(node(SCNBox(width: CGFloat(x.size.x), height: CGFloat(x.size.y), length: CGFloat(x.size.z), chamferRadius: CGFloat(x.size.min()) * 0.35), x.soft ? material(look.pad, rough: 0.75) : material(look.metal, rough: 0.35, metal: 0.6), at: x.at))
+                let part = node(SCNBox(width: CGFloat(x.size.x), height: CGFloat(x.size.y), length: CGFloat(x.size.z), chamferRadius: CGFloat(x.size.min()) * 0.35), x.soft ? material(look.pad, rough: 0.75) : material(look.metal, rough: 0.35, metal: 0.6), at: x.at)
+                n.addChildNode(part)
+                if x.name == "back of the chair" { screens.append(Backdrop(part, x.size, look, legsOnly: true)) }
             }
             n.simdPosition = at
             n.simdOrientation = simd_quatf(angle: turn * .pi / 180, axis: V3(0, 1, 0))
@@ -371,17 +393,30 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
             // One that stands in the room only has to be put there once.
             if from.part == nil, to.part == nil { lay(from.at, to.at) } else { pulled.append { p, s in lay(from.point(p, s), to.point(p, s)) } }
         case .disc(let at, let axis, let r): follow(node(rod(CGFloat(r), 0.03), material(look.rubber, rough: 0.7)), at, simd_quatf(from: V3(0, 1, 0), to: simd_normalize(axis)))
-        case .sphere(let at, let r):
+        case .sphere(let at, let r, let to):
             let b = SCNSphere(radius: CGFloat(r))
-            b.segmentCount = 48
-            follow(node(b, material(look.metal, rough: 0.8)), at)
+            // The floats on a lane rope are tiny and there are dozens.
+            b.segmentCount = r < 0.05 ? 12 : 48
+            let n = node(b, material(look.metal, rough: 0.8))
+            guard let to else { return follow(n, at) }
+            scene.rootNode.addChildNode(n)
+            pulled.append { p, s in
+                // Between the skin on either side. What it loses in width it gains all round.
+                let a = at.point(p, s), b = to.point(p, s), d = b - a, long = max(simd_length(d), 1e-4)
+                let half = max(0.3 * r, (long - (at.round(p, s)?.thick ?? 0) - (to.round(p, s)?.thick ?? 0)) / 2), thin = min(1, half / r)
+                n.simdPosition = (a + b) / 2
+                n.simdOrientation = simd_quatf(from: V3(0, 1, 0), to: d / long)
+                n.simdScale = V3(1 / thin.squareRoot(), thin, 1 / thin.squareRoot())
+            }
         case .ring(let at, let axis, let r):
             let t = SCNTorus(ringRadius: CGFloat(r), pipeRadius: 0.013)
             t.ringSegmentCount = 96
             follow(node(t, material(look.metal, rough: 0.3, metal: 0.75)), at, simd_quatf(from: V3(0, 1, 0), to: simd_normalize(axis)))
         case .water: break
         case .block(let at, let size, let turn):
-            follow(node(SCNBox(width: CGFloat(size.x), height: CGFloat(size.y), length: CGFloat(size.z), chamferRadius: CGFloat(size.min()) * 0.25), material(look.pad, rough: 0.8)), at, simd_quatf(angle: turn * .pi / 180, axis: V3(0, 1, 0)))
+            let tall = at.part == nil && at.at.y + size.y / 2 >= Self.counter, n = node(SCNBox(width: CGFloat(size.x), height: CGFloat(size.y), length: CGFloat(size.z), chamferRadius: CGFloat(size.min()) * 0.25), material(tall ? look.wall : look.pad, rough: 0.8))
+            if tall { screens.append(Backdrop(n, size, look)) }
+            follow(n, at, simd_quatf(angle: turn * .pi / 180, axis: V3(0, 1, 0)))
         }
     }
 
@@ -435,19 +470,20 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
         scene.rootNode.addChildNode(shade)
     }
 
-    /// A see-through sheet at the height of the body, which is drawn first and shows under it.
+    /// A see-through sheet that starts a little behind the swimmer and comes all the way to the camera, so from any side it fills
+    /// the picture from the surface down. Its far edge is the waterline.
     private func addWater(_ y: Float, _ look: FigureLook) {
         let c = SceneColor(red: CGFloat(look.band.x), green: CGFloat(look.band.y), blue: CGFloat(look.band.z), alpha: 1), m = Self.flat(c)
-        m.transparency = 0.2
+        m.transparency = 0.14
         m.isDoubleSided = true
         m.writesToDepthBuffer = false
-        // Wide enough that the hand pulling deep below is still seen through it.
-        let sheet = rod(CGFloat(radius * 1.6), 0.002)
-        sheet.radialSegmentCount = 120
-        let n = node(sheet, m, at: V3(focus.x, y, focus.z))
-        n.castsShadow = false
-        n.renderingOrder = 10
+        let n = SCNNode(), sheet = node(SCNBox(width: 60, height: 0.002, length: 30, chamferRadius: 0), m, at: V3(0, 0, 15 - 1.6))
+        n.simdPosition = V3(focus.x, y, focus.z)
+        sheet.castsShadow = false
+        sheet.renderingOrder = 10
+        n.addChildNode(sheet)
         scene.rootNode.addChildNode(n)
+        water = n
     }
 
     private static let angle: CGFloat = 28
@@ -467,8 +503,10 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
     func aim(_ size: CGSize) {
         guard size.width > 0, size.height > 0 else { return }
         let c = framing.camera(size), t = c.tan
-        joints?.dash(point: c.point)
+        height = Float(size.height)
+        screens.forEach { $0.line(c.point) }
         camera.simdTransform = c.node
+        look(from: camera)
         let v = camera.simdTransform.inverse * SIMD4(focus.x, framing.water ?? 0, focus.z, 1)
         floorLine = CGFloat(0.5 - v.y / -v.z / t / 2)
     }
@@ -486,34 +524,102 @@ extension FigureScene {
     }
 }
 
-/// White lines from joint to joint, drawn over the body, with the path the big joints take.
+/// A wall, a counter or the back of a chair. When it comes between the camera and the body, only its outline stays.
+private final class Backdrop {
+    private let node: SCNNode, fill = SCNNode(), size: V3, full: CGFloat, legsOnly: Bool, edges: SCNNode, bars: [(SCNNode, Float)]
+    private var shown: Double = 1
+
+    init(_ node: SCNNode, _ size: V3, _ look: FigureLook, full: CGFloat = 1, legsOnly: Bool = false) {
+        self.node = node; self.size = size; self.full = full; self.legsOnly = legsOnly
+        // The fill fades, and the outline beside it doesn't.
+        edges = SCNNode()
+        let m = FigureScene.flat(SceneColor(red: CGFloat(look.band.x), green: CGFloat(look.band.y), blue: CGFloat(look.band.z), alpha: 1)), h = size / 2
+        // All round a block, or once around something thin.
+        let thin = (0..<3).first { size[$0] < 0.1 }
+        var made: [(SCNNode, Float)] = []
+        for way in 0..<3 where way != thin {
+            let others = (0..<3).filter { $0 != way }
+            for a: Float in [-1, 1] { for b: Float in [-1, 1] {
+                if thin == others[0], a > 0 { continue }
+                if thin == others[1], b > 0 { continue }
+                var at = V3.zero, axis = V3.zero
+                at[others[0]] = thin == others[0] ? 0 : a * h[others[0]]; at[others[1]] = thin == others[1] ? 0 : b * h[others[1]]; axis[way] = 1
+                let c = SCNCylinder(radius: 1, height: 1)
+                c.radialSegmentCount = 8
+                c.materials = [m]
+                let n = SCNNode(geometry: c)
+                n.simdPosition = at; n.simdOrientation = simd_quatf(from: V3(0, 1, 0), to: axis); n.castsShadow = false
+                edges.addChildNode(n)
+                made.append((n, size[way]))
+            } }
+        }
+        bars = made
+        edges.opacity = 0
+        node.addChildNode(edges)
+        // After the body, which has to be there to show through.
+        fill.renderingOrder = 5
+        fill.geometry = node.geometry
+        node.geometry = nil
+        fill.castsShadow = node.castsShadow
+        fill.opacity = full
+        node.addChildNode(fill)
+        line(0.004)
+    }
+
+    /// Two points wide, where one point is this many metres.
+    func line(_ point: Float) { for (n, long) in bars { n.simdScale = V3(point, long, point) } }
+
+    /// Fades in 0.2 seconds.
+    func look(from eye: V3, _ s: Skeleton, _ seconds: Double) {
+        let legs: [Bone] = [.shinL, .shinR, .footL, .footR], all = legsOnly ? legs : legs + [.pelvis, .chest, .head]
+        let turned = node.simdWorldTransform.inverse, from = turned * SIMD4(eye, 1), a = V3(from.x, from.y, from.z)
+        let hidden = all.contains { bone in let q = turned * SIMD4(s[bone].origin, 1); return crosses(a, V3(q.x, q.y, q.z)) }
+        let step = seconds / 0.2, want: Double = hidden ? 0 : 1
+        shown = want > shown ? min(want, shown + step) : max(want, shown - step)
+        fill.opacity = 0.08 + (full - 0.08) * CGFloat(shown)
+        edges.opacity = CGFloat(1 - shown)
+    }
+
+    /// Whether the line from one to the other goes through the block.
+    private func crosses(_ a: V3, _ b: V3) -> Bool {
+        let d = b - a, h = size / 2
+        var low: Float = 0, high: Float = 1
+        for i in 0..<3 {
+            if abs(d[i]) < 1e-6 { if abs(a[i]) > h[i] { return false }; continue }
+            let x = (-h[i] - a[i]) / d[i], y = (h[i] - a[i]) / d[i]
+            low = max(low, min(x, y)); high = min(high, max(x, y))
+        }
+        return low < high
+    }
+}
+
+/// White lines from joint to joint, drawn over the body, with the path of the joint that leads.
 private final class Joints {
-    private struct Side { var parts: [SCNNode], trail: SCNNode, paths: [[V3]], sign: Float }
-    private var sides: [Side] = []
+    private struct Side { var parts: [SCNNode], sign: Float }
+    private struct Trail { var node: SCNNode, points: [V3], sign: Float }
+    private var sides: [Side] = [], trails: [Trail] = []
     private let root = SCNNode()
-    private let line: CGFloat, dot: CGFloat, faint: Bool
+    /// Every bone's line is the same shape, and so is every dot and every dash.
+    private let line: SCNGeometry, dot: SCNGeometry, dash: SCNGeometry, order: Int
+    private var seen: simd_float4x4?, wide: Float = 0, tall: Float = 0
 
     init(movement: Movement, scale: Float, stage: Bool, in parent: SCNNode) {
-        faint = stage
-        line = CGFloat(max(scale, 0.7)) * 0.0062
-        dot = CGFloat(max(scale, 0.7)) * 0.021
+        let size = CGFloat(max(scale, 0.7))
+        func bar(_ r: CGFloat, _ alpha: CGFloat) -> SCNGeometry { let c = SCNCylinder(radius: r, height: 1); c.radialSegmentCount = 12; return Self.painted(c, alpha) }
+        line = bar(size * 0.0062, 1)
+        dash = bar(size * 0.0062 * 0.9, stage ? 0.55 : 1)
+        order = stage ? 10 : 20
+        dot = Self.painted(SCNSphere(radius: size * 0.021), 1)
         parent.addChildNode(root)
-        // Quarter of the way through each stage of the movement, faintly.
-        let stops = movement.keys.count > 1 ? stride(from: 0.0, to: Double(movement.duration), by: Double(movement.duration) / 60).map { movement.pose(at: $0).solve() } : []
+        for (sign, points) in Lead(movement)?.paths ?? [] {
+            let n = SCNNode()
+            root.addChildNode(n)
+            trails.append(Trail(node: n, points: points, sign: sign))
+        }
         for sign: Float in [1, -1] {
-            let trail = SCNNode()
-            var paths = (sign > 0 ? [Bone.upperArmL, .thighL, .shinL] : [.upperArmR, .thighR, .shinR]).map { bone in stops.map { $0[bone].origin } }.filter { Self.reach($0) > 0.1 }
-            // A leg that swings from a still knee is all in the ankle.
-            let ankle = stops.map { $0[sign > 0 ? .footL : .footR].origin }, knee = stops.map { $0[sign > 0 ? .shinL : .shinR].origin }
-            if Self.reach(ankle) > 0.1, Self.reach(ankle) > 2.5 * Self.reach(knee) { paths.append(ankle) }
-            // Beside the set there's room for one: the joint that goes farthest.
-            if stage, let far = paths.max(by: { Self.reach($0) < Self.reach($1) }) { paths = [far] }
-            let parts = Self.links.map { _ in bar(.zero, V3(0, 1, 0), line, 1) } + Self.dots.map { _ in
-                let n = SCNNode(geometry: SCNSphere(radius: dot)); paint(n, 1); return n
-            }
+            let parts = Self.links.map { _ in node(line, 20) } + Self.dots.map { _ in node(dot, 20) }
             parts.forEach(root.addChildNode)
-            root.addChildNode(trail)
-            sides.append(Side(parts: parts, trail: trail, paths: paths, sign: sign))
+            sides.append(Side(parts: parts, sign: sign))
         }
     }
 
@@ -525,22 +631,18 @@ private final class Joints {
         return [s[.head].point(V3(0, 0.09, 0)), s[.neck].origin, s[b[0]].origin, s[b[1]].origin, FigureScene.lineEnd(s, b[1], b[2]),
                 s[b[3]].origin, s[b[4]].origin, s[b[5]].origin, s[b[5]].point(V3(0, -Body.ankle * 0.55, 0.15))]
     }
-    private func spread(_ a: Skeleton, _ b: Skeleton) -> Float { [Bone.upperArmL, .upperArmR, .thighL, .shinL, .shinR].reduce(0) { $0 + simd_distance(a[$1].origin, b[$1].origin) } }
 
-    private func paint(_ n: SCNNode, _ alpha: CGFloat) {
+    private static func painted(_ g: SCNGeometry, _ alpha: CGFloat) -> SCNGeometry {
         let m = FigureScene.flat(SceneColor(white: 1, alpha: alpha))
         m.readsFromDepthBuffer = false
         m.writesToDepthBuffer = false
-        n.geometry!.materials = [m]
-        n.renderingOrder = alpha == 1 ? 20 : 10
-        n.castsShadow = false
+        g.materials = [m]
+        return g
     }
-    private func bar(_ a: V3, _ b: V3, _ r: CGFloat, _ alpha: CGFloat) -> SCNNode {
-        let c = SCNCylinder(radius: r, height: 1)
-        c.radialSegmentCount = 12
-        let n = SCNNode(geometry: c)
-        paint(n, alpha)
-        place(n, a, b)
+    private func node(_ g: SCNGeometry, _ order: Int) -> SCNNode {
+        let n = SCNNode(geometry: g)
+        n.renderingOrder = order
+        n.castsShadow = false
         return n
     }
     private func place(_ n: SCNNode, _ a: V3, _ b: V3) {
@@ -549,46 +651,36 @@ private final class Joints {
         n.simdOrientation = simd_quatf(from: V3(0, 1, 0), to: d / l)
         n.simdScale = V3(1, l, 1)
     }
-    private static func reach(_ path: [V3]) -> Float { path.map { simd_distance($0, path[0]) }.max() ?? 0 }
 
-    /// Draws the trails again for a view where one point is this many metres: dashes of 7 pt, gaps of 6.
-    func dash(point: Float) {
+    func follow(_ s: Skeleton) {
         for side in sides {
-            // The bars that are there are moved, not replaced: see Figures.
-            let bars = side.paths.flatMap { dashes($0, on: 7 * point, off: 6 * point) }, had = side.trail.childNodes
-            for (i, b) in bars.enumerated() {
-                if i < had.count { place(had[i], b.0, b.1) } else { side.trail.addChildNode(bar(b.0, b.1, line * 0.9, faint ? 0.55 : 1)) }
-            }
-            for (i, n) in had.enumerated() { n.isHidden = i >= bars.count }
-        }
-    }
-
-    private func dashes(_ path: [V3], on: Float, off: Float) -> [(V3, V3)] {
-        // Out to the far end and no further: the way back is the same line.
-        let end = path.indices.max { simd_distance(path[$0], path[0]) < simd_distance(path[$1], path[0]) }!, way = Array(path[...end])
-        var far: [Float] = [0]
-        for (a, b) in zip(way, way.dropFirst()) { far.append(far.last! + simd_distance(a, b)) }
-        func at(_ d: Float) -> V3 {
-            guard let i = far.firstIndex(where: { $0 >= d }), i > 0 else { return d <= 0 ? way[0] : way.last! }
-            return mix(way[i - 1], way[i], t: (d - far[i - 1]) / max(far[i] - far[i - 1], 1e-6))
-        }
-        // A last dash that would come out short is left off.
-        return stride(from: Float(0), through: max(0, far.last! - on), by: on + off).flatMap { start in
-            (0..<3).map { k in (at(start + on * Float(k) / 3), at(start + on * Float(k + 1) / 3)) }
-        }
-    }
-
-    /// The side facing the camera is drawn in full, the far one faintly.
-    func follow(_ s: Skeleton, camera: V3) {
-        let across = simd_dot(simd_normalize(camera), s[.chest].rotation.act(V3(1, 0, 0)))
-        for side in sides {
-            let p = Self.points(s, side.sign), near = across * side.sign
+            let p = Self.points(s, side.sign)
             for (n, l) in zip(side.parts, Self.links) { place(n, p[l.0], p[l.1]) }
             for (n, d) in zip(side.parts.dropFirst(Self.links.count), Self.dots) { n.simdPosition = p[d] }
-            // Seen from in front, both sides count.
-            let show = CGFloat(simd_smoothstep(-0.75, -0.5, near))
-            for n in side.parts { n.opacity = show }
-            side.trail.opacity = near > 0 ? 1 : 0
+        }
+    }
+
+    /// The side facing the camera is drawn in full and the far one faintly. Seen from in front, both count.
+    func look(_ s: Skeleton, _ eye: simd_float4x4, tan: Float, height: Float) {
+        let back = V3(eye.columns.2.x, eye.columns.2.y, eye.columns.2.z), across = simd_dot(back, s[.pelvis].rotation.act(V3(1, 0, 0)))
+        for side in sides {
+            let show = CGFloat(0.4 + 0.6 * simd_smoothstep(-0.35, -0.15, across * side.sign))
+            for n in side.parts { n.opacity = show; n.renderingOrder = show < 1 ? 19 : 20 }
+        }
+        let side: Float = trails.count == 1 ? trails[0].sign : across > 0 ? 1 : -1
+        for t in trails { t.node.isHidden = t.sign != side }
+        guard seen != eye || wide != tan || tall != height else { return }
+        seen = eye; wide = tan; tall = height
+        let into = eye.inverse, k = height / 2 / tan
+        for t in trails {
+            // The bars that are there are moved, not replaced: see Figures.
+            let bars = Lead.dashes(t.points) { let v = into * SIMD4($0, 1); return SIMD2(v.x, v.y) * k / max(-v.z, 0.05) }, had = t.node.childNodes
+            for (i, b) in bars.enumerated() {
+                let n = i < had.count ? had[i] : node(dash, order)
+                place(n, b.0, b.1)
+                if i >= had.count { t.node.addChildNode(n) }
+            }
+            for (i, n) in had.enumerated() { n.isHidden = i >= bars.count }
         }
     }
 }

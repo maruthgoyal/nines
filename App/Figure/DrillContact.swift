@@ -62,6 +62,49 @@ extension DrillCheck {
         (d.gear ?? []).compactMap(\.problem) + DrillCheck(m).problems + contact(m, DrillContact.claims(touching: d.touching ?? [], clear: d.clear ?? [], steps: m.steps)) + arms(m)
     }
 
+    /// What a good one also has. The name can't always tell what's meant, so the coach is sent back for these only once.
+    static func looks(_ m: Movement) -> [String] { line(m) + ends(m) }
+
+    /// How far each side is from one straight line between the shoulders and the ankle: the leg from the trunk's line at the hip,
+    /// and the thigh from the leg's own line at the knee. (The figure's straightest knee is 2.8° off, which looks straight.)
+    static func bends(_ s: Skeleton) -> [(hip: Float, knee: Float)] {
+        func off(_ a: V3, _ b: V3, _ c: V3) -> Float { acos(simd_clamp(simd_dot(simd_normalize(b - a), simd_normalize(c - b)), -1, 1)) * 180 / .pi }
+        let top = (s[.upperArmL].origin + s[.upperArmR].origin) / 2, middle = (s[.thighL].origin + s[.thighR].origin) / 2
+        return [(Bone.thighL, Bone.shinL, Bone.footL), (.thighR, .shinR, .footR)].map { hip, knee, foot in
+            // The hips are wider than the feet, so the bend is measured down the middle of the body.
+            func mid(_ b: Bone) -> V3 { var v = s[b].origin; v.x += middle.x - s[hip].origin.x; return v }
+            return (off(top, middle, mid(foot)), off(mid(hip), mid(knee), mid(foot)) / 2)
+        }
+    }
+
+    /// Push-ups and planks are one line from the shoulders to the heels.
+    static func line(_ m: Movement) -> [String] {
+        let name = m.name.lowercased()
+        func has(_ p: String) -> Bool { name.range(of: p, options: .regularExpression) != nil }
+        guard has(#"\b(push|press)[ -]?ups?\b|\bplanks?\b"#), !has(#"\b(knees?|kneeling|pike|side|jacks?|to|tucks?|reverse|up-down|row|rows|climbers?|dips?|walk ?outs?|leg|kick|t|rotations?|spider|spiderman|dive|hindu)\b"#) else { return [] }
+        let all = m.keys.enumerated().map { i, k in (key: i + 1, bends: bends(k.pose.solve())) }
+        guard let worst = all.max(by: { most($0.bends) < most($1.bends) }), most(worst.bends) > 5 else { return [] }
+        let hip = worst.bends.map(\.hip).max()!, knee = worst.bends.map(\.knee).max()!
+        return ["The body isn't one straight line in key \(worst.key): \(hip >= knee ? "the hips are" : "the knees are") \(Int(max(hip, knee).rounded()))° off, and 5° is the most. Put the hips on the line from the shoulders to the ankles, and make the leg 0.847 to 0.85 long from the hip joint to the ankle."]
+    }
+    private static func most(_ b: [(hip: Float, knee: Float)]) -> Float { b.map { max($0.hip, $0.knee) }.max() ?? 0 }
+
+    /// A movement whose two ends look the same shows nothing. A position to hold is another matter.
+    static func ends(_ m: Movement) -> [String] {
+        // Someone who holds still only breathes: the back rounds a little, and the hands may go along.
+        func still(_ p: Pose, _ one: Pose) -> Bool {
+            guard abs(p.spine - one.spine) <= 3, simd_distance(p.handL.at, one.handL.at) < 0.03, simd_distance(p.handR.at, one.handR.at) < 0.03 else { return false }
+            var p = p; p.spine = one.spine; p.handL = one.handL; p.handR = one.handR
+            return p == one
+        }
+        guard let one = m.keys.first?.pose, !m.keys.allSatisfy({ still($0.pose, one) }) else { return [] }
+        let all = m.keys.map { $0.pose.solve() }, bones: [Bone] = [.head, .handL, .handR, .forearmL, .forearmR, .shinL, .shinR, .footL, .footR, .pelvis]
+        func points(_ s: Skeleton) -> [V3] { bones.map { s[$0].origin } + [s[.footL].point(V3(0, -0.05, 0.16)), s[.footR].point(V3(0, -0.05, 0.16))] }
+        let first = points(all[0]), most = all.dropFirst().map { zip(first, points($0)).map { simd_distance($0, $1) }.max()! }.max()!
+        guard most < 0.05 else { return [] }
+        return ["The two ends look the same: nothing moves more than \(max(1, Int((most * 100).rounded()))) cm. Make the part that works move at least 6 cm, so the difference can be seen."]
+    }
+
     /// How straight each elbow is, 180 being a straight line.
     static func elbows(_ s: Skeleton) -> [Float] {
         [(Bone.upperArmL, Bone.forearmL, Bone.handL), (.upperArmR, .forearmR, .handR)].map { a, b, c in
