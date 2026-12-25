@@ -41,7 +41,9 @@ invited until Maruth says so.
 
 ## On the day
 
-1. Set `FRIENDS_UNTIL` in the mini's `Backend/cloudrun/env.yaml` and deploy, so a plan picked in TestFlight is a full one.
-2. The Claude Console has a spend limit of $50 a month for everyone together. Each friend can cost up to `MONTHLY_BUDGET_USD`.
-3. TestFlight > new external group "Friends" > add the build > submit it for beta review.
-4. Once approved, invite by email. Make no public link: anyone could join and get a full plan.
+1. Take `TRYOUT` out of `Config/App.xcconfig` with the code behind it, so no chat can go through the server. The privacy page
+   and the notes above are only true without it. `Tools/direct.sh` has to pass on the mini first.
+2. Set `FRIENDS_UNTIL` in the mini's `Backend/cloudrun/env.yaml` and deploy, so a plan picked in TestFlight is a full one.
+3. The Claude Console has a spend limit of $50 a month for everyone together. Each friend can cost up to `MONTHLY_BUDGET_USD`.
+4. TestFlight > external group "Friends" > add the build > submit it for beta review.
+5. Once approved, invite by email. Make no public link: anyone could join and get a full plan.
