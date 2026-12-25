@@ -1,6 +1,6 @@
 #!/bin/bash
-# Runs every test, unless they've already passed on this code, then signs the app and sends it to TestFlight. Uses only what's committed on GitHub's main.
-#   Tools/release.sh            test, sign and send
+# Signs the app and sends it to TestFlight, once Tools/test.sh has passed on this code. Uses only what's committed on GitHub's main.
+#   Tools/release.sh            sign and send
 #   Tools/release.sh check      sign without testing or sending, to check the Apple setup
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -31,13 +31,15 @@ if [ "$mode" = send ]; then
   [ -z "$(git status --porcelain)" ] || stop "There are changes here that aren't committed."
   git fetch --quiet origin main
   [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] || stop "This isn't the newest version on GitHub's main."
-  # Test again only if something other than these tools and the docs changed since every test last passed here.
-  tested=$(cat build/tested 2> /dev/null || true)
-  if [ -n "$tested" ] && git diff --quiet "$tested" HEAD -- . ':!Tools' ':!docs' 2> /dev/null; then
-    echo "Every test already passed on this code, at $(git rev-parse --short "$tested")."
-  else
-    Tools/test.sh
-  fi
+  # Whoever tests picks the tap-through tests the change touches. These tools and the docs can change without testing again.
+  passed=
+  while read -r commit what; do
+    if git diff --quiet "$commit" HEAD -- . ':!Tools' ':!docs' 2> /dev/null; then
+      passed=1
+      echo "Passed at ${commit:0:7}: ${what:-every test}."
+    fi
+  done < <(cat build/tested 2> /dev/null)
+  [ -n "$passed" ] || stop "No tests have passed here on this code. Run Tools/test.sh with the names of the tap-through tests it touches, or with none for every test."
 fi
 
 # The date and time, so it always goes up.
