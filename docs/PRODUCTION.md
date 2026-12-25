@@ -2,7 +2,7 @@
 
 A version of Nines for many people: accounts, plans, backup, and a server that holds the Claude key.
 It has its own bundle ID, `com.maruthgoyal.nines`, so it installs next to the personal app and never touches its data.
-Nothing is deployed, and no account has been opened with anyone.
+The server is online, and the app is on TestFlight for its owner only. It hasn't been submitted to the App Store.
 
 ## How it fits together
 
