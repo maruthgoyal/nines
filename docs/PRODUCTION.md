@@ -230,7 +230,7 @@ and aren't kept. So say "we don't store your chats", never "we can't read them",
 What people still trust us with: that a later version of the server or the app keeps doing this. Someone who loses every device and the
 recovery code loses the backup, and nobody can help. Turn on two-step login for Google, Neon, Apple, GitHub and the Claude Console.
 
-- Backups from before 25 December 2026 were readable with `MASTER_KEYS`. The app sends them again, locked, and the old copies are then deleted.
+- Backups from before the lock (25 December 2026) can be opened with `MASTER_KEYS`. The app sends everything again, locked, as new rows. The old rows stay until someone clears them by hand.
 - The server and the admin page run as different Google accounts. Only the server's can reach the keys.
 - The database has to prove its name before the server sends it anything, even if its address only says `sslmode=require`.
 - Each account's backup stops at 50 MB and all crash reports together at 20 MB. The chores raise an alert when the database passes `DATABASE_ALERT_MB`.
