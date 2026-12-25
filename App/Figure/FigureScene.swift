@@ -599,13 +599,17 @@ private final class Joints {
     private struct Trail { var node: SCNNode, points: [V3], sign: Float }
     private var sides: [Side] = [], trails: [Trail] = []
     private let root = SCNNode()
-    private let line: CGFloat, dot: CGFloat, faint: Bool
+    /// Every bone's line is the same shape, and so is every dot and every dash.
+    private let line: SCNGeometry, dot: SCNGeometry, dash: SCNGeometry, order: Int
     private var seen: simd_float4x4?, wide: Float = 0, tall: Float = 0
 
     init(movement: Movement, scale: Float, stage: Bool, in parent: SCNNode) {
-        faint = stage
-        line = CGFloat(max(scale, 0.7)) * 0.0062
-        dot = CGFloat(max(scale, 0.7)) * 0.021
+        let size = CGFloat(max(scale, 0.7))
+        func bar(_ r: CGFloat, _ alpha: CGFloat) -> SCNGeometry { let c = SCNCylinder(radius: r, height: 1); c.radialSegmentCount = 12; return Self.painted(c, alpha) }
+        line = bar(size * 0.0062, 1)
+        dash = bar(size * 0.0062 * 0.9, stage ? 0.55 : 1)
+        order = stage ? 10 : 20
+        dot = Self.painted(SCNSphere(radius: size * 0.021), 1)
         parent.addChildNode(root)
         for (sign, points) in Lead(movement)?.paths ?? [] {
             let n = SCNNode()
@@ -613,9 +617,7 @@ private final class Joints {
             trails.append(Trail(node: n, points: points, sign: sign))
         }
         for sign: Float in [1, -1] {
-            let parts = Self.links.map { _ in bar(.zero, V3(0, 1, 0), line, 1) } + Self.dots.map { _ in
-                let n = SCNNode(geometry: SCNSphere(radius: dot)); paint(n, 1); return n
-            }
+            let parts = Self.links.map { _ in node(line, 20) } + Self.dots.map { _ in node(dot, 20) }
             parts.forEach(root.addChildNode)
             sides.append(Side(parts: parts, sign: sign))
         }
@@ -630,20 +632,17 @@ private final class Joints {
                 s[b[3]].origin, s[b[4]].origin, s[b[5]].origin, s[b[5]].point(V3(0, -Body.ankle * 0.55, 0.15))]
     }
 
-    private func paint(_ n: SCNNode, _ alpha: CGFloat) {
+    private static func painted(_ g: SCNGeometry, _ alpha: CGFloat) -> SCNGeometry {
         let m = FigureScene.flat(SceneColor(white: 1, alpha: alpha))
         m.readsFromDepthBuffer = false
         m.writesToDepthBuffer = false
-        n.geometry!.materials = [m]
-        n.renderingOrder = alpha == 1 ? 20 : 10
-        n.castsShadow = false
+        g.materials = [m]
+        return g
     }
-    private func bar(_ a: V3, _ b: V3, _ r: CGFloat, _ alpha: CGFloat) -> SCNNode {
-        let c = SCNCylinder(radius: r, height: 1)
-        c.radialSegmentCount = 12
-        let n = SCNNode(geometry: c)
-        paint(n, alpha)
-        place(n, a, b)
+    private func node(_ g: SCNGeometry, _ order: Int) -> SCNNode {
+        let n = SCNNode(geometry: g)
+        n.renderingOrder = order
+        n.castsShadow = false
         return n
     }
     private func place(_ n: SCNNode, _ a: V3, _ b: V3) {
@@ -677,7 +676,9 @@ private final class Joints {
             // The bars that are there are moved, not replaced: see Figures.
             let bars = Lead.dashes(t.points) { let v = into * SIMD4($0, 1); return SIMD2(v.x, v.y) * k / max(-v.z, 0.05) }, had = t.node.childNodes
             for (i, b) in bars.enumerated() {
-                if i < had.count { place(had[i], b.0, b.1) } else { t.node.addChildNode(bar(b.0, b.1, line * 0.9, faint ? 0.55 : 1)) }
+                let n = i < had.count ? had[i] : node(dash, order)
+                place(n, b.0, b.1)
+                if i >= had.count { t.node.addChildNode(n) }
             }
             for (i, n) in had.enumerated() { n.isHidden = i >= bars.count }
         }
