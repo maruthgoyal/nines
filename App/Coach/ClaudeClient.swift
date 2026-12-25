@@ -37,8 +37,9 @@ enum ClaudeError: LocalizedError, Equatable {
         case .signedOut, .http(401, _, _): "You've been signed out. Sign in again and I'm all yours."
         // Written by our server or by `ClaudeClient.plain`, for the person reading it.
         case .http(402, _, let m), .http(403, _, let m), .http(413, _, let m), .http(429, _, let m), .http(502, _, let m), .http(503, _, let m), .http(529, _, let m): m
-        case .http(let s, _, let m): "Something went wrong on our side (\(s)): \(m)"
-        case .stream(let m): "The reply broke off: \(m)"
+        // Claude's own words are for us, not for them. Our log has the number.
+        case .http: "Something went wrong on our side. Try again in a minute."
+        case .stream: "The reply broke off. Try again?"
         case .incomplete: "The connection dropped before the reply finished."
         }
     }
@@ -65,6 +66,10 @@ enum ClaudeError: LocalizedError, Equatable {
 
 struct ClaudeClient: ModelClient {
     static let model = "claude-opus-5-6"
+    /// Newer models want 30 days of retention in the account, and Claude has said that's missing when it's on. This one never asks for it.
+    static let spare = "claude-opus-5-5"
+    /// Until when to go to the spare one at once.
+    private static let closed = Locked(Date.distantPast)
     static let version = "2026-10-21"
     /// If a safety classifier declines a turn by mistake, Anthropic retries it on another model.
     static let betas = "server-side-fallback-2026-07-01"
@@ -84,6 +89,7 @@ struct ClaudeClient: ModelClient {
         #endif
     }()
     var time = CoachTime.shared
+    var closed = Self.closed
     var server = Server.usual
     var session: URLSession = {
         let c = URLSessionConfiguration.ephemeral
@@ -99,19 +105,21 @@ struct ClaudeClient: ModelClient {
     func send(_ request: JSON, onUpdate: @escaping @Sendable (StreamUpdate) -> Void) async throws -> ModelReply {
         guard let token = token(), !token.isEmpty else { throw ClaudeError.signedOut }
         let ours = Server(token: token, session: server)
-        var attempt = 0, isRenewed = false
+        var attempt = 0, isRenewed = false, request = request
         while true {
+            if pass != nil, closed.value > .now { request["model"] = .string(Self.spare) }
             do {
                 guard let pass else { return try await stream(Self.prepared(ours.request("POST", "/v1/messages", request.data)), onUpdate: onUpdate) }
                 do { return try await direct(request, pass, ours, onUpdate: onUpdate) } catch let e as Turned {
+                    // The pass ran out early, or Anthropic forgot this phone. A new one settles which.
+                    if e.isPass, !isRenewed { isRenewed = true; continue }
+                    // Still straight to Claude, so still only between the two of them.
+                    if e.isModel, request["model"]?.string != Self.spare { closed.value = .now + 6 * 3600; continue }
                     #if TRYOUT
                     // Only in the first copy that goes straight to Claude, for the one person who tries it.
                     if e.isRefused { return try await stream(Self.prepared(ours.request("POST", "/v1/messages", request.data)), onUpdate: onUpdate) }
                     #endif
-                    // The pass ran out early, or Anthropic forgot this phone. A new one settles which.
-                    guard e.isPass, !isRenewed else { throw e.plain }
-                    isRenewed = true
-                    continue
+                    throw e.plain
                 }
             } catch let e as ClaudeError where e.isRetryable && attempt < 2 {
                 attempt += 1
@@ -130,7 +138,7 @@ struct ClaudeClient: ModelClient {
     }
 
     /// Claude itself turned us down.
-    private struct Turned: Error { var plain: ClaudeError; var isPass = false, isRefused = false }
+    private struct Turned: Error { var plain: ClaudeError; var isPass = false, isRefused = false, isModel = false }
 
     /// One try straight to Claude: ask our server for room, talk, and say how much it took, whichever way it ended.
     private func direct(_ request: JSON, _ pass: ClaudePass, _ ours: Server, onUpdate: @escaping @Sendable (StreamUpdate) -> Void) async throws -> ModelReply {
@@ -165,7 +173,7 @@ struct ClaudeClient: ModelClient {
                 if status == 401 { await pass.reject(mine) }
                 let (plain, trouble) = Self.plain(status, type, message)
                 await tell(trouble, trouble == nil ? nil : "messages \(status)")
-                throw Turned(plain: plain, isPass: status == 401)
+                throw Turned(plain: plain, isPass: status == 401, isRefused: trouble == "our_account", isModel: message.contains("data retention"))
             }
             used.value = reply.usage ?? [:]
             await tell(reply.stopReason == "refusal" ? "refusal" : nil)
@@ -190,7 +198,8 @@ struct ClaudeClient: ModelClient {
         }
         if [401, 402, 403, 404].contains(status) || message.contains("credit balance") { return (away, "our_account") }
         if status == 429 || status >= 500 { return (.http(status: 529, type: "overloaded_error", message: swamped), nil) }
-        // The coach starts a fresh thread on some of these, so it needs the words.
+        // The coach starts a fresh thread on some of these, so it needs the words. Any other 400 is ours to fix, like a setting in the Claude Console.
+        if status == 400, !CoachEngine.needsFreshThread(message) { return (away, "our_account") }
         return (.http(status: status, type: type, message: message), nil)
     }
     fileprivate static let swamped = "Your coach is swamped right now. Try again in a minute."
