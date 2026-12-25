@@ -273,6 +273,9 @@ final class DrillMaker {
         tool("animate", "The whole animation. The app checks it and shows you pictures, or says what to fix.", S.object([
             "gear": S.array(S.object([
                 "type": S.string(oneOf: Drill.Gear.Kind.allCases.map(\.rawValue)), "axis": point, "at": point, "size": point, "hand": S.string(oneOf: ["left", "right"]),
+                "path": S.array(S.object(["on": S.string(oneOf: Spot.Part.allCases.map(\.rawValue)), "at": point]), "For band, rod, disc, sphere and block: the places it's fastened to or runs through. on is a part of the body that takes it along, at a point in the room. With both, at is measured from the part, in room directions.", min: 1, max: 8),
+                "loop": S.bool("A band that goes all the way around."), "turn": S.number("Degrees a chair or block is turned: 0 faces +z, 90 the figure's left, 180 faces -z."),
+                "radius": S.number(min: 0.004, max: 1), "arms": S.bool("A chair with armrests."),
             ], required: ["type"])),
             "view": S.number("Camera angle: 0 in front, 90 from its left side. 60 to 75 for most, 10 to 25 when the movement goes sideways."),
             "touching": S.array(S.string(oneOf: DrillContact.names), "Parts that rest on the floor or gear at every stop, such as hands and feet in a push-up, or lower_back in a dead bug. Empty when only standing."),
@@ -324,13 +327,18 @@ final class DrillMaker {
     - pull_up_bar: at [0, y, z]. cable: at is where it comes from, and it ends in the hands.
     - landmine: a bar whose far end stays on the floor at at, usually [0, 0.03, 1.9], with plates near the end you hold. The palms, or the one hand named by hand, are 1.9 to 2.18 from at, and the same distance in every key, because the grip doesn't slide: the hand moves on an arc around at.
     - box and bench: at is the middle on the floor and size is [width, height, depth]. A person lying on a bench along z needs size [0.29, 0.45, 1.1]. The body rests about 0.11 above a surface when lying, and hips are 0.11 above a seat.
-    - wall: at [0, 0, z], behind the figure. mat: for floor work.
-    There is nothing else, so use the closest: a box for a step, a low box for a machine's platform, a cable for a resistance band. If their plan names a weight, show it.
+    - wall: at [0, 0, z]. Negative z is behind the figure, positive in front, for hands that push on it: palms 0.038 before it, fingers [0, 1, 0.08]. mat: for floor work.
+    - chair: at is the floor under the middle of the seat, which is 0.44 wide, 0.42 deep and 0.45 high (the middle number of size changes the height). Its back is 0.21 to 0.245 behind the middle and 0.9 high. Sitting tall: hips at [0, 0.565, -0.02], ankles at [0.12, 0.08, 0.42], palms on the thighs at [0.13, 0.622, 0.26], or holding the seat at [0.29, 0.47, -0.02]. For support while standing: chair at [0, 0, 0.66] with palms on its back at [0.16, 0.935, 0.43].
+    - band: a resistance band, strap or towel, pulled straight along its path. Between the hands: left_hand, right_hand. Under the feet: left_hand, left_foot, right_foot, right_hand. Around the back for a press: left_hand, back, right_hand. Tied to a door or post: a point in the room, then the part that pulls. A loop around both legs: left_knee, right_knee with loop (it sits just above the knees), or the ankles or feet. It has to get longer in the hard part of the exercise, and nothing may be in its way.
+    - rod: a straight bar between two places, with a radius: a rail at hand height, a post, or a cane from left_hand to a point on the floor. A hand on a rail or cane counts as support. A stick held level in both hands is a short_bar.
+    - sphere, disc and block: a ball between the knees (path left_knee with at [-0.13, 0, 0.03]), a wheel, a cushion under or behind a part. In the room, a block's place is its middle, and it can be leaned on.
+    Build anything else from these: a counter is a box 0.9 high, a machine is a chair with rods or a cable, a step is a box. If their plan names a weight or a band, show it.
 
     # On the floor
     touching and clear say what rests and what doesn't. They have to agree with your steps, and the poses with both.
     - What's clear has to look clear: at least 5 cm. A knee rests when its joint is 0.055 up, a palm at 0.035, a lying body's hips at 0.115.
     - Lower back pressed down, for someone on their back: tip the pelvis with a lean of about -100, then bring the shoulders up with spine 25 or more. A lean of -90 with only the shoulders lifted leaves a gap under the back.
+    - Someone who holds on to a chair, wall or rail for balance keeps those hands still in every key.
     - Arms that hold the body up are straight unless the exercise bends them: the palm under its shoulder, and the wrist 0.54 to 0.55 from it.
     - Arms that hang from or reach to a weight are straight too, the palm 0.61 to 0.62 from the shoulder: a deadlift, a carry, a shrug, the bottom of a row, the top of a press. An arm that's straight in two keys stays straight between them. If a step says the arms are straight, they have to be.
 
@@ -338,7 +346,7 @@ final class DrillMaker {
     Hands and feet reach their targets. Joints stay within human limits. No part goes into the floor, gear or another part of the body. Feet on the ground don't slide. Something always holds the body up, and when standing the weight is over the feet: as the hips go back, the chest comes forward. The bar stays clear of the body. What you list in touching and clear, and what the steps say about the floor, matches the figure.
 
     # Examples from the app
-    \(["goblet-squat", "romanian-deadlift", "bulgarian-split-squat", "dumbbell-bench-press", "push-up", "seated-cable-row", "dead-bug", "side-plank"].compactMap { MovementLibrary.movement($0) }.map(example).joined(separator: "\n"))
+    \(["goblet-squat", "romanian-deadlift", "bulgarian-split-squat", "dumbbell-bench-press", "push-up", "seated-cable-row", "dead-bug", "side-plank", "seated-band-row", "supported-knee-curl"].compactMap { MovementLibrary.movement($0) }.map(example).joined(separator: "\n"))
     """
 
     private static func example(_ m: Movement) -> String {

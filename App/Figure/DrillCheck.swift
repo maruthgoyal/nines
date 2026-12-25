@@ -19,7 +19,6 @@ struct DrillCheck {
     }
 
     private struct Capsule { var name: String, a: V3, b: V3, r: Float }
-    private struct Solid { var name: String, low: V3, high: V3 }
 
     /// `held` when the exercise is a position to stay in.
     init(_ m: Movement) { self.init(solidsOf: m); run() }
@@ -27,15 +26,7 @@ struct DrillCheck {
     /// Only the equipment, without looking at the poses.
     init(solidsOf m: Movement) {
         movement = m
-        solids = m.props.compactMap {
-            switch $0 {
-            case .box(let at, let size, let pad): Solid(name: pad ? "bench" : "box", low: V3(at.x - size.x / 2, 0, at.z - size.z / 2), high: V3(at.x + size.x / 2, size.y, at.z + size.z / 2))
-            case .bench(let from, let to, let top): Solid(name: "bench", low: V3(-0.145, 0, from), high: V3(0.145, top, to))
-            case .benchAcross(let z, let top): Solid(name: "bench", low: V3(-0.475, 0, z - 0.145), high: V3(0.475, top, z + 0.145))
-            case .step(let z, let h): Solid(name: "box", low: V3(-0.3, 0, z - 0.02), high: V3(0.3, h, z + 0.22))
-            default: nil
-            }
-        }
+        solids = m.props.flatMap(\.solids)
     }
     private let solids: [Solid]
 
@@ -121,12 +112,15 @@ struct DrillCheck {
             // How far the part would be squashed.
             if c.r - x.y > Allowed.floor + (c.name.contains("foot") ? 0.02 : 0) { add("floor-\(c.name)", c.r - x.y, "The \(c.name) is \(cm(c.r - x.y)) under the floor \(when), at \(at(x)). The floor is y = 0.") }
             for o in solids {
-                let inside = simd_min(x - o.low, o.high - x), least = min(inside.x, inside.y, inside.z)
+                let q = o.local(x), inside = simd_min(q - o.low, o.high - q), least = min(inside.x, inside.y, inside.z)
                 // Skin presses into a pad a little; the middle of a limb never gets inside one.
                 let sunk = least + c.r
                 if least > -c.r, simd_length(simd_max(V3(repeating: 0), -inside)) < c.r, sunk > Allowed.solid + c.r * 0.45 { add("solid-\(o.name)-\(c.name)", sunk, "The \(c.name) goes into the \(o.name) \(when), at \(at(x)). The \(o.name) runs from \(at(o.low)) to \(at(o.high)).") }
             }
-            for case .wall(let z) in movement.props where z + c.r - x.z > Allowed.solid + c.r * 0.3 { add("wall-\(c.name)", z + c.r - x.z, "The \(c.name) goes into the wall \(when). The wall is at z = \(n(z)) and the figure is in front of it.") }
+            for case .wall(let z) in movement.props {
+                let deep = z > 0 ? x.z + c.r - z : z + c.r - x.z
+                if deep > Allowed.solid + c.r * 0.3 { add("wall-\(c.name)", deep, "The \(c.name) goes into the wall \(when). The wall is at z = \(n(z)), \(z > 0 ? "in front of" : "behind") the figure.") }
+            }
         } }
         func cross(_ a: String, _ b: String, _ spare: Float = Allowed.flesh) {
             for x in parts where x.name.hasSuffix(a) { for y in parts where y.name.hasSuffix(b) && y.name != x.name {
@@ -203,7 +197,34 @@ struct DrillCheck {
                 let h = hand == "left" ? l : hand == "right" ? r : (l + r) / 2, d = simd_distance(from, h)
                 if hand == nil, wide > 0.2 { add("together", wide - 0.2, "Both hands hold the end of the landmine bar, but they are \(cm(wide)) apart \(when).") }
                 if d < 1.88 || d > 2.2 { add("landmine", abs(d - 2.04), "The hand is \(n(d)) m from the landmine's pivot \(when). The sleeve you hold is 1.9 to 2.18 m along the bar.") }
+            case .band(let band): stretch(band, p, s, parts, when)
             default: break
+            }
+        }
+    }
+
+    /// A band is pulled straight, so nothing can be in its way.
+    private mutating func stretch(_ band: Band, _ p: Pose, _ s: Skeleton, _ parts: [Capsule], _ when: String) {
+        let r = band.run(p, s)
+        guard r.across == nil else { return }
+        // It touches the parts it's fastened to, and the arms and trunk it goes around.
+        let on = band.path.compactMap { $0.part?.rawValue }
+        func holds(_ name: String) -> Bool {
+            let one = name.split(separator: " ")
+            guard one.count == 2 else { return name == "chest" && on.contains("back") }
+            let side = "\(one[0])_"
+            return switch one[1] {
+            case "hand", "forearm": on.contains(side + "hand") || on.contains(side + "elbow")
+            case "thigh": on.contains(side + "knee")
+            case "shin": on.contains(side + "ankle") || on.contains(side + "knee") || on.contains(side + "foot")
+            default: on.contains(side + "foot") || on.contains(side + "ankle")
+            }
+        }
+        for (a, b) in zip(r.points, r.points.dropFirst()) where simd_distance(a, b) > 0.05 {
+            let line = Capsule(name: "band", a: a, b: b, r: 0.006)
+            for c in parts where !holds(c.name) {
+                let deep = c.r + line.r - Self.gap(c, line)
+                if deep > Allowed.flesh { add("band-\(c.name)", deep, "The band goes \(cm(deep)) into the \(c.name) \(when). It runs straight from \(at(a)) to \(at(b)).") }
             }
         }
     }
@@ -212,7 +233,19 @@ struct DrillCheck {
 
     /// Everything flat that can be stood or leaned on under this point, highest first.
     private func top(under x: V3) -> [Float] {
-        solids.filter { x.x > $0.low.x - 0.06 && x.x < $0.high.x + 0.06 && x.z > $0.low.z - 0.06 && x.z < $0.high.z + 0.06 }.map(\.high.y) + [0]
+        solids.filter { let q = $0.local(x); return q.x > $0.low.x - 0.06 && q.x < $0.high.x + 0.06 && q.z > $0.low.z - 0.06 && q.z < $0.high.z + 0.06 }.map(\.high.y) + [0]
+    }
+    /// How far a hand or sole this thick is from a wall in front, or from a rail or cane that stands in the room.
+    func beside(_ x: V3, _ r: Float, _ p: Pose, _ s: Skeleton) -> Float {
+        movement.props.map { prop in
+            switch prop {
+            case .wall(let z) where z > 0: return abs(z - x.z) - r
+            case .rod(let from, let to, let thick) where from.part == nil || to.part == nil:
+                let a = from.point(p, s), d = to.point(p, s) - a
+                return simd_distance(x, a + d * simd_clamp(simd_dot(x - a, d) / max(simd_dot(d, d), 1e-6), 0, 1)) - thick - r
+            default: return 9
+            }
+        }.min() ?? 9
     }
     /// The surface nearest below this point.
     func under(_ x: V3) -> Float { top(under: x).filter { $0 < x.y + 0.03 }.max() ?? 0 }
@@ -221,13 +254,13 @@ struct DrillCheck {
     private func sole(_ s: Skeleton, _ f: Float) -> [V3] { [V3(0, -Body.ankle, -0.05), V3(0, -Body.ankle, 0.12), V3(0, -Body.ankle + 0.015, 0.18)].map { s[f > 0 ? .footL : .footR].point($0) } }
 
     private mutating func ground(_ p: Pose, _ s: Skeleton, _ when: String) {
-        let feet = [Float(1), -1].map { f in sole(s, f).filter { rests($0, 0) } }
-        let hands = [p.handL.at, p.handR.at].filter { h in rests(h, 0.036) || movement.props.contains { if case .overheadBar(let y, let z) = $0 { simd_length(V3(0, h.y - y, h.z - z)) < 0.05 } else { false } } }
+        let feet = [Float(1), -1].map { f in sole(s, f).filter { rests($0, 0) || beside($0, 0, p, s) < Allowed.contact } }
+        let hands = [p.handL.at, p.handR.at].filter { h in rests(h, 0.036) || beside(h, 0.036, p, s) < Allowed.contact || movement.props.contains { if case .overheadBar(let y, let z) = $0 { simd_length(V3(0, h.y - y, h.z - z)) < 0.05 } else { false } } }
         let knees = [s[.shinL].origin, s[.shinR].origin].filter { rests($0, 0.055) }, elbows = [s[.forearmL].origin, s[.forearmR].origin].filter { rests($0, 0.045) }
         let trunk = [s[.pelvis].origin, s[.pelvis].point(V3(0, 0.1, 0)), s[.chest].point(V3(0, 0.05, 0)), s[.chest].point(V3(0, 0.25, 0))].filter { x in top(under: x).contains { x.y - $0 < 0.19 && x.y - $0 > 0.04 } }
         let shoulders = [p.shoulder(1), p.shoulder(-1)].filter { x in top(under: x).contains { x.y - $0 < 0.16 && x.y - $0 > 0 } }
         let onIncline = movement.props.contains { if case .incline = $0 { true } else { false } }
-        let onWall = movement.props.contains { if case .wall(let z) = $0 { abs(s[.chest].origin.z - z - 0.115) < 0.06 } else { false } }
+        let onWall = movement.props.contains { if case .wall(let z) = $0, z <= 0 { abs(s[.chest].origin.z - z - 0.115) < 0.06 } else { false } }
         let held = feet.flatMap { $0 } + hands + knees + elbows + trunk + shoulders
         if held.isEmpty, !onIncline {
             let low = min(sole(s, 1).map(\.y).min()!, sole(s, -1).map(\.y).min()!)
@@ -279,6 +312,9 @@ struct DrillCheck {
                     add("slide-hand-\(f)", moved, "The \(f) hand slides \(cm(moved)) along the ground from key \(from + 1) to key \(i + 1). Keep it still, or lift it in a key in between.")
                 }
             }
+            // Sitting or lying down there's no weight on the feet, and a heel may slide.
+            func down(_ s: Skeleton) -> Bool { let x = s[.pelvis].origin; return self.top(under: x).contains { x.y - $0 < 0.19 && x.y - $0 > 0.04 } }
+            if down(a), down(b) { continue }
             // A foot that stays on the ground stays where it is.
             for (f, x, y) in [("left", pa.footL, pb.footL), ("right", pa.footR, pb.footR)] {
                 let side: Float = f == "left" ? 1 : -1, moved = simd_length(V3(x.at.x - y.at.x, 0, x.at.z - y.at.z)), balls = (sole(a, side)[1], sole(b, side)[1])

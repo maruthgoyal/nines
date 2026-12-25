@@ -22,10 +22,11 @@ final class MovementCheckTests: XCTestCase {
     }
 
     /// Arms that hang, reach or hold the body up are straight at every moment.
-    private static let straight: Set<String> = ["deadlift", "romanian-deadlift", "kettlebell-swing", "bulgarian-split-squat", "dead-bug", "bird-dog", "mountain-climber", "cat-cow", "childs-pose", "arm-circles", "standing-forward-fold", "jumping-jack"]
+    private static let straight: Set<String> = ["deadlift", "romanian-deadlift", "kettlebell-swing", "bulgarian-split-squat", "dead-bug", "bird-dog", "mountain-climber", "cat-cow", "childs-pose", "arm-circles", "standing-forward-fold", "jumping-jack", "band-pull-apart"]
     /// Arms that bend, and come out straight at one end.
-    private static let reaches: Set<String> = ["bodyweight-squat", "bench-press", "dumbbell-bench-press", "incline-dumbbell-press", "push-up", "overhead-press", "dumbbell-shoulder-press", "barbell-row", "pull-up", "lat-pulldown", "seated-cable-row", "one-arm-dumbbell-row", "biceps-curl", "triceps-pushdown"]
-    private static let bent: Set<String> = ["back-squat", "goblet-squat", "reverse-lunge", "wall-sit", "calf-raise", "hip-thrust", "glute-bridge", "lateral-raise", "plank", "side-plank", "leg-raise", "crunch", "hip-flexor-stretch"]
+    private static let reaches: Set<String> = ["bodyweight-squat", "bench-press", "dumbbell-bench-press", "incline-dumbbell-press", "push-up", "overhead-press", "dumbbell-shoulder-press", "barbell-row", "pull-up", "lat-pulldown", "seated-cable-row", "one-arm-dumbbell-row", "biceps-curl", "triceps-pushdown", "band-chest-press", "band-biceps-curl", "seated-side-bend", "wall-push-up"]
+    private static let bent: Set<String> = ["back-squat", "goblet-squat", "reverse-lunge", "wall-sit", "calf-raise", "hip-thrust", "glute-bridge", "lateral-raise", "plank", "side-plank", "leg-raise", "crunch", "hip-flexor-stretch",
+                                            "sit-to-stand", "seated-march", "seated-knee-extension", "seated-heel-toe-raise", "seated-cat-cow", "seated-twist", "seated-hamstring-stretch", "seated-arm-raise", "seated-band-row", "band-external-rotation", "seated-band-hip-abduction", "seated-band-leg-press", "band-side-step", "supported-heel-raise", "supported-hip-abduction", "supported-hip-extension", "supported-knee-curl", "supported-mini-squat", "single-leg-stand", "tandem-stand", "wall-calf-stretch", "pendulum", "heel-slide", "straight-leg-raise", "clamshell"]
 
     func testArmsAreStraightWhereTheExerciseNeedsThem() {
         // Bird dog lifts its hand first, which takes a soft elbow for a moment.
@@ -120,8 +121,13 @@ final class MovementCheckTests: XCTestCase {
             "push-up": feet + [.handL, .handR], "mountain-climber": [.handL, .handR], "plank": feet + [.forearmL, .forearmR, .handL, .handR], "side-plank": [.footR, .forearmR, .handR],
             // Either side in turn, a foot on a bench or a plate, or in the air.
             "reverse-lunge": [], "bird-dog": [], "bulgarian-split-squat": [.footL], "one-arm-dumbbell-row": [.footR], "jumping-jack": [], "pull-up": [], "seated-cable-row": [], "calf-raise": [],
+            "seated-march": [], "seated-band-row": [], "seated-knee-extension": [], "band-side-step": [], "supported-hip-abduction": [], "supported-hip-extension": [], "supported-knee-curl": [],
+            "seated-band-leg-press": [.footR], "single-leg-stand": [.footR], "clamshell": [.footR, .shinR],
+            "heel-slide": feet + [.pelvis, .spine, .chest, .neck, .head, .handL, .handR], "straight-leg-raise": [.pelvis, .spine, .chest, .neck, .head, .handL, .handR],
         ]
-        for id in ["back-squat", "goblet-squat", "bodyweight-squat", "wall-sit", "deadlift", "romanian-deadlift", "kettlebell-swing", "hip-thrust", "bench-press", "dumbbell-bench-press", "incline-dumbbell-press", "overhead-press", "dumbbell-shoulder-press", "lateral-raise", "barbell-row", "lat-pulldown", "biceps-curl", "triceps-pushdown", "arm-circles", "standing-forward-fold"] { out[id] = feet }
+        for id in ["back-squat", "goblet-squat", "bodyweight-squat", "wall-sit", "deadlift", "romanian-deadlift", "kettlebell-swing", "hip-thrust", "bench-press", "dumbbell-bench-press", "incline-dumbbell-press", "overhead-press", "dumbbell-shoulder-press", "lateral-raise", "barbell-row", "lat-pulldown", "biceps-curl", "triceps-pushdown", "arm-circles", "standing-forward-fold",
+                   "sit-to-stand", "seated-heel-toe-raise", "seated-cat-cow", "seated-twist", "seated-side-bend", "seated-hamstring-stretch", "seated-arm-raise", "band-pull-apart", "band-chest-press", "band-biceps-curl", "band-external-rotation",
+                   "seated-band-hip-abduction", "supported-heel-raise", "supported-mini-squat", "tandem-stand", "wall-push-up", "wall-calf-stretch", "pendulum"] { out[id] = feet }
         return out
     }()
 
