@@ -12,7 +12,10 @@ struct Timeline: Decodable {
     /// A moment in a clip: seconds, or a mark the test wrote with an optional offset, such as "see-slider-0.2" or "slid+0.5".
     struct Shot: Decodable { var clip: String, from: String, to: String?, speed: Double?, len: Double, fade: Double? }
     /// Eases in to `x`, `y` (points on the phone's screen) and back out again. Seconds from the scene's start.
-    struct Push: Decodable { var at: Double, over: Double?, zoom: Double, x: Double, y: Double, until: Double?, top: Double? }
+    struct Push: Decodable { var at: Double, over: Double?, zoom: Double, x: Double, y: Double, until: Double?, out: Double?
+        /// The point of the screen that ends up right under the caption, to keep what's above it out of the picture.
+        var top: Double?
+    }
     struct Scene: Decodable { var at: Double, kind: String?, cloth: Cloth?, caption: String?, shots: [Shot]?, push: [Push]?, dots: Bool? }
     var length: Double
     var scenes: [Scene]
@@ -212,7 +215,7 @@ func words(_ g: CGContext, _ s: String, x: CGFloat, y: CGFloat, size: CGFloat, c
 func caption(_ g: CGContext, _ s: String, _ color: UInt32, t: Double) {
     let p = easeOut(t / 0.2); guard p > 0 else { return }
     g.saveGState(); g.setAlpha(p)
-    words(g, s, x: 80, y: 150 + 14 * (1 - p), size: 88, color: paint(color))
+    words(g, s, x: 80, y: 226 + 14 * (1 - p), size: 88, color: paint(color))
     g.restoreGState()
 }
 
@@ -263,7 +266,7 @@ func lockup(_ g: CGContext, _ t: Double, top: CGFloat, every: Double, tagline: S
 
 // MARK: - The phone
 
-let phoneWidth: CGFloat = 760, points: CGFloat = 402, pk = phoneWidth / points, phoneTop: CGFloat = 392, bezel: CGFloat = 13, band: CGFloat = 358
+let phoneWidth: CGFloat = 760, points: CGFloat = 402, pk = phoneWidth / points, phoneTop: CGFloat = 464, bezel: CGFloat = 13, band: CGFloat = 451
 
 final class Reel {
     let scene: Timeline.Scene, end: Double, players: [(start: Double, player: Player)]
@@ -275,7 +278,7 @@ final class Reel {
     }
     func picked(_ t: Double) -> Int { max(0, players.lastIndex { $0.start <= t + 1e-6 } ?? 0) }
 
-    struct Look { var image: CGImage, under: (CGImage, Double)?, zoom: Double, x: CGFloat, y: CGFloat, dot: (x: Double, y: Double, alpha: Double, size: Double)? }
+    struct Look { var image: CGImage, under: (CGImage, Double)?, zoom: Double, x: CGFloat, y: CGFloat, top: Double?, held: Double, dot: (x: Double, y: Double, alpha: Double, size: Double)? }
 
     /// Called in order, on one thread.
     func look(_ t: Double) -> Look? {
@@ -285,28 +288,31 @@ final class Reel {
         var under: (CGImage, Double)?
         if i > 0, let f = p.shot.fade, t - start < f { let q = players[i - 1]; under = (q.player.frame(q.player.shot.len - 0.001), (t - start) / f) }
         // Eased between the pushes, one after the other.
-        var zoom = 1.0, x: CGFloat = points / 2, y: CGFloat = 0
+        var zoom = 1.0, x: CGFloat = points / 2, y: CGFloat = 0, top: Double?, held = 0.0
         for q in scene.push ?? [] {
-            let over = q.over ?? 0.6, inn = ease((t - q.at) / over), out = q.until.map { ease((t - $0) / over) } ?? 0, e = inn * (1 - out)
+            let over = q.over ?? 0.6, inn = ease((t - q.at) / over), out = q.until.map { ease((t - $0) / (q.out ?? over)) } ?? 0, e = inn * (1 - out)
             zoom = zoom + (q.zoom - zoom) * e
-            if t >= q.at { x = q.x; y = q.y }
+            if t >= q.at {
+                x = q.x; y = q.y
+                if let a = q.top { top = top.map { $0 + (a - $0) * inn } ?? a; held = (held + (1 - held) * inn) * (1 - out) } else { top = nil; held = 0 }
+            }
         }
         var dot: (x: Double, y: Double, alpha: Double, size: Double)?
         if scene.dots != false {
             let c = p.time(t - start)
             for f in p.clip.touches {
                 let down = f[0].t, up = max(f.last!.t, down + 0.12), s = p.speed
-                let near = clamp(1 + (c - down) / (0.16 * s)) * clamp(1 - (c - up) / (0.22 * s))
+                let near = clamp(1 + (c - down) / (0.16 * s)) * clamp(1 - (c - up) / (0.15 * s))
                 guard near > 0, near > dot?.alpha ?? 0 else { continue }
                 var at = (f[0].x, f[0].y)
                 if let j = f.lastIndex(where: { $0.t <= c }) {
                     at = (f[j].x, f[j].y)
                     if j + 1 < f.count { let a = f[j], b = f[j + 1], m = clamp((c - a.t) / max(b.t - a.t, 0.001)); at = (a.x + (b.x - a.x) * m, a.y + (b.y - a.y) * m) }
                 }
-                dot = (at.0, at.1, near, c < down ? 1.35 - 0.35 * clamp(1 + (c - down) / (0.16 * s)) : c > up ? 1 + 0.3 * clamp((c - up) / (0.22 * s)) : 1)
+                dot = (at.0, at.1, near, c < down ? 1.35 - 0.35 * clamp(1 + (c - down) / (0.16 * s)) : c > up ? 1 + 0.3 * clamp((c - up) / (0.15 * s)) : 1)
             }
         }
-        return Look(image: image, under: under, zoom: zoom, x: x, y: y, dot: dot)
+        return Look(image: image, under: under, zoom: zoom, x: x, y: y, top: top, held: held, dot: dot)
     }
     func close() { players.forEach { $0.player.close() } }
 }
@@ -317,7 +323,7 @@ func phone(_ g: CGContext, _ l: Reel.Look) {
     let fx = left + l.x * pk, fy = phoneTop + l.y * pk
     g.saveGState(); defer { g.restoreGState() }
     if z > 1.0001 {
-        let e = min(1, (Double(z) - 1) / 0.25), ty = lerp(fy, min(fy, 1130), e)
+        let e = min(1, (Double(z) - 1) / 0.25), ty = l.top.map { lerp(fy, band + (l.y - CGFloat($0)) * pk * z, l.held) } ?? lerp(fy, min(fy, 1160), e)
         var tx = fx + (W / 2 - fx) * min(1, (z - 1) * 2.2)
         // No further than the phone's own edge.
         let l0 = tx - (fx - left) * z, r0 = l0 + phoneWidth * z
@@ -332,9 +338,9 @@ func phone(_ g: CGContext, _ l: Reel.Look) {
     g.interpolationQuality = .high
     if let u = l.under { put(u.0); g.setAlpha(u.1); put(l.image); g.setAlpha(1) } else { put(l.image) }
     if let d = l.dot {
-        let x = left + d.x * pk, y = phoneTop + d.y * pk, s = 21 * pk * d.size, c = CGRect(x: x - s, y: y - s, width: s * 2, height: s * 2)
-        g.setFillColor(paint(inky, 0.30 * d.alpha)); g.fillEllipse(in: c)
-        g.setStrokeColor(paint(0xFFFFFF, 0.75 * d.alpha)); g.setLineWidth(3.5); g.strokeEllipse(in: c)
+        let x = left + d.x * pk, y = phoneTop + d.y * pk, s = 17 * pk * d.size, c = CGRect(x: x - s, y: y - s, width: s * 2, height: s * 2)
+        g.setFillColor(paint(inky, 0.34 * d.alpha)); g.fillEllipse(in: c)
+        g.setStrokeColor(paint(0xFFFFFF, 0.9 * d.alpha)); g.setLineWidth(3.5); g.setLineCap(.round); g.setLineDash(phase: 0, lengths: [9, 9.4]); g.strokeEllipse(in: c.insetBy(dx: 7, dy: 7)); g.setLineDash(phase: 0, lengths: [])
     }
 }
 
