@@ -169,7 +169,7 @@ enum MovementLibrary {
                  props: [.barbellOnBack], keys: [(1.0, racked(squatTop)), (1.7, racked(squatBottom)), (0.3, racked(squatBottom)), (1.2, racked(squatTop))], view: 55),
         Movement(id: "goblet-squat", name: "Goblet squat", aliases: ["Dumbbell goblet squat", "Kettlebell goblet squat"], primary: [.quads, .glutes], secondary: [.core, .upperBack],
                  steps: ["Hold the weight tight to your chest.", "Sit down between your knees, chest tall.", "Push the floor away to stand."],
-                 props: [.goblet], keys: [(0.8, held(squatTop)), (1.7, held(squatBottom)), (0.4, held(squatBottom)), (1.1, held(squatTop))]),
+                 props: [.goblet], keys: [(0.8, held(squatTop)), (1.7, held(squatBottom)), (0.4, held(squatBottom)), (1.1, held(squatTop))], view: 80),
         Movement(id: "bodyweight-squat", name: "Bodyweight squat", aliases: ["Air squat", "Squat (bodyweight)"], primary: [.quads, .glutes], secondary: [.core],
                  steps: ["Feet just outside your hips, toes slightly out.", "Reach forward as you sit down and back.", "Stand tall and squeeze at the top."],
                  props: [], keys: [(0.7, squatTop), (1.4, { var p = squatBottom; p.hands { p, s in Limb(at: p.long(s, V3(0, 0.02, 0.58)), bend: V3(0.4 * s, -1, 0)) }; return p }()), (0.3, { var p = squatBottom; p.hands { p, s in Limb(at: p.long(s, V3(0, 0.02, 0.58)), bend: V3(0.4 * s, -1, 0)) }; return p }()), (1.0, squatTop)]),
@@ -442,7 +442,7 @@ enum MovementLibrary {
                      }
                      let low = at(V3(-0.36, 0, 0.18), V3(-0.2, 0.4, -1)), up = at(V3(-0.36, 0.86, -0.06), V3(-0.15, 1, -0.6))
                      return [(0.4, low), (0.9, up), (0.3, up), (1.3, low)]
-                 }(), view: -55),
+                 }(), view: -75),
     ]
 
     // MARK: Arms
