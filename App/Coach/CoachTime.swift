@@ -1,6 +1,6 @@
 import Foundation
 
-/// How much coach time they have left is kept by our server, which doesn't get to see what's said. The app asks before each reply,
+/// How much coach time they have left is kept by our server. When chats go straight to Claude, it doesn't see them, so the app asks before each reply,
 /// and says afterwards how many tokens it took. What couldn't be said yet, offline or with the app closed, is said later.
 actor CoachTime {
     static let shared = CoachTime()

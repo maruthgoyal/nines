@@ -11,7 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// The app talks to Claude by itself, so what's said never comes here. It asks before each reply whether there's budget left,
+// With COACH_DIRECT the app talks to Claude by itself, so what's said never comes here. It asks before each reply whether there's budget left,
 // and says afterwards how many tokens it took. Anthropic lets in only the real app, on a real phone.
 
 type coachStart struct {
@@ -88,7 +88,7 @@ func (s *Server) coachDone(w http.ResponseWriter, r *http.Request, u user) error
 		s.m.claude.WithLabelValues("spend_limit").Inc()
 		s.log.Error("Claude has stopped answering: this month's spend limit is reached. Raise it in the Claude Console.")
 	case "probe":
-		s.log.Info("A test request went straight to Claude", "model", in.Model, "why", troubleShape.FindString(in.Why))
+		s.log.Info("Claude turned down the newest model, straight from a phone", "model", in.Model, "why", troubleShape.FindString(in.Why))
 	case "our_account":
 		s.m.claude.WithLabelValues("our_account").Inc()
 		s.log.Error("Claude turns the app away. Check the app integration and the account in the Claude Console.", "why", troubleShape.FindString(in.Why))

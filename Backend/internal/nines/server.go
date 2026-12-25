@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"runtime"
 	"runtime/debug"
 	"strconv"
 	"strings"
@@ -230,6 +231,12 @@ func (s *Server) wrap(pattern string, h handler) http.Handler {
 				if p := recover(); p != nil {
 					if p == http.ErrAbortHandler {
 						panic(p)
+					}
+					// Only what kind it was and where. The value itself could hold something that was said.
+					if e, ok := p.(runtime.Error); ok {
+						p = e.Error()
+					} else {
+						p = fmt.Sprintf("%T", p)
 					}
 					err = fmt.Errorf("panic: %v\n%s", p, debug.Stack())
 				}

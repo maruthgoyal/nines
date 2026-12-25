@@ -189,7 +189,7 @@ final class AppModel {
         connect()
     }
 
-    private var claude: ClaudeClient { ClaudeClient(token: cloud.currentToken) }
+    private var claude: ClaudeClient { ClaudeClient(token: cloud.currentToken, isDirect: cloud.me?.direct == true) }
 
     private func connect() {
         backup?.stop()

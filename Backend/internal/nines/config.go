@@ -64,6 +64,8 @@ type AppleConfig struct {
 }
 
 type ClaudeConfig struct {
+	// Tells the app to talk to Claude by itself instead of through here.
+	Direct        bool
 	Key           string
 	BaseURL       string
 	Models        []string
@@ -169,6 +171,7 @@ func LoadConfig(command string, getenv func(string) string) (Config, error) {
 			StoreTestURL:     "https://api.storekit-sandbox.itunes.apple.com",
 		},
 		Claude: ClaudeConfig{
+			Direct:         e.flag("COACH_DIRECT"),
 			Key:            e.str("ANTHROPIC_API_KEY", ""),
 			BaseURL:        e.str("ANTHROPIC_BASE_URL", "https://api.anthropic.com"),
 			Models:         strings.Split(e.str("CLAUDE_MODELS", "claude-opus-5-6,claude-opus-5-5"), ","),

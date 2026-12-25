@@ -1,25 +1,27 @@
 # The production version
 
-A version of Nines for many people: accounts, plans, locked backups, and a server that never sees what anyone says or logs.
+A version of Nines for many people: accounts, plans, locked backups, and a server that passes chats on to Claude and keeps none of them.
 It has its own bundle ID, `com.maruthgoyal.nines`, so it installs next to the personal app and never touches its data.
 The server is online, and the app is on TestFlight for its owner only. It hasn't been submitted to the App Store.
 
 ## How it fits together
 
 ```
-iPhone ── chats, photos ───────────────────────────────────────> Claude
-  │  everything is logged here first
-  ├─ Sign in with Apple, "may I?", token counts ──> Nines server (Backend/, Go)
+iPhone ── Sign in with Apple, chats, photos ──> Nines server (Backend/, Go) ── chats, photos ──> Claude
+  │  everything is logged here first     │  passes chats on, keeps none
   │                                      │  accounts, plans, budgets
   └─ locked backup, seconds later ─────> │  boxes it can't open     Postgres
 App Store ── webhooks ─────────────────> │  subscriptions
 ```
 
-- **The coach runs on the phone and talks to Claude by itself.** Apple's App Attest proves to Anthropic that it's the real app
-  on a real phone, and gets an hour's pass for it (`ClaudePass.swift`). There's no key in the app. Before each reply the app
-  asks the server whether there's budget left, and afterwards says how many tokens it took (`CoachTime.swift`, `coach.go`).
-  So limits, trials and bans work without the server seeing a word. A hacked phone could report too little. The spend limit in the
-  Claude Console caps that.
+- **The coach runs on the phone. The server passes its requests on to Claude and keeps none of them** (`claude.go`). It adds its
+  own key, checks what's asked for, and counts the tokens in the reply. `TestNothingSaidIsKept` sends marked words and a marked
+  photo, through replies and every kind of failure, and looks for them in the log, the metrics and the whole database.
+- **There's a way around the server, switched off.** With `COACH_DIRECT: "1"` in `env.yaml` every phone talks to Claude by itself:
+  Apple's App Attest proves to Anthropic that it's the real app on a real phone, and gets it an hour's pass (`ClaudePass.swift`).
+  The app then asks the server before each reply whether there's budget left, and says afterwards how many tokens it took
+  (`CoachTime.swift`, `coach.go`). It's off because Claude answers "must have data retention enabled" to such a pass for Opus 5.6,
+  though it's on. Anthropic knows of it (December 2026). See [Going straight to Claude](#going-straight-to-claude).
 - **The phone works offline.** Each change is noted in the same save as the change itself, then sent. A new phone gets
   everything back except photos and files, which aren't backed up.
 - **Backups are locked on the phone** (`Lock.swift`) with a key the server never gets. iCloud Keychain brings the key to someone's
@@ -76,8 +78,6 @@ cd Backend && docker compose up --build   # server :8080, Grafana :3000, Prometh
 
 The admin page is on :8081. Then run the app in the simulator with `-server http://localhost:8080 -devlogin Sam`, and tap "Sign in for testing".
 
-A simulator can't prove to Apple that it's a real phone, so its chats go through the server and never straight to Claude. `Tools/direct.sh`
-tries the direct way for real, from a Mac with macOS 27 that's registered as a device in the Apple account.
 `Tools/server-test.sh` tests the server against a real Postgres. `Tools/test.sh` tests the app.
 
 ## Going live, once
@@ -176,7 +176,7 @@ Proxy) lets in only the people you name. It works on a phone. It shows:
 - What Claude cost today and this month, free trials against their daily limit, paying people, refunds and crashes.
 - Accounts worth a look, and why. Everything that was done, and by whom.
 - One person's plan, daily cost, phones and odd events. Find them by email, account ID, Apple's subscription ID, or the ID
-  Anthropic would name if it ever reports someone. **It never shows what people log or say.** The phone locks that before it gets here.
+  Anthropic would name if it ever reports someone. **It never shows what people log or say.** The server has only the locked backup, and no chats.
 
 **What gets someone on the list**
 
@@ -216,16 +216,18 @@ Turn it off with `ONE_TRIAL_PER_PHONE: ""`. It only works in builds from TestFli
 
 ## Who can read what
 
-Nobody but the person can read what they log or say, except Anthropic, which has to read it to answer.
+Nobody but the person can open what's in their backup. Chats pass through the server in the open, because Claude has to read them,
+and aren't kept. So say "we don't store your chats", never "we can't read them", until chats go straight to Claude.
 
 | Who | What |
 |---|---|
 | Us, with the database, the keys, the logs and the admin page | Emails, plans, tokens used and when, how big a backup is and when it changed. Not what's in it, not even which kinds of things |
-| Neon and Google | The same or less |
+| Us, if we changed the server to do it | Chats as they pass through |
+| Neon and Google | The same or less. Google runs the machine that chats pass through |
 | Apple | Payments, and when a phone was woken. The backup key passes through iCloud Keychain, which Apple can't open |
 | Anthropic | What people send their coach, normally deleted within 30 days. The Claude Console shows us costs, not the words |
 
-What people still trust us with: that a later version of the app keeps doing this. Someone who loses every device and the
+What people still trust us with: that a later version of the server or the app keeps doing this. Someone who loses every device and the
 recovery code loses the backup, and nobody can help. Turn on two-step login for Google, Neon, Apple, GitHub and the Claude Console.
 
 - Backups from before 25 December 2026 were readable with `MASTER_KEYS`. The app sends them again, locked, and the old copies are then deleted.
@@ -234,6 +236,17 @@ recovery code loses the backup, and nobody can help. Turn on two-step login for 
 - Each account's backup stops at 50 MB and all crash reports together at 20 MB. The chores raise an alert when the database passes `DATABASE_ALERT_MB`.
 - Big requests wait their turn, so a few people can't fill the server's memory.
 - A separate review on 2026-12-25 found five holes that mattered, all fixed. What it found that still stands is under [Not in it yet](#not-in-it-yet).
+
+## Going straight to Claude
+
+Do this once Claude takes Opus 5.6 from App Attest. No new version of the app is needed for the switch itself.
+
+1. On the mini, a Mac with macOS 27 that's registered as a device in the Apple account: `Tools/direct.sh` has to pass, then
+   `Tools/direct.sh chat`. A simulator can't try it, since it can't prove to Apple that it's a real phone.
+2. Set `COACH_DIRECT: "1"` in `env.yaml`. In the same deploy, change `privacy.html` and its date to say that chats don't pass through us.
+   Phones follow when they next ask for their account. The words in the app (`SignInView.swift`) can change with its next version.
+3. Only say "we can't read your chats" once the way through the server is out of the app and `/v1/messages` is gone.
+4. A hacked phone could then report too little use. The spend limit in the Claude Console caps that.
 
 ## Not in it yet
 
