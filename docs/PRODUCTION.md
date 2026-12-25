@@ -71,7 +71,7 @@ The admin page is on :8081. Then run the app in the simulator with `-server http
 
 1. **Apple developer site**
    - App ID `com.maruthgoyal.nines` (HealthKit, Sign in with Apple) and `com.maruthgoyal.nines.widgets`.
-   - A Sign in with Apple key: `APPLE_SIGNIN_KEY`, `APPLE_SIGNIN_KEY_ID`, `APPLE_TEAM_ID`.
+   - A key with Sign in with Apple and DeviceCheck: `APPLE_SIGNIN_KEY`, `APPLE_SIGNIN_KEY_ID`, `APPLE_TEAM_ID`.
    - Sign in with Apple's server-to-server address: `https://<domain>/webhooks/apple-account`.
 2. **App Store Connect**
    - Paid Apps agreement, tax and bank details, then the Small Business Program.
@@ -180,14 +180,17 @@ the plan with Apple, and the app tells them to.
 **What caps the damage meanwhile**: each trial is $2, each plan $12 a month, and all free trials together stop at
 `TRIAL_DAILY_USD` ($50) a day until midnight UTC. That one raises an alert too. Raise it before a big launch. `"0"` stops all trials.
 
-**What gets past it**: someone with several Apple Accounts gets a trial with each, and a closed person can come back with another.
-Apple's DeviceCheck would tie trials to the phone itself. It needs one more Apple key and a small app change.
+**One trial per phone**: Apple remembers that a phone has had its trial, through DeviceCheck, even if the app is deleted or the
+phone erased. Another Apple Account on it needs a plan right away. If Apple can't be asked, the person gets a trial and the
+server logs an error. Someone who buys a used phone can be caught by this, so expect the odd email to support.
+Turn it off with `ONE_TRIAL_PER_PHONE: ""`. It only works in builds from TestFlight or the App Store.
+
+**What gets past it**: a closed person can come back with another Apple Account, but only by paying, or with another phone.
 
 ## Not in it yet
 
 - Paying on the web. It was built with Stripe and taken out again; commit `34b81f6` still has it.
 - Push notifications from the server. The personal server is getting them first.
-- DeviceCheck, so each phone gets one free trial. See "Bad actors".
 - App Attest, which would prove a request comes from the real app. Budgets and rate limits cap the damage until then.
 - Photos in the backup.
 - Limits on rapid tries that hold across machines. Each counts its own, and at most two run. Spending limits are exact.

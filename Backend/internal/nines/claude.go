@@ -240,7 +240,7 @@ func (s *Server) reserve(ctx context.Context, uid string) (hold string, trial bo
 		}
 		if spent >= s.budget(p) {
 			if trial {
-				return fail(402, "plan_needed", "That's the end of the free trial. Pick a plan to keep going.")
+				return fail(402, "plan_needed", "The free trial on this phone is used up. Pick a plan to keep going.")
 			}
 			return fail(402, "budget_reached", "Your coach has done all it can this month. It's back on "+s.month().AddDate(0, 1, 0).Format("January 2")+".")
 		}

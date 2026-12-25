@@ -39,18 +39,21 @@ type Config struct {
 }
 
 type AppleConfig struct {
-	TeamID       string
-	SignInKeyID  string
-	SignInKey    *ecdsa.PrivateKey
-	StoreKeyID   string
-	StoreIssuer  string
-	StoreKey     *ecdsa.PrivateKey
-	Products     []string
-	JWKSURL      string
-	TokenURL     string
-	RevokeURL    string
-	StoreURL     string
-	StoreTestURL string
+	TeamID      string
+	SignInKeyID string
+	SignInKey   *ecdsa.PrivateKey
+	StoreKeyID  string
+	StoreIssuer string
+	StoreKey    *ecdsa.PrivateKey
+	Products    []string
+	// Asks Apple whether a phone has had a trial. SignInKey needs DeviceCheck turned on for it.
+	OneTrialPerPhone bool
+	JWKSURL          string
+	TokenURL         string
+	RevokeURL        string
+	PhoneURL         string
+	StoreURL         string
+	StoreTestURL     string
 }
 
 type ClaudeConfig struct {
@@ -137,18 +140,20 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		DevLogin:     e.flag("DEV_LOGIN"),
 		FriendsUntil: e.day("FRIENDS_UNTIL"),
 		Apple: AppleConfig{
-			TeamID:       e.str("APPLE_TEAM_ID", ""),
-			SignInKeyID:  e.str("APPLE_SIGNIN_KEY_ID", ""),
-			SignInKey:    e.key("APPLE_SIGNIN_KEY"),
-			StoreKeyID:   e.str("APPLE_STORE_KEY_ID", ""),
-			StoreIssuer:  e.str("APPLE_STORE_ISSUER_ID", ""),
-			StoreKey:     e.key("APPLE_STORE_KEY"),
-			Products:     strings.Split(e.str("APPLE_PRODUCTS", "com.maruthgoyal.nines.monthly,com.maruthgoyal.nines.yearly"), ","),
-			JWKSURL:      "https://appleid.apple.com/auth/keys",
-			TokenURL:     "https://appleid.apple.com/auth/token",
-			RevokeURL:    "https://appleid.apple.com/auth/revoke",
-			StoreURL:     "https://api.storekit.itunes.apple.com",
-			StoreTestURL: "https://api.storekit-sandbox.itunes.apple.com",
+			TeamID:           e.str("APPLE_TEAM_ID", ""),
+			SignInKeyID:      e.str("APPLE_SIGNIN_KEY_ID", ""),
+			SignInKey:        e.key("APPLE_SIGNIN_KEY"),
+			StoreKeyID:       e.str("APPLE_STORE_KEY_ID", ""),
+			StoreIssuer:      e.str("APPLE_STORE_ISSUER_ID", ""),
+			StoreKey:         e.key("APPLE_STORE_KEY"),
+			Products:         strings.Split(e.str("APPLE_PRODUCTS", "com.maruthgoyal.nines.monthly,com.maruthgoyal.nines.yearly"), ","),
+			OneTrialPerPhone: e.flag("ONE_TRIAL_PER_PHONE"),
+			JWKSURL:          "https://appleid.apple.com/auth/keys",
+			TokenURL:         "https://appleid.apple.com/auth/token",
+			RevokeURL:        "https://appleid.apple.com/auth/revoke",
+			PhoneURL:         "https://api.devicecheck.apple.com",
+			StoreURL:         "https://api.storekit.itunes.apple.com",
+			StoreTestURL:     "https://api.storekit-sandbox.itunes.apple.com",
 		},
 		Claude: ClaudeConfig{
 			Key:            e.must("ANTHROPIC_API_KEY"),

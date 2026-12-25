@@ -41,6 +41,7 @@ type world struct {
 	appleKey  *rsa.PrivateKey
 	appleDown bool
 	revoked   []string
+	marked    map[string]bool // phones that had a trial
 	store     storeSigner
 	storeSays map[string]any // what the App Store Server API answers
 
@@ -80,7 +81,7 @@ func newWorld(t *testing.T, change ...func(*Config)) *world {
 	must(t, err)
 	must(t, Migrate(ctx, db))
 
-	w := &world{t: t, logs: &syncBuffer{}, store: newStoreSigner(t, true)}
+	w := &world{t: t, marked: map[string]bool{}, logs: &syncBuffer{}, store: newStoreSigner(t, true)}
 	w.appleKey, err = rsa.GenerateKey(rand.Reader, 2048)
 	must(t, err)
 	apple, claude := httptest.NewServer(http.HandlerFunc(w.apple)), httptest.NewServer(http.HandlerFunc(w.anthropic))
@@ -93,7 +94,7 @@ func newWorld(t *testing.T, change ...func(*Config)) *world {
 		MasterKeys: []MasterKey{{1, randomBytes(32)}},
 		Apple: AppleConfig{TeamID: "TEAM", SignInKeyID: "K1", SignInKey: k, StoreKeyID: "K2", StoreIssuer: "iss", StoreKey: k,
 			Products: []string{"com.maruthgoyal.nines.monthly", "com.maruthgoyal.nines.yearly"},
-			JWKSURL:  apple.URL + "/keys", TokenURL: apple.URL + "/token", RevokeURL: apple.URL + "/revoke", StoreURL: apple.URL + "/store", StoreTestURL: apple.URL + "/store"},
+			JWKSURL:  apple.URL + "/keys", TokenURL: apple.URL + "/token", RevokeURL: apple.URL + "/revoke", PhoneURL: apple.URL + "/phone", StoreURL: apple.URL + "/store", StoreTestURL: apple.URL + "/store"},
 		Claude: ClaudeConfig{Key: "sk-ant-secret", BaseURL: claude.URL, Models: []string{"claude-opus-5-6"}, TrialMicros: 2_000_000, MonthlyMicros: 12_000_000, TrialDayMicros: 50_000_000},
 	}
 	for _, c := range change {
@@ -143,6 +144,22 @@ func (w *world) apple(rw http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(rw).Encode(map[string]string{"refresh_token": "refresh-" + r.FormValue("code")})
 	case r.URL.Path == "/revoke":
 		w.revoked = append(w.revoked, r.FormValue("token"))
+	case strings.HasPrefix(r.URL.Path, "/phone/"):
+		var in struct {
+			Token string `json:"device_token"`
+			Bit0  bool   `json:"bit0"`
+		}
+		json.NewDecoder(r.Body).Decode(&in)
+		switch {
+		case strings.HasPrefix(in.Token, "fake"):
+			http.Error(rw, "Missing or incorrectly formatted device token payload", 400)
+		case strings.HasSuffix(r.URL.Path, "update_two_bits"):
+			w.marked[in.Token] = in.Bit0
+		case w.marked[in.Token]:
+			io.WriteString(rw, `{"bit0":true,"bit1":false,"last_update_time":"2026-12"}`)
+		default:
+			io.WriteString(rw, "Failed to find bit state")
+		}
 	case strings.HasPrefix(r.URL.Path, "/store/"):
 		json.NewEncoder(rw).Encode(w.storeSays)
 	}
@@ -300,7 +317,7 @@ type phone struct {
 func (w *world) person(name string) phone {
 	w.t.Helper()
 	nonce := hex.EncodeToString(randomBytes(16))
-	a := w.send("POST", "/v1/auth/apple", "", signInRequest{w.identityToken(name, nonce, nil), "code-" + name, nonce, "iPhone"}, nil)
+	a := w.send("POST", "/v1/auth/apple", "", signInRequest{w.identityToken(name, nonce, nil), "code-" + name, nonce, "iPhone", ""}, nil)
 	if a.status != 200 {
 		w.t.Fatalf("sign-in: %d %s", a.status, a.body)
 	}
