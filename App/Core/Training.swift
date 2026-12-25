@@ -23,6 +23,12 @@ enum Sport {
     ]
     static let names = table.map(\.name)
 
+    /// The ones that get you somewhere, so how far is worth asking even when only a time was planned.
+    static func goesFar(_ name: String?) -> Bool {
+        guard let name else { return false }
+        return ["running", "walking", "cycling", "swimming", "hiking", "rowing", "triathlon", "hand cycling", "wheelchair walk pace", "wheelchair run pace", "track and field", "elliptical", "cross-country skiing", "downhill skiing", "snowboarding", "skating", "paddling", "sailing", "horse riding"].contains { same($0, name) }
+    }
+
     static func health(_ name: String) -> UInt? { let n = name.lowercased(); return table.first { $0.name == n }?.health }
     static func name(health: UInt) -> String? { table.first { $0.health == health }?.name }
     /// "physical therapy" and "recovery" are one thing to Apple Health.
