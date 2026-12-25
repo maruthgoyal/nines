@@ -497,9 +497,11 @@ final class AppModel {
     /// Puts everything from the other app in place of what's in this account, here and in the backup.
     func moveIn(_ c: Move.Contents) throws {
         guard mode == .live, storageProblem == nil else { throw StoreError("Sign in first, then open the file again.") }
+        let fm = FileManager.default, folder = AttachmentFiles.directory
+        // They wait in a temporary place, which iOS may have emptied. Then nothing here is touched.
+        guard c.files.allSatisfy({ fm.fileExists(atPath: $0.path) }) else { throw StoreError("The file isn't ready any more, so nothing was changed. Open it again.") }
         coach.stop()
         handsFree.stop()
-        let fm = FileManager.default, folder = AttachmentFiles.directory
         // Files first: nothing points at them until the rest is in.
         for f in c.files {
             let to = folder.appending(path: f.lastPathComponent)

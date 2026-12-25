@@ -24,7 +24,7 @@ private struct MovingIn: ViewModifier {
             }
             .onChange(of: app.mode) { _, m in if m == .live, waiting != nil { isAsking = true } }
             .alert("Bring in your other Nines?", isPresented: $isAsking, presenting: waiting) { c in
-                Button("Replace what's here", role: .destructive) { bring(c) }
+                Button("Replace what's here", role: .destructive) { bring() }
                 Button("Not now", role: .cancel) { waiting = nil }
             } message: { c in
                 Text("It has \(Self.list(c)). It takes the place of everything in this account, here and in your backup. Your other app keeps its own copy.")
@@ -44,7 +44,9 @@ private struct MovingIn: ViewModifier {
         guard url.isFileURL else { return }
         app.sheet = nil
         // A file opened earlier and not brought in yet makes room, also when this one turns out to be broken.
-        waiting = nil; isAsking = false
+        waiting = nil
+        let was = isAsking
+        isAsking = false
         let all = URL.temporaryDirectory.appending(path: "moving-in"), folder = all.appending(path: UUID().uuidString)
         opened = folder
         let read = await Task.detached { () -> Result<Move.Contents, any Error> in
@@ -52,6 +54,8 @@ private struct MovingIn: ViewModifier {
             defer { try? FileManager.default.removeItem(at: url) }
             return Result { try Move.read(url, into: folder) }
         }.value
+        // The question about the earlier one has to be gone, or it would stay up and describe that one.
+        if was { try? await Task.sleep(for: .seconds(0.7)) }
         // Another one was opened while this was being read.
         guard opened == folder else { return }
         switch read {
@@ -63,7 +67,9 @@ private struct MovingIn: ViewModifier {
         }
     }
 
-    private func bring(_ c: Move.Contents) {
+    /// The one opened last, whichever the question on screen was first asked about.
+    private func bring() {
+        guard let c = waiting else { return }
         waiting = nil
         do { try app.moveIn(c) } catch { note = error.spoken }
     }

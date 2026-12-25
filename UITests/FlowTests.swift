@@ -982,6 +982,78 @@ final class FlowTests: XCTestCase {
         see(button("Coach")).tap(); see(text("Lunch from the other app"))
     }
 
+    /// Opened twice, then a broken one: the first makes room, nothing is there twice, and a broken file changes nothing.
+    func testAMoveFileTwiceAndThenABrokenOne() throws {
+        launch(demo: nil, ["-mode", "live", "-filled", "1", "-screen", "coach", "-net", "script"], store: "uitest-filled")
+        see(app.descendants(matching: .any)["composer"].firstMatch)
+        XCUIDevice.shared.system.open(try moveFile()); see(text("Bring in your other Nines?"), 20)
+        XCUIDevice.shared.system.open(try moveFile()); sleep(3); see(text("Bring in your other Nines?"), 20)
+        button("Replace what's here").tap(); see(text("Everything's here")); button("OK").tap()
+        // The same file once more, on top of what it brought.
+        XCUIDevice.shared.system.open(try moveFile()); see(text("Bring in your other Nines?"), 20)
+        button("Replace what's here").tap(); see(text("Everything's here")); button("OK").tap()
+        see(button("Coach")).tap(); see(text("Good plate"))
+        XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Good plate'")).count, 1)
+        // Cut off halfway, as after a failed download.
+        let whole = try moveFile(), half = try Data(contentsOf: whole)
+        try half.prefix(half.count / 2).write(to: whole)
+        XCUIDevice.shared.system.open(whole)
+        see(text("This file can't be read, so nothing was changed"), 20); snap("move-file-broken", after: 1); button("OK").tap()
+        see(text("Good plate")); XCTAssertFalse(text("Bring in your other Nines?").exists)
+    }
+
+    /// Nobody has the code any more. A new backup starts, and the old one is only given up after a second yes.
+    func testALostRecoveryCodeStartsANewBackup() {
+        launch(demo: nil, ["-mode", "none", "-cloud", "locked", "-devlogin", "Sam", "-net", "script"], store: "uitest-\(Int(Date.now.timeIntervalSince1970))")
+        see(button("Meet your coach")).tap(); see(button("Makes sense")).tap(); see(button("Sign in for testing")).tap()
+        see(text("Your backup is locked")); scroll(to: button("Start a new backup")); button("Start a new backup").tap()
+        see(text("deleted for good")); snap("backup-start-over"); button("Delete the old one").tap()
+        see(app.staticTexts["Your coach"].firstMatch, 20)
+        account("trial"); scroll(to: button("Recovery code")); button("Recovery code").tap(); see(app.descendants(matching: .any)["recovery-code"].firstMatch)
+    }
+
+    /// The server is down. Nothing is deleted here before it's deleted there, and they hear that it didn't work.
+    func testAnAccountThatCannotBeDeletedYetStays() {
+        for cloud in ["broken", "expired"] {
+            account(cloud); see(text("Settings")); scroll(to: button("Delete account")); button("Delete account").tap(); see(button("Delete everything")).tap()
+            see(text(cloud == "broken" ? "Something went wrong on our side" : "Sign in again")); snap("delete-failed-\(cloud)")
+            XCTAssertFalse(button("Meet your coach").exists); button("Close").tap(); see(button("piece-walk"))
+        }
+    }
+
+    /// Each way a reply can go wrong on the way through our server: they're told, their message stays once, and there's a way on.
+    func testEveryWayAReplyCanFail() {
+        let ways: [(mode: String, says: String, then: String?)] = [
+            ("busy", "swamped right now", "Try again"), ("limit", "Nothing you wrote is lost", "Try again"), ("monthover", "It's back on January 1", "Try again"),
+            ("offline", "You're offline", "Try again"), ("break", "The connection dropped", "Try again"), ("signedout", "You've been signed out", "Sign in"), ("trialover", "free trial on this phone is used up", "See plans"),
+            ("refusal", "I can't help with that one", nil),
+        ]
+        for w in ways {
+            // Busy only once is tried again without a word, so here it stays busy.
+            launch(demo: nil, ["-mode", "live", "-filled", "1", "-screen", "coach"] + (w.mode == "busy" ? ["-net", "busy"] : ["-net", "script", "-fail", "\(w.mode)@1"]), store: "uitest-filled")
+            let box = see(app.descendants(matching: .any)["composer"].firstMatch)
+            box.tap(); box.typeText("What now?"); send()
+            see(text(w.says), 40); snap("chat-\(w.mode)", after: 1)
+            if let b = w.then { XCTAssertTrue(see(button(b)).isHittable, w.mode) } else { XCTAssertFalse(button("Try again").exists) }
+            if w.then == "Try again", w.mode != "busy" { button("Try again").tap(); XCTAssertTrue(text(w.says).goesAway(within: 20), w.mode); XCTAssertTrue(button("Try again").goesAway(within: 5)) }
+            if w.then == nil { box.tap(); box.typeText("Something else"); send(); see(text("You: Something else")); sleep(4); XCTAssertFalse(button("Try again").exists) }
+            XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label == 'You: What now?'")).count, 1, w.mode)
+        }
+    }
+
+    /// The server is gone in the middle of a workout. Sets, the end and the quilt don't need it.
+    func testAWorkoutNeedsNoServer() {
+        launch(demo: nil, ["-mode", "live", "-filled", "1", "-net", "offline", "-exercise", "Goblet squat"], store: "uitest-filled")
+        for _ in 0..<3 { if button("Skip rest").appears(within: 1) { button("Skip rest").tap() }; see(button("set-done")).tap(); sleep(1) }
+        see(button("finish-workout")); snap("offline-workout"); button("finish-workout").tap(); see(button("sew-in")).tap()
+        see(button("Today")); sleep(2); snap("offline-after-workout")
+        launch(demo: nil, ["-mode", "live", "-net", "offline"], store: "uitest-filled")
+        see(button("Quilt")).tap(); let row = app.buttons.matching(NSPredicate(format: "label CONTAINS 'One exercise'")).firstMatch
+        scroll(to: row); XCTAssertTrue(row.exists)
+        // Told quietly. Nothing about the server gets in the way.
+        button("Coach").tap(); snap("offline-coach", after: 1)
+    }
+
     func testBeingSignedOutKeepsTheLogAndSaysSo() {
         account("expired")
         see(text("Settings")); scroll(to: button("Delete account")); see(text("You've been signed out")); see(text("Paused until you sign in")); snap("signed-out")

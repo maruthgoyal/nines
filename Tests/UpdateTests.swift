@@ -37,6 +37,10 @@ final class UpdateTests: XCTestCase {
         Dictionary(uniqueKeysWithValues: try rows(RecordStore(name: name)).map { ("\($0.kind)/\($0.key)", $0.payload) })
     }
 
+    /// Written by the version of December 25, which had roads, planned sessions, meals and prep.
+    private static let newest = "saved-by-8a1b951"
+    private static var everyStore: [String] { saved.map(\.name) + [newest] }
+
     /// What's new starts where it should for someone who had the app before.
     func testNewSettingsStartWellForPeopleWhoHadTheApp() throws {
         for s in Self.saved {
@@ -62,8 +66,8 @@ final class UpdateTests: XCTestCase {
             return old == new ? [] : ["\(path): \(old.text) became \(new.text)"]
         }
         func again<T: Codable>(_ type: T.Type, _ d: Data) throws -> Data { try JSON.encoder.encode(JSON.decoder.decode(T.self, from: d)) }
-        for s in Self.saved {
-            for r in try rows(RecordStore(name: copy(s.name))) {
+        for name in Self.everyStore {
+            for r in try rows(RecordStore(name: copy(name))) {
                 let d = r.payload, new: Data
                 switch RecordStore.Kind(rawValue: r.kind) {
                 case .profile: new = try again(Profile.self, d)
@@ -82,9 +86,9 @@ final class UpdateTests: XCTestCase {
                 case .queue: new = try again([CoachEngine.Turn].self, d)
                 case .drill: new = try again(Drill.self, d)
                 case .thread: continue   // starts over by itself when the prompt or the tools change
-                case .unreadable, .outbox, .rev, nil: XCTFail("\(s.name) has a \(r.kind)"); continue
+                case .unreadable, .outbox, .rev, nil: XCTFail("\(name) has a \(r.kind)"); continue
                 }
-                XCTAssertEqual(lost(try JSON(parsing: d), try JSON(parsing: new), "\(r.kind)/\(r.key)"), [], s.name)
+                XCTAssertEqual(lost(try JSON(parsing: d), try JSON(parsing: new), "\(r.kind)/\(r.key)"), [], name)
             }
         }
     }
@@ -148,6 +152,41 @@ final class UpdateTests: XCTestCase {
             let after = try disk(name), touched = Set(before.keys.filter { before[$0] != after[$0] })
             XCTAssertTrue(touched.isSubset(of: ["plan/current", "session/\(live.id)", "entry/train@\(s.day.key)"]), "\(touched)")
         }
+    }
+
+    /// A road, planned sessions, other versions of exercises, meals and a prep going on, as the version before last left them.
+    func testRoadsMealsAndPrepComeThrough() throws {
+        let name = try copy(Self.newest), before = try disk(name), then = Day("2026-12-25")!
+        XCTAssertEqual(Dictionary(grouping: before.keys) { String($0.prefix { $0 != "/" }) }.mapValues(\.count),
+                       ["chat": 13, "checkIn": 1, "drill": 1, "entry": 9, "food": 2, "honestDay": 1, "mealPlan": 1, "measurement": 2, "plan": 1, "planVersion": 6, "prefs": 1, "profile": 1, "session": 3, "thread": 1, "wire": 6])
+        let store = Store(records: try RecordStore(name: name)), plan = try XCTUnwrap(store.plan)
+        XCTAssertNil(store.readProblem); XCTAssertEqual(store.profile.toured, true); XCTAssertEqual(store.prefs.voice, true); XCTAssertEqual(store.prefs.listen, true)
+
+        XCTAssertEqual(plan.road?.stretches.map(\.title), ["Base", "Build"]); XCTAssertEqual(plan.road?.events.map(\.title), ["Race"])
+        XCTAssertEqual(plan.sessions?.map(\.title), ["Easy run", "Bands day", "Long run"]); XCTAssertEqual(plan.sessions?.first?.meters, 8000)
+        let run = try XCTUnwrap(store.commitments.first { $0.title == "Run" }?.id)
+        XCTAssertEqual(plan.planned(run, on: then.adding(2))?.workoutID, "bands"); XCTAssertNotNil(plan.planned(run, on: then.adding(5)))
+
+        // What they ran and how it felt, and the version they switched to.
+        let ran = try XCTUnwrap(store.sessions.first { $0.title == "Easy run" }), set = try XCTUnwrap(ran.blocks.first?.exercises.first?.sets.first)
+        XCTAssertEqual(set.actualMeters, 8200); XCTAssertEqual(ran.felt?.first?.score, 3); XCTAssertEqual(ran.felt?.first?.place, "left knee")
+        XCTAssertTrue(store.sessions.contains { $0.blocks.contains { $0.exercises.contains { $0.name == "Wall push-up" && $0.sets.contains { $0.status == .done } } } })
+        let live = try XCTUnwrap(store.activeSession); XCTAssertEqual(live.doneCount, 5); XCTAssertEqual(live.timer?.isPaused, true)
+
+        let meals = try XCTUnwrap(store.mealPlan), prep = try XCTUnwrap(meals.prep.first)
+        XCTAssertFalse(meals.recipes.isEmpty); XCTAssertEqual(prep.steps.filter(\.isOver).count, 2); XCTAssertNotNil(prep.startedAt)
+        XCTAssertEqual(meals.extras.map(\.name), ["Coffee"]); XCTAssertTrue(meals.groceries.items.contains { $0.ticked && $0.name == "Baby spinach" })
+        XCTAssertEqual(store.foods.count, 2); XCTAssertEqual(store.profile.avoid?.map(\.name), ["nuts", "cilantro"])
+        XCTAssertEqual(Array(store.drills.keys), ["goblet squat"])
+        XCTAssertEqual(try disk(name), before, "opening it changes nothing")
+
+        // And it goes on from there.
+        let step = try XCTUnwrap(prep.current?.id)
+        try store.changePrep(prep.id) { $0.finish(step) }
+        try store.updateSession { s in XCTAssertTrue(s.mark(s.current!.id, .done)) }
+        let again = Store(records: try RecordStore(name: name))
+        XCTAssertNil(again.readProblem); XCTAssertEqual(again.mealPlan?.prep.first?.steps.filter(\.isOver).count, 3); XCTAssertEqual(again.activeSession?.doneCount, 6)
+        XCTAssertEqual(again.plan?.road, plan.road); XCTAssertEqual(again.plan?.sessions, plan.sessions)
     }
 
     // MARK: Records that can't be read
