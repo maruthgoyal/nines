@@ -148,7 +148,7 @@ Maruth on the Food card in Plan: "EXTREMELY verbose and long it's insane". Scree
 
 ### Food in Plan
 
-- It sits below the seven days. Order on Plan: title, Meals, coach bubble if any, the seven days, Food.
+- It sits below the seven days. Order on Plan: title, Meals, Road if any, coach bubble if any, the seven days, Food.
 - White card, title "Food" in Gabarito 20. Summary in SF 15 inkSoft. Then up to four rows of 44 pt with hairlines: name in SF 16 on the left, value in Gabarito 700, 17 pt, on the right. Protein first unless a promise is about something else. Last row "Details" with a chevron. No cloth, no icons, no bars: progress belongs on Today.
 - With no summary the rows start right under the title. With no targets and no summary the card isn't shown.
 
@@ -521,3 +521,99 @@ Runs once, after the cloths are picked, or the first time Today opens with promi
 - VoiceOver: focus moves to the lit part, and the coach's lines are read first. Reduce Motion uses crossfades.
 - People already using the app get one card on Today after the update: "Today works a bit differently" / "A one minute practice run. Nothing gets saved." with "Show me" and "No thanks". It never comes back after either.
 - Settings has "Show me around", which runs it again at any time.
+
+## Road (2026-12-25): the long view of a plan
+
+Maruth asked for "natural abstractions for things like marathon/triathlon/running plans generally". One drawing covers a race, a season and a rehab. Screens: PlanRoad, Road (marathon), RoadTri, RoadRehab, RoadStates, each with a `Night` version, plus PlanRoadSE and RoadLarge. All names and numbers are samples.
+
+**The idea.** A strip quilt: one upright strip of cloth per week, cut to the time in that week, so a plan that builds and tapers draws its own hills. A running stitch along the bottom sews the weeks together, and a needle marks today. Tall is not better than short, so nothing praises a high week or warns about a low one.
+
+### The strip
+
+| Part | On the screen | On the card |
+|---|---|---|
+| Size | edge to edge, 250 pt tall including names. 210 with largest text | card width less 32, 66 pt tall |
+| Gap between weeks | 4 pt | 2 pt |
+| Extra gap between stretches | 6 pt | 3 pt |
+| Top edge of a week | slants up to 2.2 pt at each end, seeded by the road | up to 0.8 pt |
+| Stitches inside cloth | inset 4, 1.3 pt, dash 4, gap 3.4, on pieces taller than 14 pt | none |
+| Prints | only when a week is 40 pt wide or more | none |
+
+- **Height** is time, on one scale for the whole strip: the largest week, planned or done, fills it. Never two scales.
+- **Color** is the promise's own cloth, so running looks the same here, on Today and in the quilt. Pieces stack from the bottom in plan order. A stretch has no color of its own, and color never means a zone or how hard something is.
+- **A week, bottom to top.** Done: solid cloth. Then missed: one piece of plain cloth for all sports, with miss stitches (a single dashed line when it is under 12 pt tall, a thin inkSoft outline on the white card). Then not logged: a 1 pt outline with nothing in it. Excused and paused time leaves the strip and the totals.
+- **This week**: done pieces solid at the bottom, what's left as open tints above, anything already missed on top.
+- **Later weeks**: open tints. In this feature only, open is 55% cloth in dark instead of 45%, because these pieces are small.
+- **More done than planned** just makes the week taller. The numbers say "5 h of 4 h 30". No mark, no praise.
+- **Nothing planned yet**: a dashed inkSoft line on the baseline, 1.6 pt. An empty week in the past looks the same.
+- **The thread**, 3 pt under the cloth: ink stitches up to today (2.6 pt, dash 7, gap 5), then a needle 22 pt long with its point on today, then faint dots to the end. Card: 2 pt, 4.5 and 3.5, needle 14 pt.
+- **Events**: an eight-pointed star block in ink, 22 pt across (12 on the card), floating 7 pt above its week (3 on the card). Square centre with a canvas-colored hole. Past events are inkSoft. Two in one week share one star. Keep the whole star inside the edges.
+- **Stretch names**: Gabarito 15 under the thread, at the first week of the stretch, current one 800 in ink, the rest 600 in inkSoft. Leave out a name that doesn't fit. The week card always says it. At accessibility text sizes leave them all out.
+- **The chosen week** has a 3 pt ink outline.
+- **How many weeks.** From the earliest to the latest stretch, event or session. On the screen a week is never narrower than 14 pt, then the strip scrolls sideways and opens with this week a third of the way in. The card always fits every week. Past 60 weeks the card shows the 60 around today.
+
+### What counts as time
+
+Use a session's planned seconds, and the logged seconds for done. With only a distance, work the time out from the person's own recent pace in that sport and write "about". If any session has neither, the whole road counts sessions instead ("3 of 5"), so heights stay comparable. Weeks start on the person's calendar's first weekday.
+
+### The card on Plan (PlanRoad)
+
+- Order on Plan: title, Meals, Road, coach bubble if any, seven days, Food. Meals stays first, because Maruth asked for it to be easy to find.
+- White card, 20 pt from both sides, radius 14, padding 14, 16, 12. Name in Gabarito 20, one line in SF 15 inkSoft, chevron, strip. 10 pt below Meals. The whole card opens Road.
+- The words, by what exists:
+
+| Case | Name | Line |
+|---|---|---|
+| an event ahead | "Riverside Marathon" | "53 days to go. Build, week 4 of 7" |
+| the day itself | "Riverside Marathon" | "Today" |
+| the day before | "Riverside Marathon" | "Tomorrow" |
+| no event ahead | "Back to stairs", the stretch | "Week 1 of 3" |
+| between stretches, no event | "Your road" | "Next: Build, starts Jan 4" |
+| an event only | "DEXA scan" | "12 days to go", and no strip |
+
+- With no road there is no card. Seven days after its last day the road leaves Plan.
+- A planned session's row in the seven days uses its title and outline: "Long run", "26 km, zone 2".
+
+### The screen (Road)
+
+1. Back chevron. Then the days in Gabarito 78, 900, plain ink, with "days to Riverside Marathon" (22) and the date (16, inkSoft) beside it. Never cut these digits from cloth, that belongs to reliability. With no event ahead: the stretch at 36 and "Week 1 of 3". On the day: the name at 36 and "Today".
+2. The strip.
+3. **The week card.** "This week" (Gabarito 22) between two 44 pt chevrons. Other weeks use their dates, "Jan 4 to 10". Under it "Build, week 4 of 7", then the stretch's focus in SF 16, centred.
+   - One row per sport: a 32 pt swatch filled from the bottom by the share done, the promise's name, and "1 h 35 of 4 h 50". Later weeks show only the planned amount. If two promises share a sport, they stay two rows, because color is the promise.
+   - Then the sessions by day, with title and outline. Done has a tick. Missed says "Missed" in inkSoft. Not logged says nothing. An event has its star. Tapping a session opens its workout, tapping a past one opens what was logged.
+   - With nothing planned: "Nothing planned yet", no button.
+4. Tap or drag along the strip to choose a week, with one light tick per week. Swiping the card does the same. "This week" as a text button comes back when another week is chosen.
+
+There is no edit button and no form. Changing the road happens in chat.
+
+### Motion
+
+When the screen opens, the thread sews from the left to today in 0.6 s and the needle stops. Weeks don't grow or bounce. When a session is logged while the strip is visible, its piece sews in like any other. With Reduce Motion, nothing moves.
+
+### Limits, largest text, VoiceOver
+
+- Event and stretch names 28 characters, focus 60, session title 28, outline 60.
+- RoadLarge: the count and name become one heading that wraps, chevrons get their own row, sport names and numbers stack, days are written in full above the session. The strip doesn't scale.
+- Card at largest text: the words wrap and the strip stays 66 pt.
+- PlanRoadSE: Meals, Road, the coach bubble and one and a half days fit above the tab bar.
+- VoiceOver reads the strip as one adjustable item: "Week 9 of 16, Build. Running 1 hour 35 of 4 hours 50. Strength 30 of 60 minutes." Swipe up or down changes the week. The star's event is read with its week. The card reads as one button.
+
+### Star (reference Swift, not compiled)
+
+```swift
+/// Sawtooth star centred on c, r from the centre to a point.
+func star(_ c: CGPoint, r: CGFloat) -> Path {
+    let q = r / 2
+    var p = Path(CGRect(x: c.x - q, y: c.y - q, width: r, height: r))
+    for (a, b) in [(0.0, -1.0), (1, 0), (0, 1), (-1, 0)] {
+        for s in [1.0, -1.0] {   // two teeth on each side
+            let ox = -b * q * s, oy = a * q * s
+            p.move(to: CGPoint(x: c.x + ox + a * q, y: c.y + oy + b * q))
+            p.addLine(to: CGPoint(x: c.x + ox + a * r, y: c.y + oy + b * r))
+            p.addLine(to: CGPoint(x: c.x + a * q, y: c.y + b * q))
+            p.closeSubpath()
+        }
+    }
+    return p   // then a square of 0.45 r in the background color on top
+}
+```
