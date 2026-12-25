@@ -3,7 +3,7 @@ import Foundation
 /// How long the coach's text on a screen may be, in characters. Screens show labels and numbers; explaining happens in chat.
 /// Never for what the person typed: that's kept and shown in full.
 enum Limit {
-    static let name = 28, exercise = 40, line = 60, summary = 90, value = 16, step = 120, heading = 40, folded = 240
+    static let name = 28, exercise = 40, line = 60, summary = 80, value = 16, step = 120, heading = 40, folded = 240
 }
 
 extension String {

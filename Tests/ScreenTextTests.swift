@@ -48,7 +48,7 @@ final class ScreenTextTests: XCTestCase {
         let r = await call("set_nutrition", ["nutrition": ["summary": words(300), "targets": [["key": "protein_g", "label": words(60), "unit": "g", "min": 130]],
             "guidelines": [["heading": words(80), "text": words(500)], ["heading": "A"], ["heading": "B"], ["heading": "C"]], "meals": [["title": "Bowl", "detail": words(200)]]]])
         XCTAssertTrue(r.isError)
-        for part in ["summary is 300", "room for 90", "targets[0].label", "guidelines[0].heading", "guidelines[0].text", "guidelines has 4 items", "meals[0].detail"] { XCTAssertTrue(r.said.contains(part), "\(part) in \(r.said)") }
+        for part in ["summary is 300", "room for \(Limit.summary)", "targets[0].label", "guidelines[0].heading", "guidelines[0].text", "guidelines has 4 items", "meals[0].detail"] { XCTAssertTrue(r.said.contains(part), "\(part) in \(r.said)") }
         XCTAssertEqual(store.plan, before)
     }
 
@@ -107,7 +107,7 @@ final class ScreenTextTests: XCTestCase {
 
     func testTheCoachIsToldTheLimits() {
         let t = box.tools.first { $0.name == "set_nutrition" }!.schema["properties"]?["nutrition"]
-        XCTAssertEqual(t?["properties"]?["summary"]?["maxLength"]?.int, 90); XCTAssertEqual(t?["properties"]?["guidelines"]?["maxItems"]?.int, 3)
+        XCTAssertEqual(t?["properties"]?["summary"]?["maxLength"]?.int, Limit.summary); XCTAssertEqual(t?["properties"]?["guidelines"]?["maxItems"]?.int, 3)
         XCTAssertTrue(Prompt.system.contains("Text on screens is a label"))
     }
 }
