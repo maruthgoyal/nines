@@ -466,6 +466,14 @@ final class FlowTests: XCTestCase {
         press("Skip rest", then: "Set 3 of 3")
         checkWorkout("6 of 18 sets done, 2 missed"); snap("after-lock")
     }
+    /// iOS has closed the app, and starts it again for each button.
+    func testLockScreenButtonsWithTheAppClosed() {
+        launch("session", ["-sets", "5", "-reopen", "1"]); see(button("all-exercises"))
+        app.terminate(); pullDownLockScreen()
+        press("Done", then: "Skip rest")
+        press("Skip rest", then: "Dumbbell bench press")
+        press("Missed", then: "Set 2 of 3"); snap("lock-card-closed")
+    }
     func testLockScreenTimerButtons() {
         launch("session"); see(button("hold-start"))
         XCUIDevice.shared.press(.home); sleep(2)
@@ -822,7 +830,7 @@ final class FlowTests: XCTestCase {
         see(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Check 1 label for nuts'")).firstMatch); see(text("Only checked for the word kiwi")); snap("labels-meals")
         scroll(to: see(button("recipe-eggs"))); button("recipe-eggs").tap()
         see(text("Check 1 label for nuts")); snap("labels-recipe")
-        scroll(to: app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Check the label for nuts'")).firstMatch); snap("labels-recipe-row"); button("Back").tap()
+        scroll(to: app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Check the label for nuts'")).firstMatch); app.swipeUp(velocity: .slow); sleep(1); snap("labels-recipe-row"); button("Back").tap()
         scroll(to: see(button("groceries"))); button("groceries").tap()
         let bread = app.buttons.matching(NSPredicate(format: "label CONTAINS 'bread' AND label CONTAINS 'Check the label for nuts'")).firstMatch
         scroll(to: see(bread)); snap("labels-groceries"); bread.tap(); XCTAssertTrue(bread.isSelected); sleep(1); snap("labels-groceries-ticked")
@@ -886,7 +894,7 @@ final class FlowTests: XCTestCase {
     /// Two timers at once, and the app is gone: both still ring.
     func testCookingTimersRingWithTheAppClosed() {
         turnOnNotifications()
-        meals("soon", "plan"); openMeals()
+        meals("soon", "plan", ["-reopen", "1"]); openMeals()
         scroll(to: see(button("prep"))); button("prep").tap()
         see(app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Chili, simmer'")).firstMatch)
         app.terminate()
@@ -896,6 +904,9 @@ final class FlowTests: XCTestCase {
         see(home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'ends '")).firstMatch); snap("lock-prep-alerts")
         // The card turns over by itself, though the app is gone.
         see(home.buttons["It's ready"].firstMatch, 150); sleep(1); snap("lock-prep-turned")
+        // Seen to from there, both alerts go away too.
+        press("It's ready", then: "Thick, and hot all through"); press("It's ready", then: "Fill 4 oat jars")
+        XCTAssertTrue(home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS \"Time's up\"")).firstMatch.waitForNonExistence(timeout: 15), "an alert is left over")
     }
 
     /// Done, 5 more minutes and It's ready, pressed on the Lock Screen while the app is in the background.

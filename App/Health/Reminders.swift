@@ -100,6 +100,12 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
             let gone = all.map(\.identifier).filter { id in id.hasPrefix("prep-") && !want.contains { "prep-\($0.id)" == id } }
             center.removePendingNotificationRequests(withIdentifiers: gone)
         }
+        // Once they've seen to a timer, its alert has nothing left to say.
+        let open = (s?.timers ?? []).filter { $0.seen != true }.map { "prep-\($0.id)" }
+        center.getDeliveredNotifications { [center] all in
+            let old = all.map(\.request.identifier).filter { $0.hasPrefix("prep-") && !open.contains($0) }
+            if !old.isEmpty { center.removeDeliveredNotifications(withIdentifiers: old) }
+        }
         for t in want where t.endsAt.timeIntervalSinceNow > 1 {
             let c = UNMutableNotificationContent()
             c.title = "Time's up: \(t.title)"

@@ -181,10 +181,12 @@ enum Sandbox {
     static let name = UserDefaults.standard.string(forKey: "store")
         ?? (ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil ? nil : "unit")
         // iOS sometimes starts the app by itself, without arguments, and a test then lands in that
-        // process. While this file exists, such a start opens an empty database instead of the real one.
-        ?? (FileManager.default.fileExists(atPath: URL.documentsDirectory.appending(path: "debug/parked").path) ? "parked" : nil)
+        // process. While this file exists, such a start opens the database it names,
+        // or an empty one, instead of the real one.
+        ?? (try? String(contentsOf: parked, encoding: .utf8)).map { $0.isEmpty ? "parked" : $0 }
+    static let parked = URL.documentsDirectory.appending(path: "debug/parked")
     /// `-fakekey 1` also hides the real key from reads.
-    static let hidesKey = name == "unit" || name == "parked" || UserDefaults.standard.bool(forKey: "fakekey")
+    static let hidesKey = name == "unit" || (name != nil && UserDefaults.standard.string(forKey: "store") == nil) || UserDefaults.standard.bool(forKey: "fakekey")
     #else
     static let name: String? = nil
     static let hidesKey = false

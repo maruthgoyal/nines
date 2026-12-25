@@ -525,6 +525,8 @@ final class Store {
         records.wipe()
         load()
         onCheckIns?([])
+        // Takes the cooking card and its timers down too.
+        onMeals?()
     }
 }
 
