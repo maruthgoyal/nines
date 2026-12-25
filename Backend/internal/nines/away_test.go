@@ -141,6 +141,8 @@ func TestTheCoachTextsFirst(t *testing.T) {
 	a.have = []string{out.Texts[0].ID}
 	has(t, "taken in", a.letter(nil).body, `"texts":[]`)
 
+	has(t, "what it cost is logged", a.logs.String(), `"tokens":{"cache_read":`)
+
 	// Nothing readable is kept, and nothing is logged.
 	for _, secret := range []string{"knee", "lunch", strings.Repeat("ab", 32)} {
 		want(t, "in the database: "+secret, a.one(`select count(*) from away where position(convert_to($1, 'UTF8') in letter || book) > 0`, secret), 0)

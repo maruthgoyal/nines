@@ -86,6 +86,11 @@ func (t tokens) micros(model string) int64 {
 	return max(int64(c+.5), each) + t.Server.Searches*searchMicros
 }
 
+// split is what a reply's cost was made of, for the log.
+func (t tokens) split() map[string]int64 {
+	return map[string]int64{"input": t.Input, "cache_read": t.CacheRead, "cache_write": t.CacheWrite, "output": t.Output, "searches": t.Server.Searches}
+}
+
 // meter reads the usage out of a reply as it goes by.
 type meter struct {
 	model   string
@@ -323,7 +328,7 @@ func (s *Server) settle(uid, hold string, trial bool, t tokens, model string) (i
 	if trial {
 		s.m.trialCost.Add(float64(cost) / 1e6)
 	}
-	for kind, n := range map[string]int64{"input": t.Input, "cache_read": t.CacheRead, "cache_write": t.CacheWrite, "output": t.Output, "search": t.Server.Searches} {
+	for kind, n := range t.split() {
 		s.m.claudeTokens.WithLabelValues(kind).Add(float64(n))
 	}
 	return cost, err
@@ -428,8 +433,10 @@ func (s *Server) messages(w http.ResponseWriter, r *http.Request, u user) error 
 	}
 	var m meter
 	defer func() {
-		cost, err := s.settle(u.id, hold, trial, m.total(), m.model)
+		t := m.total()
+		cost, err := s.settle(u.id, hold, trial, t, m.model)
 		note(r.Context(), "cost_micros", cost)
+		note(r.Context(), "tokens", t.split())
 		if m.refused {
 			s.signal(u.id, signalRefused)
 		}

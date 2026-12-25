@@ -461,8 +461,10 @@ func (s *Server) ask(ctx context.Context, uid string, a awayRow, event string) (
 	}
 	var m meter
 	defer func() {
-		c, serr := s.settle(uid, hold, trial, m.total(), m.model)
+		t := m.total()
+		c, serr := s.settle(uid, hold, trial, t, m.model)
 		cost = c
+		s.log.Info("looking in cost", "user", uid, "cost_micros", c, "tokens", t.split())
 		if serr != nil {
 			s.log.Error("usage not saved", "user", uid, "cost_micros", c, "error", serr.Error())
 		}
