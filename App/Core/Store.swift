@@ -169,7 +169,8 @@ final class Store {
                 old.commitments.append(c)
             }
             // What was planned from here on comes back. What was planned before stays, and so does today once it's settled.
-            func isPast(_ s: PlannedSession) -> Bool { s.day < today || (s.day == today && entry(s.promiseID, on: today) != nil) }
+            let settled = Set((p.sessions ?? []).filter { $0.day == today && entry($0.promiseID, on: today) != nil }.map(\.promiseID))
+            func isPast(_ s: PlannedSession) -> Bool { s.day < today || (s.day == today && settled.contains(s.promiseID)) }
             old.sessions = (p.sessions ?? []).filter(isPast) + (old.sessions ?? []).filter { !isPast($0) }
             old.settleSessions(today: today)
             p = old

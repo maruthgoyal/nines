@@ -375,7 +375,7 @@ struct Toolbox {
                 guard i.sessions?.isEmpty == false || i.remove_ids?.isEmpty == false else { throw StoreError("Pass sessions, remove_ids or both.") }
                 guard let plan = store.plan else { throw StoreError("There's no plan yet.") }
                 var all = plan.sessions ?? []
-                func find(_ id: String) throws -> Int {
+                @MainActor func find(_ id: String) throws -> Int {
                     guard let at = all.firstIndex(where: { $0.id == id }) else { throw StoreError("No planned session with id \(id). Leave id out to add one.") }
                     guard !isSettled(all[at].promiseID, all[at].day) else { throw StoreError("\(all[at].title) on \(all[at].day.key) has already been settled, so it stays as it was.") }
                     return at
@@ -383,7 +383,7 @@ struct Toolbox {
                 for id in i.remove_ids ?? [] { all.remove(at: try find(id)) }
                 var touched: [String] = []
                 for s in i.sessions ?? [] {
-                    let at = try s.id.map(find)
+                    let at = try s.id.map { try find($0) }
                     var n: PlannedSession
                     if let at { n = all[at] } else {
                         guard let p = s.promise_id, let d = s.day, let t = s.title, !t.isEmpty else { throw StoreError("A new session needs promise_id, day and title.") }

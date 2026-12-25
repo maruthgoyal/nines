@@ -39,11 +39,21 @@ final class TrainingTests: XCTestCase {
             ["id": "lift", "title": "Lift", "kind": "workout", "workout_id": "gym", "schedule": ["type": "weekdays", "weekdays": [2, 5]]],
         ], "workouts": [["id": "gym", "title": "Gym", "minutes": 40, "blocks": [["title": "Main", "role": "main", "exercises": [["name": "Goblet squat", "sets": [["count": 3, "reps": 8]]]]]]]]])
     }
-    private func plan(_ promise: String = "run", _ n: Int, _ title: String = "Easy run", meters: Double? = 8000, seconds: Int? = nil, sport: String? = "running", target: String? = nil) -> JSON {
+    private func plan(_ n: Int, _ title: String = "Easy run", meters: Double? = 8000, seconds: Int? = nil, sport: String? = "running", target: String? = nil) -> JSON {
+        plan("run", n, title, meters: meters, seconds: seconds, sport: sport, target: target)
+    }
+    private func plan(_ promise: String, _ n: Int, _ title: String = "Easy run", meters: Double? = 8000, seconds: Int? = nil, sport: String? = "running", target: String? = nil) -> JSON {
         .obj(["promise_id": .string(promise), "day": d(n), "title": .string(title), "sport": sport.map(JSON.string), "meters": meters.map { .num($0) }, "seconds": seconds.map { .num($0) }, "target": target.map(JSON.string)])
     }
-    private func due(_ promise: String = "run", _ days: ClosedRange<Int>) -> [Int] { days.filter { n in store.engine(today: now).occurrences(of: store.commitment(promise)!, in: day(n)...day(n)).isEmpty == false } }
-    private func outcomes(_ to: Int) -> [String] { store.engine(today: now).occurrences(in: day(-60)...day(to)).map { "\($0.commitmentID) \($0.day.key) \(Snapshot.word($0.outcome))" } }
+    /// Days from now on which running is due.
+    private func due(_ days: ClosedRange<Int>) -> [Int] {
+        guard let run = store.commitment("run") else { return [] }
+        return days.filter { !store.engine(today: now).occurrences(of: run, in: day($0)...day($0)).isEmpty }
+    }
+    private func outcomes(_ to: Int) -> [String] { store.engine(today: now).occurrences(in: day(-60)...day(to)).map { "\($0.commitmentID) \($0.day.key) \(Snapshot.word($0.outcome))" }.sorted() }
+
+    /// The plan as it reads back from disk, where times are kept to the millisecond.
+    private func saved() throws -> Plan { try JSON.decoder.decode(Plan.self, from: JSON.encoder.encode(try XCTUnwrap(store.plan))) }
 
     // MARK: Road
 
@@ -85,7 +95,7 @@ final class TrainingTests: XCTestCase {
         await ok("plan_sessions", ["remove_ids": .array(store.plan!.sessions!.map { .string($0.id) })])
         XCTAssertNil(store.plan?.sessions)
         let again = Store(records: store.records)
-        XCTAssertEqual(again.plan, store.plan); XCTAssertNil(again.readProblem)
+        XCTAssertEqual(again.plan, try saved()); XCTAssertNil(again.readProblem)
     }
 
     func testPlanningRefusesWhatCantBe() async {
@@ -116,7 +126,9 @@ final class TrainingTests: XCTestCase {
         XCTAssertEqual(before.filter { $0.hasPrefix("run") }.count, 3)
         // Day by day, a lot of changes.
         for n in 0..<5 {
-            await ok("plan_sessions", ["sessions": [plan(n * 2, meters: Double(5000 + n * 1000))].map { s in store.plan!.planned("run", on: day(n * 2)) == nil ? s : .obj(["id": .string(store.plan!.planned("run", on: day(n * 2))!.id), "meters": 4000]) }.asJSON])
+            var one = plan(n * 2, meters: Double(5000 + n * 1000))
+            if let there = store.plan?.planned("run", on: day(n * 2)) { one = ["id": .string(there.id), "meters": 4000] }
+            await ok("plan_sessions", ["sessions": [one]])
             XCTAssertEqual(outcomes(-1), before)
         }
         await ok("save_promise", ["promise": ["id": "run", "title": "Running", "kind": "workout", "schedule": ["type": "planned"]]])
@@ -271,10 +283,12 @@ final class TrainingTests: XCTestCase {
 
     func testTheCoachSeesAndSwitchesVersions() async throws {
         now = .today
-        await ok("start_workout", ["workout": .encoding(gentle).stripped])
-        let press = store.activeSession!.current!.exercise, sent = Snapshot(store: store).brief
+        var sending = JSON.encoding(gentle).stripped
+        sending["id"] = "gentle"
+        await ok("start_workout", ["workout": sending])
+        let press = try XCTUnwrap(store.activeSession?.current).exercise, sent = Snapshot(store: store).brief
         XCTAssertTrue(sent.contains("With a chair")); XCTAssertFalse(sent.contains("yellow band"), "options go along by name only")
-        await ok("edit_workout", ["target": "live", "summary": "Switched", "edits": [["op": "use_option", "exercise_id": .string(press.id), "option_id": .string(press.options![1].id)]]])
+        await ok("edit_workout", ["target": "live", "summary": "Switched", "edits": [["op": "use_option", "exercise_id": .string(press.id), "option_id": .string(try XCTUnwrap(press.options?.last).id)]]])
         XCTAssertEqual(store.activeSession?.current?.exercise.name, "Seated band press")
         await fails("edit_workout", ["target": "live", "summary": "Switched", "edits": [["op": "use_option", "exercise_id": "x", "option_id": "y"]]], "can't switch")
         // An easier version is the whole promise.
@@ -290,7 +304,7 @@ final class TrainingTests: XCTestCase {
         var w = gentle; w.ask = [.init(text: "How was the energy?", what: "energy", options: ["Low", "Fine"])]
         try store.startWorkout(w)
         XCTAssertEqual(store.activeSession?.ask, w.ask)
-        let set = store.activeSession!.current!.id
+        let set = try XCTUnwrap(store.activeSession?.current).id
         try store.updateSession { s in _ = s.mark(set, .done); s.feel(Felt(what: "pain", place: "left knee", score: 6), set: set); s.feel(Felt(what: "Pain", place: "Left knee", score: 3), set: set) }
         XCTAssertEqual(store.activeSession?.step(set)?.set.felt?.map(\.score), [3], "a second answer takes the first one's place")
         let s = try store.finishSession()
@@ -377,14 +391,21 @@ final class TrainingTests: XCTestCase {
         await runner()
         await ok("set_road", ["events": [["title": "Tune-up half", "day": d(69)], ["title": "Riverside Marathon", "day": d(111)]],
                               "stretches": [["title": "Base", "from": d(0), "to": d(34)], ["title": "Build", "from": d(35), "to": d(90)], ["title": "Taper", "from": d(91), "to": d(111)]]])
-        let weeks: [JSON] = (0..<16).flatMap { w in [1, 3, 5].map { plan(w * 7 + $0, "Easy run", meters: 8000 + Double(w) * 500) } + [plan(w * 7 + 6, "Long run", meters: 16000 + Double(w) * 1000, target: "zone 2")] }
+        var weeks: [JSON] = []
+        for w in 0..<16 {
+            for n in [1, 3, 5] { weeks.append(plan(w * 7 + n, "Easy run", meters: 8000 + Double(w) * 500)) }
+            weeks.append(plan(w * 7 + 6, "Long run", meters: 16000 + Double(w) * 1000, target: "zone 2"))
+        }
         await ok("plan_sessions", ["sessions": .array(weeks)])
         XCTAssertEqual(store.plan?.sessions?.count, 64); XCTAssertEqual(due(0...111).count, 64)
         XCTAssertEqual(RoadWeeks(store, today: now, firstWeekday: 2).weeks.count, 16)
-        XCTAssertEqual(Store(records: store.records).plan, store.plan)
+        XCTAssertEqual(Store(records: store.records).plan, try saved())
         // Changing it every day for months doesn't make what's saved grow out of hand.
         let size = try JSON.encoder.encode(store.plan).count
-        for n in 1...60 { now = Day("2027-01-04")!.adding(n); await ok("plan_sessions", ["sessions": [plan(0, "Moved \(n)", meters: 5000)].filter { _ in store.plan!.planned("run", on: now) == nil }.asJSON, "remove_ids": .array(store.plan!.planned("run", on: now).map { [.string($0.id)] } ?? [])]) }
+        for n in 1...60 {
+            now = Day("2027-01-04")!.adding(n)
+            if let there = store.plan?.planned("run", on: now) { await ok("plan_sessions", ["remove_ids": [.string(there.id)]]) } else { await ok("plan_sessions", ["sessions": [plan(0, "Moved \(n)", meters: 5000)]]) }
+        }
         XCTAssertLessThan(try JSON.encoder.encode(store.plan).count, size * 2)
 
         // A brick is one workout with two sports. Pool intervals in yards. A yoga flow.
@@ -419,13 +440,12 @@ final class TrainingTests: XCTestCase {
     }
 }
 
-private extension [JSON] { var asJSON: JSON { .array(self) } }
 private extension JSON {
-    /// What the coach could have sent: no statuses or empty fields.
+    /// What the coach could have sent: no statuses or ids.
     var stripped: JSON {
         switch self {
         case .array(let a): .array(a.map(\.stripped))
-        case .object(let m): .object(m.filter { !["status", "id"].contains($0.key) || $0.value.string.map { ["easy", "chair", "gentle"].contains($0) } == true }.map { .init(key: $0.key, value: $0.value.stripped) } + (m.contains { $0.key == "blocks" } ? [.init(key: "id", value: "gentle")] : []))
+        case .object(let m): .object(m.filter { !["status", "id"].contains($0.key) }.map { .init(key: $0.key, value: $0.value.stripped) })
         default: self
         }
     }
