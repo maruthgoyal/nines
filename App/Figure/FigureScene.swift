@@ -99,7 +99,7 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
         if let water { let d = at - water.simdPosition; if hypot(d.x, d.z) > 0.01 { water.simdOrientation = simd_quatf(angle: atan2(d.x, d.z), axis: V3(0, 1, 0)) } }
         for s in screens { s.look(from: at, body, seconds) }
     }
-    private var body = Pose.bind.solve(), height: Float = 1, water: SCNNode?, screens: [Screen] = []
+    private var body = Pose.bind.solve(), height: Float = 1, water: SCNNode?, screens: [Backdrop] = []
 
     private func apply(_ pose: Pose) {
         let s = pose.solve()
@@ -297,7 +297,7 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
             } else {
                 let n = node(SCNBox(width: CGFloat(size.x), height: CGFloat(size.y), length: CGFloat(size.z), chamferRadius: 0.012), material(size.y >= Self.counter ? look.wall : look.pad, rough: 0.8), at: V3(at.x, size.y / 2, at.z))
                 scene.rootNode.addChildNode(n)
-                if size.y >= Self.counter { screens.append(Screen(n, size, look)) }
+                if size.y >= Self.counter { screens.append(Backdrop(n, size, look)) }
             }
         case .kettlebell:
             track(kettlebell(look)) { pose in
@@ -366,7 +366,7 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
             let size = V3(1.7, 1.75, 0.05), n = node(SCNBox(width: 1.7, height: 1.75, length: 0.05, chamferRadius: 0.02), material(look.wall, rough: 0.9), at: V3(0, 0.875, z + (z > 0 ? 0.025 : -0.025)))
             if z > 0 { n.castsShadow = false }
             scene.rootNode.addChildNode(n)
-            screens.append(Screen(n, size, look, full: z > 0 ? 0.7 : 1))
+            screens.append(Backdrop(n, size, look, full: z > 0 ? 0.7 : 1))
         case .step(let z, let h):
             let n = pad(V3(0.6, h, 0.24), look)
             n.simdPosition = V3(0, h / 2, z + 0.1)
@@ -380,7 +380,7 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
             for x in Prop.Chair.parts(seat: seat, arms: arms) {
                 let part = node(SCNBox(width: CGFloat(x.size.x), height: CGFloat(x.size.y), length: CGFloat(x.size.z), chamferRadius: CGFloat(x.size.min()) * 0.35), x.soft ? material(look.pad, rough: 0.75) : material(look.metal, rough: 0.35, metal: 0.6), at: x.at)
                 n.addChildNode(part)
-                if x.name == "back of the chair" { screens.append(Screen(part, x.size, look, legsOnly: true)) }
+                if x.name == "back of the chair" { screens.append(Backdrop(part, x.size, look, legsOnly: true)) }
             }
             n.simdPosition = at
             n.simdOrientation = simd_quatf(angle: turn * .pi / 180, axis: V3(0, 1, 0))
@@ -415,7 +415,7 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
         case .water: break
         case .block(let at, let size, let turn):
             let tall = at.part == nil && at.at.y + size.y / 2 >= Self.counter, n = node(SCNBox(width: CGFloat(size.x), height: CGFloat(size.y), length: CGFloat(size.z), chamferRadius: CGFloat(size.min()) * 0.25), material(tall ? look.wall : look.pad, rough: 0.8))
-            if tall { screens.append(Screen(n, size, look)) }
+            if tall { screens.append(Backdrop(n, size, look)) }
             follow(n, at, simd_quatf(angle: turn * .pi / 180, axis: V3(0, 1, 0)))
         }
     }
@@ -525,7 +525,7 @@ extension FigureScene {
 }
 
 /// A wall, a counter or the back of a chair. When it comes between the camera and the body, only its outline stays.
-private final class Screen {
+private final class Backdrop {
     private let node: SCNNode, fill = SCNNode(), size: V3, full: CGFloat, legsOnly: Bool, edges: SCNNode, bars: [(SCNNode, Float)]
     private var shown: Double = 1
 

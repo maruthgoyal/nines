@@ -30,7 +30,9 @@ final class DrillTests: XCTestCase {
             let d = try JSON.decoder.decode(Drill.self, from: JSON.encoder.encode(Drill(m)))
             let back = try XCTUnwrap(d.movement, m.id)
             for (a, b) in zip(m.keys, back.keys) {
-                for (x, y) in zip(a.pose.solve().bones, b.pose.solve().bones) { XCTAssertLessThan(simd_distance(x.origin, y.origin), 0.006, m.id) }
+                // The coach has no word for a head that's tipped to the side, only for one that looks down.
+                var level = a.pose; level.tilt = 0
+                for (x, y) in zip(level.solve().bones, b.pose.solve().bones) { XCTAssertLessThan(simd_distance(x.origin, y.origin), 0.006, m.id) }
             }
             // The examples in the guide have to pass its own checks.
             var again = back

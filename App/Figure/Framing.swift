@@ -82,7 +82,7 @@ struct Framing {
         let a = angle * .pi / 180, up: Float = (shot == .stage ? 3 : 12) * .pi / 180
         let back = V3(sin(a) * cos(up), sin(up), cos(a) * cos(up)), x = V3(cos(a), 0, -sin(a)), y = simd_cross(back, x)
         let t = tan(Float(14) * .pi / 180), wide = t * Float(size.width / size.height) * 0.84
-        let target = V3(focus.x, water - 0.1, focus.z)
+        let target = V3(focus.x, water - 0.06, focus.z)
         var d: Float = 2
         for (at, r) in round { let v = at - target; d = max(d, (abs(simd_dot(v, x)) + r) / wide + simd_dot(v, back), (abs(simd_dot(v, y)) + r) / t * 1.04 + simd_dot(v, back)) }
         return Camera(at: target + back * d, target: target, tan: t, distance: d, size: size)
@@ -133,7 +133,8 @@ struct Framing {
                 let size = CGSize(width: stage.width - sides * 2, height: stage.height - y)
                 guard size.width > 60, size.height > 60 else { continue }
                 let c = framing.camera(size)
-                guard c.point < scale else { continue }
+                // A hair bigger isn't worth moving down for.
+                guard c.point < scale * 0.99 else { continue }
                 let toView = c.node.inverse, h = Float(size.height), w = Float(size.width)
                 let clear = bulk.allSatisfy { at, r in
                     let v = toView * SIMD4(at, 1), k = h / 2 / (c.tan * -v.z), x = CGFloat(w / 2 + v.x * k) + sides, yy = CGFloat(h / 2 - v.y * k) + y, rr = CGFloat(r * k)
@@ -172,10 +173,10 @@ struct Lead {
         func score(_ j: Joint, _ sign: Float) -> Float {
             let way = far(path(j, sign))
             switch j {
-            // Hands that only ride along on the body don't lead. Hands that move a weight do, more than the back that leans with them.
+            // Hands that only ride along on the body don't lead. Hands that move a weight do, more than the back that leans with them. Empty ones mostly balance the body.
             case .hand:
                 let own = far(zip(path(j, sign), stops).map { h, x in x.1[.chest].rotation.inverse.act(h - x.1[.chest].origin) })
-                return min(way, own) * (holds ? 1.2 : 1)
+                return min(way, own) * (holds ? 1.2 : 0.6)
             case .hip: return way * 1.1
             case .shoulder: return way * 0.8
             default: return way
@@ -191,7 +192,10 @@ struct Lead {
     }
 
     /// Out to the far end and no further, as the way back is the same line, with every corner rounded.
-    private static func smooth(_ path: [V3]) -> [V3] {
+    private static func smooth(_ all: [V3]) -> [V3] {
+        // One that first moves back a little starts from there.
+        let last = all.indices.max { simd_distance(all[$0], all[0]) < simd_distance(all[$1], all[0]) }!
+        let path = Array(all[(0...last).max { simd_distance(all[$0], all[last]) < simd_distance(all[$1], all[last]) }!...])
         let end = path.indices.max { simd_distance(path[$0], path[0]) < simd_distance(path[$1], path[0]) }!
         var way = [path[0]]
         for p in path[...end] where simd_distance(p, way.last!) > 0.004 { way.append(p) }
