@@ -77,6 +77,8 @@ struct AccountSettings: View {
     private var backup: String {
         if app.cloud.isExpired { return "Paused until you sign in" }
         if app.backup?.problem != nil { return "Waiting to reach Nines" }
+        // What's waiting is counted in the database, so this looks again whenever a run ends.
+        _ = app.backup?.lastDone
         return app.store.records.waiting > 0 ? "Saving" : "Up to date"
     }
 

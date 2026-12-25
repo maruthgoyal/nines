@@ -162,9 +162,12 @@ private struct Consent: View {
 struct Note: View {
     let symbol: String, text: String
     init(_ symbol: String, _ text: String) { self.symbol = symbol; self.text = text }
+    @Environment(\.dynamicTypeSize) private var size
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: Space.m) {
-            Image(systemName: symbol).font(.ui(.footnote)).foregroundStyle(.inkSoft).frame(width: 22).accessibilityHidden(true)
+        // At the largest sizes the picture goes on top, so the words get the whole width.
+        let big = size.isAccessibilitySize
+        (big ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.xs)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Space.m))) {
+            Image(systemName: symbol).font(.ui(.footnote)).foregroundStyle(.inkSoft).frame(width: big ? nil : 22).accessibilityHidden(true)
             Text(text).font(.ui(.subheadline)).fixedSize(horizontal: false, vertical: true)
         }
     }
