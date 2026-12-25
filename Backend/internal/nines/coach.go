@@ -27,7 +27,7 @@ type coachStarted struct {
 	User string `json:"user"`
 }
 
-var troubleShape = regexp.MustCompile(`^[a-z]{1,20} -?\d{1,5}( req_[A-Za-z0-9]{1,40})?$`)
+var troubleShape = regexp.MustCompile(`^[a-z]{1,20} -?\d{1,5}( req_[A-Za-z0-9]{1,40})?( wrkspc_[A-Za-z0-9]{1,40})?`)
 
 type coachDone struct {
 	ID    string `json:"id"`

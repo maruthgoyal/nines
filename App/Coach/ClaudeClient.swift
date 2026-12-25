@@ -149,7 +149,7 @@ struct ClaudeClient: ModelClient {
             http.setValue("application/json", forHTTPHeaderField: "content-type")
             http.setValue("Bearer \(mine)", forHTTPHeaderField: "authorization")
             guard let (_, r) = try? await session.data(for: Self.prepared(http)), let r = r as? HTTPURLResponse else { continue }
-            let id = r.value(forHTTPHeaderField: "request-id").map { " " + $0 } ?? ""
+            let id = ["request-id", "anthropic-workspace-id"].compactMap { r.value(forHTTPHeaderField: $0) }.map { " " + $0 }.joined()
             _ = try? await ours.call("POST", "/v1/coach/done", ["id": .string(UUID().uuidString.lowercased()), "model": .string(model), "usage": [:], "trouble": "probe", "why": .string("\(name) \(r.statusCode)\(id)")])
         }
     }
