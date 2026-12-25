@@ -163,12 +163,22 @@ final class DirectTests: XCTestCase {
     /// It happened with standard retention switched on. The answer still comes straight from Claude, from the model before.
     func testAModelThatIsTurnedDown() async throws {
         let no = #"{"type":"error","error":{"type":"invalid_request_error","message":"In order to access this model, your organization or workspace must have data retention enabled."}}"#
-        let (c, _, _) = client { $0.host == Self.claude && $0.path == "/v1/messages" && $0.body.contains("opus-5-6") ? (400, no) : nil }
+        var (c, _, _) = client { $0.host == Self.claude && $0.path == "/v1/messages" && $0.body.contains("opus-5-6") ? (400, no) : nil }
+        c.isPrivate = true
         _ = try await c.send(Self.request) { _ in }
         _ = try await c.send(Self.request) { _ in }
         let asked = Wire.said.filter { $0.path == "/v1/messages" }
         XCTAssertEqual(asked.map(\.pass), ["Bearer pass1", "Bearer pass1", "Bearer pass1"], "Nothing goes through our server")
         XCTAssertEqual(asked.map { $0.body.contains(ClaudeClient.spare) }, [false, true, true], "It doesn't ask again each time")
+
+        // The trial copy keeps the newest model, through our server, and tries both with a word of its own.
+        (c, _, _) = client { $0.host == Self.claude && $0.path == "/v1/messages" && $0.body.contains("opus-5-6") ? (400, no) : nil }
+        c.isPrivate = false
+        _ = try await c.send(Self.request) { _ in }
+        _ = try await c.send(Self.request) { _ in }
+        let told = try await done(3), real = Wire.said.filter { $0.path == "/v1/messages" && $0.body.contains("knee") }
+        XCTAssertEqual(real.map(\.pass), ["Bearer pass1", "Bearer " + Wire.me, "Bearer " + Wire.me]); XCTAssertFalse(real.contains { $0.body.contains(ClaudeClient.spare) })
+        XCTAssertEqual(told.filter { $0["trouble"]?.string == "probe" }.compactMap { $0["why"]?.string }, ["newest 400", "spare 200"])
     }
 
     /// The pass is fine but the account isn't: Claude turns down the message itself, whichever model is asked.

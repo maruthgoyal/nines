@@ -1,0 +1,23 @@
+# Tools/direct.sh builds this. It has the app's own bundle ID, because that's what Anthropic lets in.
+name: Direct
+options: { deploymentTarget: { macOS: "27.0" } }
+configFiles: { Debug: ../../Config/Local.xcconfig, Release: ../../Config/Local.xcconfig }
+targets:
+  Direct:
+    type: application
+    platform: macOS
+    sources: [Direct.swift, ../../App/Coach/ClaudePass.swift, ../../App/Core/JSON.swift]
+    settings:
+      base:
+        SWIFT_VERSION: "5.0"
+        PRODUCT_BUNDLE_IDENTIFIER: com.maruthgoyal.nines
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_IDENTITY: Apple Development
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_LSUIElement: YES
+    entitlements:
+      path: ../../build/direct/Direct.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.network.client: true
+        com.apple.developer.devicecheck.appattest-environment: production
