@@ -33,10 +33,10 @@ if [ "$mode" != check ]; then
   [ -n "$branch" ] || stop "Check out a branch first."
   git fetch --quiet origin "$branch"
   [ "$(git rev-parse HEAD)" = "$(git rev-parse FETCH_HEAD)" ] || stop "This isn't the newest version of $branch on GitHub."
-  # Whoever tests picks the tap-through tests the change touches. These tools and the docs can change without testing again.
+  # Whoever tests picks the tap-through tests the change touches. These tools, the docs and the server can change without testing again.
   passed=
   while read -r commit what; do
-    if git diff --quiet "$commit" HEAD -- . ':!Tools' ':!docs' 2> /dev/null; then
+    if git diff --quiet "$commit" HEAD -- . ':!Tools' ':!docs' ':!Backend' 2> /dev/null; then
       passed=1
       echo "Passed at ${commit:0:7}: ${what:-every test}."
     fi

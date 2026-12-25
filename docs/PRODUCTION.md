@@ -142,8 +142,8 @@ Without it, a test purchase only gets as much coach as the free trial.
 
 | What | How |
 |---|---|
-| Deploy | `Tools/deploy-server.sh`. The database is updated first, then new requests go to the new version while the old one finishes its replies |
-| Undo | `gcloud run services update-traffic nines --to-revisions <the one before>=100`. Database changes only ever add, so older versions keep working |
+| Deploy | `Tools/deploy-server.sh`. The database is updated first. The new version is tried at an address of its own, and only then gets new requests while the old one finishes its replies. For three minutes after that, an error or a failed check switches back by itself |
+| Undo | `Tools/deploy-server.sh back`, a few seconds. Database changes only ever add, and a test checks that, so the version before keeps working |
 | Change a secret | `gcloud secrets versions add <NAME> --data-file -`, then deploy |
 | Change the master key | Put the new one first: `MASTER_KEYS=2:new,1:old`. Keep the old one: older backups still need it |
 | Stop spending | Lower the limit in the Claude Console. The app then says the coach is out for a moment, and logging still works |
@@ -151,7 +151,8 @@ Without it, a test purchase only gets as much coach as the free trial.
 | Look at who's misusing it | The admin page: `gcloud run services describe nines-admin --region us-west1 --format 'value(status.url)'` |
 | Practise a restore | Before launch, then every few months |
 
-On Cloud Run, one alert covers everything the server logs as an error: failing requests, Claude refusing the key, usage
+On Cloud Run, two alerts go out by email. One says the server can't be reached: Google checks it from several places every
+five minutes, and replaces a machine that hangs. The other covers everything the server logs as an error: failing requests, Claude refusing the key, usage
 that wasn't saved, Apple not hearing about a deletion for a day, and an app version that crashes a lot. Google's own
 Cloud Run page has requests, speed and errors. On an ordinary host, `Backend/ops` has eleven alerts and a dashboard.
 
