@@ -50,11 +50,14 @@ struct CabinView: View {
     let cabin: LogCabin
     /// The strip to sew in on arrival.
     var fresh: String?
+    /// Who did it, on a block that would only be one plain piece.
+    var figure: Movement?
     @State private var held: String?
     @State private var arrived = false
 
-    init(cabin: LogCabin, fresh: String? = nil) {
+    init(cabin: LogCabin, fresh: String? = nil, figure: Movement? = nil) {
         self.cabin = cabin
+        self.figure = figure
         self.fresh = fresh
         _held = State(initialValue: fresh)
     }
@@ -69,6 +72,11 @@ struct CabinView: View {
                 }
             }
             .animation(.standard, value: cabin.pieces.map(\.frame))
+            .overlay {
+                if let figure, cabin.pieces.count == 1, let p = cabin.pieces.first, p.patch.state == .done {
+                    FigureSilhouette(movement: figure, color: p.patch.cloth.ink.opacity(0.92)).frame(height: g.size.height * 0.45).opacity(p.patch.id == held ? 0 : 1)
+                }
+            }
         }
         .aspectRatio(1, contentMode: .fit)
         .task {

@@ -69,7 +69,7 @@ struct SessionScreen: View {
             Button("Say how it felt", systemImage: "text.bubble") { askFelt(s) }
             Button("Form check", systemImage: "video") { app.sheet = .formCheck(exercise: s.current?.exercise.name) }
             Button("End workout", systemImage: "flag.checkered") { confirmEnd = true }
-        } label: { Image(systemName: "ellipsis").font(.icon(20, .bold)).frame(width: 48, height: 48).contentShape(.rect) }
+        } label: { Image(systemName: "ellipsis").font(.icon(20, .bold)).frame(width: 48, height: 48, alignment: .trailing).contentShape(.rect) }
             .foregroundStyle(.ink).accessibilityLabel("More")
     }
 
@@ -90,12 +90,28 @@ struct SessionScreen: View {
 // MARK: - Shared pieces
 
 struct Minimise: View {
-    var ink = Color.ink
+    var ink = Color.ink, name = "Minimise"
     let run: () -> Void
     var body: some View {
-        Button(action: run) { Image(systemName: "chevron.down").font(.icon(20, .bold)).frame(width: 48, height: 48).contentShape(.rect) }
-            .buttonStyle(.plain).foregroundStyle(ink).accessibilityLabel("Minimise")
+        Button(action: run) { Image(systemName: "chevron.down").font(.icon(20, .bold)).frame(width: 48, height: 48, alignment: .leading).contentShape(.rect) }
+            .buttonStyle(.plain).foregroundStyle(ink).accessibilityLabel(name)
     }
+}
+
+/// The top of every screen with a chevron that puts it away: right under the status bar, on the page's own margins,
+/// with what's in the other corner on the same line.
+struct TopRow<Middle: View, Corner: View>: View {
+    var ink = Color.ink, name = "Minimise"
+    let minimise: () -> Void
+    @ViewBuilder var middle: Middle
+    @ViewBuilder var corner: Corner
+    static var height: CGFloat { 60 }
+    var body: some View {
+        HStack(spacing: 0) { Minimise(ink: ink, name: name, run: minimise); Spacer(minLength: 0); middle; Spacer(minLength: 0); corner }.frame(height: Self.height).padding(.horizontal, Space.page)
+    }
+}
+extension TopRow where Middle == EmptyView {
+    init(ink: Color = .ink, name: String = "Minimise", minimise: @escaping () -> Void, @ViewBuilder corner: () -> Corner) { self.ink = ink; self.name = name; self.minimise = minimise; middle = EmptyView(); self.corner = corner() }
 }
 
 /// How the block is coming along. Opens every set.
@@ -123,6 +139,11 @@ extension Session {
     var minutes: Int { max(1, Int((stoppedAt ?? .now).timeIntervalSince(startedAt) / 60)) }
 }
 
+extension Session {
+    /// Whoever does the only exercise there is, for a block of one piece.
+    @MainActor func figure(_ store: Store) -> Movement? { totalCount == 1 ? steps.first.flatMap { store.demo($0.exercise) } : nil }
+}
+
 extension Session.Step {
     /// "Set 3 of 4, each side, aim for 8 to 10. Knees out, chest tall."
     /// The place alone is a label, so it takes no full stop.
@@ -130,7 +151,7 @@ extension Session.Step {
     /// A note from before there were limits is all there under All exercises.
     var hint: String? { (exercise.when ?? exercise.cue ?? block.note).map { $0.glance(Limit.line) ?? "There's a note in your exercises" }.map { $0 + ($0.last?.isPunctuation == true ? "" : ".") } }
     var place: String {
-        let place = [countsUp && exercise.sets.count == 1 ? nil : "Set \(number) of \(exercise.sets.count)", self.set.side?.glance(Limit.name), self.set.reps == nil && !self.set.isOpenEnded ? nil : self.set.label?.glance(Limit.name), self.set.aim, self.set.rpe.map { "RPE \(Fmt.number($0))" }].compactMap { $0 }.joined(separator: ", ")
+        let place = [exercise.sets.count == 1 ? nil : "Set \(number) of \(exercise.sets.count)", self.set.side?.glance(Limit.name), self.set.reps == nil && !self.set.isOpenEnded ? nil : self.set.label?.glance(Limit.name), self.set.aim, self.set.rpe.map { "RPE \(Fmt.number($0))" }].compactMap { $0 }.joined(separator: ", ")
         return place.isEmpty ? "" : place.capitalizedFirst + "."
     }
 }
@@ -222,13 +243,12 @@ private struct StepView: View {
 
     @ViewBuilder private func top(_ n: Int, _ inset: CGFloat) -> some View {
         if n > 1 {
-            HStack(alignment: .top) { Minimise(ink: cloth.ink, run: minimise); Spacer(); CabinTile(session: session, on: cloth, open: showAll) }
-                .padding(.horizontal, Space.s).padding(.top, inset + Space.xs).background(cloth.floor)
+            corner.padding(.top, inset).background(cloth.floor)
             versions
         } else {
             // With versions under it, 100 points of it go between the buttons in the corners.
             let least: CGFloat = VersionRow.isNeeded(step.exercise) ? (n == 0 ? 250 : 200) : n == 0 ? 190 : 120
-            picture(top: 28).frame(minHeight: least, idealHeight: least, maxHeight: .infinity)
+            picture(top: 28, inset).frame(minHeight: least, idealHeight: least, maxHeight: .infinity)
         }
         band(drawing: n < 5)
     }
@@ -274,8 +294,10 @@ private struct StepView: View {
 
     // MARK: The usual sizes
 
-    private var usualSize: some View {
-        Staged { stage } details: {
+    private var usualSize: some View { GeometryReader { g in usualSize(g.safeAreaInsets.top) } }
+
+    private func usualSize(_ inset: CGFloat) -> some View {
+        Staged { stage(inset) } details: {
             VStack(alignment: .leading, spacing: 0) {
                 Text(step.exercise.name.label()).display(34).lineLimit(2).minimumScaleFactor(0.7).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                 Text(line.tied).foregroundStyle(.inkSoft).lineLimit(3).padding(.top, Space.xs)
@@ -302,13 +324,13 @@ private struct StepView: View {
         if let loading { PlateBand(loading: loading, snug: snug, drawing: drawing, wanted: set.actualWeight ?? set.weight ?? 0, unit: set.weightUnit ?? "kg", cloth: cloth) { adjust(weight: $0) } }
     }
 
-    private var stage: some View {
+    private func stage(_ inset: CGFloat) -> some View {
         GeometryReader { g in
             // On the smallest phones the plates would leave the figure too little room to copy. It then goes up between
             // the buttons in the corners instead of staying under them.
             let snug = loading != nil && g.size.height < 400
             VStack(spacing: 0) {
-                picture(top: snug || g.size.height < 300 ? 28 : 72)
+                picture(top: snug || g.size.height < 300 ? 28 : 72, inset)
                 band(snug: snug)
             }
         }
@@ -318,17 +340,18 @@ private struct StepView: View {
     private var demo: Movement? { waited == step.id ? nil : app.store.demo(step.exercise) }
 
     /// Where Minimise and the block are, on a stage this wide.
-    private static func corners(_ width: CGFloat) -> [CGRect] { [CGRect(x: Space.s, y: 58, width: 48, height: 48), CGRect(x: width - 60 - Space.s, y: 58, width: 60, height: 60)] }
+    private static func corners(_ width: CGFloat, _ inset: CGFloat) -> [CGRect] { [CGRect(x: Space.page, y: inset + 6, width: 24, height: 48), CGRect(x: width - 60 - Space.page, y: inset, width: 60, height: 60)] }
 
-    private func picture(top: CGFloat) -> some View {
+    private var corner: some View { TopRow(ink: cloth.ink, minimise: minimise) { CabinTile(session: session, on: cloth, open: showAll) } }
+
+    private func picture(top: CGFloat, _ inset: CGFloat) -> some View {
         ZStack(alignment: .top) {
             VStack(spacing: 0) {
-                figure(top: top)
+                figure(top: top, inset)
                 // On the floor in front of the figure, so it never covers its feet.
                 versions
             }
-            HStack(alignment: .top) { Minimise(ink: cloth.ink, run: minimise); Spacer(); CabinTile(session: session, on: cloth, open: showAll) }
-                .padding(.horizontal, Space.s).safeAreaPadding(.top, 58)
+            corner.padding(.top, inset)
         }
     }
 
@@ -338,9 +361,9 @@ private struct StepView: View {
         }
     }
 
-    @ViewBuilder private func figure(top: CGFloat) -> some View {
+    @ViewBuilder private func figure(top: CGFloat, _ inset: CGFloat) -> some View {
         if let demo {
-            Button { app.sheet = .movement(demo.id) } label: { FigureStage(movement: demo, cloth: cloth, top: top, corners: Self.corners).contentShape(.rect) }
+            Button { app.sheet = .movement(demo.id) } label: { FigureStage(movement: demo, cloth: cloth, top: top, corners: { Self.corners($0, inset) }).contentShape(.rect) }
                 .buttonStyle(.plain).accessibilityLabel("\(demo.name) in 3D")
         } else {
             PatternStage(name: step.exercise.name, cloth: cloth, top: top)
@@ -449,19 +472,14 @@ private struct RestView<MenuButton: View>: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Minimise(run: minimise)
-                Spacer()
+            TopRow(minimise: minimise) {
                 if timeOnTop {
                     TimelineView(.animation(minimumInterval: 0.1, paused: timer.pausedRemaining != nil)) { t in
                         Text(Fmt.clock(Int(timer.remaining(at: t.date).rounded(.up)))).display(34).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
                             .accessibilityLabel("Rest").accessibilityValue(Fmt.clock(Int(timer.remaining(at: t.date).rounded(.up)))).accessibilityIdentifier("rest-time")
                     }
-                    Spacer()
                 }
-                menu
-            }
-            .padding(.horizontal, Space.s)
+            } corner: { menu }
             // Too much for one screen at the largest sizes: it scrolls, and the buttons stay.
             if !scrolls { middle(block: .infinity); Spacer(minLength: Space.l) }
             else if !questions.isEmpty { scrolling { middle(block: timeOnTop ? nil : 76) } }
@@ -505,12 +523,12 @@ private struct RestView<MenuButton: View>: View {
     @ViewBuilder private func middle(block: CGFloat?) -> some View {
             if !questions.isEmpty {
                 FeltCard(session: session, questions: questions, finished: { withAnimation(.standard) { questions = [] } }, isOpen: $asks).padding(.horizontal, Space.page).padding(.top, Space.l)
-                if !big { Spacer(minLength: Space.m) }
+                if !big { Color.clear.frame(height: Space.m) }
             }
             if let block {
                 CabinView(cabin: session.cabin, fresh: abs(timer.startedAt.timeIntervalSinceNow) < 1.5 ? timer.setID : nil)
                     .accessibilityElement().accessibilityLabel("Your block").accessibilityValue(session.spoken)
-                    .frame(maxWidth: questions.isEmpty ? block : 76).frame(maxWidth: .infinity).layoutPriority(-1)
+                    .frame(maxWidth: questions.isEmpty ? block : big ? 76 : 240, minHeight: 76).frame(maxWidth: .infinity).layoutPriority(-1)
             }
             if !timeOnTop { TimelineView(.animation(minimumInterval: 0.1, paused: timer.pausedRemaining != nil)) { t in
                 let left = timer.remaining(at: t.date)
@@ -530,8 +548,7 @@ private struct RestView<MenuButton: View>: View {
                 layout { Text(last.tied).monospacedDigit(); Button(action: change) { Text("Change").underline().frame(minHeight: 44).contentShape(.rect) }.buttonStyle(.plain).accessibilityIdentifier("change-last") }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Space.page).padding(.top, Space.xs)
             }
             if let n = session.current {
-                let was = session.step(timer.setID)?.exercise, same = was?.id == n.exercise.id || (was?.slot != nil && was?.slot == n.exercise.slot)
-                Text((same ? "Next: set \(n.number), \(session.shown(n).summary)" : "Next: \(n.exercise.name.label()), \(session.shown(n).summary)").tied).foregroundStyle(.inkSoft).monospacedDigit()
+                Text("Next: \(session.shown(n).named(n.exercise.name.label()))".tied).foregroundStyle(.inkSoft).monospacedDigit()
                     .lineLimit(2).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Space.page).padding(.top, Space.m)
                 if let change = app.store.profile.plateChange(in: session, after: timer.setID) {
                     Text(change).display(22, .bold).monospacedDigit().lineLimit(2).minimumScaleFactor(0.7).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Space.page).padding(.top, Space.xs).accessibilityIdentifier("plate-change")
@@ -554,7 +571,7 @@ private struct HoldView: View {
     var body: some View {
         let ink = cloth.ink
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top) { Minimise(ink: ink, run: minimise); Spacer(); CabinTile(session: session, on: cloth, open: showAll) }.padding(.horizontal, -Space.m)
+            TopRow(ink: ink, minimise: minimise) { CabinTile(session: session, on: cloth, open: showAll) }.padding(.horizontal, -Space.page)
             Text(step.exercise.name.label()).display(34).lineLimit(2).minimumScaleFactor(0.7).accessibilityAddTraits(.isHeader).padding(.top, Space.m)
             Text(step.line.tied).lineLimit(2).padding(.top, Space.xs)
             Spacer(minLength: Space.m)
@@ -577,7 +594,7 @@ private struct HoldView: View {
             Spacer(minLength: Space.l)
             HStack(spacing: Space.m) {
                 Button { try? app.store.updateSession { paused ? $0.resumeTimer() : $0.pauseTimer() }; Haptics.tap() } label: { Image(systemName: paused ? "play.fill" : "pause.fill") }
-                    .buttonStyle(AdmitButton(ink: ink)).containerRelativeFrame(.horizontal) { w, _ in w * 0.29 }.accessibilityLabel(paused ? "Resume" : "Pause")
+                    .buttonStyle(EdgeButton(ink: ink)).containerRelativeFrame(.horizontal) { w, _ in w * 0.29 }.accessibilityLabel(paused ? "Resume" : "Pause")
                 Button("Stop here") { try? app.store.updateSession { $0.stopHold() }; Haptics.tap() }.buttonStyle(OnCloth(cloth: cloth))
             }
             if app.handsFree.isOn { HandsFreeBar().padding(.vertical, Space.s).foregroundStyle(Color.ink) }
@@ -613,7 +630,7 @@ private struct AllDone<MenuButton: View>: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack { Minimise(run: minimise); Spacer(); menu }.padding(.horizontal, Space.s)
+            TopRow(minimise: minimise) { menu }
             if big { ScrollView { middle.padding(.top, Space.m).padding(.bottom, Space.xl) }.scrollBounceBehavior(.basedOnSize).fades() } else { middle.padding(.vertical, Space.m).layoutPriority(1); Spacer(minLength: 0) }
             HStack(spacing: Space.m) {
                 Button("Undo") { try? app.store.updateSession { $0.undo() }; Haptics.soft() }.buttonStyle(.quiet).containerRelativeFrame(.horizontal) { w, _ in w * 0.29 }.accessibilityIdentifier("undo-last")
@@ -630,7 +647,7 @@ private struct AllDone<MenuButton: View>: View {
         let last = session.steps.filter { $0.set.finishedAt != nil }.max { $0.set.finishedAt! < $1.set.finishedAt! }
         VStack(alignment: .leading, spacing: Space.m) {
             if !questions.isEmpty { if big { card } else { ScrollView { card }.scrollBounceBehavior(.basedOnSize).fixedSize(horizontal: false, vertical: true).layoutPriority(1) } }
-            CabinView(cabin: session.cabin, fresh: last.flatMap { abs($0.set.finishedAt!.timeIntervalSinceNow) < 1.5 ? $0.id : nil })
+            CabinView(cabin: session.cabin, fresh: last.flatMap { abs($0.set.finishedAt!.timeIntervalSinceNow) < 1.5 ? $0.id : nil }, figure: session.figure(app.store))
                 .frame(maxWidth: big ? 200 : questions.isEmpty ? .infinity : 240, minHeight: 76).frame(maxWidth: .infinity).layoutPriority(-1).accessibilityElement().accessibilityLabel("Your block").accessibilityValue(session.spoken)
             VStack(alignment: .leading, spacing: Space.xs) {
                 Text("Last piece is in").display(34)
@@ -653,45 +670,70 @@ private struct SessionSummary: View {
 
     /// What's in the block, including what was missed and where it went.
     private var story: String {
-        let missed = session.steps.filter { $0.set.status == .missed }, names = Set(missed.map(\.exercise.name)), left = session.totalCount - session.doneCount - session.missedCount
+        let missed = session.steps.filter { $0.set.status == .missed }, left = session.totalCount - session.doneCount - session.missedCount
         var out = "\(session.pieces), \(session.minutes) minute\(session.minutes == 1 ? "" : "s")."
-        if missed.count == 1 { out += " The \(names.first!.lowercased()) you missed is in there too, stitched in plain cloth." }
-        else if missed.count > 1 { out += " The \(missed.count) you missed are in there too, stitched in plain cloth." }
+        if missed.count == 1 { out += " The one you missed is in there too, in plain cloth." }
+        else if missed.count > 1 { out += " The \(missed.count) you missed are in there too, in plain cloth." }
         if left > 0 { out += " \(left) you didn't get to \(left == 1 ? "is" : "are") left open." }
         return out
     }
 
     var body: some View {
         let texts = app.store.chat.filter { $0.at > session.endedAt ?? .now && $0.role == .coach && !$0.text.isEmpty }.prefix(3).map(\.text)
-        VStack(alignment: .leading, spacing: 0) {
-            GeometryReader { g in
-                CabinView(cabin: session.cabin)
-                    // Shrinks to where the training piece sits on Today.
-                    .scaleEffect(leaving ? 0.5 : 1, anchor: .topLeading).offset(x: leaving ? g.size.width * 0.05 : 0, y: leaving ? 140 : 0).opacity(leaving ? 0 : 1)
-                    .frame(maxWidth: .infinity)
-            }
-            .aspectRatio(1, contentMode: .fit).layoutPriority(-1).ignoresSafeArea()
-            .accessibilityElement().accessibilityLabel("Your block").accessibilityValue(session.spoken)
+        // The block gives way first. When the words need more than that, it all scrolls above the buttons.
+        ViewThatFits(in: .vertical) {
             VStack(alignment: .leading, spacing: 0) {
-                Text(session.doneCount == 0 ? "Logged. That's honest." : "That's a block.").display(36).accessibilityAddTraits(.isHeader)
-                Text(story).foregroundStyle(.inkSoft).padding(.top, Space.s)
-                Spacer(minLength: Space.l)
-                if !texts.isEmpty { CoachTexts(texts: Array(texts)).padding(.horizontal, -Space.xs).padding(.bottom, Space.l).transition(.opacity) }
-                HStack(spacing: Space.m) {
-                    if let picture {
-                        ShareLink(item: picture, preview: SharePreview(session.title.label(), image: picture)) { Text("Share") }.buttonStyle(.quiet).containerRelativeFrame(.horizontal) { w, _ in w * 0.29 }
-                    }
-                    Button("Sew it into today", action: sew).buttonStyle(.cloth(cloth)).accessibilityIdentifier("sew-in")
-                }
+                block.frame(minHeight: 150, idealHeight: 150).layoutPriority(-1)
+                words
+                Spacer(minLength: Space.l).layoutPriority(-2)
+                said(texts)
+                buttons
             }
-            .padding(.horizontal, Space.page).padding(.top, Space.xl).padding(.bottom, Space.s).opacity(leaving ? 0 : 1)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) { block.frame(height: 200); words.padding(.bottom, Space.l); said(texts) }
+            }
+            .fades().safeAreaInset(edge: .bottom, spacing: 0) { buttons.padding(.top, Space.s).background(Color.canvas) }
         }
         .animation(.standard, value: texts.count)
         .task {
-            let r = ImageRenderer(content: SharePicture(cabin: session.cabin, title: session.title.label(), story: session.pieces))
+            let figure = session.figure(app.store)
+            if let figure { await FigureSilhouette.prepare(figure) }
+            let r = ImageRenderer(content: SharePicture(cabin: session.cabin, figure: figure, title: session.title.label(), story: session.pieces))
             r.scale = 3
             picture = r.uiImage.map(Image.init(uiImage:))
         }
+    }
+
+    private var block: some View {
+        GeometryReader { g in
+            CabinView(cabin: session.cabin, figure: session.figure(app.store))
+                // Shrinks to where the training piece sits on Today.
+                .scaleEffect(leaving ? 0.5 : 1, anchor: .topLeading).offset(x: leaving ? g.size.width * 0.05 : 0, y: leaving ? 80 : 0).opacity(leaving ? 0 : 1)
+        }
+        .aspectRatio(1, contentMode: .fit).frame(maxWidth: .infinity)
+        .accessibilityElement().accessibilityLabel("Your block").accessibilityValue(session.spoken)
+    }
+
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(session.doneCount == 0 ? "Logged. That's honest." : "That's a block.").display(36).accessibilityAddTraits(.isHeader)
+            Text(story).foregroundStyle(.inkSoft).fixedSize(horizontal: false, vertical: true).padding(.top, Space.s)
+        }
+        .padding(.horizontal, Space.page).padding(.top, Space.l).opacity(leaving ? 0 : 1)
+    }
+
+    @ViewBuilder private func said(_ texts: [String]) -> some View {
+        if !texts.isEmpty { CoachTexts(texts: texts).fixedSize(horizontal: false, vertical: true).padding(.horizontal, Space.page - Space.xs).padding(.bottom, Space.l).opacity(leaving ? 0 : 1).transition(.opacity) }
+    }
+
+    private var buttons: some View {
+        HStack(spacing: Space.m) {
+            if let picture {
+                ShareLink(item: picture, preview: SharePreview(session.title.label(), image: picture)) { Text("Share") }.buttonStyle(.quiet).containerRelativeFrame(.horizontal) { w, _ in w * 0.29 }
+            }
+            Button("Sew it into today", action: sew).buttonStyle(.cloth(cloth)).accessibilityIdentifier("sew-in")
+        }
+        .padding(.horizontal, Space.page).padding(.bottom, Space.s).opacity(leaving ? 0 : 1)
     }
 
     private func sew() {
@@ -702,10 +744,10 @@ private struct SessionSummary: View {
 }
 
 private struct SharePicture: View {
-    let cabin: LogCabin, title: String, story: String
+    let cabin: LogCabin, figure: Movement?, title: String, story: String
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            CabinView(cabin: cabin).frame(width: 360, height: 360)
+            CabinView(cabin: cabin, figure: figure).frame(width: 360, height: 360)
             VStack(alignment: .leading, spacing: Space.xs) { Text(title).display(28); Text(story).font(.ui(.subheadline)).foregroundStyle(.inkSoft) }.padding(Space.page)
         }
         .frame(width: 360, alignment: .leading).foregroundStyle(.ink).background(Color.canvas)

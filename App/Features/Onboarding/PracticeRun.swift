@@ -71,7 +71,7 @@ struct PracticeRun: View {
                         else { block.frame(height: height(g)).transition(.opacity) }
                     }
                     if step == .cooked { button.padding(.horizontal, Space.page).id("cooked") }
-                    CoachTexts(texts: lines).padding(.horizontal, Space.l).id("\(at)\(tapped && step == .cant)").transition(.opacity)
+                    CoachTexts(texts: lines).padding(.horizontal, Space.page).id("\(at)\(tapped && step == .cant)").transition(.opacity)
                         .accessibilityFocused($focused, equals: step == .quilt)
                 }
                 .padding(.bottom, Space.m)

@@ -165,7 +165,7 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
             }
             let c = UNMutableNotificationContent()
             c.title = t.kind == .rest ? "Rest's up" : "Time! Nice hold"
-            c.body = (t.kind == .rest ? s.current : s.next).map { "\($0.exercise.name.label()), \($0.set.summary)" } ?? "That's the last one."
+            c.body = (t.kind == .rest ? s.current : s.next).map { $0.set.named($0.exercise.name.label()) } ?? "That's the last one."
             c.sound = timerSound
             c.interruptionLevel = .timeSensitive
             // Takes the place of the one before it.

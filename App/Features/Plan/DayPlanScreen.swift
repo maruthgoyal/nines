@@ -90,8 +90,8 @@ struct DayPlanScreen: View {
             VStack(alignment: .leading, spacing: Space.hair) {
                 // Above large text, so the words get the width.
                 if big { swatch.padding(.bottom, Space.xs) }
-                Text(r.title).font(.ui(.headline))
-                if let line { Text(line.tied).font(.ui(.subheadline)).foregroundStyle(.inkSoft).monospacedDigit() }
+                Name(r.title).font(.ui(.headline))
+                if let line { Text(line.tied).font(.ui(.subheadline)).foregroundStyle(.inkSoft) }
             }
             .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
@@ -179,7 +179,7 @@ struct PromisePage: View {
         return layout {
             Text(name)
             if !type.isAccessibilitySize { Spacer(minLength: 0) }
-            Text(value.tied).display(17, .bold).monospacedDigit().multilineTextAlignment(type.isAccessibilitySize ? .leading : .trailing)
+            Text(value.tied).display(17, .bold).multilineTextAlignment(type.isAccessibilitySize ? .leading : .trailing)
         }
         .padding(.horizontal, Space.l).padding(.vertical, Space.s).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).accessibilityElement(children: .combine)
     }

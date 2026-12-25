@@ -56,7 +56,7 @@ struct CountUpView: View {
     var body: some View {
         let ink = cloth.ink, planned = step.set.seconds.map(Double.init)
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top) { Minimise(ink: ink, run: minimise); Spacer(); CabinTile(session: session, on: cloth, open: showAll) }.padding(.horizontal, -Space.m)
+            TopRow(ink: ink, minimise: minimise) { CabinTile(session: session, on: cloth, open: showAll) }.padding(.horizontal, -Space.page)
             Text(step.exercise.name.label()).display(34).lineLimit(2).minimumScaleFactor(0.7).accessibilityAddTraits(.isHeader).padding(.top, Space.m)
             Text(line.tied).lineLimit(3).padding(.top, Space.xs)
             Spacer(minLength: Space.m)
@@ -67,8 +67,9 @@ struct CountUpView: View {
                     if type < .accessibility1 { StitchSquare(seconds: 60, passed: planned == nil ? so.truncatingRemainder(dividingBy: lap) : min(so / lap, 1) * 60, color: ink) }
                     VStack(spacing: Space.s) {
                         Text(Fmt.clock(s)).display(s >= 3600 ? 74 : 100, .black, tracking: 0).monospacedDigit().lineLimit(1).minimumScaleFactor(0.4)
-                        if timer.isPaused { Text("Paused").dynamicTypeSize(...DynamicTypeSize.accessibility1) }
-                        else if let l = step.set.label, !l.isEmpty { TargetTag(text: l, color: ink) }
+                        // The word takes the target's place, at its height, so the time doesn't move.
+                        if let l = step.set.label, !l.isEmpty { TargetTag(text: l, color: ink).opacity(timer.isPaused ? 0 : 1).overlay { if timer.isPaused { paused } } }
+                        else { paused.opacity(timer.isPaused ? 1 : 0) }
                     }
                     .padding(type < .accessibility1 ? Space.xl : 0)
                 }
@@ -85,7 +86,7 @@ struct CountUpView: View {
             }
             HStack(spacing: Space.m) {
                 Button { try? app.store.updateSession { timer.isPaused ? $0.resumeTimer() : $0.pauseTimer() }; Haptics.tap() } label: { Image(systemName: timer.isPaused ? "play.fill" : "pause.fill") }
-                    .buttonStyle(AdmitButton(ink: ink)).containerRelativeFrame(.horizontal) { w, _ in w * 0.29 }.accessibilityLabel(timer.isPaused ? "Resume" : "Pause")
+                    .buttonStyle(EdgeButton(ink: ink)).containerRelativeFrame(.horizontal) { w, _ in w * 0.29 }.accessibilityLabel(timer.isPaused ? "Resume" : "Pause")
                 Button { app.mark(step.id, .done) } label: { Label("Done", systemImage: "checkmark") }.buttonStyle(OnCloth(cloth: cloth)).accessibilityIdentifier("count-done")
             }
             if app.handsFree.isOn { HandsFreeBar().padding(.vertical, Space.s).foregroundStyle(Color.ink) }
@@ -97,6 +98,7 @@ struct CountUpView: View {
         .onAppear { if !hint, shown < 3 { hint = true; shown += 1 } }
     }
 
+    private var paused: some View { Text("Paused").fixedSize().dynamicTypeSize(...DynamicTypeSize.accessibility1) }
     private var line: String {
         let amount = [step.set.meters.map { Fmt.distance($0, step.set.distanceUnit) }, step.set.seconds.map(Fmt.duration)].compactMap { $0 }.joined(separator: ", ")
         let place = step.exercise.sets.count > 1 ? "Set \(step.number) of \(step.exercise.sets.count), \(amount)" : amount
@@ -154,17 +156,15 @@ struct HowFarView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: 0) {
+                TopRow(ink: cloth.ink, name: "Close", minimise: back) { SmallCabin(cabin: cabin, on: cloth).frame(width: 52, height: 52).padding(Space.xs).background(Color.surface, in: .corner(.button)).accessibilityHidden(true) }.padding(.horizontal, -Space.page)
                 VStack(alignment: .leading, spacing: Space.xs) {
-                    Button(action: back) { Image(systemName: "chevron.down").font(.icon(20, .bold)).frame(width: 48, height: 48).contentShape(.rect) }.buttonStyle(.plain).accessibilityLabel("Close").padding(.leading, -Space.m)
                     // The question under it needs the room more at the largest sizes.
                     Text(step.exercise.name.label()).display(34, most: big ? 40 : .infinity).lineLimit(big ? 1 : 2).minimumScaleFactor(0.6)
                     if !isLate, let t = step.set.actualSeconds { Text("Done in \(Fmt.clock(t))").lineLimit(big ? 1 : nil).minimumScaleFactor(0.6) }
                 }
-                Spacer(minLength: Space.m)
-                SmallCabin(cabin: cabin, on: cloth).frame(width: 52, height: 52).padding(Space.xs).background(Color.surface, in: .corner(.button)).accessibilityHidden(true)
             }
-            .foregroundStyle(cloth.ink).padding(.horizontal, Space.page).padding(.bottom, Space.l)
+            .frame(maxWidth: .infinity, alignment: .leading).foregroundStyle(cloth.ink).padding(.horizontal, Space.page).padding(.bottom, Space.l)
             sheet
         }
         .background(cloth.color.ignoresSafeArea())

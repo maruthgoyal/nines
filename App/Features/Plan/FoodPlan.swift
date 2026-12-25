@@ -39,7 +39,7 @@ private struct TargetRow: View {
         layout {
             Text(target.label.label(Limit.name))
             if !type.isAccessibilitySize { Spacer(minLength: 0) }
-            Text(target.amount.tied).display(17, .bold).monospacedDigit().fixedSize(horizontal: !type.isAccessibilitySize, vertical: true)
+            Text(target.amount.tied).display(17, .bold).fixedSize(horizontal: !type.isAccessibilitySize, vertical: true)
         }
         .padding(.vertical, Space.xs).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).accessibilityElement(children: .combine)
     }
@@ -61,7 +61,7 @@ struct FoodDetails: View {
                 VStack(alignment: .leading, spacing: 0) {
                     BackButton()
                     Text("Food").display(32).accessibilityAddTraits(.isHeader)
-                    if let s = n.summary.glance(.max) ?? (n.summary.isEmpty ? nil : n.summary) { Text(s).foregroundStyle(.inkSoft).padding(.top, Space.xs) }
+                    if let s = n.summary.glance(.max) ?? (n.summary.isEmpty ? nil : n.summary) { FourLines(s).foregroundStyle(.inkSoft).padding(.top, Space.xs) }
                 }
                 if !n.targets.isEmpty {
                     rows(n.ordered(tracked: app.store.tracked)) { _, t in TargetRow(target: t).padding(.horizontal, Space.l) }.accessibilityElement(children: .contain).accessibilityIdentifier("food-targets")
@@ -107,7 +107,7 @@ struct FoodDetails: View {
                         .padding(.horizontal, Space.l).padding(.vertical, Space.s).frame(minHeight: 48).contentShape(.rect)
                 }
                 .buttonStyle(.plain).accessibilityValue(isOpen ? "Open" : "Folded").accessibilityIdentifier(id)
-                if isOpen { Text(t).font(.ui(.subheadline)).foregroundStyle(.inkSoft).padding(.horizontal, Space.l).padding(.bottom, Space.l) }
+                if isOpen { FourLines(t).font(.ui(.subheadline)).foregroundStyle(.inkSoft).padding(.horizontal, Space.l).padding(.bottom, Space.m) }
             }
         } else { Text(title).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).padding(.horizontal, Space.l) }
     }
@@ -118,6 +118,35 @@ struct WholeName: View {
     let name: String
     init(_ name: String) { self.name = name }
     var body: some View { if name.label() != name { Folded(name, 0).font(.ui(.subheadline)).foregroundStyle(.inkSoft) } }
+}
+
+/// "Read all of it", underlined so it looks like something to tap.
+private struct ReadAll: View {
+    @Binding var isOpen: Bool
+    var body: some View {
+        Button { withAnimation(.quick) { isOpen.toggle() } } label: { Text(isOpen ? "Show less" : "Read all of it").underline().frame(minHeight: 44).contentShape(.rect) }
+            .buttonStyle(.plain).font(.ui(.subheadline, .semibold)).foregroundStyle(.ink)
+    }
+}
+
+/// A long note: its first four lines, whole, and the rest with a tap.
+struct FourLines: View {
+    let text: String
+    @State private var isOpen = false
+    @State private var all: CGFloat = 0
+    @State private var four: CGFloat = 0
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        let long = all > four + 1
+        VStack(alignment: .leading, spacing: 0) {
+            Text(text).fixedSize(horizontal: false, vertical: true).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { all = $0 }
+                // Cut between two lines, where a line limit would put dots at the end of the last one.
+                .frame(maxWidth: .infinity, maxHeight: long && !isOpen ? four : nil, alignment: .topLeading).clipped()
+                .background(alignment: .top) { Text(text).lineLimit(4).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).hidden().accessibilityHidden(true).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { four = $0 } }
+            if long { ReadAll(isOpen: $isOpen) }
+        }
+    }
 }
 
 /// Text from the coach that may be from before there were limits. Too long, it shows its first sentence if that fits, and the rest with a tap.
@@ -133,7 +162,7 @@ struct Folded: View {
         else {
             VStack(alignment: .leading, spacing: 0) {
                 if isOpen { Text(text).fixedSize(horizontal: false, vertical: true) } else if let s = text.glance(limit) ?? instead { Text(s).fixedSize(horizontal: false, vertical: true) }
-                Button(isOpen ? "Show less" : "Read all of it") { withAnimation(.quick) { isOpen.toggle() } }.buttonStyle(.plain).font(.ui(.subheadline, .semibold)).foregroundStyle(.ink).frame(minHeight: 44).contentShape(.rect)
+                ReadAll(isOpen: $isOpen)
             }
         }
     }

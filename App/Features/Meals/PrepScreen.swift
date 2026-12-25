@@ -95,7 +95,9 @@ struct PrepScreen: View {
                 actions(s, step, bell, cloth)
                 if app.handsFree.prepID == s.id { HandsFreeBar { chat = true } }
                 else { HStack(spacing: Space.s) {
-                    Text(step.map { "Step \(s.number($0.id)) of \(s.steps.count)" } ?? "\(s.steps.count) steps").font(.ui(.subheadline)).foregroundStyle(.inkSoft)
+                    let place = step.map { "Step \(s.number($0.id)) of \(s.steps.count)" } ?? "\(s.steps.count) steps"
+                    // At the largest sizes it only has room for the numbers.
+                    Text((type.isAccessibilitySize ? step.map { "\(s.number($0.id)) of \(s.steps.count)" } : nil) ?? place).font(.ui(.subheadline)).foregroundStyle(.inkSoft).lineLimit(1).dynamicTypeSize(...DynamicTypeSize.accessibility1).accessibilityLabel(place)
                     Spacer()
                     if step != nil { HeadphonesButton(prep: s.id) }
                     CoachChip { chat = true }
@@ -107,12 +109,9 @@ struct PrepScreen: View {
     }
 
     private func top(_ p: MealPlan, _ s: PrepSession, _ step: PrepSession.Step?, _ cloth: Cloth) -> some View {
-        HStack(alignment: .top) {
-            Button { dismiss() } label: { Image(systemName: "chevron.down").font(.icon(20, .bold)).frame(width: 48, height: 48).contentShape(.rect) }.buttonStyle(.plain).foregroundStyle(cloth.ink).accessibilityLabel("Minimise")
-            Spacer()
+        TopRow(ink: cloth.ink, minimise: { dismiss() }) {
             StepsMenu(steps: s.steps, cabin: s.cabin(in: p, at: step?.id), back: { change { $0.back() } }, stop: finish).equatable()
         }
-        .padding(.horizontal, Space.s).padding(.top, Space.xs)
     }
 
     // MARK: On the stage

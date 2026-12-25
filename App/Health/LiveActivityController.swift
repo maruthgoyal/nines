@@ -45,18 +45,17 @@ final class LiveActivityController {
         var mode: SessionActivityAttributes.ContentState.Mode = step == nil ? .finished : .set
         if let t = s.timer { mode = t.isPaused ? .paused : t.kind == .rest ? .rest : t.kind == .count ? .count : .hold }
         // During a rest the current set is the one coming up.
-        let resting = s.timer.flatMap { s.step($0.setID)?.exercise.id }
         let set = step.map(s.shown)
-        let after = step.map { $0.exercise.id == resting ? "set \($0.number), \(set!.summary)" : "\($0.exercise.name.label()), \(set!.summary)" }
+        let after = step.map { set!.named($0.exercise.name.label()) }
         let last = s.timer.flatMap { $0.kind == .rest ? s.step($0.setID) : nil }.flatMap { l in l.countsUp ? l.set.shownMeters.flatMap { m in l.set.actualSeconds.map { "\(Fmt.distance(m, l.set.distanceUnit)) in \(Fmt.clock($0))" } } : nil }
-        // One long effort has no sets to count.
-        let alone = step?.countsUp == true && step?.exercise.sets.count == 1
+        // Nothing to count when there's only one.
+        let alone = step?.exercise.sets.count == 1, held = alone && step?.set.isHold == true && step?.countsUp == false
         return .init(mode: mode, setID: step?.id ?? "", exercise: step?.exercise.name.label() ?? "All sets done",
-                     position: step.map { alone ? "" : "Set \($0.number) of \($0.exercise.sets.count)" } ?? "Open the app to finish",
+                     position: step.map { held ? "Hold for \(set!.summary)" : alone ? "" : "Set \($0.number) of \($0.exercise.sets.count)" } ?? "Open the app to finish",
                      // While one of several repeats runs, which one it is and how fast matter most.
-                     target: mode == .count && !alone ? set?.label ?? "" : set?.summary ?? "", plates: step.flatMap { profile.plates(set!, of: $0.exercise) }, plateChange: s.timer.flatMap { $0.kind == .rest ? profile.plateChange(in: s, after: $0.setID) : nil }, last: last, countsUp: step?.countsUp == true ? true : nil, timerStart: s.timer?.startedAt, timerEnd: s.timer?.endsAt,
+                     target: held ? "" : mode == .count && !alone ? set?.label ?? "" : set?.summary ?? "", plates: step.flatMap { profile.plates(set!, of: $0.exercise) }, plateChange: s.timer.flatMap { $0.kind == .rest ? profile.plateChange(in: s, after: $0.setID) : nil }, last: last, countsUp: step?.countsUp == true ? true : nil, timerStart: s.timer?.startedAt, timerEnd: s.timer?.endsAt,
                      pausedText: s.timer.flatMap { t in t.pausedElapsed.map { Fmt.clock(Int($0)) } ?? t.pausedRemaining.map { Fmt.clock(Int($0.rounded(.up))) } },
-                     next: after, done: s.doneCount, missed: s.missedCount, total: s.totalCount, isTimed: step.map { $0.set.isHold || $0.countsUp } ?? false,
+                     next: after, figure: s.totalCount == 1 ? step?.exercise.demo?.id : nil, done: s.doneCount, missed: s.missedCount, total: s.totalCount, isTimed: step.map { $0.set.isHold || $0.countsUp } ?? false,
                      cabin: s.cabin, cloth: step.flatMap { s.cloths[$0.exercise.id] } ?? .teal)
     }
 }

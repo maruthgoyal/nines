@@ -31,6 +31,7 @@ struct PlanReveal: View {
     @Environment(AppModel.self) private var app
     @State private var shown = 0
     @State private var picking = false
+    @Environment(\.dynamicTypeSize) private var type
 
     private var promises: [Commitment] { app.store.commitments.filter { $0.phases.contains { $0.schedule != nil } } }
 
@@ -43,6 +44,14 @@ struct PlanReveal: View {
         if app.store.isDemo { DemoData.seedHistory(app.store) }
         app.store.updateProfile { $0.committed = true; $0.toured = false }
         app.startTour()
+    }
+
+    private var change: some View {
+        Button("Change something first") {
+            app.store.updateProfile { $0.committed = true }
+            app.tab = .coach
+        }
+        .font(.ui(.headline)).foregroundStyle(.inkSoft).frame(minHeight: 44)
     }
 
     private var plan: some View {
@@ -69,7 +78,9 @@ struct PlanReveal: View {
                         .opacity(i < shown ? 1 : 0).offset(y: i < shown ? 0 : 16)
                     }
                 }
-                Text("Miss one and we carry on. Miss often and I'll change the plan.").foregroundStyle(.inkSoft).padding(.horizontal, Space.xs)
+                Text("Miss one and we carry on. Miss often and I'll change the plan.").foregroundStyle(.inkSoft)
+                // Pinned, it would leave hardly any of the plan to see at the largest sizes.
+                if type.isAccessibilitySize { change }
             }
             .padding(.horizontal, Space.page).padding(.vertical, Space.xl)
         }
@@ -80,13 +91,9 @@ struct PlanReveal: View {
                     withAnimation(.standard) { picking = true }
                 }
                 .buttonStyle(.primary)
-                Button("Change something first") {
-                    app.store.updateProfile { $0.committed = true }
-                    app.tab = .coach
-                }
-                .font(.ui(.headline)).foregroundStyle(.inkSoft).frame(minHeight: 44)
+                if !type.isAccessibilitySize { change }
             }
-            .padding(.horizontal, Space.xl).padding(.vertical, Space.m).pinned()
+            .padding(.horizontal, Space.page).padding(.vertical, Space.m).pinned()
         }
         .onCanvas()
         .task {

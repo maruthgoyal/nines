@@ -81,7 +81,7 @@ struct SignInAgain: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.xl) {
-                ScreenTitle(title: "Sign in again") { CloseButton() }
+                ScreenTitle(title: "Sign in again", beside: true) { CloseButton() }
                 if let me = app.cloud.me, !app.cloud.isExpired, !me.consented {
                     Consent(busy: busy, problem: problem, agree: { go { try await app.cloud.agree() } }) { dismiss() }
                 } else {

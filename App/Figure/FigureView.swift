@@ -218,12 +218,14 @@ struct FigureSilhouette: View {
         .task(id: movement.id) {
             if let done = Self.made[movement.id] { image = done; return }
             let movement = movement
-            let made = await Self.picture(movement)
-            Self.made[movement.id] = made
-            image = made
+            await Self.prepare(movement)
+            image = Self.made[movement.id]
         }
         .accessibilityHidden(true)
     }
+
+    /// Has it ready, for a picture that's drawn in one go.
+    static func prepare(_ m: Movement) async { if made[m.id] == nil { made[m.id] = await picture(m) } }
 
     nonisolated static func picture(_ m: Movement) async -> UIImage? {
         await Pictures.draw { draw(m) }

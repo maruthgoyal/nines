@@ -206,7 +206,7 @@ final class TrainingTests: XCTestCase {
     func testHowSetsRead() {
         XCTAssertEqual(WorkSet(reps: 8).summary, "8 reps")
         XCTAssertEqual(WorkSet(reps: 10, weight: 20, side: "left").summary, "10 × 20 kg left")
-        XCTAssertEqual(WorkSet(seconds: 45).summary, "45s")
+        XCTAssertEqual(WorkSet(seconds: 45).summary, "45\u{A0}s")
         XCTAssertEqual(WorkSet(meters: 400).summary, "400 m")
         XCTAssertEqual(WorkSet(label: "AMRAP").summary, "AMRAP")
         XCTAssertEqual(WorkSet(reps: 8, label: "tempo 3-1-1").summary, "8 reps, tempo 3-1-1")
@@ -214,9 +214,40 @@ final class TrainingTests: XCTestCase {
         XCTAssertEqual(WorkSet(seconds: 1500, meters: 5000, label: "zone 2").summary, "5 km, 25 min, zone 2")
         XCTAssertEqual(WorkSet(meters: 42164.8, distanceUnit: .mi).summary, "26.2 mi")
         XCTAssertEqual(WorkSet(meters: 91.44, distanceUnit: .yd).summary, "100 yd")
-        XCTAssertEqual([45, 90, 125, 3540, 3600, 5400, 5405].map(Fmt.duration), ["45s", "1:30", "2:05", "59 min", "1 h", "1 h 30", "1:30:05"])
-        XCTAssertEqual([5, 60, 166].map(Fmt.minutes), ["5 min", "1 h", "2 h 46"])
+        XCTAssertEqual([45, 90, 125, 3540, 3600, 5400, 5405].map(Fmt.duration), ["45\u{A0}s", "1:30", "2:05", "59 min", "1 h", "1 h 30", "1:30:05"])
+        XCTAssertEqual([5, 60, 62, 121, 166].map(Fmt.minutes), ["5 min", "1 h", "1 h 02", "2 h 01", "2 h 46"])
         XCTAssertEqual([59, 600, 5400].map(Fmt.clock), ["0:59", "10:00", "1:30:00"])
+        // A percentage moves by points, a weight by what it's measured in.
+        XCTAssertEqual(Fmt.change(0.9, "%"), "0.9\u{A0}points"); XCTAssertEqual(Fmt.change(1, "%"), "1\u{A0}point"); XCTAssertEqual(Fmt.change(2.5, "kg"), "2.5 kg")
+        XCTAssertEqual([Fmt.precise(0.875), Fmt.precise(0.88), Fmt.precise(0.9996)], ["87.5%", "88%", "99.9%"])
+        // The big number leaves its seconds out when there are none.
+        func parts(_ s: Int) -> [String] { WorkSet(seconds: s).timeParts.map { [$0.0, $0.1] } ?? [] }
+        XCTAssertEqual([5400, 5405, 1500, 208, 40].map(parts), [["1:30", "hours"], ["1:30:05", "hours"], ["25", "min"], ["3:28", "min"], ["40", "seconds"]])
+    }
+
+    /// "Next: …" and the alert after a rest: the name, then what it doesn't say already.
+    func testASetAfterItsName() {
+        XCTAssertEqual(WorkSet(reps: 8, weight: 20).named("Goblet squat"), "Goblet squat, 8 × 20 kg")
+        XCTAssertEqual(WorkSet(seconds: 208, meters: 800, label: "4:20 /km").named("800 m repeats"), "800 m repeats, 4:20 /km")
+        XCTAssertEqual(WorkSet(seconds: 208, meters: 800).named("800 m repeats"), "800 m repeats, 3:28")
+        XCTAssertEqual(WorkSet(meters: 800).named("800 m repeats"), "800 m repeats")
+        XCTAssertEqual(WorkSet(seconds: 1500, meters: 5000, label: "zone 2").named("Easy run"), "Easy run, 5 km, 25 min, zone 2")
+        XCTAssertEqual(WorkSet(seconds: 40).named("Plank"), "Plank, 40\u{A0}s")
+    }
+
+    /// The Lock Screen and the island don't count to one, and show who's moving when the block has a single piece.
+    func testOneSetOutsideTheApp() async {
+        func state(_ e: Exercise, more: [Exercise] = []) async -> SessionActivityAttributes.ContentState {
+            await LiveActivityController.state(Session(workout: Workout(id: "w", title: "W", blocks: [Block(title: "Main", role: "main", exercises: [e] + more)])))
+        }
+        let hold = await state(Exercise(name: "Plank", sets: [WorkSet(seconds: 40)]))
+        XCTAssertEqual([hold.position, hold.target, hold.figure], ["Hold for 40\u{A0}s", "", "plank"])
+        let run = await state(Exercise(name: "Easy run", sets: [WorkSet(seconds: 1500, meters: 5000)], sport: "running"))
+        XCTAssertEqual([run.position, run.figure], ["", "running"])
+        let two = await state(Exercise(name: "Plank", sets: [WorkSet(seconds: 40), WorkSet(seconds: 40)]))
+        XCTAssertEqual([two.position, two.target, two.figure], ["Set 1 of 2", "40\u{A0}s", nil])
+        let first = await state(Exercise(name: "Plank", sets: [WorkSet(seconds: 40)]), more: [Exercise(name: "Goblet squat", sets: [WorkSet(reps: 8)])])
+        XCTAssertNil(first.figure, "a block of two pieces says enough by itself")
     }
 
     func testOnlyDaysThatWerePlannedCanBeChanged() async throws {

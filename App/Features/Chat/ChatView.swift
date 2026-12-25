@@ -41,7 +41,7 @@ struct SessionChat: View {
 }
 
 /// Where the coach's words start: past its mark.
-private let gutter: CGFloat = 34 + Space.s
+private func gutter(_ type: DynamicTypeSize) -> CGFloat { type.isAccessibilitySize ? 0 : 34 + Space.s }
 
 struct ChatView: View {
     @Environment(AppModel.self) private var app
@@ -93,18 +93,18 @@ struct ChatView: View {
                     }
                     .padding(Space.l).background(Color.raised, in: .corner(.bubble))
                     .overlay { RoundedRectangle(cornerRadius: Corner.bubble.rawValue).inset(by: 1).stroke(Color.ink.opacity(0.75), style: Stroke.admit) }
-                    .frame(maxWidth: 280, alignment: .leading).padding(.leading, gutter).padding(.top, Space.s)
+                    .frame(maxWidth: type.isAccessibilitySize ? .infinity : 280, alignment: .leading).padding(.leading, gutter(type)).padding(.top, Space.s)
                 } else if nearlyOut, let me = app.cloud.me {
                     VStack(alignment: .leading, spacing: 0) {
                         Text("You've used \(Int(me.usage.used * 100))% of your free trial.").font(.ui(.footnote)).foregroundStyle(.inkSoft)
                         Button("See plans") { app.sheet = .plans }.font(.ui(.footnote, .semibold)).foregroundStyle(.ink).frame(minHeight: 44).buttonStyle(.plain)
                     }
-                    .padding(.leading, gutter).padding(.top, Space.m)
+                    .padding(.leading, gutter(type)).padding(.top, Space.m)
                 }
             }
             // Without messages it would be no wider than nothing, and so would the greeting over it.
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, Space.l).padding(.vertical, Space.m)
+            .padding(.horizontal, Space.page).padding(.vertical, Space.m)
         }
         .clearTop()
         .onAppear { first = start(all.count) }
@@ -164,7 +164,13 @@ struct ChatView: View {
             }
             .padding(.top, Space.s).animation(.quick, value: app.coach.isWorking)
             // Keeps scraps of text from showing between the message box and the bars below it.
-            .background { LinearGradient(stops: [.init(color: .canvas.opacity(0), location: 0), .init(color: .canvas, location: 0.2)], startPoint: .top, endPoint: .bottom).ignoresSafeArea(edges: .bottom) }
+            .background {
+                VStack(spacing: 0) {
+                    LinearGradient(colors: [.canvas.opacity(0), .canvas], startPoint: .top, endPoint: .bottom).frame(height: 12)
+                    Color.canvas
+                }
+                .padding(.top, -12).ignoresSafeArea(edges: .bottom).allowsHitTesting(false)
+            }
         }
     }
 
@@ -213,7 +219,7 @@ private struct QuickPhrases: View {
 
     var body: some View {
         ScrollView(.horizontal) {
-            HStack { ForEach(phrases, id: \.self) { p in Chip(p) { app.coach.send(p) } } }.padding(.horizontal, Space.l)
+            HStack { ForEach(phrases, id: \.self) { p in Chip(p) { app.coach.send(p) } } }.padding(.horizontal, Space.page)
         }
         .scrollIndicators(.hidden)
     }
@@ -257,7 +263,7 @@ private struct Answers: View {
                 if !picked.isEmpty { Button("Send") { app.coach.send(picked.joined(separator: ", ")) }.buttonStyle(SolidButton(height: 50)) }
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Space.l)
+        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Space.page)
     }
 }
 
@@ -301,12 +307,13 @@ private struct BusyMark: View {
 struct Bubble: View {
     let text: String
     let mine: Bool
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         Text(text).foregroundStyle(mine ? Color.canvas : .ink).textSelection(.enabled).accessibilityLabel(mine ? "You: \(text)" : text)
             .padding(.horizontal, 14).padding(.vertical, 9)
             .background(mine ? Color.ink : .surface, in: .corner(.bubble))
-            .frame(maxWidth: 280, alignment: mine ? .trailing : .leading)
+            .frame(maxWidth: type.isAccessibilitySize ? .infinity : 280, alignment: mine ? .trailing : .leading)
             .frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)
     }
 }
@@ -318,6 +325,7 @@ private struct MessageRow: View {
     let last: Bool
     /// Still being written: the mark moves instead of a separate line below, which would jump when it goes.
     var writing = false
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         switch message.role {
@@ -327,9 +335,9 @@ private struct MessageRow: View {
                 else { Image(systemName: "checkmark").font(.icon(13, .bold)).frame(width: 20, height: 20) }
                 Text(message.text).font(.ui(.subheadline, .medium))
             }
-            .foregroundStyle(.inkSoft).frame(minHeight: 28).padding(.leading, gutter).accessibilityElement(children: .combine)
+            .foregroundStyle(.inkSoft).frame(minHeight: 28).padding(.leading, gutter(type)).accessibilityElement(children: .combine)
         case .notice:
-            Text(message.text).font(.ui(.subheadline)).foregroundStyle(.inkSoft).padding(Space.m).background(Color.raised, in: .corner(.bubble)).padding(.leading, gutter)
+            Text(message.text).font(.ui(.subheadline)).foregroundStyle(.inkSoft).padding(Space.m).background(Color.raised, in: .corner(.bubble)).padding(.leading, gutter(type))
         case .user:
             VStack(alignment: .trailing, spacing: Space.xs) {
                 // A form check sends up to 12 frames, which would bury the conversation at full size.
@@ -348,16 +356,23 @@ private struct MessageRow: View {
         case .coach:
             VStack(alignment: .leading, spacing: Space.xs) {
                 if !message.text.isEmpty {
-                    HStack(alignment: .bottom, spacing: Space.s) {
-                        if last { Group { if writing { BusyMark() } else { CoachMark() } }.accessibilityHidden(true) } else { Color.clear.frame(width: 34, height: 1) }
+                    let mark = Group { if writing { BusyMark() } else { CoachMark() } }.accessibilityHidden(true)
+                    if type.isAccessibilitySize {
+                        // Beside large words it would leave room for one or two a line.
+                        if last { mark }
                         Bubble(text: message.text, mine: false)
+                    } else {
+                        HStack(alignment: .bottom, spacing: Space.s) {
+                            if last { mark } else { Color.clear.frame(width: 34, height: 1) }
+                            Bubble(text: message.text, mine: false)
+                        }
                     }
                 }
                 Group {
                     if let l = message.link { LinkCard(message: message, link: l) }
                     if let s = message.sources { sources(s) }
                 }
-                .padding(.leading, gutter)
+                .padding(.leading, gutter(type))
             }
         }
     }
@@ -633,7 +648,7 @@ struct Composer: View {
             }
             .background(Color.surface, in: RoundedRectangle(cornerRadius: 26, style: .continuous)).shadow(color: .black.opacity(0.06), radius: 8, y: 2)
         }
-        .padding(.horizontal, Space.l).padding(.bottom, Space.s)
+        .padding(.horizontal, Space.page).padding(.bottom, Space.s)
         .photosPicker(isPresented: $pickingPhotos, selection: $photos, maxSelectionCount: 6, matching: .images)
         .onChange(of: photos) { _, items in
             guard !items.isEmpty else { return }

@@ -28,8 +28,10 @@ struct SessionActivityAttributes: ActivityAttributes {
         var timerEnd: Date?
         /// Set while paused, as "0:32".
         var pausedText: String?
-        /// What comes after a rest: "set 4, 10 × 24 kg" or "Plank, 45s".
+        /// What comes after a rest: "Goblet squat, 10 × 24 kg" or "Plank, 45 s".
         var next: String?
+        /// Who does it, when it's the only exercise: a block of one piece says nothing by itself.
+        var figure: String?
         var done: Int
         var missed: Int
         var total: Int

@@ -57,7 +57,7 @@ struct ProgressScreen: View {
     private func line(_ r: Reliability) -> Text {
         let target = app.store.profile.reliabilityTarget, left = r.budgetLeft(target: target), goal = Fmt.percent(target)
         if left >= 1 { return Text("You can miss \(Int(left)) more and still hit \(goal).") }
-        if left >= 0 { return Text("Right on your \(goal) target. No room for a miss.") }
+        if left >= 0 { return Text("You're on target. One miss takes you under \(goal).") }
         return Text("Keep the next \(r.keepsNeeded(for: target)) and you're at \(goal).")
     }
 
@@ -92,7 +92,7 @@ struct ProgressScreen: View {
                         } last: {
                             HStack(spacing: Space.m) {
                                 Text("\(Fmt.number(r.kept)) of \(r.due)").font(.ui(.subheadline)).foregroundStyle(.inkSoft)
-                                Text(Fmt.percent(r.rate!)).display(17).frame(minWidth: 52, alignment: .trailing)
+                                Text(Fmt.precise(r.rate!)).display(17).frame(minWidth: 52, alignment: .trailing)
                             }
                         }
                     }
@@ -113,7 +113,7 @@ struct ProgressScreen: View {
     }
     private func stat(_ v: String, _ t: String, _ d: String) -> some View {
         VStack(alignment: .leading, spacing: Space.xs) {
-            Text(v).display(28).monospacedDigit()
+            Text(v).display(28)
             Text(t).font(.ui(.subheadline, .semibold))
             Text(d).font(.ui(.footnote)).foregroundStyle(.inkSoft).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
@@ -157,7 +157,7 @@ struct ProgressScreen: View {
                                         Text(s.title.label()).font(.ui(.headline))
                                         Text(s.day.friendly).font(.ui(.subheadline)).foregroundStyle(.inkSoft)
                                     }
-                                } last: { Text("\(s.doneCount) of \(s.totalCount) sets").font(.ui(.subheadline)).foregroundStyle(.inkSoft).monospacedDigit() }
+                                } last: { Text("\(s.doneCount) of \(s.totalCount) sets").font(.ui(.subheadline)).foregroundStyle(.inkSoft) }
                             } end: {
                                 Image(systemName: "chevron.right").font(.ui(.footnote, .semibold)).foregroundStyle(.inkFaint)
                             }
@@ -270,7 +270,7 @@ private struct TrendChart: View {
         let shown = near ?? points.last!, low = min(0.5, (points.compactMap(\.value.rate).min() ?? 0.5) - 0.05)
         VStack(alignment: .leading, spacing: Space.m) {
             VStack(alignment: .leading, spacing: Space.hair) {
-                Text(Fmt.percent(shown.value.rate ?? 0)).display(24).monospacedDigit()
+                Text(Fmt.precise(shown.value.rate ?? 0)).display(24).monospacedDigit()
                 Text("28 days to \(shown.day.date.formatted(.dateTime.day().month())). The dashes are your \(Fmt.percent(target)) target.").font(.ui(.footnote)).foregroundStyle(.inkSoft)
             }
             Chart {
@@ -299,7 +299,7 @@ private struct ResultRow: View {
         HStack(spacing: Space.m) {
             VStack(alignment: .leading, spacing: Space.hair) {
                 Text(name.capitalizedFirst).font(.ui(.headline))
-                Text(values.count > 1 && abs(change) >= 0.05 ? "\(change > 0 ? "Up" : "Down") \(Fmt.amount(abs(change), last.unit)) since \(first.at.formatted(.dateTime.day().month()))" : last.at.formatted(.dateTime.day().month()))
+                Text(values.count > 1 && abs(change) >= 0.05 ? "\(change > 0 ? "Up" : "Down") \(Fmt.change(abs(change), last.unit)) since \(first.at.formatted(.dateTime.day().month()))" : last.at.formatted(.dateTime.day().month()))
                     .font(.ui(.footnote)).foregroundStyle(.inkSoft)
             }
             Spacer()
@@ -308,7 +308,7 @@ private struct ResultRow: View {
                 Chart(values) { v in LineMark(x: .value("Date", v.at), y: .value(name, v.value)).foregroundStyle(Color.inkSoft).lineStyle(.init(lineWidth: Stroke.line, lineCap: .round)) }
                     .chartXAxis(.hidden).chartYAxis(.hidden).chartYScale(domain: lo - pad...hi + pad).frame(width: 70, height: 30).accessibilityHidden(true)
             }
-            Text(Fmt.amount(last.value, last.unit)).font(.ui(.headline)).monospacedDigit()
+            Text(Fmt.amount(last.value, last.unit)).font(.ui(.headline))
         }
         .padding(Space.l)
     }
@@ -376,7 +376,7 @@ struct SessionDetail: View {
             VStack(alignment: .leading, spacing: Space.xxl) {
                 VStack(alignment: .leading, spacing: Space.s) {
                     HStack { BackButton(); Spacer(); PageButton("Delete workout", "trash") { confirm = true } }
-                    SmallCabin(cabin: session.cabin, seam: 2).frame(width: 150, height: 150)
+                    SmallCabin(cabin: session.cabin, seam: 2).frame(width: 240, height: 240)
                 }
                 VStack(alignment: .leading, spacing: Space.xs) {
                     Text(session.title.label()).display(30)
@@ -395,7 +395,7 @@ struct SessionDetail: View {
                                     ForEach(e.sets) { s in
                                         HStack(spacing: Space.s) {
                                             Swatch(cloth: cloths[e.id] ?? .teal, sewn: Sewn(s.status), size: 16)
-                                            Text(s.summary).monospacedDigit().accessibilityValue(s.status == .done ? "done" : s.status == .missed ? "missed" : "not done").foregroundStyle(s.status == .done ? .ink : .inkSoft)
+                                            Text(s.summary).accessibilityValue(s.status == .done ? "done" : s.status == .missed ? "missed" : "not done").foregroundStyle(s.status == .done ? .ink : .inkSoft)
                                         }
                                         .font(.ui(.subheadline)).accessibilityElement(children: .combine)
                                     }

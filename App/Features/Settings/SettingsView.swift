@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct SettingsView: View {
+    @Environment(\.dynamicTypeSize) private var type
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @State private var problem: String?
@@ -13,7 +14,7 @@ struct SettingsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.xxl) {
-                ScreenTitle(title: "Settings") { CloseButton() }
+                ScreenTitle(title: "Settings", beside: true) { CloseButton() }
                 if app.store.isDemo { demo }
                 target
                 if !app.store.pickable.isEmpty { cloths }
@@ -23,20 +24,20 @@ struct SettingsView: View {
                 sounds
                 connected
                 Memories()
-                if !app.store.isDemo { AccountSettings() }
                 if app.store.profile.committed, app.store.activeSession == nil, !app.store.commitments.isEmpty {
                     Button("Show me around") { dismiss(); app.startTour() }.buttonStyle(.quiet).accessibilityIdentifier("show-around")
                 }
-                Button("Font licence") { showLicence = true }.buttonStyle(.plain).font(.ui(.footnote)).foregroundStyle(.inkSoft).frame(maxWidth: .infinity, minHeight: 44).contentShape(.rect)
+                if !app.store.isDemo { AccountSettings() }
+                Button("Font license") { showLicence = true }.buttonStyle(.plain).font(.ui(.footnote)).foregroundStyle(.inkSoft).frame(maxWidth: .infinity, minHeight: 44).contentShape(.rect)
             }
             .padding(.horizontal, Space.page).padding(.top, Space.xl).padding(.bottom, Space.xxl)
         }
         .scrollDismissesKeyboard(.interactively)
-        .onCanvas().tint(.toggle)
+        .onCanvas().toggleStyle(InkSwitch())
         .sheet(isPresented: $showLicence) {
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.l) {
-                    ScreenTitle(title: "Gabarito") { CloseButton() }
+                    ScreenTitle(title: "Gabarito", beside: true) { CloseButton() }
                     Text((try? String(contentsOf: Bundle.main.url(forResource: "OFL", withExtension: "txt")!, encoding: .utf8)) ?? "SIL Open Font License 1.1").font(.ui(.footnote)).textSelection(.enabled)
                 }
                 .padding(.horizontal, Space.page).padding(.vertical, Space.xl)
@@ -66,7 +67,7 @@ struct SettingsView: View {
                 VStack(alignment: .leading) { NinesText(rate: now, size: 60); Text(room) }
             }
             .font(.ui(.subheadline)).foregroundStyle(.inkSoft)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Space.s), count: targets.count > 6 ? 4 : 6), spacing: Space.s) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Space.s), count: type >= .accessibility1 ? 3 : targets.count > 6 ? 4 : 6), spacing: Space.s) {
                 ForEach(targets, id: \.self) { t in
                     let on = abs(t - now) < 0.0001
                     Button { app.store.updateProfile { $0.reliabilityTarget = t }; Haptics.tick() } label: {
@@ -96,7 +97,7 @@ struct SettingsView: View {
     private var cloths: some View {
         VStack(alignment: .leading, spacing: Space.m) {
             SectionTitle("Your cloths")
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 3), spacing: 0) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: type >= .accessibility1 ? 2 : 3), spacing: 0) {
                 ForEach(app.store.pickable) { c in
                     let cloth = c.cloth ?? .teal
                     Button { picking = .init(id: c.id) } label: {

@@ -48,6 +48,9 @@ enum Prop: Equatable {
     case ring(at: Spot, axis: V3, radius: Float)
     /// The surface of a pool. There's no floor to see and no shadow, and the body shows through it.
     case water(y: Float)
+
+    /// Where it happens, rather than something they use.
+    var isPlace: Bool { switch self { case .mat, .wall: true; default: false } }
 }
 
 struct Movement: Identifiable {

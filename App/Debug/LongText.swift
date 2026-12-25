@@ -43,7 +43,7 @@ enum LongText {
     @MainActor static func fillAll(_ store: Store, atLimits: Bool) {
         func t(_ limit: Int) -> String { atLimits ? words(limit) : words(2000) }
         let hot = " It's ready when the middle reads 165°F."
-        func step(_ limit: Int) -> String { let n = atLimits ? limit : 2000; return words(n - hot.count) + hot }
+        func step(_ limit: Int) -> String { let n = atLimits ? limit : 2000; return words(n - hot.count - 1) + "." + hot }
         store.changePlan(reason: t(Limit.line)) { p in
             p.title = t(Limit.exercise); p.summary = t(Limit.summary)
             for i in p.commitments.indices { p.commitments[i].title = t(Limit.name); p.commitments[i].detail = t(Limit.line) }
