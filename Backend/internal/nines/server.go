@@ -12,6 +12,7 @@ import (
 	"runtime/debug"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -132,6 +133,9 @@ func writeJSON(w http.ResponseWriter, status int, v any) error {
 	return json.NewEncoder(w).Encode(v)
 }
 
+// parsing lets one request be parsed at a time, since a small one can take a lot of memory while it is.
+var parsing sync.Mutex
+
 func readJSON(w http.ResponseWriter, r *http.Request, most int64, into any) error {
 	b, err := io.ReadAll(http.MaxBytesReader(w, r.Body, most))
 	var big *http.MaxBytesError
@@ -144,6 +148,8 @@ func readJSON(w http.ResponseWriter, r *http.Request, most int64, into any) erro
 	if tooManyValues(b) {
 		return fail(413, "too_large", "That's too much to send at once.")
 	}
+	parsing.Lock()
+	defer parsing.Unlock()
 	if err := json.Unmarshal(b, into); err != nil {
 		return &apiError{Status: 400, Type: "invalid_request_error", Message: "The request couldn't be read.", cause: err}
 	}

@@ -169,7 +169,7 @@ func inputTokens(v any, plain bool) (words, documents int64) {
 		}
 	case map[string]any:
 		media, _ := v["media_type"].(string)
-		if v["type"] == "base64" && !plain {
+		if (v["type"] == "base64" || v["type"] == "url") && !plain {
 			if strings.HasPrefix(media, "image/") {
 				return 5000, 0
 			}
@@ -187,6 +187,8 @@ func inputTokens(v any, plain bool) (words, documents int64) {
 
 // prepare checks a request and gets it ready for Claude. It also says what it could cost at most.
 func (s *Server) prepare(body []byte, uid string) ([]byte, int64, error) {
+	parsing.Lock()
+	defer parsing.Unlock()
 	bad := func(msg string) error { return fail(400, "invalid_request_error", msg) }
 	// The app never sends these, not even an old one.
 	tampered := func(msg string) error { return fail(400, "not_allowed", msg) }
