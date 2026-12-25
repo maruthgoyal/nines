@@ -117,6 +117,35 @@ enum DebugLaunch {
         }
         // `-avoid "nuts, dairy"`: an allergy they only mention once there's a plan.
         if let a = arg("avoid") { app.store.updateProfile { $0.avoid = Avoid.split([.init(name: a, allergy: true)]) } }
+        // `-began 10`: they started ten days ago, so there's nothing from before.
+        if let b = arg("began").flatMap(Int.init) {
+            let first = Day.today.adding(-b)
+            app.store.changePlan(reason: "Began", versioned: false) { p in
+                for i in p.commitments.indices { if let s = p.commitments[i].phases.last { p.commitments[i].phases = [.init(from: first, schedule: s.schedule)] } }
+            }
+            for c in app.store.commitments { for n in b + 1..<90 { app.store.clearLog(c.id, on: Day.today.adding(-n)) } }
+            for s in app.store.sessions where s.day < first { app.store.deleteSession(s.id) }
+            for m in app.store.measurements where Day(containing: m.at) < first { app.store.deleteMeasurement(m.id) }
+            for f in app.store.foods where f.day < first { app.store.deleteFood(f.id) }
+            for m in app.store.chat where Day(containing: m.at) < first { app.store.removeChat(m.id) }
+        }
+        // `-log walk:kept,protein:missed`: how today went so far.
+        for l in (arg("log") ?? "").split(separator: ",").map({ $0.split(separator: ":").map(String.init) }) where l.count == 2 {
+            if let s = LogEntry.Status(rawValue: l[1]) { app.store.log(l[0], on: .today, s, fraction: s == .partial ? 0.5 : nil) }
+        }
+        // `-attach 1`: they sent a photo, then a file. Both are drawn here.
+        if UserDefaults.standard.bool(forKey: "attach") {
+            let plate = UIGraphicsImageRenderer(size: .init(width: 900, height: 700)).image { c in
+                UIColor(red: 0.8, green: 0.7, blue: 0.55, alpha: 1).setFill(); c.fill(.init(x: 0, y: 0, width: 900, height: 700))
+                for (r, u) in [(CGRect(x: 170, y: 70, width: 560, height: 560), UIColor.white), (.init(x: 260, y: 170, width: 230, height: 200), .systemOrange), (.init(x: 430, y: 300, width: 220, height: 220), .systemGreen), (.init(x: 280, y: 370, width: 180, height: 160), .systemBrown)] { u.setFill(); c.cgContext.fillEllipse(in: r) }
+            }
+            let pdf = FileManager.default.temporaryDirectory.appending(path: "Blood test.pdf")
+            try? UIGraphicsPDFRenderer(bounds: .init(x: 0, y: 0, width: 400, height: 560)).pdfData { c in c.beginPage(); ("Made up" as NSString).draw(at: .init(x: 40, y: 40)) }.write(to: pdf)
+            if let a = try? Media.photo(plate, name: "Lunch") { app.store.appendChat(ChatMessage(role: .user, text: "Lunch", attachments: [a])) }
+            app.store.appendChat(ChatMessage(role: .coach, text: "Looks like about 40 g of protein. Nice plate."))
+            if let a = try? Media.file(pdf) { app.store.appendChat(ChatMessage(role: .user, text: "And my blood test from last week", attachments: [a])) }
+            app.store.appendChat(ChatMessage(role: .coach, text: "Got it. Iron's a bit low, so we'll work some lentils in."))
+        }
         // `-newchat 1`: nobody has said anything yet.
         if UserDefaults.standard.bool(forKey: "newchat") { for m in app.store.chat { app.store.removeChat(m.id) } }
         guard let s = arg("screen") else { return }

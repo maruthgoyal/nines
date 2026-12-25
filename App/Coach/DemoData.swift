@@ -102,12 +102,13 @@ enum DemoData {
         guard let a = store.workout("full-a"), let b = store.workout("full-b"), let train = store.commitment("train") else { return }
         for (n, day) in store.engine(today: today).occurrences(of: train, in: start...today.adding(-1)).filter({ if case .kept = $0.outcome { true } else { false } }).map(\.day).enumerated() {
             var s = Session(workout: n.isMultiple(of: 2) ? a : b, day: day, now: day.date.addingTimeInterval(6 * 3600))
-            for step in s.steps {
+            let length = Double.random(in: 34...46, using: &rng) * 60, steps = s.steps
+            for (i, step) in steps.enumerated() {
                 let w = step.set.weight.map { $0 - max(0, Double(16 - n)) * ($0 > 30 ? 1.25 : 0.5) }
-                s.mark(step.id, .done, reps: step.set.reps, weight: w.map { ($0 * 2).rounded() / 2 }, now: s.startedAt.addingTimeInterval(60))
+                s.mark(step.id, .done, reps: step.set.reps, weight: w.map { ($0 * 2).rounded() / 2 }, now: s.startedAt.addingTimeInterval(length * Double(i + 1) / Double(steps.count)))
             }
             s.timer = nil
-            s.endedAt = s.startedAt.addingTimeInterval(Double.random(in: 34...46, using: &rng) * 60)
+            s.endedAt = s.startedAt.addingTimeInterval(length)
             store.importSession(s)
         }
         for i in 0..<14 {
