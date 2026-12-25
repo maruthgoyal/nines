@@ -31,9 +31,18 @@ enum Prop: Equatable {
     case footplate(ankle: V3, pitch: Float)
     /// A bar with one end on the floor and a plate on the other, held in both hands or the one named.
     case landmine(from: V3, hand: String?)
+    /// Behind the body, or in front of it when z is positive.
     case wall(z: Float)
     case step(z: Float, height: Float)
     case mat
+    /// A chair with a back, facing +Z until it's turned. `at` is the floor under the middle of its seat.
+    case chair(at: V3, turn: Float, seat: Float, arms: Bool)
+    case band(Band)
+    /// General pieces, in the room or fastened to the body: a cane, a rail, a wheel, a cushion between the knees, a shelf.
+    case rod(from: Spot, to: Spot, radius: Float)
+    case disc(at: Spot, axis: V3, radius: Float)
+    case sphere(at: Spot, radius: Float)
+    case block(at: Spot, size: V3, turn: Float)
 }
 
 struct Movement: Identifiable {
@@ -54,6 +63,8 @@ struct Movement: Identifiable {
     /// Keys where nothing touches the ground, on purpose.
     var airborne: Set<Int> = []
 
+    /// Lying on a side, the body runs along X, and so does the mat.
+    var liesSideways: Bool { keys.first.map { abs($0.pose.roll) > 45 } ?? false }
     /// From straight on the side a plate would hide the body.
     var hasPlates: Bool {
         props.contains { if case .barbell(let plates) = $0 { plates } else if case .barbellOnBack = $0 { true } else if case .barbellOnHips = $0 { true } else { false } }
@@ -129,7 +140,7 @@ enum MovementLibrary {
 
     static let standing = pose { _ in }
 
-    private static func pose(_ edit: (inout Pose) -> Void) -> Pose {
+    static func pose(_ edit: (inout Pose) -> Void) -> Pose {
         var p = Pose()
         // Arms relaxed at the sides unless the movement says otherwise.
         for s: Float in [1, -1] { p.setHand(s, at: p.shoulder(s) + V3(0.07 * s, -0.608, 0.05), bend: V3(0.3 * s, 0, -1)) }
@@ -139,7 +150,7 @@ enum MovementLibrary {
 
     private static func standing(_ edit: (inout Pose) -> Void = { _ in }) -> Pose { pose(edit) }
 
-    static let all: [Movement] = squats + hinges + presses + pulls + arms + floor + mobility + conditioning
+    static let all: [Movement] = squats + hinges + presses + pulls + arms + floor + mobility + conditioning + gentle
 
     // MARK: Squats and lunges
 
@@ -447,7 +458,7 @@ enum MovementLibrary {
 
     // MARK: Arms
 
-    private static let arms: [Movement] = [
+    static let arms: [Movement] = [
         Movement(id: "biceps-curl", name: "Dumbbell biceps curl", aliases: ["Biceps curl", "Bicep curl", "Dumbbell curl", "Dumbbell bicep curl"], primary: [.biceps], secondary: [.forearms],
                  steps: ["Elbows pinned to your sides.", "Curl up without letting your elbows drift.", "Lower slowly all the way."],
                  props: [.dumbbells(axis: V3(1, 0, 0))], keys: {
@@ -481,7 +492,7 @@ enum MovementLibrary {
 
     // MARK: Floor and core
 
-    private static func breathing(_ p: Pose) -> [(seconds: Float, pose: Pose)] {
+    static func breathing(_ p: Pose) -> [(seconds: Float, pose: Pose)] {
         var b = p
         b.spine += 1.4
         return [(2, p), (2, b)]
