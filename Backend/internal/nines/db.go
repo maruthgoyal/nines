@@ -2,6 +2,7 @@ package nines
 
 import (
 	"context"
+	"crypto/tls"
 	"embed"
 	"fmt"
 	"io/fs"
@@ -15,10 +16,16 @@ import (
 //go:embed migrations/*.sql
 var migrations embed.FS
 
-func Connect(ctx context.Context, url string) (*pgxpool.Pool, error) {
+// Connect opens the database. With checked on, it only talks to a server that can prove its name, whatever the address says:
+// sslmode=require, which hosts hand out, encrypts without looking at who answers. Only sslmode=disable, for a private
+// network, gets around it.
+func Connect(ctx context.Context, url string, checked bool) (*pgxpool.Pool, error) {
 	c, err := pgxpool.ParseConfig(url)
 	if err != nil {
 		return nil, fmt.Errorf("DATABASE_URL: %w", err)
+	}
+	if cc := c.ConnConfig; checked && (cc.TLSConfig != nil || len(cc.Fallbacks) > 0) {
+		cc.TLSConfig, cc.Fallbacks = &tls.Config{ServerName: cc.Host, MinVersion: tls.VersionTLS12}, nil
 	}
 	c.MaxConnLifetime = 30 * time.Minute
 	c.MaxConnIdleTime = 5 * time.Minute

@@ -19,6 +19,8 @@ type signInRequest struct {
 	AuthorizationCode string `json:"authorization_code"`
 	Nonce             string `json:"nonce"`
 	Device            string `json:"device"`
+	// From Apple's DeviceCheck, good for asking about this phone for a short while.
+	Phone string `json:"phone"`
 }
 
 type signInResponse struct {
@@ -55,6 +57,25 @@ func (s *Server) signInWithApple(w http.ResponseWriter, r *http.Request) error {
 	if t.RowsAffected() == 0 {
 		return refused(errors.New("nonce used before"))
 	}
+	hadTrial, markPhone := false, false
+	if s.cfg.Apple.OneTrialPerPhone {
+		var known bool
+		if err := s.db.QueryRow(ctx, `select exists (select 1 from users where apple_sub = $1)`, id.Subject).Scan(&known); err != nil {
+			return err
+		}
+		if !known {
+			switch hadTrial, err = s.phoneHadTrial(ctx, in.Phone); {
+			case errors.Is(err, errBadPhone):
+				s.m.signIns.WithLabelValues("no_phone_check").Inc()
+				return &apiError{Status: 400, Type: "phone_unchecked", Message: "Couldn't check this phone with Apple. Try again in a minute.", cause: err}
+			case err != nil:
+				// Apple's or our own trouble shouldn't keep anyone out. It costs one trial at most.
+				s.log.Error("couldn't ask Apple about a phone, so it gets a trial", "error", err.Error())
+			default:
+				markPhone = !hadTrial
+			}
+		}
+	}
 	refresh := ""
 	if s.cfg.Apple.SignInKey != nil && in.AuthorizationCode != "" {
 		// Only needed when the account is deleted, so a hiccup here doesn't keep anyone out.
@@ -63,7 +84,13 @@ func (s *Server) signInWithApple(w http.ResponseWriter, r *http.Request) error {
 			s.m.signIns.WithLabelValues("no_refresh_token").Inc()
 		}
 	}
-	return s.finishSignIn(w, r, id.Subject, id.Email, refresh, in.Device)
+	if markPhone {
+		// Before the account exists: a serverless host may stop the clock once the answer is out.
+		if err := s.markPhone(ctx, in.Phone); err != nil {
+			s.log.Warn("couldn't mark a phone as having had its trial", "error", err.Error())
+		}
+	}
+	return s.finishSignIn(w, r, id.Subject, id.Email, refresh, in.Device, hadTrial)
 }
 
 // signInForDevelopment lets the simulator in without Apple. LoadConfig refuses it in production.
@@ -75,10 +102,10 @@ func (s *Server) signInForDevelopment(w http.ResponseWriter, r *http.Request) er
 	if in.Name == "" {
 		return fail(400, "invalid_request_error", "Send a name.")
 	}
-	return s.finishSignIn(w, r, "dev:"+in.Name, in.Name+"@example.com", "", in.Device)
+	return s.finishSignIn(w, r, "dev:"+in.Name, in.Name+"@example.com", "", in.Device, false)
 }
 
-func (s *Server) finishSignIn(w http.ResponseWriter, r *http.Request, sub, email, refresh, device string) error {
+func (s *Server) finishSignIn(w http.ResponseWriter, r *http.Request, sub, email, refresh, device string, hadTrial bool) error {
 	ctx := r.Context()
 	var uid string
 	isNew := false
@@ -95,9 +122,9 @@ func (s *Server) finishSignIn(w http.ResponseWriter, r *http.Request, sub, email
 				return err
 			}
 			_, err = tx.Exec(ctx, `with was as (delete from spent_trials where sub_hash = $5 returning micros, banned_at, expires_at), before as (select * from was where expires_at > now())
-				insert into users (id, apple_sub, email, data_key, network, trial_micros, banned_at, ban_reason) values ($1, $2, nullif($3, ''), $4, $6,
-				coalesce((select micros from before), 0), (select banned_at from before), (select 'Closed earlier, then deleted and made again' from before where banned_at is not null))`,
-				uid, sub, email, s.cfg.wrap(randomBytes(32), "data:"+uid), s.cfg.keyed("trial", sub), s.network(s.ip(r)))
+				insert into users (id, apple_sub, email, data_key, network, anthropic_id, trial_micros, banned_at, ban_reason) values ($1, $2, nullif($3, ''), $4, $6, $8,
+				coalesce((select micros from before), $7), (select banned_at from before), (select 'Closed earlier, then deleted and made again' from before where banned_at is not null))`,
+				uid, sub, email, s.cfg.wrap(randomBytes(32), "data:"+uid), s.cfg.keyed("trial", sub), s.network(s.ip(r)), map[bool]int64{true: s.cfg.Claude.TrialMicros}[hadTrial], s.anthropicID(uid))
 		}
 		if err != nil {
 			return err
@@ -249,6 +276,11 @@ var errConsent = fail(403, "consent_required", "Your coach needs your OK before 
 // export gives everything kept about someone, readable.
 func (s *Server) export(w http.ResponseWriter, r *http.Request, u user) error {
 	ctx := r.Context()
+	done, err := s.room.take(u.id, mostRoomEach)
+	if err != nil {
+		return err
+	}
+	defer done()
 	a, err := s.account(ctx, u.id)
 	if err != nil {
 		return err
@@ -316,7 +348,8 @@ func (s *Server) erase(ctx context.Context, uid string) error {
 				return err
 			}
 		}
-		if sub != nil && (trial > 0 || banned != nil) {
+		// Also when they used none of it, or the mark on their phone would take away a trial they never had.
+		if sub != nil {
 			if _, err := tx.Exec(ctx, `insert into spent_trials (sub_hash, micros, banned_at, expires_at) values ($1, $2, $3, now() + interval '1 year')
 				on conflict (sub_hash) do update set micros = excluded.micros, banned_at = excluded.banned_at, expires_at = excluded.expires_at`, s.cfg.keyed("trial", *sub), trial, banned); err != nil {
 				return err

@@ -21,9 +21,9 @@ import (
 // person's budget, and never writes down what was said.
 
 const (
-	holdMicros   = 250_000 // what's set aside while a reply is being written
 	mostAtOnce   = 6
 	mostTokens   = 32_000
+	mostInput    = 300_000 // tokens, estimated. The app starts a fresh thread long before that
 	mostRequest  = 32 << 20
 	longestReply = 15 * time.Minute
 )
@@ -153,17 +153,48 @@ func (s *Server) anthropicID(uid string) string {
 	return hex.EncodeToString(s.cfg.keyed("anthropic", uid)[:16])
 }
 
-func (s *Server) prepare(r *http.Request, body []byte, uid string) ([]byte, error) {
+// inputTokens guesses high at how much Claude has to read. A document counts for as much as anyone may send,
+// because nothing here can tell how many pages are in it.
+func inputTokens(v any) (words, documents int64) {
+	switch v := v.(type) {
+	case string:
+		return int64(len(v))/3 + 1, 0
+	case []any:
+		for _, x := range v {
+			w, d := inputTokens(x)
+			words, documents = words+w, documents+d
+		}
+	case map[string]any:
+		media, _ := v["media_type"].(string)
+		switch v["type"] {
+		case "base64", "url":
+			if strings.HasPrefix(media, "image/") {
+				return 5000, 0
+			}
+			return 0, mostInput
+		}
+		for k, x := range v {
+			w, d := inputTokens(x)
+			words, documents = words+w+int64(len(k))/3, documents+d
+		}
+	default:
+		return 1, 0
+	}
+	return words, documents
+}
+
+// prepare checks a request and gets it ready for Claude. It also says what it could cost at most.
+func (s *Server) prepare(body []byte, uid string) ([]byte, int64, error) {
 	bad := func(msg string) error { return fail(400, "invalid_request_error", msg) }
 	// The app never sends these, not even an old one.
 	tampered := func(msg string) error { return fail(400, "not_allowed", msg) }
 	var in map[string]json.RawMessage
 	if err := json.Unmarshal(body, &in); err != nil {
-		return nil, bad("The request couldn't be read.")
+		return nil, 0, bad("The request couldn't be read.")
 	}
 	for k := range in {
 		if !allowedFields[k] {
-			return nil, tampered(k + " isn't allowed.")
+			return nil, 0, tampered(k + " isn't allowed.")
 		}
 	}
 	var model string
@@ -173,13 +204,13 @@ func (s *Server) prepare(r *http.Request, body []byte, uid string) ([]byte, erro
 	json.Unmarshal(in["max_tokens"], &most)
 	json.Unmarshal(in["stream"], &stream)
 	if !slices.Contains(s.cfg.Claude.Models, model) {
-		return nil, bad("That model isn't available. Update the app.")
+		return nil, 0, bad("That model isn't available. Update the app.")
 	}
 	if most < 1 || most > mostTokens || !stream {
-		return nil, tampered("Replies must be streamed, and at most 32,000 tokens.")
+		return nil, 0, tampered("Replies must be streamed, and at most 32,000 tokens.")
 	}
 	if f, ok := in["fallbacks"]; ok && string(bytes.TrimSpace(f)) != `"default"` {
-		return nil, tampered("Only the default fallbacks are allowed.")
+		return nil, 0, tampered("Only the default fallbacks are allowed.")
 	}
 	var tools []struct {
 		Type    string `json:"type"`
@@ -187,26 +218,43 @@ func (s *Server) prepare(r *http.Request, body []byte, uid string) ([]byte, erro
 	}
 	if t, ok := in["tools"]; ok {
 		if json.Unmarshal(t, &tools) != nil {
-			return nil, bad("The tools couldn't be read.")
+			return nil, 0, bad("The tools couldn't be read.")
 		}
 	}
 	for _, t := range tools {
 		search := strings.HasPrefix(t.Type, "web_search_")
 		if (t.Type != "" && t.Type != "custom" && !search) || (search && (t.MaxUses < 1 || t.MaxUses > 10)) {
-			return nil, tampered("That tool isn't allowed.")
+			return nil, 0, tampered("That tool isn't allowed.")
 		}
 	}
+	var words, documents int64
+	for _, k := range []string{"system", "tools", "messages"} {
+		var v any
+		json.Unmarshal(in[k], &v)
+		w, d := inputTokens(v)
+		words, documents = words+w, documents+d
+	}
+	if words > mostInput {
+		// The app starts a fresh thread when it reads this.
+		return nil, 0, bad("prompt is too long for one message.")
+	}
+	p, ok := prices[model]
+	if !ok {
+		p = unknownPrice
+	}
+	// As if nothing was cached and the whole reply was used.
+	cost := int64(float64(words+documents)*p.hourWrite + float64(most)*p.out)
 	// Lets Anthropic tell one misbehaving person from everyone else, without saying who they are.
 	in["metadata"] = json.RawMessage(`{"user_id":"` + s.anthropicID(uid) + `"}`)
 	var out bytes.Buffer
 	enc := json.NewEncoder(&out)
 	enc.SetEscapeHTML(false)
 	err := enc.Encode(in)
-	return out.Bytes(), err
+	return out.Bytes(), cost, err
 }
 
-// reserve makes sure there's budget left and sets some aside.
-func (s *Server) reserve(ctx context.Context, uid string) (hold string, trial bool, err error) {
+// reserve makes sure there's budget left and sets aside what this reply could cost.
+func (s *Server) reserve(ctx context.Context, uid string, most int64) (hold string, trial bool, err error) {
 	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		var spentTrial int64
 		if err := tx.QueryRow(ctx, `select trial_micros from users where id = $1 for update`, uid).Scan(&spentTrial); err != nil {
@@ -240,15 +288,15 @@ func (s *Server) reserve(ctx context.Context, uid string) (hold string, trial bo
 		}
 		if spent >= s.budget(p) {
 			if trial {
-				return fail(402, "plan_needed", "That's the end of the free trial. Pick a plan to keep going.")
+				return fail(402, "plan_needed", "The free trial on this phone is used up. Pick a plan to keep going.")
 			}
 			return fail(402, "budget_reached", "Your coach has done all it can this month. It's back on "+s.month().AddDate(0, 1, 0).Format("January 2")+".")
 		}
 		// The first reply always fits. More at once only while there's room for them.
-		if open >= mostAtOnce || (open > 0 && spent+held+holdMicros > s.budget(p)) {
+		if open >= mostAtOnce || (open > 0 && spent+held+most > s.budget(p)) {
 			return &apiError{Status: 429, Type: "rate_limit_error", Message: "Your coach is already busy. Try again in a moment.", RetryAfter: 5 * time.Second}
 		}
-		return tx.QueryRow(ctx, `insert into usage_holds (user_id, micros, expires_at) values ($1, $2, $3) returning id`, uid, holdMicros, s.now().Add(longestReply+time.Minute)).Scan(&hold)
+		return tx.QueryRow(ctx, `insert into usage_holds (user_id, micros, expires_at) values ($1, $2, $3) returning id`, uid, most, s.now().Add(longestReply+time.Minute)).Scan(&hold)
 	})
 	return hold, trial, err
 }
@@ -329,6 +377,12 @@ func (s *Server) messages(w http.ResponseWriter, r *http.Request, u user) error 
 		s.m.turnedAway.WithLabelValues("consent").Inc()
 		return errConsent
 	}
+	done, err := s.room.take(u.id, size(r, mostRequest))
+	if err != nil {
+		s.m.turnedAway.WithLabelValues("no_room").Inc()
+		return err
+	}
+	defer done()
 	rc := http.NewResponseController(w)
 	rc.SetReadDeadline(time.Now().Add(3 * time.Minute)) // photos over a slow connection
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, mostRequest))
@@ -340,7 +394,8 @@ func (s *Server) messages(w http.ResponseWriter, r *http.Request, u user) error 
 		return &apiError{Status: 400, Type: "invalid_request_error", Message: "The request broke off.", cause: err}
 	}
 	rc.SetReadDeadline(time.Time{})
-	if body, err = s.prepare(r, body, u.id); err != nil {
+	body, most, err := s.prepare(body, u.id)
+	if err != nil {
 		s.m.turnedAway.WithLabelValues("invalid").Inc()
 		var e *apiError
 		if errors.As(err, &e) && e.Type == "not_allowed" {
@@ -350,7 +405,7 @@ func (s *Server) messages(w http.ResponseWriter, r *http.Request, u user) error 
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), longestReply)
 	defer cancel()
-	hold, trial, err := s.reserve(ctx, u.id)
+	hold, trial, err := s.reserve(ctx, u.id, most)
 	if err != nil {
 		var e *apiError
 		if errors.As(err, &e) {
@@ -371,10 +426,14 @@ func (s *Server) messages(w http.ResponseWriter, r *http.Request, u user) error 
 		}
 	}()
 
-	req, err := http.NewRequestWithContext(ctx, "POST", s.cfg.Claude.BaseURL+"/v1/messages", bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, "POST", s.cfg.Claude.BaseURL+"/v1/messages", nil)
 	if err != nil {
 		return err
 	}
+	sent := &parcel{b: body}
+	req.ContentLength, req.GetBody = int64(len(body)), sent.open
+	req.Body, _ = sent.open()
+	body = nil
 	req.Header.Set("content-type", "application/json")
 	req.Header.Set("x-api-key", s.cfg.Claude.Key)
 	// The app reads the reply, so it says which version it knows.
@@ -390,6 +449,9 @@ func (s *Server) messages(w http.ResponseWriter, r *http.Request, u user) error 
 	s.m.inFlight.Inc()
 	defer s.m.inFlight.Dec()
 	res, err := s.claude.Do(req)
+	// Claude has it. The reply can take minutes, and the room is for the next one.
+	sent.drop()
+	done()
 	if err != nil {
 		if r.Context().Err() != nil {
 			s.m.claude.WithLabelValues("hung_up").Inc()

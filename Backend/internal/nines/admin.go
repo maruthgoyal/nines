@@ -176,11 +176,7 @@ func (s *Server) adminFind(w http.ResponseWriter, r *http.Request, _ string) err
 	case uuidShape.MatchString(q):
 		where = `u.id = $1::uuid`
 	case hexShape.MatchString(q):
-		id, err := s.byAnthropicID(ctx, q)
-		if err != nil {
-			return err
-		}
-		where, arg = `u.id::text = $1`, id
+		where = `u.anthropic_id = $1`
 	case strings.Contains(q, "@"):
 		where = `lower(u.email) = $1`
 	}
@@ -200,25 +196,6 @@ func (s *Server) adminFind(w http.ResponseWriter, r *http.Request, _ string) err
 		return nil
 	}
 	return s.show(w, 200, "found", found)
-}
-
-// byAnthropicID goes through everyone, since the ID can only be computed one way. Rare enough for that.
-func (s *Server) byAnthropicID(ctx context.Context, want string) (string, error) {
-	rows, err := s.db.Query(ctx, `select id from users`)
-	if err != nil {
-		return "", err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return "", err
-		}
-		if s.anthropicID(id) == want {
-			return id, nil
-		}
-	}
-	return "", rows.Err()
 }
 
 // MARK: One person
@@ -267,8 +244,8 @@ func (s *Server) adminPerson(w http.ResponseWriter, r *http.Request, _ string) e
 		return nobody
 	}
 	var p adminPersonPage
-	err := s.db.QueryRow(ctx, `select created_at, last_seen_at, banned_at, coalesce(ban_reason, ''), reviewed_at, trial_micros from users where id = $1`, id).
-		Scan(&p.Joined, &p.LastSeen, &p.BannedAt, &p.BanReason, &p.ReviewedAt, &p.Trial)
+	err := s.db.QueryRow(ctx, `select created_at, last_seen_at, banned_at, coalesce(ban_reason, ''), reviewed_at, trial_micros, coalesce(anthropic_id, '') from users where id = $1`, id).
+		Scan(&p.Joined, &p.LastSeen, &p.BannedAt, &p.BanReason, &p.ReviewedAt, &p.Trial, &p.AnthropicID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nobody
 	}
@@ -278,7 +255,6 @@ func (s *Server) adminPerson(w http.ResponseWriter, r *http.Request, _ string) e
 	if p.account, err = s.account(ctx, id); err != nil {
 		return err
 	}
-	p.AnthropicID = s.anthropicID(id)
 	all, err := s.suspects(ctx)
 	if err != nil {
 		return err

@@ -2,6 +2,8 @@ package nines
 
 import (
 	"context"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -284,4 +286,43 @@ func waitFor(t *testing.T, ok func() bool) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	t.Error("didn't happen in time")
+}
+
+func TestOneTrialPerPhone(t *testing.T) {
+	w := newWorld(t, func(c *Config) { c.Apple.OneTrialPerPhone = true })
+	signIn := func(name, phoneToken string) (answer, phone) {
+		nonce := hex.EncodeToString(randomBytes(16))
+		a := w.send("POST", "/v1/auth/apple", "", signInRequest{w.identityToken(name, nonce, nil), "code", nonce, "iPhone", phoneToken}, nil)
+		var in signInResponse
+		json.Unmarshal([]byte(a.body), &in)
+		p := phone{w, in.Token, in.Account.ID}
+		w.send("POST", "/v1/account/consent", p.token, nil, nil)
+		return a, p
+	}
+	_, ana := signIn("ana", "phone-1")
+	want(t, "first on this phone", ana.ask(nil).status, 200)
+	_, again := signIn("ana2", "phone-1")
+	want(t, "another Apple Account on it", again.ask(nil).kind(), "plan_needed")
+	w.send("POST", "/v1/billing/apple", again.token, map[string]string{"signed_transaction": w.receipt("1", again.id, time.Now().Add(time.Hour), time.Now(), nil)}, nil)
+	want(t, "who can still pay", again.ask(nil).status, 200)
+	_, ben := signIn("ben", "phone-2")
+	want(t, "another phone", ben.ask(nil).status, 200)
+
+	a, _ := signIn("cat", "")
+	want(t, "no word from Apple", a.kind(), "phone_unchecked")
+	a, _ = signIn("cat", "fake-1")
+	want(t, "made up", a.status, 400)
+	want(t, "no account for that", w.one(`select count(*) from users`), 3)
+	a, _ = signIn("ana", "")
+	want(t, "someone we know", a.status, 200)
+
+	// Leaving without using the trial keeps it for next time, on the same phone.
+	_, dee := signIn("dee", "phone-3")
+	w.send("DELETE", "/v1/account", dee.token, nil, nil)
+	_, dee = signIn("dee", "phone-3")
+	want(t, "back again", dee.ask(nil).status, 200)
+
+	w.s.cfg.Apple.PhoneURL = "http://127.0.0.1:1"
+	_, eve := signIn("eve", "phone-1")
+	want(t, "Apple's trouble isn't theirs", eve.ask(nil).status, 200)
 }

@@ -30,6 +30,7 @@ type Server struct {
 	out    *http.Client // Apple
 	byIP   *limiter
 	byUser *limiter
+	room   *room
 	now    func() time.Time
 }
 
@@ -44,6 +45,7 @@ func New(cfg Config, db *pgxpool.Pool, log *slog.Logger) *Server {
 		out:    &http.Client{Timeout: 15 * time.Second},
 		byIP:   newLimiter(30, time.Minute),
 		byUser: newLimiter(240, time.Minute),
+		room:   newRoom(),
 		now:    time.Now,
 	}
 	s.keys = &appleKeys{url: cfg.Apple.JWKSURL, client: s.out}

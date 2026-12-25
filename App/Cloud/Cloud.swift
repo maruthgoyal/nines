@@ -1,4 +1,5 @@
 import CryptoKit
+import DeviceCheck
 import Foundation
 import Observation
 import UIKit
@@ -52,7 +53,12 @@ final class Cloud {
     static func hashed(_ nonce: String) -> String { SHA256.hash(data: Data(nonce.utf8)).map { String(format: "%02x", $0) }.joined() }
 
     func signIn(identity: String, code: String?, nonce: String) async throws {
-        try await signIn("/v1/auth/apple", .obj(["identity_token": .string(identity), "authorization_code": code.map { .string($0) }, "nonce": .string(nonce), "device": .string(UIDevice.current.model)]))
+        try await signIn("/v1/auth/apple", .obj(["identity_token": .string(identity), "authorization_code": code.map { .string($0) }, "nonce": .string(nonce), "device": .string(UIDevice.current.model), "phone": await Self.phone().map { .string($0) }]))
+    }
+    /// Lets the server ask Apple whether this phone has had its free trial. It can't tell which phone it is.
+    nonisolated private static func phone() async -> String? {
+        guard DCDevice.current.isSupported else { return nil }
+        return try? await DCDevice.current.generateToken().base64EncodedString()
     }
     #if DEBUG
     /// Only a server started with DEV_LOGIN=1 answers this one.
