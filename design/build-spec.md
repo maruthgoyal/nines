@@ -146,9 +146,33 @@ Maruth on the Food card in Plan: "EXTREMELY verbose and long it's insane". Scree
 7. Chat is the exception: bubbles show in full, and the coach's voice rules keep them short.
 8. Test every screen that shows coach text with each field at its limit, and with old text of 2,000 characters.
 
+### The seven days in Plan
+
+- **No coach bubble on Plan** (Maruth, 2026-12-25: "The lateral raise thing is so out of place"). Reasons for changes stay under "What changed", and a changed day says "changed by coach". A reason that matters while training goes in that exercise's cue, worded to the person ("your gym", never "his gym").
+- A day's title is the workout set for that day. A promise such as "4 times a week" belongs to the week, so it is never the title of a day, never a piece in a day's cloth and never in a day's count of promises, unless a workout is set for that day.
+- Such a promise gets one quiet line above the first day of the week it counts for: "Train 4 times, any days". Once some are done or set: "Train 2 more times, any days". Once all are, no line. SF 15 inkSoft, 20 pt from the left, 44 pt tall, with a 20 pt swatch of its cloth. A tap opens the chat with "pick days for my workouts: " typed in.
+- A day with no workout set: title "No workout set", then "3 promises". A day that is meant to be rest says "Rest day".
+- A day's cloth and count hold every promise due that day, also when the coach has changed its workout. A set workout is drawn in its full cloth, as in Plan.png, and the other promises are open tints.
+- Today is unchanged: the promise still shows there while some of the week's times are left.
+
+### Nothing due today (2026-12-25)
+
+Maruth: "The nothing due today screen looks cold." Pictures: `TodayRest`, `RestSmall`, `RestLarge`, `RestStates` in `screens/`, each with a Night version except RestLarge. The exact geometry is in `rest-day/rest.js` (`top`, `hem`, `edge`, `at`, `bend`, `quilt`, `sleeper`); `rest-day/lib.js` has `polys` and the colours.
+
+- **The drawing** replaces the grey box: someone asleep under the person's own quilt. Edge to edge, directly on canvas with no box, 390 by 272 scaled to the screen's width, never cropped, 10 pt under the header.
+- **The quilt** is 6 by 4 day blocks, bent over the body. Each block takes the cloths of one real day: the pieces kept on the last 28 days, newest first, repeated to fill it. Misses, blanks and excused pieces are left out. With nothing kept yet, use the cloths of the plan's promises. Full cloth, no prints, no stitches, 1.5 pt seams in canvas.
+- **Colours that aren't cloth**, light then dark: mattress #E2D8DE, #33272E. Pillow #FFFFFF, #5B4A54. Turned-down sheet #FFFFFF, #4A3B44. Head ink. Stitches and the three z's inkSoft.
+- **Words**, on canvas under the drawing, 14 pt gap, 20 pt from the left: "Nothing due today" Gabarito 26 bold, then SF 16 inkSoft: "Rest up. Lower A is next, tomorrow." with the next workout set in the coming seven days. For later days use the weekday: "Rest up. Lower A is next, on Sunday." With none: "Rest is part of it." This replaces the day line, so the same thing isn't said twice. A coach text for the day still shows below.
+- Then the meal card and Food as on any day, 20 pt below.
+- **Motion:** the chest rises and falls 2.5 pt over 4 s, ease in and out (`b` in `top`). The head and z's stay still. Stops when off screen, and with Reduce Motion or Low Power Mode it is still.
+- **Largest text:** the words wrap, the drawing keeps its size.
+- **VoiceOver:** the drawing is hidden. The two lines are read as one.
+- **Plan, a day with nothing due:** the 74 by 72 thumbnail is a crop of the same drawing (x 208 to 319, y 84 to 192), still, in place of the grey square. "Rest day", "Nothing due".
+- **28-day quilt, a day with nothing due:** plain restCloth, no knot. Today it draws nothing, which reads as not logged.
+
 ### Food in Plan
 
-- It sits below the seven days. Order on Plan: title, Meals, Road if any, coach bubble if any, the seven days, Food.
+- It sits below the seven days. Order on Plan: title, Meals, Road if any, the seven days, Food.
 - White card, title "Food" in Gabarito 20. Summary in SF 15 inkSoft. Then up to four rows of 44 pt with hairlines: name in SF 16 on the left, value in Gabarito 700, 17 pt, on the right. Protein first unless a promise is about something else. Last row "Details" with a chevron. No cloth, no icons, no bars: progress belongs on Today.
 - With no summary the rows start right under the title. With no targets and no summary the card isn't shown.
 
@@ -423,7 +447,7 @@ Suggested coach tools: suggest or change a meal plan, save a recipe, set up a pr
 ### Screens
 
 - **Chat (MealChat).** The plan arrives as a card 300 pt wide: the week as flat cloth, 132 pt tall, then its name at Gabarito 22, "18 meals, 13 from one Sunday prep", then "Use it" (ink) and "Look first" (raised). A single recipe suggestion uses the workout card layout with a 56 pt swatch, its name, minutes and protein, and "Add it". A suggested recipe has no cloth until it is in a plan, so its swatch is raised.
-- **Plan tab.** The Meals row is the first thing under the title "Next seven days", above any coach bubble and above the days, and shows without scrolling on the SE. It is a white card, 20 pt from both sides, so it doesn't read as an eighth day: the week in cloth at 74 by 72 on the left, "Meals" in Gabarito 20, "Next: chicken burrito bowl" in SF 15 inkSoft, and a chevron. The whole card opens Meals. When nothing more is planned the second line is "Nothing planned after today". With no meal plan, the same card has seven open-tint squares as its thumbnail, "Meals", "No plan yet", and a small "Plan them" button in ink that opens the chat. There is no fifth tab.
+- **Plan tab.** The Meals row is the first thing under the title "Next seven days", above the days, and shows without scrolling on the SE. It is a white card, 20 pt from both sides, so it doesn't read as an eighth day: the week in cloth at 74 by 72 on the left, "Meals" in Gabarito 20, "Next: chicken burrito bowl" in SF 15 inkSoft, and a chevron. The whole card opens Meals. When nothing more is planned the second line is "Nothing planned after today". With no meal plan, the same card has seven open-tint squares as its thumbnail, "Meals", "No plan yet", and a small "Plan them" button in ink that opens the chat. There is no fifth tab.
 - **Other ways in.** Today has a "Meals" text link with a chevron, 44 pt tall, on the right of the "Food" heading. It is there whenever a meal plan is active, also when no meal is due. The meal card itself still opens its recipe. In chat, once a plan is accepted, the card's two buttons become one: "Open meals". Before that they stay "Use it" and "Look first".
 - **Meals (MealWeek).** Edge to edge, 216 pt tall, one column per day, cut into that day's number of meals. Corners wobble by 5 pt with the same seeded random as the day block. The chosen day has a 3 pt ink outline, and today is chosen at first. Below: that day's meals with 56 pt swatches and one button each ("Ate it", or "Cook" when it isn't cooked), then tiles for Prep and Groceries with stitch rows, then recipes with one small swatch per portion. More than seven days scrolls sideways at 56 pt a column. Hold a meal to swap, move or skip it.
 - **Recipe.** Its cloth is a strip 150 pt tall, cut into its portions, each with its day. Then "For 5 portions" with minus and plus, which rescale the amounts, the ingredients, and three to eight steps. Before cooking, the bottom button is "Cook this". When portions are waiting it is "Ate Wednesday's" with "Cook again" beside it. If changing portions changes the groceries, say so: "Adds 1 lb of chicken to your list".
@@ -558,7 +582,7 @@ Use a session's planned seconds, and the logged seconds for done. Training on an
 
 ### The card on Plan (PlanRoad)
 
-- Order on Plan: title, Meals, Road, coach bubble if any, seven days, Food. Meals stays first, because Maruth asked for it to be easy to find.
+- Order on Plan: title, Meals, Road, seven days, Food. Meals stays first, because Maruth asked for it to be easy to find.
 - White card, 20 pt from both sides, radius 14, padding 14, 16, 12. Name in Gabarito 20, one line in SF 15 inkSoft, chevron, strip. 10 pt below Meals. The whole card opens Road.
 - The words, by what exists:
 
@@ -595,7 +619,7 @@ When the screen opens, the thread sews from the left to today in 0.6 s and the n
 - Event and stretch names 28 characters, focus 60, session title 28, outline 60.
 - RoadLarge: the count and name become one heading that wraps, chevrons get their own row, sport names and numbers stack, days are written in full above the session. The strip doesn't scale.
 - Card at largest text: the words wrap and the strip stays 66 pt.
-- PlanRoadSE: Meals, Road, the coach bubble and one and a half days fit above the tab bar.
+- PlanRoadSE: Meals, Road and the first days fit above the tab bar, with no coach bubble. The picture still shows the old bubble.
 - VoiceOver reads the strip as one adjustable item: "Week 9 of 16, Build. Running 1 hour 35 of 4 hours 50. Strength 30 of 60 minutes." Swipe up or down changes the week. The star's event is read with its week. The card reads as one button.
 
 ### Star (reference Swift, not compiled)
