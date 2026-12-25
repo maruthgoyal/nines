@@ -110,7 +110,7 @@ With Reduce Motion, crossfade in 0.2 s and draw stitches at once.
 - **Rest.** The log cabin takes the stage, with the countdown under it as a row of stitches. It replaces RestDial.
 - **Hold.** Full-bleed exercise cloth, one stitch per second round a square, seconds left at 132 pt. It replaces HoldDial. Use at most 60 stitches; for longer holds each stitch is length / 60.
 - **Progress becomes Quilt.** Order: reliability number, 28 day blocks (7 across, 62 pt tall, on batting), one coach insight, reliability per promise with the lowest first, then the "keep the next N" line. Honesty, bounce back, trend and results stay below that.
-- **Plan.** One row per day: a 74 by 72 pt thumbnail of that day's block, its name, and what the coach changed.
+- **Plan.** The Meals card first (see Meals, Screens), then one row per day: a 74 by 72 pt thumbnail of that day's block, its name, and what the coach changed.
 - **Onboarding.** Keep the flow. Welcome becomes the full-bleed quilt. Add one step after the plan is agreed: pick a cloth for each promise, with the coach's picks already filled in, so it can be skipped.
 - **Mid-workout change.** The coach shows a swap card: old piece in plain cloth, arrow, new piece in cloth, then Keep or Swap.
 - **3D viewer and form check.** Dark matte body (#120B0F), white lines through the joints 1.8 pt, white joint dots, dashed white trail for shoulder, hip and knee, floor in the cloth darkened 22%. In form check, the limb that is off turns pink with a dashed mustard line where it should be.
@@ -126,11 +126,12 @@ With Reduce Motion, crossfade in 0.2 s and draw stitches at once.
 
 Maruth on the Food card in Plan: "EXTREMELY verbose and long it's insane". Screens show labels and numbers. Explaining happens in chat.
 
-1. **Every field has a limit, set in the tool.** The tool refuses text that is too long and tells the coach the limit, so it rewrites. The app never cuts the coach's sentence for it.
+1. **Every field has a limit, set in the tool.** The tool refuses text that is too long and tells the coach the limit, so it rewrites. The app never cuts the coach's sentence for it. The limits are only for what the coach writes. They never apply to what the person types, such as goals and foods to avoid, which is kept and shown in full.
 
    | Field | Limit | Lines at the normal size |
    |---|---|---|
-   | Name of a promise, workout, exercise, meal or target | 28 characters | 1, or 2 inside a quilt piece |
+   | Name of a promise, workout, meal or target | 28 characters | 1, or 2 inside a quilt piece |
+   | Name of an exercise | 40 characters | up to 2, never shortened |
    | Line under a name, exercise cue | 60 characters | 1, 2 on the SE |
    | One-line summary on a card | 90 characters | 2 |
    | Target value, such as "130 g" or "2,100 to 2,500" | 16 characters | 1, never shortened |
@@ -147,7 +148,7 @@ Maruth on the Food card in Plan: "EXTREMELY verbose and long it's insane". Scree
 
 ### Food in Plan
 
-- It sits below the seven days. The days are the point of the screen.
+- It sits below the seven days. Order on Plan: title, Meals, coach bubble if any, the seven days, Food.
 - White card, title "Food" in Gabarito 20. Summary in SF 15 inkSoft. Then up to four rows of 44 pt with hairlines: name in SF 16 on the left, value in Gabarito 700, 17 pt, on the right. Protein first unless a promise is about something else. Last row "Details" with a chevron. No cloth, no icons, no bars: progress belongs on Today.
 - With no summary the rows start right under the title. With no targets and no summary the card isn't shown.
 
@@ -422,13 +423,14 @@ Suggested coach tools: suggest or change a meal plan, save a recipe, set up a pr
 ### Screens
 
 - **Chat (MealChat).** The plan arrives as a card 300 pt wide: the week as flat cloth, 132 pt tall, then its name at Gabarito 22, "18 meals, 13 from one Sunday prep", then "Use it" (ink) and "Look first" (raised). A single recipe suggestion uses the workout card layout with a 56 pt swatch, its name, minutes and protein, and "Add it". A suggested recipe has no cloth until it is in a plan, so its swatch is raised.
-- **Plan tab.** A "Meals" row sits right under "Next seven days": the week in cloth at 74 by 72, "Meals", and "Next: chicken burrito bowl". It opens Meals. There is no fifth tab.
+- **Plan tab.** The Meals row is the first thing under the title "Next seven days", above any coach bubble and above the days, and shows without scrolling on the SE. It is a white card, 20 pt from both sides, so it doesn't read as an eighth day: the week in cloth at 74 by 72 on the left, "Meals" in Gabarito 20, "Next: chicken burrito bowl" in SF 15 inkSoft, and a chevron. The whole card opens Meals. When nothing more is planned the second line is "Nothing planned after today". With no meal plan, the same card has seven open-tint squares as its thumbnail, "Meals", "No plan yet", and a small "Plan them" button in ink that opens the chat. There is no fifth tab.
+- **Other ways in.** Today has a "Meals" text link with a chevron, 44 pt tall, on the right of the "Food" heading. It is there whenever a meal plan is active, also when no meal is due. The meal card itself still opens its recipe. In chat, once a plan is accepted, the card's two buttons become one: "Open meals". Before that they stay "Use it" and "Look first".
 - **Meals (MealWeek).** Edge to edge, 216 pt tall, one column per day, cut into that day's number of meals. Corners wobble by 5 pt with the same seeded random as the day block. The chosen day has a 3 pt ink outline, and today is chosen at first. Below: that day's meals with 56 pt swatches and one button each ("Ate it", or "Cook" when it isn't cooked), then tiles for Prep and Groceries with stitch rows, then recipes with one small swatch per portion. More than seven days scrolls sideways at 56 pt a column. Hold a meal to swap, move or skip it.
 - **Recipe.** Its cloth is a strip 150 pt tall, cut into its portions, each with its day. Then "For 5 portions" with minus and plus, which rescale the amounts, the ingredients, and three to eight steps. Before cooking, the bottom button is "Cook this". When portions are waiting it is "Ate Wednesday's" with "Cook again" beside it. If changing portions changes the groceries, say so: "Adds 1 lb of chicken to your list".
 - **Prep (Prep, PrepTimer).** A workout's bones: 470 pt stage in the recipe's cloth with no print, step at Gabarito 42, amounts at SF 20 so they can be read from across the kitchen, log cabin top right with one strip per step (setting up is the crimson centre, clearing away is the plum last strip). Running timers sit under the stage as rows: 30 pt swatch, name, 18 stitches, time at Gabarito 30. Skip is a plain raised button, not a dashed one, because skipping a step admits nothing. Keep the screen awake. Hands-free works here with the same bar. A single "Cook this" opens the same screen.
 - **Timers.** Show up to three rows, soonest first, then "1 more". A timer starts when its step is done, and that button says so: "Done, start 25 min". When one ends, its step takes the stage, and the step they were on comes back afterwards. Schedule a local notification for each, so they ring with the app closed.
 - **Groceries.** Grouped by aisle, 56 pt rows: box, name, amount to buy, and a 16 pt swatch for each recipe that uses it. Show shop sizes ("2 cans"), rounded up. Ticking fills the box in ink, greys the text, and sews a 2 pt running stitch under the name, left to right, 0.25 s, with a light tick. One stitch at the top per item. Ticked rows stay where they are. "Probably at home" items are buttons that move onto the list. Share sends plain text through the share sheet. The list works offline.
-- **Today (TodayMeal).** One card under the coach's bubbles: the next planned meal that hasn't been dealt with. "Ate it" logs it. "Something else" opens Add food, and what they log replaces the meal. After "Ate it" the card becomes "Bowl logged, 51 g protein" with Undo for 5 seconds, and the protein piece updates at once. No card when nothing more is planned today.
+- **Today (TodayMeal).** One card under the coach's bubbles: the next planned meal that hasn't been dealt with. "Ate it" logs it. "Something else" opens Add food, and what they log replaces the meal. After "Ate it" the card becomes "Bowl logged, 51 g protein" with Undo for 5 seconds, and the protein piece updates at once. No card when nothing more is planned today, but the "Meals" link stays.
 - **Swap (MealSwap).** Three ideas at most, each with minutes, protein, and what it would need: "Nothing to buy" or "Buy tortillas". Ideas that use what's already there come first. Say what happens to the food already cooked. "Move it" and "Leave it open" are always there, and "Or say what you fancy" sends the words to the coach.
 - **Other cases (MealStates).** No plan, being planned, prep that didn't happen, a freezer reminder the evening before, items added after shopping, and a logged meal. While a plan is being worked out, days sew in as they arrive, and the person can leave. If it fails, keep the days that arrived and offer "Try again".
 - **Lock Screen (LockPrep).** Kept under the 160 pt limit: with a step showing, Done sits at the right of the header and up to two timers go on one line. When a timer ends, the card shows what to check and two buttons.
