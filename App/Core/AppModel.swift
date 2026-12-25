@@ -446,6 +446,7 @@ final class AppModel {
     func sync() async {
         guard mode == .live, let backup, !cloud.isExpired else { return }
         try? await cloud.refresh()
+        if let me = cloud.me, me.rev < store.records.rev { store.records.resendAll(from: me.rev) }
         // Never underneath a workout, or while the coach is changing things.
         if let me = cloud.me, me.consented, me.rev > store.records.rev, store.activeSession == nil, store.activePrep == nil, !coach.isWorking,
            (try? await backup.fetch(upTo: me.rev)) == true, backup === self.backup {

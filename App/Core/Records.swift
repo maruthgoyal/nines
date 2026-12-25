@@ -142,6 +142,16 @@ final class RecordStore {
         return changed
     }
 
+    /// The server went back to an older copy of itself, so it gets everything again.
+    func resendAll(from newest: Int) {
+        let was = isBackedUp
+        isBackedUp = true
+        let notes = Set(((try? context.fetch(FetchDescriptor<Record>())) ?? []).filter { Kind(rawValue: $0.kind)?.isSynced == true }.map { [$0.kind, $0.key] })
+        for n in notes { try? note(n[0], n[1]) }
+        isBackedUp = was
+        rev = newest
+    }
+
     /// How much of the account's changes this phone has seen.
     var rev: Int {
         get { (try? fetch(.rev, key: "me")).map { Int($0.order) } ?? 0 }

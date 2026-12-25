@@ -97,6 +97,14 @@ final class CloudTests: XCTestCase {
         XCTAssertEqual(a.records.one(.profile, as: Profile.self)?.name, "From B")
     }
 
+    func testAServerRestoredFromAnOldCopyGetsEverythingAgain() async throws {
+        let shelf = Shelf(), (s, b) = try phone(shelf)
+        s.updateProfile { $0.name = "Sam" }; s.appendChat(ChatMessage(role: .user, text: "hi")); await b.send()
+        shelf.rows = [:]; shelf.rev = 1
+        s.records.resendAll(from: 1); await b.send()
+        XCTAssertEqual(Set(shelf.rows.keys), ["profile/me", "chat/\(s.chat[0].id)"]); XCTAssertEqual(s.records.rev, shelf.rev); XCTAssertEqual(s.records.waiting, 0)
+    }
+
     func testTheDemoAndErasingNeverReachTheServer() async throws {
         let demo = Store(records: try RecordStore(name: nil), isDemo: true)
         demo.updateProfile { $0.name = "Sam" }
