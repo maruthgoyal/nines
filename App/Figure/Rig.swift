@@ -51,6 +51,9 @@ struct Pose: Equatable {
     var footL = Limb(at: V3(0.11, Body.ankle, 0), bend: V3(0.1, 0, 1), yaw: 8)
     var footR = Limb(at: V3(-0.11, Body.ankle, 0), bend: V3(-0.1, 0, 1), yaw: 8)
 
+    /// Whether the shoulders go up with the arms.
+    var rises = true
+
     static func mix(_ a: Pose, _ b: Pose, _ t: Float) -> Pose {
         func m(_ x: Float, _ y: Float) -> Float { x + (y - x) * t }
         func limb(_ x: Limb, _ y: Limb) -> Limb {
@@ -59,7 +62,7 @@ struct Pose: Equatable {
         }
         var p = Pose(pelvis: simd_mix(a.pelvis, b.pelvis, V3(repeating: t)), pitch: m(a.pitch, b.pitch), roll: m(a.roll, b.roll), yaw: m(a.yaw, b.yaw),
                     spine: m(a.spine, b.spine), twist: m(a.twist, b.twist), neck: m(a.neck, b.neck),
-                    handL: limb(a.handL, b.handL), handR: limb(a.handR, b.handR), footL: limb(a.footL, b.footL), footR: limb(a.footR, b.footR))
+                    handL: limb(a.handL, b.handL), handR: limb(a.handR, b.handR), footL: limb(a.footL, b.footL), footR: limb(a.footR, b.footR), rises: a.rises && b.rises)
         p.handL.at = p.swing(1, a, b, a.handL, b.handL, t) ?? p.handL.at
         p.handR.at = p.swing(-1, a, b, a.handR, b.handR, t) ?? p.handR.at
         return p
@@ -150,6 +153,7 @@ extension Pose {
     }
     /// How far a shoulder has risen, up and a little in, for an upper arm that points this way. It starts at shoulder height and is all there just short of straight up.
     private func lift(_ side: Float, _ way: V3) -> V3 {
+        guard rises else { return .zero }
         let chest = torso.chest
         return chest.act(V3(-0.014 * side, 0.045, 0) * simd_smoothstep(0, 0.95, simd_dot(simd_normalize(way), chest.act(V3(0, 1, 0)))))
     }

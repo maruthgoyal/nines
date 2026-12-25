@@ -150,6 +150,16 @@ final class DrillTests: XCTestCase {
         return try JSON.decoder.decode([Drill].self, from: Data(contentsOf: url))
     }
 
+    /// Someone's saved exercise, hanging from a fixed bar: the arms stay as straight as they were drawn.
+    func testASavedHangKeepsItsStraightArms() throws {
+        let hang = Drill.Key(seconds: 1, hips: [0, 1.2, 0], hands: .init(at: [0.2, 1.2 + 0.2 + 0.195 + 0.616, 0], elbow: [1, 0, -0.3]))
+        let bent = Drill.Key(seconds: 1, hips: [0, 1.45, 0], hands: .init(at: [0.2, 1.2 + 0.2 + 0.195 + 0.616, 0], elbow: [1, 0, -0.3]))
+        func straight(_ p: Pose) -> Float { let s = p.solve(), e = s[.forearmL].origin; return acos(simd_clamp(simd_dot(simd_normalize(s[.upperArmL].origin - e), simd_normalize(s[.handL].origin - e)), -1, 1)) * 180 / .pi }
+        let both = try Drill.poses([hang, bent])
+        XCTAssertGreaterThan(straight(both[0]), 165); XCTAssertEqual(both.map(\.rises), [false, false], "The same all the way, or the shoulders would jump")
+        XCTAssertEqual(try Drill.poses([bent]).map(\.rises), [true])
+    }
+
     func testNumbersThatArentPosesSayWhatsMissing() {
         XCTAssertThrowsError(try Drill.poses([.init(seconds: 1, hips: [0, 1])])) { XCTAssert($0.localizedDescription.contains("hips")) }
         XCTAssertThrowsError(try Drill.poses([.init(seconds: 1, hands: .init(at: [0, 1, 0], elbow: [0, 0, 0]))]))
