@@ -226,18 +226,18 @@ final class DrillMaker {
         // The phone doesn't let an app draw in 3D while it's in the background.
         while UIApplication.shared.applicationState == .background { try? await Task.sleep(for: .seconds(1)); if Task.isCancelled { return nil } }
         return await Pictures.draw {
-            guard let skin = FigureScene.skin, let gpu = MTLCreateSystemDefaultDevice() else { return nil }
+            guard let skin = FigureScene.skin, let r = Pictures.renderer else { return nil }
             var ends: [Double] = [], t = 0.0
             for (i, k) in m.keys.enumerated() { t += Double(k.seconds); if i == 0 || m.keys[i].pose != m.keys[i - 1].pose { ends.append(t - 0.001) } }
             while ends.count > 5 { ends.remove(at: ends.count / 2) }
             let side = 340.0, size = CGSize(width: side * Double(ends.count), height: side * 2), f = UIGraphicsImageRendererFormat()
             f.scale = 1; f.opaque = true
-            let r = SCNRenderer(device: gpu)
             var shots: [(UIImage, CGPoint)] = []
             for (row, view) in [Float(90), 1].enumerated() {
                 var turned = m
                 turned.view = view
                 let s = FigureScene(movement: turned, look: FigureLook(stage: SIMD3(0.09, 0.345, 0.31)), skin: skin, shot: .stage)
+                Figures.giveBack(s, "coach")
                 r.scene = s.scene; r.pointOfView = s.camera
                 for (i, e) in ends.enumerated() {
                     s.seek(e)
