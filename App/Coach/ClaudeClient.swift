@@ -68,7 +68,7 @@ struct ClaudeClient: ModelClient {
     static let model = "claude-opus-5-6"
     /// Newer models want 30 days of retention in the account, and Claude has said that's missing when it's on. This one never asks for it.
     static let spare = "claude-opus-5-5"
-    /// Until when to go to the spare one at once.
+    /// Until when not to ask for the newest one straight from the phone.
     private static let closed = Locked(Date.distantPast)
     static let version = "2026-10-21"
     /// If a safety classifier declines a turn by mistake, Anthropic retries it on another model.
@@ -90,6 +90,15 @@ struct ClaudeClient: ModelClient {
     }()
     var time = CoachTime.shared
     var closed = Self.closed
+    /// Whether our server stays out of it whatever happens. Only the first copy that goes straight to Claude, for the one person who tries it,
+    /// rather has the newest model through our server than an older one, or none.
+    var isPrivate: Bool = {
+        #if TRYOUT
+        false
+        #else
+        true
+        #endif
+    }()
     var server = Server.usual
     var session: URLSession = {
         let c = URLSessionConfiguration.ephemeral
@@ -107,18 +116,19 @@ struct ClaudeClient: ModelClient {
         let ours = Server(token: token, session: server)
         var attempt = 0, isRenewed = false, request = request
         while true {
-            if pass != nil, closed.value > .now { request["model"] = .string(Self.spare) }
+            let isClosed = pass != nil && closed.value > .now
+            if isClosed, isPrivate { request["model"] = .string(Self.spare) }
             do {
-                guard let pass else { return try await stream(Self.prepared(ours.request("POST", "/v1/messages", request.data)), onUpdate: onUpdate) }
+                guard let pass, isPrivate || !isClosed else { return try await stream(Self.prepared(ours.request("POST", "/v1/messages", request.data)), onUpdate: onUpdate) }
                 do { return try await direct(request, pass, ours, onUpdate: onUpdate) } catch let e as Turned {
                     // The pass ran out early, or Anthropic forgot this phone. A new one settles which.
                     if e.isPass, !isRenewed { isRenewed = true; continue }
-                    // Still straight to Claude, so still only between the two of them.
-                    if e.isModel, request["model"]?.string != Self.spare { closed.value = .now + 6 * 3600; continue }
-                    #if TRYOUT
-                    // Only in the first copy that goes straight to Claude, for the one person who tries it.
-                    if e.isRefused { return try await stream(Self.prepared(ours.request("POST", "/v1/messages", request.data)), onUpdate: onUpdate) }
-                    #endif
+                    if e.isModel, request["model"]?.string != Self.spare {
+                        closed.value = .now + (isPrivate ? 6 * 3600 : 1800)
+                        if !isPrivate { Task.detached { await probe(pass, ours) } }
+                        continue
+                    }
+                    if e.isRefused, !isPrivate { return try await stream(Self.prepared(ours.request("POST", "/v1/messages", request.data)), onUpdate: onUpdate) }
                     throw e.plain
                 }
             } catch let e as ClaudeError where e.isRetryable && attempt < 2 {
@@ -127,6 +137,20 @@ struct ClaudeClient: ModelClient {
                 attempt += 1
             }
             try await Task.sleep(for: .seconds(pow(2, Double(attempt)) + .random(in: 0...0.5)))
+        }
+    }
+
+    /// Asks both models for one word, with nothing of theirs in it, and tells our log which of them answers, with the number Anthropic's support asks for.
+    private func probe(_ pass: ClaudePass, _ ours: Server) async {
+        guard let mine = try? await pass.token() else { return }
+        for (name, model) in [("newest", Self.model), ("spare", Self.spare)] {
+            var http = URLRequest(url: ClaudePass.home.appending(path: "v1/messages"))
+            http.httpMethod = "POST"; http.httpBody = JSON.obj(["model": .string(model), "max_tokens": 200, "messages": [["role": "user", "content": "Say hi."]]]).data
+            http.setValue("application/json", forHTTPHeaderField: "content-type")
+            http.setValue("Bearer \(mine)", forHTTPHeaderField: "authorization")
+            guard let (_, r) = try? await session.data(for: Self.prepared(http)), let r = r as? HTTPURLResponse else { continue }
+            let id = r.value(forHTTPHeaderField: "request-id").map { " " + $0 } ?? ""
+            _ = try? await ours.call("POST", "/v1/coach/done", ["id": .string(UUID().uuidString.lowercased()), "model": .string(model), "usage": [:], "trouble": "probe", "why": .string("\(name) \(r.statusCode)\(id)")])
         }
     }
 

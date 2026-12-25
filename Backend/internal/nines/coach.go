@@ -27,7 +27,7 @@ type coachStarted struct {
 	User string `json:"user"`
 }
 
-var troubleShape = regexp.MustCompile(`^[a-z]{1,20} -?\d{1,5}$`)
+var troubleShape = regexp.MustCompile(`^[a-z]{1,20} -?\d{1,5}( req_[A-Za-z0-9]{1,40})?$`)
 
 type coachDone struct {
 	ID    string `json:"id"`
@@ -87,6 +87,8 @@ func (s *Server) coachDone(w http.ResponseWriter, r *http.Request, u user) error
 	case "spend_limit":
 		s.m.claude.WithLabelValues("spend_limit").Inc()
 		s.log.Error("Claude has stopped answering: this month's spend limit is reached. Raise it in the Claude Console.")
+	case "probe":
+		s.log.Info("A test request went straight to Claude", "model", in.Model, "why", troubleShape.FindString(in.Why))
 	case "our_account":
 		s.m.claude.WithLabelValues("our_account").Inc()
 		s.log.Error("Claude turns the app away. Check the app integration and the account in the Claude Console.", "why", troubleShape.FindString(in.Why))
