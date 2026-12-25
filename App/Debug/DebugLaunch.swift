@@ -1,5 +1,6 @@
 #if DEBUG
 import SwiftUI
+import UserNotifications
 
 /// Lets screenshots and manual checks jump to a screen:
 /// `simctl launch <device> com.maruthgoyal.nines -demo main -screen progress`
@@ -32,6 +33,12 @@ enum DebugLaunch {
     }
 
     @MainActor static func run(_ app: AppModel) async {
+        // `-textin 5`: five seconds from now, a notification like the server's when the coach texts first.
+        if Sandbox.name != nil, case let wait = UserDefaults.standard.double(forKey: "textin"), wait > 0 {
+            let c = UNMutableNotificationContent()
+            c.title = "Coach"; c.body = "Shoes on yet?"; c.userInfo = ["coach": ["id": "away-made-up", "at": Date.now.formatted(.iso8601)]]
+            try? await UNUserNotificationCenter.current().add(.init(identifier: "away-made-up", content: c, trigger: UNTimeIntervalNotificationTrigger(timeInterval: wait, repeats: false)))
+        }
         // `-fakekey 1 -filled 1`: a set-up person in live mode with a made-up account.
         if Sandbox.name != nil, FakeServer.isOn, UserDefaults.standard.bool(forKey: "filled"), !app.store.isDemo {
             app.store.wipe()
