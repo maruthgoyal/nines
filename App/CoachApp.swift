@@ -18,6 +18,7 @@ struct CoachApp: App {
         WindowGroup {
             RootView().environment(app).font(.ui(.body)).tint(.ink)
                 #if DEBUG
+                .transaction { if DebugLaunch.motionless { $0.animation = nil; $0.disablesAnimations = true } }
                 .task { await DebugLaunch.run(app); await DebugPort.run(app) }
                 #endif
         }

@@ -7,9 +7,13 @@ import SwiftUI
 enum DebugLaunch {
     private static func arg(_ name: String) -> String? { UserDefaults.standard.string(forKey: name) }
 
+    /// `-motionless 1`: changes happen at once, so a test doesn't wait for them to finish.
+    static let motionless = Sandbox.name != nil && UserDefaults.standard.bool(forKey: "motionless")
+
     static func prepare() {
         guard Sandbox.name != nil else { return }
         ClaudeClient.onUsage = DebugPort.record
+        if motionless { UIView.setAnimationsEnabled(false) }
         // `-reopen 1`: when iOS starts the app by itself, for a button on the Lock Screen, it opens this same database.
         if let name = arg("store") {
             if UserDefaults.standard.bool(forKey: "reopen") {
@@ -153,7 +157,8 @@ enum DebugLaunch {
             app.start(app.store.workout(arg("workout") ?? "full-a")!)
             let n = Int(arg("sets") ?? "0") ?? 0
             for i in 0..<n { if let c = app.store.activeSession?.current { try? app.store.updateSession { $0.mark(c.id, i == 2 ? .missed : .done); $0.timer = nil } } }
-            if s == "session-rest" { try? app.store.updateSession { $0.startRest(seconds: 90) } }
+            // `-rest 25`: a shorter rest than usual.
+            if s == "session-rest" { try? app.store.updateSession { $0.startRest(seconds: Int(arg("rest") ?? "") ?? 90) } }
             if s == "session-hold" { try? app.store.updateSession { $0.startHold() } }
             if s == "session-chat" { try? await Task.sleep(for: .seconds(1)); app.sheet = .sessionChat }
             if s == "session-min" { app.showSession = false }

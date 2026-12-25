@@ -110,11 +110,7 @@ struct PrepScreen: View {
         HStack(alignment: .top) {
             Button { dismiss() } label: { Image(systemName: "chevron.down").font(.icon(20, .bold)).frame(width: 48, height: 48).contentShape(.rect) }.buttonStyle(.plain).foregroundStyle(cloth.ink).accessibilityLabel("Minimise")
             Spacer()
-            Menu {
-                Button("Back a step", systemImage: "arrow.uturn.backward") { change { $0.back() } }.disabled(!s.steps.contains(where: \.isOver))
-                Button("Stop here", systemImage: "flag.checkered") { finish() }
-            } label: { SmallCabin(cabin: s.cabin(in: p, at: step?.id)).frame(width: 52, height: 52).padding(Space.xs).background(Color.surface, in: .corner(.button)) }
-                .accessibilityLabel("Steps").accessibilityValue("\(s.steps.count(where: \.isOver)) of \(s.steps.count) done")
+            StepsMenu(steps: s.steps, cabin: s.cabin(in: p, at: step?.id), back: { change { $0.back() } }, stop: finish).equatable()
         }
         .padding(.horizontal, Space.s).padding(.top, Space.xs)
     }
@@ -227,4 +223,20 @@ struct PrepScreen: View {
 
     private func change(_ run: (inout PrepSession) -> Void) { do { problem = nil; try app.store.changePrep(prepID, run) } catch { problem = error.localizedDescription } }
     private func finish() { do { try app.store.finishPrep(prepID); Haptics.success(); dismiss() } catch { problem = error.localizedDescription } }
+}
+
+/// The screen around it is drawn again every second. If this were too, a tap on the open menu could get lost.
+private struct StepsMenu: View, Equatable {
+    let steps: [PrepSession.Step], cabin: LogCabin
+    let back: () -> Void, stop: () -> Void
+
+    static func == (a: Self, b: Self) -> Bool { a.steps == b.steps && a.cabin == b.cabin }
+
+    var body: some View {
+        Menu {
+            Button("Back a step", systemImage: "arrow.uturn.backward", action: back).disabled(!steps.contains(where: \.isOver))
+            Button("Stop here", systemImage: "flag.checkered", action: stop)
+        } label: { SmallCabin(cabin: cabin).frame(width: 52, height: 52).padding(Space.xs).background(Color.surface, in: .corner(.button)) }
+            .accessibilityLabel("Steps").accessibilityValue("\(steps.count(where: \.isOver)) of \(steps.count) done")
+    }
 }
