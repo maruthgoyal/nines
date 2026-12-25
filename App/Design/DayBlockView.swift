@@ -422,7 +422,7 @@ extension AppModel {
         case .kept(let f):
             if f < 1 { return "Partly" }
             if c.isWorkout, let s = store.sessions.last(where: { $0.day == day && !$0.isActive && $0.doneCount > 0 }) {
-                return "\(max(1, Int((s.endedAt ?? s.startedAt).timeIntervalSince(s.startedAt) / 60))) min, \(s.doneCount) of \(s.totalCount) sets"
+                return "\(max(1, Int((s.stoppedAt ?? s.startedAt).timeIntervalSince(s.startedAt) / 60))) min, \(s.doneCount) of \(s.totalCount) sets"
             }
             let noted = entry?.source == "auto" ? entry?.note.flatMap { Double($0.replacingOccurrences(of: ",", with: "")) } : nil
             // A number only when it really meets the promise; their word for it is enough otherwise.

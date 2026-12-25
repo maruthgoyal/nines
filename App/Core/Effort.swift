@@ -101,7 +101,7 @@ extension Store {
         var left = efforts, settled = Set<String>()
         // The watch also saw what was done with this app.
         for s in sessions where s.day == day {
-            guard let end = s.endedAt, let at = left.firstIndex(where: { $0.overlaps(s.startedAt, end) }) else { continue }
+            guard let end = s.stoppedAt, let at = left.firstIndex(where: { $0.overlaps(s.startedAt, end) }) else { continue }
             left.remove(at: at)
             if let p = s.promiseID ?? promises.first(where: { $0.workoutID == s.workoutID })?.id { settled.insert(p) }
         }

@@ -345,7 +345,7 @@ struct SessionDetail: View {
                 VStack(alignment: .leading, spacing: Space.xs) {
                     Text(session.title.label()).display(30)
                     WholeName(session.title)
-                    Text("\(session.day.friendly), \(Fmt.duration(Int((session.endedAt ?? session.startedAt).timeIntervalSince(session.startedAt)) / 60 * 60))").foregroundStyle(.inkSoft)
+                    Text("\(session.day.friendly), \(Fmt.duration(Int((session.stoppedAt ?? session.startedAt).timeIntervalSince(session.startedAt)) / 60 * 60))").foregroundStyle(.inkSoft)
                     if let n = session.note { Text(n).padding(.top, Space.xs) }
                 }
                 .padding(.horizontal, Space.xs)

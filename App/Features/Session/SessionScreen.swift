@@ -120,7 +120,7 @@ extension Session {
     }
     /// The same, for what's sewn into the block.
     var pieces: String { totalCount == 1 && doneCount == 1 ? "One piece" : "\(doneCount) of \(totalCount) pieces" }
-    var minutes: Int { max(1, Int((endedAt ?? .now).timeIntervalSince(startedAt) / 60)) }
+    var minutes: Int { max(1, Int((stoppedAt ?? .now).timeIntervalSince(startedAt) / 60)) }
 }
 
 extension Session.Step {

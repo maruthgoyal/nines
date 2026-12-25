@@ -58,6 +58,24 @@ final class SessionTests: XCTestCase {
         XCTAssertEqual(s.steps[0].set.actualSeconds, 30)
     }
 
+    func testAHoldWhoseSetIsGoneRingsOnce() {
+        let t = Date(timeIntervalSince1970: 1_800_000_000), sets = [WorkSet(seconds: 30), WorkSet(seconds: 30)]
+        var s = Session(workout: Workout(title: "Core", blocks: [Block(title: "Main", role: "main", exercises: [Exercise(name: "Plank", sets: sets)])]), now: t)
+        s.startHold(now: t, leadIn: 0)
+        s.blocks[0].exercises[0].sets.removeFirst()
+        XCTAssertEqual(s.settle(now: t.addingTimeInterval(31)), .hold)
+        XCTAssertNil(s.timer); XCTAssertNil(s.settle(now: t.addingTimeInterval(32))); XCTAssertEqual(s.doneCount, 0)
+    }
+    /// Finish tapped the next morning: the workout still ended with its last set.
+    func testAWorkoutLeftOpenEndsWithItsLastSet() {
+        let t = Date(timeIntervalSince1970: 1_800_000_000)
+        var s = Session(workout: Workout(title: "Legs", blocks: [Block(title: "Main", role: "main", exercises: [Exercise(name: "Squat", sets: [WorkSet(reps: 5), WorkSet(reps: 5)])])]), now: t)
+        XCTAssertNil(s.stoppedAt)
+        s.endedAt = t.addingTimeInterval(600); XCTAssertEqual(s.stoppedAt, s.endedAt, "nothing was done, so there's nothing to go by"); s.endedAt = nil
+        s.mark(s.current!.id, .done, now: t.addingTimeInterval(1200))
+        s.endedAt = t.addingTimeInterval(1500); XCTAssertEqual(s.stoppedAt, s.endedAt, "stretching for five minutes counts")
+        s.endedAt = t.addingTimeInterval(5 * 86400); XCTAssertEqual(s.stoppedAt, t.addingTimeInterval(1200)); XCTAssertEqual(s.minutes, 20)
+    }
     func testStoppingEarlyKeepsTheTimeHeld() {
         var s = session()
         s.startHold(now: t0, leadIn: 3)

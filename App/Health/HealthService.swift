@@ -180,7 +180,8 @@ final class HealthService: Sendable {
     }
 
     func save(_ s: Session) async throws {
-        guard let end = s.endedAt, end > s.startedAt, hk.authorizationStatus(for: .workoutType()) == .sharingAuthorized else { return }
+        // Health ends the app over a sample that lasts for days.
+        guard let end = s.stoppedAt, end > s.startedAt, end.timeIntervalSince(s.startedAt) < 86_400, hk.authorizationStatus(for: .workoutType()) == .sharingAuthorized else { return }
         let c = HKWorkoutConfiguration()
         // The coach can program anything, so only call it strength when something was lifted.
         let sports = Set(s.steps.filter { $0.set.status == .done }.compactMap(\.exercise.sport)), effort = s.effort
