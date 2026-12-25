@@ -90,7 +90,7 @@ struct ClaudeClient: ModelClient {
     }()
     var time = CoachTime.shared
     var closed = Self.closed
-    /// Whether our server stays out of it whatever happens. Only the first copy that goes straight to Claude, for the one person who tries it,
+    /// Whether our server stays out of it whatever happens. Only the owner's copy (Tools/release.sh mine)
     /// rather has the newest model through our server than an older one, or none.
     var isPrivate: Bool = {
         #if TRYOUT
