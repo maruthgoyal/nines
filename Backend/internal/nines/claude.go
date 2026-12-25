@@ -536,6 +536,12 @@ func (s *Server) claudeRefusal(res *http.Response) error {
 	s.m.claude.WithLabelValues(fmt.Sprintf("status_%d", res.StatusCode)).Inc()
 	cause := fmt.Errorf("claude said %d %s", res.StatusCode, e.Error.Type)
 	switch {
+	// Our own spend limit is a 400 and Anthropic's a 429, and trying again at once helps with neither.
+	// https://platform.claude.com/docs/en/api/rate-limits, checked 2026-12-25.
+	case strings.Contains(e.Error.Message, "API usage limits"):
+		s.m.claude.WithLabelValues("spend_limit").Inc()
+		s.log.Error("Claude has stopped answering: this month's spend limit is reached. Raise it in the Claude Console.")
+		return &apiError{Status: 403, Type: "coach_resting", Message: "Your coach is out of time for this month. It's back by " + s.month().AddDate(0, 1, 0).Format("January 2") + ", maybe sooner. Nothing you wrote is lost.", cause: cause}
 	case res.StatusCode == 401, res.StatusCode == 402, res.StatusCode == 403, res.StatusCode == 404, strings.Contains(e.Error.Message, "credit balance"):
 		s.m.claude.WithLabelValues("our_account").Inc()
 		return &apiError{Status: 503, Type: "coach_unavailable", Message: "Your coach is out for a moment. We're on it.", cause: cause}

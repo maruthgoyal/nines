@@ -166,6 +166,10 @@ final class CloudTests: XCTestCase {
         XCTAssertNil(ClaudeError.http(status: 402, type: "budget_reached", message: "Back on January 1.").fix)
         XCTAssertEqual(ClaudeError.http(status: 402, type: "budget_reached", message: "Back on January 1.").localizedDescription, "Back on January 1.")
         XCTAssertFalse(ClaudeError.http(status: 402, type: "plan_needed", message: "").isRetryable)
+        let resting = ClaudeError.http(status: 403, type: "coach_resting", message: "Back by January 1.")
+        XCTAssertEqual(resting.localizedDescription, "Back by January 1.")
+        XCTAssertFalse(resting.isRetryable)
+        XCTAssertNil(resting.fix)
     }
 
     func testNoncesAreFreshAndHashedForApple() {

@@ -174,7 +174,7 @@ func LoadConfig(command string, getenv func(string) string) (Config, error) {
 			Models:         strings.Split(e.str("CLAUDE_MODELS", "claude-opus-5-6"), ","),
 			TrialMicros:    e.dollars("TRIAL_BUDGET_USD", "2"),
 			MonthlyMicros:  e.dollars("MONTHLY_BUDGET_USD", "12"),
-			TrialDayMicros: e.dollars("TRIAL_DAILY_USD", "50"),
+			TrialDayMicros: e.dollars("TRIAL_DAILY_USD", "5"),
 		},
 	}
 	// One key from Apple can do all of it.

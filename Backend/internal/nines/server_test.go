@@ -440,6 +440,8 @@ func TestOurProblemsWithClaudeStayOurs(t *testing.T) {
 	}{
 		{401, `{"error":{"type":"authentication_error","message":"invalid x-api-key"}}`, 503, "coach_unavailable"},
 		{400, `{"error":{"type":"invalid_request_error","message":"Your credit balance is too low"}}`, 503, "coach_unavailable"},
+		{400, `{"error":{"type":"invalid_request_error","message":"You have reached your specified API usage limits. You will regain access on 2027-01-01 at 00:00 UTC."}}`, 403, "coach_resting"},
+		{429, `{"error":{"type":"rate_limit_error","message":"You have reached your API usage limits: your organization has crossed its monthly API usage threshold.","details":{"error_code":"enforced_spend_limit_reached"}}}`, 403, "coach_resting"},
 		{429, `{"error":{"type":"rate_limit_error","message":"slow down"}}`, 529, "overloaded_error"},
 		{529, `{"error":{"type":"overloaded_error","message":"busy"}}`, 529, "overloaded_error"},
 		{400, `{"error":{"type":"invalid_request_error","message":"thinking blocks changed"}}`, 400, "invalid_request_error"},
@@ -448,12 +450,13 @@ func TestOurProblemsWithClaudeStayOurs(t *testing.T) {
 		a := p.ask(nil)
 		want(t, c.body, a.status, c.want)
 		want(t, c.body, a.kind(), c.kind)
-		if strings.Contains(a.body, "credit balance") || strings.Contains(a.body, "x-api-key") {
+		if strings.Contains(a.body, "credit balance") || strings.Contains(a.body, "x-api-key") || strings.Contains(a.body, "API usage") {
 			t.Errorf("told the phone too much: %s", a.body)
 		}
 	}
 	want(t, "free", w.one(`select trial_micros from users`), 0)
 	want(t, "holds", w.one(`select count(*) from usage_holds`), 0)
+	want(t, "says when our limit is reached", strings.Count(w.logs.String(), "spend limit is reached"), 2)
 }
 
 func TestCostCountsEveryAttempt(t *testing.T) {

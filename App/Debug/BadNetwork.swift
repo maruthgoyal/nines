@@ -1,7 +1,7 @@
 #if DEBUG
 import Foundation
 
-/// `-net offline|cut|busy|signedout|trialover|monthover|refusal`: the coach's side of the connection goes wrong, without a real request being sent.
+/// `-net offline|cut|busy|signedout|trialover|monthover|limit|refusal`: the coach's side of the connection goes wrong, without a real request being sent.
 ///
 /// `-net script` answers with the demo coach through the real live client, so the whole live path can be tried without an account.
 /// `-fail offline@3,hang@5` makes the 3rd and 5th different request go wrong until the person tries again.
@@ -52,6 +52,7 @@ final class BadNetwork: URLProtocol {
         case "signedout": fail(401, "authentication_error", "Sign in again.")
         case "trialover": fail(402, "plan_needed", "The free trial on this phone is used up. Pick a plan to keep going.")
         case "monthover": fail(402, "budget_reached", "Your coach has done all it can this month. It's back on January 1.")
+        case "limit": fail(403, "coach_resting", "Your coach is out of time for this month. It's back by January 1, maybe sooner. Nothing you wrote is lost.")
         case "refusal":
             head(200); body(start + event(#"{"type":"message_delta","delta":{"stop_reason":"refusal"},"usage":{"output_tokens":1}}"#) + event(#"{"type":"message_stop"}"#))
             client?.urlProtocolDidFinishLoading(self)

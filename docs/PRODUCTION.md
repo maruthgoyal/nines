@@ -193,7 +193,11 @@ the plan with Apple, and the app tells them to.
 **What caps the damage meanwhile**: each trial is $2, each plan $12 a month. The last reply can go past that: nobody
 knows what one costs until it's written. Usually that's cents, and at worst, with a document as long as Claude can read, up to
 about $9. So before each reply, the most it could cost is set aside, and others wait until there's room for them. All free trials together stop at
-`TRIAL_DAILY_USD` ($50) a day until midnight UTC. That one raises an alert too. Raise it before a big launch. `"0"` stops all trials.
+`TRIAL_DAILY_USD` ($5) a day until midnight UTC. That one raises an alert too. `"0"` stops all trials.
+
+Claude itself stops for everyone, the personal app too, at the spend limit set in the Claude Console: $50 a month since 25 December
+2026. The app then says when the coach is back and keeps the message, and the server raises an alert. Raise that limit and
+`TRIAL_DAILY_USD` before a big launch.
 
 **One trial per phone**: Apple remembers that a phone has had its trial, through DeviceCheck, even if the app is deleted or the
 phone erased. Another Apple Account on it needs a plan right away. If Apple can't be asked, the person gets a trial and the
