@@ -70,7 +70,7 @@ struct Pose: Equatable {
         guard simd_distance(x.at, y.at) > 1e-3 else { return nil }
         let aim = (side > 0 ? handL : handR).aim.map(simd_normalize)
         // The arm itself ends at the wrist when the hand points its own way.
-        func way(_ p: Pose, _ l: Limb) -> V3 { l.at - (aim == nil ? .zero : simd_normalize(l.aim ?? x.aim ?? y.aim!) * Body.grip) - p.shoulder(side) }
+        func way(_ p: Pose, _ l: Limb) -> V3 { let end = l.at - (aim == nil ? .zero : simd_normalize(l.aim ?? x.aim ?? y.aim!) * Body.grip); return end - p.shoulder(side, reaching: end - p.shoulder(side)) }
         let u = way(a, x), v = way(b, y), long = Body.arm - (aim == nil ? 0 : Body.grip), lu = simd_length(u), lv = simd_length(v)
         guard min(lu, lv) > long * 0.9 else { return nil }
         let l = lu + (lv - lu) * t, to: V3
@@ -85,7 +85,7 @@ struct Pose: Equatable {
             guard angle > 1e-3, angle < 3.1 else { return nil }
             to = (p * sin((1 - t) * angle) + q * sin(t * angle)) / sin(angle) * l
         }
-        return shoulder(side) + to + (aim ?? .zero) * Body.grip
+        return shoulder(side, reaching: to) + to + (aim ?? .zero) * Body.grip
     }
 }
 
@@ -148,12 +148,28 @@ extension Pose {
         let t = torso
         return t.mid + t.chest.act(V3(Body.shoulderWidth * side, Body.shoulderUp - 0.05, 0))
     }
+    /// How far a shoulder has risen, up and a little in, for an upper arm that points this way. It starts at shoulder height and is all there just short of straight up.
+    private func lift(_ side: Float, _ way: V3) -> V3 {
+        let chest = torso.chest
+        return chest.act(V3(-0.014 * side, 0.045, 0) * simd_smoothstep(0, 0.95, simd_dot(simd_normalize(way), chest.act(V3(0, 1, 0)))))
+    }
+    /// Where that shoulder is once the arm reaches this far from its resting place. With the hand close by, the upper arm still hangs, so nothing rises.
+    func shoulder(_ side: Float, reaching way: V3) -> V3 {
+        let far = simd_length(way)
+        return far < 1e-4 ? shoulder(side) : shoulder(side) + lift(side, way) * simd_smoothstep(0.36, 0.53, far)
+    }
     /// Where the grip is with that arm straight, pointing this way.
-    func long(_ side: Float, _ way: V3) -> V3 { shoulder(side) + simd_normalize(way) * Body.arm }
+    func long(_ side: Float, _ way: V3) -> V3 { let w = simd_normalize(way) * Body.arm; return shoulder(side, reaching: w) + w }
     /// Where a straight arm hangs, or reaches up, to be this far out and forward.
     func long(_ side: Float, x: Float, z: Float, up: Bool = false) -> V3 {
-        let s = shoulder(side), a = x * side - s.x, b = z - s.z
-        return V3(x * side, s.y + max(0, Body.arm * Body.arm - a * a - b * b).squareRoot() * (up ? 1 : -1), z)
+        var s = shoulder(side), at = s
+        // The shoulder rises with the arm, which then has to point a little differently.
+        for _ in 0..<4 {
+            let a = x * side - s.x, b = z - s.z
+            at = V3(x * side, s.y + max(0, Body.arm * Body.arm - a * a - b * b).squareRoot() * (up ? 1 : -1), z)
+            s = shoulder(side, reaching: at - s)
+        }
+        return at
     }
     var chestFrame: Frame { let t = torso; return Frame(origin: t.mid, rotation: t.chest) }
     var pelvisFrame: Frame { Frame(origin: pelvis, rotation: torso.pelvis) }
@@ -170,7 +186,10 @@ extension Pose {
         out[Bone.head.rawValue] = Frame(origin: t.neck + n.act(V3(0, Body.neck, 0)), rotation: h)
 
         for (side, hand, ids) in [(Float(1), handL, [Bone.upperArmL, .forearmL, .handL]), (-1, handR, [.upperArmR, .forearmR, .handR])] {
-            let root = shoulder(side)
+            var root = shoulder(side)
+            // Which way the upper arm goes says how far the shoulder rises.
+            let first = twoBone(root, hand.aim.map { hand.at - simd_normalize($0) * Body.grip } ?? hand.at, Body.upperArm, hand.aim == nil ? Body.forearm + Body.grip : Body.forearm, bend: hand.bend)
+            root += lift(side, first.mid - root)
             // The hand reaches past the wrist, so aim the wrist short of the grip.
             var wrist: V3
             var mid: V3, hinge: V3

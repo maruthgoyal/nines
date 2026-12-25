@@ -115,6 +115,32 @@ final class MovementCheckTests: XCTestCase {
     }
 
     /// The skin as it's drawn: nothing sinks into the floor, and a bar never goes into the body.
+    /// Overhead, the shoulder blade turns and takes the shoulder up. Without that the arm seems to grow out of the chest.
+    func testShouldersRiseWithTheArms() {
+        var last: V3?, before: Float?
+        for deg in stride(from: Float(0), through: 180, by: 1) {
+            let a = deg * .pi / 180
+            var p = Pose()
+            for s: Float in [1, -1] { let l = Limb(at: p.long(s, V3(0.05 * s, -cos(a), sin(a))), bend: V3(0.4 * s, -0.5, -1)); if s > 0 { p.handL = l } else { p.handR = l } }
+            let b = p.solve(), up = b[.upperArmL].origin - p.shoulder(1), other = b[.upperArmR].origin - p.shoulder(-1)
+            XCTAssertLessThan(b.error, 0.004, "\(deg)°: the hand moved")
+            XCTAssertLessThan(simd_distance(up * V3(-1, 1, 1), other), 1e-4, "\(deg)°: both sides alike")
+            if deg <= 90 { XCTAssertLessThan(simd_length(up), 1e-4, "\(deg)°: at shoulder height or lower it rests") }
+            if let last {
+                let step = simd_distance(up, last)
+                XCTAssertLessThan(step, 0.0015, "\(deg)°: it jumps")
+                if let before { XCTAssertLessThan(abs(step - before), 0.0002, "\(deg)°: it starts or stops with a jerk") }
+                before = step
+            }
+            last = up
+        }
+        XCTAssertEqual(last!.y, 0.045, accuracy: 0.003); XCTAssertEqual(last!.x, -0.014, accuracy: 0.004)
+        // A bar at the chin is held with the upper arms down, however high the hands are.
+        var chin = Pose()
+        chin.handL = Limb(at: chin.shoulder(1) + V3(0.05, 0.1, 0.12), bend: V3(0.3, -1, 0.2))
+        XCTAssertLessThan(simd_distance(chin.solve()[.upperArmL].origin, chin.shoulder(1)), 1e-4)
+    }
+
     func testTheDrawnBodyStaysOutOfTheFloorAndTheBar() throws {
         let skin = try XCTUnwrap(FigureScene.skin), rest = Pose.bind.solve().bones.map { $0.matrix.inverse }, some = Array(stride(from: 0, to: skin.positions.count, by: 5))
         for m in MovementLibrary.all {

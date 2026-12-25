@@ -70,7 +70,7 @@ struct DrillCheck {
 
         // Hands and feet get to where they were put.
         for f: Float in [1, -1] {
-            let hand = f > 0 ? p.handL : p.handR, sh = p.shoulder(f), wrist = hand.aim.map { hand.at - simd_normalize($0) * Body.grip } ?? hand.at
+            let hand = f > 0 ? p.handL : p.handR, sh = s[f > 0 ? .upperArmL : .upperArmR].origin, wrist = hand.aim.map { hand.at - simd_normalize($0) * Body.grip } ?? hand.at
             let far = simd_distance(sh, wrist), most = Body.upperArm + Body.forearm + (hand.aim == nil ? Body.grip : 0)
             if far > most + Allowed.reach { add("reach-hand-\(f)", far - most, "The \(side(f)) hand can't reach its target \(when): it is \(cm(far - most)) too far. That shoulder is at \(at(sh)) and the arm is \(n(most)) long. Move the hand closer or move the body.") }
             let foot = f > 0 ? p.footL : p.footR, hip = pelvis.point(V3(Body.hipWidth * f, -Body.hipDrop, 0)), leg = simd_distance(hip, foot.at)

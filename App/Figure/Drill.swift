@@ -122,7 +122,7 @@ struct Drill: Codable, Equatable {
                 }
                 switch h.from ?? .floor {
                 case .floor: set(at) { $0 }
-                case .shoulder: set(p.shoulder(s) + at) { $0 }
+                case .shoulder: set(p.shoulder(s, reaching: at) + at) { $0 }
                 case .chest: let f = p.chestFrame; set(f.point(at)) { f.rotation.act($0) }
                 case .hips: let f = p.pelvisFrame; set(f.point(at)) { f.rotation.act($0) }
                 }
