@@ -10,7 +10,7 @@ Nothing is deployed, and no account has been opened with anyone.
 iPhone ── Sign in with Apple ──> Nines server (Backend/, Go) ──> Claude
   │  everything is logged here first     │  accounts, plans, budgets
   └─ backup, a few seconds later ──────> │  encrypted backup        Postgres
-App Store and Stripe ── webhooks ──────> │  subscriptions
+App Store ── webhooks ─────────────────> │  subscriptions
 ```
 
 - **The coach still runs on the phone.** The server passes its requests on with the Claude key, refuses anything the
@@ -20,6 +20,12 @@ App Store and Stripe ── webhooks ──────> │  subscriptions
 - **Each person's backup has its own key**, itself encrypted with `MASTER_KEYS`. A stolen database alone is unreadable.
 - **Sign in with Apple is the only way in.** No passwords to leak or reset.
 - **Before anything goes to Claude**, the app says what and asks. Apple requires that (5.1.2(i)).
+- **It's serverless**: Google Cloud Run and a Neon database, both of which sleep when nobody's there. The first request
+  after that waits for them to wake, which should be a second or two. Logging a meal or a workout never waits.
+- **Nothing runs between requests.** Apple hears about a deleted account before the phone gets its answer. `nines chores`
+  runs four times a day for the rest: trying again, checking plans that are about to lapse, and clearing out old rows.
+- **It isn't tied to Google.** The same container runs on any host, where it does its chores by itself
+  and offers Prometheus metrics (`Backend/compose.yaml`).
 - `Tests/Fixtures/contract.json` holds the app and server to the same shapes; both test suites read it.
 
 ## Money
@@ -27,23 +33,29 @@ App Store and Stripe ── webhooks ──────> │  subscriptions
 | | Monthly | Yearly |
 |---|---|---|
 | Suggested price | $19.99 | $179.99 |
-| Left per month, App Store (15%, Small Business Program) | $16.99 | $12.75 |
-| Left per month, Stripe (2.9% + 30¢, 0.7% billing) | $18.97 | $14.43 |
+| Left per month after Apple's 15% (Small Business Program) | $16.99 | $12.75 |
 | Most Claude can cost per month | $12.00 | $12.00 |
 
-- So nobody can cost more than they pay, before tax. **At Apple's standard 30%, the yearly plan would lose money
-  for someone who uses all of it**, so join the Small Business Program first, or lower `MONTHLY_BUDGET_USD`.
+- So nobody can cost more than they pay, before tax and hosting. **At Apple's standard 30%, the yearly plan would lose
+  money for someone who uses all of it**, so join the Small Business Program first, or lower `MONTHLY_BUDGET_USD`.
 - A trial costs at most about $2 per Apple Account, and deleting the account doesn't start a new one.
   The last reply can go slightly over a limit, since its cost is only known at the end.
-- What a normal person uses isn't known yet. Watch `nines_claude_cost_usd_total` and adjust before a big launch.
-- Hosting starts around $46 a month: two small Fly machines ($3.69 each) and Managed Postgres ($38), plus storage.
-- **In the app, plans are sold through the App Store**, which Apple requires. The Stripe checkout is an extra link that
-  shows only on the US App Store, and only with `STRIPE_LINK_IN_APP=1`. Apple takes nothing on those today, but has asked
-  the court for 5% (small developers) to 15%. It can be switched off without an app update.
+- What a normal person uses isn't known yet. The chores log what Claude has cost this month. Check it before a big launch.
 
-Prices checked 2026-12-25: [Claude](https://platform.claude.com/docs/en/about-claude/pricing), [Stripe](https://stripe.com/pricing),
-[Fly](https://docs.fly.io/about/pricing), [Small Business Program](https://developer.apple.com/app-store/small-business-program/),
-[Apple's proposed link fee](https://www.macrumors.com/2026/08/13/app-store-fees-apple-link-outs/).
+**Hosting** starts at about nothing and grows with use:
+
+| | Price | For a small beta |
+|---|---|---|
+| Cloud Run | About 10¢ for each hour it's answering someone, with the first 50 hours a month free | $0 |
+| Neon, free plan | 100 compute hours (400 hours awake at the smallest size) and 1 GB. Can go back 6 hours | $0 |
+| Neon, Launch plan | 2.7¢ for each hour awake, 35¢ per GB a month. Can go back up to 7 days | $1 to $5 |
+| The same, awake all month | The most it costs at the smallest size | $20 |
+
+Move to the Launch plan before the first paying customer: six hours isn't enough to notice a mistake and undo it.
+The small print (building, storing images, secrets, scheduling) should stay within Google's free amounts or cost cents.
+
+Prices checked 2026-12-25: [Claude](https://platform.claude.com/docs/en/about-claude/pricing), [Cloud Run](https://cloud.google.com/run/pricing),
+[Neon](https://neon.com/pricing), [Small Business Program](https://developer.apple.com/app-store/small-business-program/).
 
 ## Try it here
 
@@ -68,14 +80,16 @@ Then run the app in the simulator with `-server http://localhost:8080 -devlogin 
    - An In-App Purchase key: `APPLE_STORE_KEY`, `APPLE_STORE_KEY_ID`, `APPLE_STORE_ISSUER_ID`.
    - Server notifications, version 2, for production and sandbox: `https://<domain>/webhooks/appstore`.
 3. **Claude Console**: a workspace and key only for this, with a monthly spend limit.
-4. **Stripe**, if wanted: two prices, the customer portal, and a webhook to `https://<domain>/webhooks/stripe` for
-   `checkout.session.completed` and `customer.subscription.*`.
-5. **Host**: `fly launch --no-deploy --copy-config` in `Backend/`, a Managed Postgres with daily backups kept for 30 days
-   at most (the privacy page promises that), `fly secrets set` for everything in `.env.example`, then `fly deploy`.
-   Any host that runs a container and a Postgres works the same way.
-6. Put the address in `Config/App.xcconfig` (`NINES_SERVER`), and set `CLIENT_IP_HEADER` to whatever the host uses.
-7. **A lawyer's look** at `/privacy` and `/terms`. They're honest drafts, not legal advice.
-8. Point an alert receiver at `Backend/ops/alerts.yml`, and an outside uptime check at `/readyz`.
+4. **Neon**: a Postgres 17 project in AWS Oregon, growing to at most 1 CU. Copy the direct address, the one without
+   `-pooler`: the server sets time limits that a pooled connection would pass on to others.
+5. **Google Cloud**: a project with billing on and a budget alert. Fill in `Backend/cloudrun/env.yaml`, then run
+   `Tools/deploy-server.sh setup`. It asks for the five secrets and does the rest. After that, add your email to the alert.
+6. **A domain**, so the host can change without an app update. Cloud Run can map one for free, but Google calls that a
+   preview and not ready for production. Its load balancer is, for about $18 a month. Starting with the first and moving
+   later doesn't change the address. The load balancer needs another `CLIENT_IP_HEADER`; see the note in `env.yaml`.
+7. Put the address in `Config/App.xcconfig` (`NINES_SERVER`) and `PUBLIC_URL`.
+8. **A lawyer's look** at `/privacy` and `/terms`. They're honest drafts, not legal advice.
+9. An outside uptime check at `/healthz`. Don't use `/readyz`, which would keep the database awake.
 
 `MASTER_KEYS`: make it with `nines newkey` and keep a copy outside the host. **Losing it loses every backup.**
 
@@ -93,20 +107,26 @@ Then run the app in the simulator with `-server http://localhost:8080 -devlogin 
 
 | What | How |
 |---|---|
-| Deploy | `fly deploy`. The database is updated first, then machines one at a time. Replies being written get 4 minutes to finish |
-| Undo | `fly deploy --image <the one before>`. Database changes only ever add, so older versions keep working |
+| Deploy | `Tools/deploy-server.sh`. The database is updated first, then new requests go to the new version while the old one finishes its replies |
+| Undo | `gcloud run services update-traffic nines --to-revisions <the one before>=100`. Database changes only ever add, so older versions keep working |
+| Change a secret | `gcloud secrets versions add <NAME> --data-file -`, then deploy |
 | Change the master key | Put the new one first: `MASTER_KEYS=2:new,1:old`. Keep the old one: older backups still need it |
-| Stop web checkout | `STRIPE_LINK_IN_APP=0` |
 | Stop spending | Lower the limit in the Claude Console. The app then says the coach is out for a moment, and logging still works |
 | Restore the database | Restore to a new one, point `DATABASE_URL` at it. Phones notice that it's behind and send everything again |
 | Practise a restore | Before launch, then every few months |
 
-Alerts cover: the server down, many errors, slow or failing coach replies, Claude refusing the account, fast spending,
-billing news failing, stuck jobs, a busy database, and a crashing app.
+On Cloud Run, one alert covers everything the server logs as an error: failing requests, Claude refusing the key, usage
+that wasn't saved, Apple not hearing about a deletion for a day, and an app version that crashes a lot. Google's own
+Cloud Run page has requests, speed and errors. On an ordinary host, `Backend/ops` has nine alerts and a dashboard.
+
+When Google stops a machine in the middle of a reply, it gives it ten seconds. What the reply cost is still counted, and
+the person has to ask again. That should be rare: a new version lets running replies finish.
 
 ## Not in it yet
 
+- Paying on the web. It was built with Stripe and taken out again; commit `34b81f6` still has it.
 - Push notifications from the server. The personal server is getting them first.
 - App Attest, which would prove a request comes from the real app. Budgets and rate limits cap the damage until then.
 - Photos in the backup.
+- Limits on rapid tries that hold across machines. Each counts its own, and at most five run. Spending limits are exact.
 - Two phones used at the same moment: the last change wins.

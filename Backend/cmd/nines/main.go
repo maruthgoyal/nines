@@ -1,26 +1,22 @@
 // Command nines runs the server. `nines migrate` updates the database and stops, `nines newkey` makes a master key.
+// `nines chores` does one round of the background work, for hosts where nothing runs between requests.
 package main
 
 import (
 	"context"
 	"crypto/rand"
 	"encoding/base64"
-	"errors"
 	"fmt"
-	"log/slog"
-	"net/http"
 	"os"
 	"os/signal"
-	"sync"
 	"syscall"
-	"time"
 
 	"github.com/maruthgoyal/nines/Backend/internal/nines"
 )
 
 func main() {
 	if err := run(); err != nil {
-		slog.New(slog.NewJSONHandler(os.Stderr, nil)).Error("stopped", "error", err.Error())
+		nines.NewLogger(os.Stderr, onCloudRun()).Error("stopped", "error", err.Error())
 		os.Exit(1)
 	}
 }
@@ -41,7 +37,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	log := slog.New(slog.NewJSONHandler(os.Stdout, nil)).With("version", cfg.Version)
+	log := nines.NewLogger(os.Stdout, onCloudRun()).With("version", cfg.Version)
 	stop, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()
 
@@ -54,41 +50,14 @@ func run() error {
 	switch command {
 	case "migrate":
 		return nines.Migrate(stop, db)
+	case "chores":
+		return nines.New(cfg, db, log).Chores(stop)
 	case "serve":
+		return nines.New(cfg, db, log).Serve(stop)
 	default:
 		return fmt.Errorf("no command called %s", command)
 	}
-
-	s := nines.New(cfg, db, log)
-	api := &http.Server{Addr: cfg.Addr, Handler: s.Handler(), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 60 * time.Second, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 32 << 10}
-	metrics := &http.Server{Addr: cfg.MetricsAddr, Handler: s.Metrics(), ReadHeaderTimeout: 10 * time.Second}
-
-	var working sync.WaitGroup
-	working.Go(func() { s.Work(stop) })
-	failed := make(chan error, 2)
-	for _, h := range []*http.Server{api, metrics} {
-		go func() {
-			if err := h.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
-				failed <- err
-			}
-		}()
-	}
-	log.Info("listening", "addr", cfg.Addr, "env", cfg.Env)
-
-	select {
-	case err = <-failed:
-		cancel()
-	case <-stop.Done():
-		// Let replies that are being written finish. The host has to allow this much time too.
-		log.Info("finishing up")
-		wait, done := context.WithTimeout(context.Background(), 4*time.Minute)
-		defer done()
-		if err = api.Shutdown(wait); err != nil {
-			log.Warn("some replies were cut off", "error", err.Error())
-			err = nil
-		}
-	}
-	metrics.Close()
-	working.Wait()
-	return err
 }
+
+// A service there has one of these names set, a job the other.
+func onCloudRun() bool { return os.Getenv("K_SERVICE") != "" || os.Getenv("CLOUD_RUN_JOB") != "" }

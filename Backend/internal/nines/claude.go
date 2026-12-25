@@ -233,19 +233,36 @@ func (s *Server) reserve(ctx context.Context, uid string) (hold string, trial bo
 
 // settle swaps what was set aside for what it really cost.
 func (s *Server) settle(uid, hold string, trial bool, t tokens, model string) (int64, error) {
-	// The person may have hung up by now. It still has to be counted.
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
 	cost := t.micros(model)
-	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `delete from usage_holds where id = $1`, hold); err != nil {
+	save := func(again bool) error {
+		// The person may have hung up by now. It still has to be counted.
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		return s.settleOnce(ctx, uid, hold, trial, t, cost, again)
+	}
+	err := save(false)
+	if err != nil {
+		// A serverless host can stop the clock once someone hangs up, so the first try may have run out of time in its sleep.
+		err = save(true)
+	}
+	s.m.claudeCost.Add(float64(cost) / 1e6)
+	for kind, n := range map[string]int64{"input": t.Input, "cache_read": t.CacheRead, "cache_write": t.CacheWrite, "output": t.Output, "search": t.Server.Searches} {
+		s.m.claudeTokens.WithLabelValues(kind).Add(float64(n))
+	}
+	return cost, err
+}
+
+func (s *Server) settleOnce(ctx context.Context, uid, hold string, trial bool, t tokens, cost int64, again bool) error {
+	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		gone, err := tx.Exec(ctx, `delete from usage_holds where id = $1`, hold)
+		if err != nil {
 			return err
 		}
-		if cost == 0 {
-			return nil
+		if cost == 0 || (again && gone.RowsAffected() == 0) {
+			return nil // nothing to count, or the first try did get through
 		}
 		var found int
-		err := tx.QueryRow(ctx, `update users set trial_micros = trial_micros + $2 where id = $1 returning 1`, uid, map[bool]int64{true: cost}[trial]).Scan(&found)
+		err = tx.QueryRow(ctx, `update users set trial_micros = trial_micros + $2 where id = $1 returning 1`, uid, map[bool]int64{true: cost}[trial]).Scan(&found)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil // deleted meanwhile
 		}
@@ -260,11 +277,6 @@ func (s *Server) settle(uid, hold string, trial bool, t tokens, model string) (i
 			uid, s.month(), trialFree(cost, trial), t.Input, t.CacheRead, t.CacheWrite, t.Output, t.Server.Searches)
 		return err
 	})
-	s.m.claudeCost.Add(float64(cost) / 1e6)
-	for kind, n := range map[string]int64{"input": t.Input, "cache_read": t.CacheRead, "cache_write": t.CacheWrite, "output": t.Output, "search": t.Server.Searches} {
-		s.m.claudeTokens.WithLabelValues(kind).Add(float64(n))
-	}
-	return cost, err
 }
 
 // trialFree keeps what the trial used out of the first paid month.

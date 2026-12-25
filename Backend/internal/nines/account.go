@@ -285,7 +285,7 @@ func (s *Server) deleteAccount(w http.ResponseWriter, r *http.Request, u user) e
 // erase deletes everything here at once. Telling Apple happens in a job that keeps trying,
 // so its bad day can't leave someone's data behind.
 func (s *Server) erase(ctx context.Context, uid string) error {
-	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		var sub *string
 		var sealed []byte
 		var trial int64
@@ -314,6 +314,10 @@ func (s *Server) erase(ctx context.Context, uid string) error {
 		_, err = tx.Exec(ctx, `delete from users where id = $1`, uid)
 		return err
 	})
+	if err == nil {
+		s.runJobsNow(ctx)
+	}
+	return err
 }
 
 // appleAccountWebhook hears from Apple when someone stops using their Apple Account here, or deletes it.

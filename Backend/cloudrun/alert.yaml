@@ -1,0 +1,11 @@
+# Sends word when the server logs an error: failing requests, Claude refusing the key, usage not saved, chores that
+# find something wrong. Claude being busy is only a warning, so it doesn't.
+displayName: Nines logged an error
+combiner: OR
+conditions:
+  - displayName: An error in the logs
+    conditionMatchedLog:
+      filter: severity>=ERROR AND (resource.labels.service_name="nines" OR resource.labels.job_name=("nines-chores" OR "nines-migrate"))
+alertStrategy:
+  notificationRateLimit: { period: 3600s }
+  autoClose: 86400s

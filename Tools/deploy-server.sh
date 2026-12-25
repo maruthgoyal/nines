@@ -1,0 +1,51 @@
+#!/bin/bash
+# Puts the server (Backend/) on Google Cloud Run, in whichever project gcloud is set to. This costs money.
+#   Tools/deploy-server.sh setup   once: turns on what's needed, asks for each secret, and sets up chores and alerts
+#   Tools/deploy-server.sh         every release: builds, updates the database, then switches over
+set -euo pipefail
+cd "$(dirname "$0")/../Backend"
+
+region=${REGION:-us-west1}
+project=$(gcloud config get-value project 2> /dev/null)
+[ -n "$project" ] || { echo "Pick a project first: gcloud config set project <id>"; exit 1; }
+runner="nines-server@$project.iam.gserviceaccount.com"
+starter="nines-scheduler@$project.iam.gserviceaccount.com"
+secrets=(DATABASE_URL MASTER_KEYS ANTHROPIC_API_KEY APPLE_SIGNIN_KEY APPLE_STORE_KEY)
+
+deploy() {
+  if grep -q 'example\.com\|Your name' cloudrun/env.yaml; then echo "Fill in Backend/cloudrun/env.yaml first."; exit 1; fi
+  local version image mapped common
+  version=$(git rev-parse --short=12 HEAD)
+  image="$region-docker.pkg.dev/$project/nines/server:$version"
+  mapped=$(for s in "${secrets[@]}"; do printf '%s=%s:latest,' "$s" "$s"; done)
+  common=(--region "$region" --image "$image" --service-account "$runner" --env-vars-file cloudrun/env.yaml --set-secrets "${mapped%,}" --quiet)
+
+  gcloud builds submit --region "$region" --tag "$image" .
+  gcloud run jobs deploy nines-migrate "${common[@]}" --args migrate --max-retries 0 --execute-now --wait
+  gcloud run jobs deploy nines-chores "${common[@]}" --args chores --max-retries 1 --task-timeout 10m
+  # A coach reply may take 15 minutes. Two dozen database connections stay well under the smallest Neon's 105.
+  gcloud run deploy nines "${common[@]}" --allow-unauthenticated --timeout 960 --cpu 1 --memory 1Gi --concurrency 80 \
+    --min-instances 0 --max-instances 5 --cpu-throttling --cpu-boost
+}
+
+setup() {
+  gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com secretmanager.googleapis.com \
+    cloudscheduler.googleapis.com monitoring.googleapis.com
+  gcloud artifacts repositories create nines --repository-format docker --location "$region"
+  gcloud iam service-accounts create nines-server
+  gcloud iam service-accounts create nines-scheduler
+  for s in "${secrets[@]}"; do
+    echo "Paste $s, then press Return and Control-D:"
+    gcloud secrets create "$s" --replication-policy automatic --data-file -
+    gcloud secrets add-iam-policy-binding "$s" --member "serviceAccount:$runner" --role roles/secretmanager.secretAccessor > /dev/null
+  done
+  deploy
+  gcloud run jobs add-iam-policy-binding nines-chores --region "$region" --member "serviceAccount:$starter" --role roles/run.invoker
+  # Four times a day. Plans are looked at again six hours before they lapse, so none is missed.
+  gcloud scheduler jobs create http nines-chores --location "$region" --schedule "17 */6 * * *" --oauth-service-account-email "$starter" \
+    --uri "https://run.googleapis.com/v2/projects/$project/locations/$region/jobs/nines-chores:run"
+  gcloud monitoring policies create --policy-from-file cloudrun/alert.yaml
+  echo "Now add your email to the alert: https://console.cloud.google.com/monitoring/alerting?project=$project"
+}
+
+case "${1:-deploy}" in deploy | setup) "${1:-deploy}" ;; *) sed -n '2,5p' "../Tools/$(basename "$0")"; exit 1 ;; esac

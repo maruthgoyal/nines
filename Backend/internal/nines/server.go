@@ -220,7 +220,10 @@ func (s *Server) wrap(pattern string, h handler) http.Handler {
 			if r.Context().Err() != nil && w.status == 0 {
 				e.Status = 499 // they hung up; nobody reads this
 			}
-			if e.Status >= 500 {
+			switch {
+			case e.Status == 529: // Claude is busy, which passes
+				level = slog.LevelWarn
+			case e.Status >= 500:
 				level = slog.LevelError
 			}
 			extra = append(extra, "error", err.Error())
@@ -250,7 +253,9 @@ func (s *Server) wrap(pattern string, h handler) http.Handler {
 
 func (s *Server) ip(r *http.Request) string {
 	if s.cfg.IPHeader != "" {
-		return r.Header.Get(s.cfg.IPHeader)
+		// Each proxy adds to the end, so only the last one is the host's own word. The rest can be made up.
+		all := strings.Split(strings.Join(r.Header.Values(s.cfg.IPHeader), ","), ",")
+		return strings.TrimSpace(all[len(all)-1])
 	}
 	host, _, _ := net.SplitHostPort(r.RemoteAddr)
 	return host

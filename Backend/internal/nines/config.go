@@ -23,6 +23,8 @@ type Config struct {
 	DatabaseURL string
 	MasterKeys  []MasterKey // the first encrypts, all decrypt
 	IPHeader    string      // set by the host's proxy; empty means the connection's own address
+	// Cloud Run stops the machine between requests, so nothing runs in the background and metrics can't be collected.
+	Serverless bool
 
 	BundleID string
 	Apple    AppleConfig
@@ -104,11 +106,12 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 	c := Config{
 		Env:          e.str("NINES_ENV", "production"),
 		Version:      e.str("NINES_VERSION", "dev"),
-		Addr:         e.str("ADDR", ":8080"),
+		Addr:         e.str("ADDR", ":"+e.str("PORT", "8080")),
 		MetricsAddr:  e.str("METRICS_ADDR", ":9091"),
 		PublicURL:    strings.TrimRight(e.must("PUBLIC_URL"), "/"),
 		DatabaseURL:  e.must("DATABASE_URL"),
 		IPHeader:     e.str("CLIENT_IP_HEADER", ""),
+		Serverless:   e.str("K_SERVICE", "") != "",
 		BundleID:     e.str("APPLE_BUNDLE_ID", "com.maruthgoyal.nines"),
 		SupportEmail: e.must("SUPPORT_EMAIL"),
 		LegalName:    e.must("LEGAL_NAME"),

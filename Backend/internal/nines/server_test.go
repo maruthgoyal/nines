@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -108,16 +109,12 @@ func TestDeletingRemovesEverythingAndTellsApple(t *testing.T) {
 		want(t, table, w.one(`select count(*) from `+table), 0)
 	}
 	want(t, "signed out", w.send("GET", "/v1/account", p.token, nil, nil).status, 401)
-	did, err := w.s.workOnce(context.Background())
-	must(t, err)
-	want(t, "tried", did, true)
-	want(t, "kept for later", w.one(`select count(*) from jobs where attempts = 1 and run_at > now()`), 1)
+	want(t, "tried, and kept for later", w.one(`select count(*) from jobs where attempts = 1 and run_at > now()`), 1)
 	w.mu.Lock()
 	w.appleDown = false
 	w.mu.Unlock()
 	w.s.db.Exec(context.Background(), `update jobs set run_at = now()`)
-	_, err = w.s.workOnce(context.Background())
-	must(t, err)
+	must(t, w.s.Chores(context.Background()))
 	want(t, "done", w.one(`select count(*) from jobs`), 0)
 	want(t, "Apple told", w.revoked[len(w.revoked)-1], "refresh-code-ana")
 	// Late news about someone who left is fine.
@@ -415,6 +412,78 @@ func TestLostNewsIsFound(t *testing.T) {
 
 func TestAppleRootIsTheRealOne(t *testing.T) {
 	want(t, "fingerprint", certFingerprint(t), "63343abfb89a6a03ebb57e9b3f5fa7be7c4f5c756f3017b3a8c488c3653e9179")
+}
+
+// MARK: Serverless
+
+func TestDeletingTellsAppleBeforeAnswering(t *testing.T) {
+	w := newWorld(t)
+	p := w.person("ana")
+	want(t, "deleted", w.send("DELETE", "/v1/account", p.token, nil, nil).status, 204)
+	want(t, "Apple told", len(w.revoked), 1)
+	want(t, "nothing left to do", w.one(`select count(*) from jobs`), 0)
+}
+
+func TestTheDatabaseMayFallAsleep(t *testing.T) {
+	w := newWorld(t)
+	p := w.person("ana")
+	w.one(`select count(*) from (select pg_terminate_backend(pid) from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid()) x`)
+	time.Sleep(1100 * time.Millisecond) // the pool checks connections that have been idle for a second
+	want(t, "coach", p.ask(nil).status, 200)
+}
+
+func TestBeingStoppedCutsRepliesOffButCountsThem(t *testing.T) {
+	w := newWorld(t, func(c *Config) { c.Serverless = true })
+	p := w.person("ana")
+	started := make(chan bool)
+	w.setClaude(func(rw http.ResponseWriter, r *http.Request) {
+		event(rw, "message_start", `{"type":"message_start","message":{"model":"claude-opus-5-6","usage":{"input_tokens":1000,"output_tokens":1}}}`)
+		rw.(http.Flusher).Flush()
+		close(started)
+		<-r.Context().Done()
+	})
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	must(t, err)
+	stop, cancel := context.WithCancel(context.Background())
+	done := make(chan error)
+	go func() { done <- w.s.serve(stop, l, 200*time.Millisecond, 3*time.Second) }()
+	w.url = "http://" + l.Addr().String()
+	asked := make(chan answer)
+	go func() { asked <- p.ask(nil) }()
+	<-started
+	cancel()
+	must(t, <-done)
+	want(t, "began", (<-asked).status, 200)
+	want(t, "counted", w.one(`select trial_micros from users`), 4020)
+	want(t, "nothing set aside", w.one(`select count(*) from usage_holds`), 0)
+}
+
+func TestChoresSayWhatNeedsALook(t *testing.T) {
+	w := newWorld(t)
+	must(t, w.s.Chores(context.Background()))
+	if strings.Contains(w.logs.String(), `"ERROR"`) {
+		t.Error("nothing's wrong yet")
+	}
+	w.s.db.Exec(context.Background(), `insert into crash_reports (app_version, os_version, report) select '1.2', 'iOS 26', '{}' from generate_series(1, 21)`)
+	w.s.db.Exec(context.Background(), `insert into jobs (kind, payload, run_at, created_at) values ('farewell', '', now() + interval '1 hour', now() - interval '2 days')`)
+	must(t, w.s.Chores(context.Background()))
+	want(t, "said", strings.Count(w.logs.String(), `"ERROR"`), 2)
+}
+
+func TestOnlyTheHostsWordCountsForTheAddress(t *testing.T) {
+	s := &Server{cfg: Config{IPHeader: "X-Forwarded-For"}}
+	r := httptest.NewRequest("GET", "/", nil)
+	r.Header.Add("X-Forwarded-For", "1.1.1.1")
+	r.Header.Add("X-Forwarded-For", "2.2.2.2, 9.9.9.9")
+	want(t, "address", s.ip(r), "9.9.9.9")
+}
+
+func TestLogsOnCloudRun(t *testing.T) {
+	var b strings.Builder
+	NewLogger(&b, true).Warn("hm")
+	if !strings.Contains(b.String(), `"severity":"WARNING","message":"hm"}`) {
+		t.Error(b.String())
+	}
 }
 
 // MARK: Backup

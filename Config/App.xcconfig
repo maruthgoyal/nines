@@ -4,7 +4,7 @@ APP_DISPLAY_NAME = Nines
 
 // Where the app finds Backend/. The $() keeps // from starting a comment.
 // Nothing runs at this address yet. docs/PRODUCTION.md says how to change that.
-NINES_SERVER = https:/$()/nines-coach.fly.dev
+NINES_SERVER = https:/$()/api.example.com
 
 // Optional, git-ignored: DEVELOPMENT_TEAM = XXXXXXXXXX for running on a real iPhone.
 #include? "Local.xcconfig"

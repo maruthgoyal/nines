@@ -24,6 +24,7 @@ func (s *Server) enqueue(ctx context.Context, tx pgx.Tx, kind string, v any) err
 }
 
 // Work runs jobs and housekeeping until told to stop. Any number of machines can do it at once.
+// A serverless host runs Chores a few times a day instead.
 func (s *Server) Work(ctx context.Context) {
 	jobs, house := time.NewTicker(5*time.Second), time.NewTicker(10*time.Minute)
 	defer jobs.Stop()
@@ -34,19 +35,60 @@ func (s *Server) Work(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-jobs.C:
-			for {
-				did, err := s.workOnce(ctx)
-				if err != nil && ctx.Err() == nil {
-					s.log.Error("jobs", "error", err.Error())
-				}
-				if !did || err != nil {
-					break
-				}
+			if err := s.runJobs(ctx); err != nil && ctx.Err() == nil {
+				s.log.Error("jobs", "error", err.Error())
 			}
 		case <-house.C:
 			s.housekeeping(ctx)
 		}
 	}
+}
+
+// runJobs does everything that's due.
+func (s *Server) runJobs(ctx context.Context) error {
+	for {
+		if did, err := s.workOnce(ctx); !did || err != nil {
+			return err
+		}
+	}
+}
+
+// runJobsNow is for right after work was saved, so it's usually done by the time the phone gets its answer.
+// What doesn't work out stays saved for later.
+func (s *Server) runJobsNow(ctx context.Context) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 8*time.Second)
+	defer cancel()
+	if err := s.runJobs(ctx); err != nil {
+		s.log.Warn("jobs left for later", "error", err.Error())
+	}
+}
+
+// Chores is one round of everything Work does, and says out loud what needs a person to look at it.
+func (s *Server) Chores(ctx context.Context) error {
+	if err := s.runJobs(ctx); err != nil {
+		return err
+	}
+	s.housekeeping(ctx)
+	var waiting, subscribers int64
+	var oldest, cost float64
+	if err := s.db.QueryRow(ctx, `select (select count(*) from jobs), (select coalesce(extract(epoch from now() - min(created_at)), 0)::float8 from jobs),
+		(select count(distinct user_id) from subscriptions where valid_until > now() and not sandbox),
+		(select coalesce(sum(cost_micros), 0)::float8 / 1e6 from usage_months where month = $1)`, s.month()).Scan(&waiting, &oldest, &subscribers, &cost); err != nil {
+		return err
+	}
+	s.log.Info("chores done", "subscribers", subscribers, "claude_usd_this_month", cost, "jobs_waiting", waiting)
+	if oldest > 86400 {
+		s.log.Error("Apple hasn't been told about a deleted account for a day. See last_error in the jobs table.")
+	}
+	rows, err := s.db.Query(ctx, `select app_version from crash_reports where created_at > now() - interval '1 day' group by 1 having count(*) > 20`)
+	if err != nil {
+		return err
+	}
+	crashing, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	for _, v := range crashing {
+		s.log.Error("The app crashes a lot. See crash_reports.", "app_version", v)
+	}
+	return err
 }
 
 func (s *Server) workOnce(ctx context.Context) (did bool, err error) {
