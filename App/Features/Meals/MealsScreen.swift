@@ -718,7 +718,7 @@ struct TodayMeal: View {
         do {
             let f = try app.store.ate(m.id)
             Haptics.success()
-            just = (m.id, "\(f.title) logged\(f.nutrients["protein_g"].map { ", \(Fmt.number($0.rounded())) g protein" } ?? "")")
+            just = (m.id, "\(f.title) logged\(f.nutrients["protein_g"].map { ", \(Fmt.number($0.rounded())) g protein" } ?? "")".tied)
         } catch { problem = error.localizedDescription }
     }
 }

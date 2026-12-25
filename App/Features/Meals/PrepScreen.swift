@@ -107,12 +107,9 @@ struct PrepScreen: View {
     }
 
     private func top(_ p: MealPlan, _ s: PrepSession, _ step: PrepSession.Step?, _ cloth: Cloth) -> some View {
-        HStack(alignment: .top) {
-            Button { dismiss() } label: { Image(systemName: "chevron.down").font(.icon(20, .bold)).frame(width: 48, height: 48).contentShape(.rect) }.buttonStyle(.plain).foregroundStyle(cloth.ink).accessibilityLabel("Minimise")
-            Spacer()
+        TopRow(ink: cloth.ink, minimise: { dismiss() }) {
             StepsMenu(steps: s.steps, cabin: s.cabin(in: p, at: step?.id), back: { change { $0.back() } }, stop: finish).equatable()
         }
-        .padding(.horizontal, Space.s).padding(.top, Space.xs)
     }
 
     // MARK: On the stage

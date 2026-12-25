@@ -526,15 +526,17 @@ enum Fmt {
     static func number(_ d: Double) -> String { d.formatted(.number.precision(.fractionLength(0...1)).grouping(.automatic)) }
     /// "82 kg", "20.9%"
     static func amount(_ d: Double, _ unit: String) -> String { number(d) + (unit.isEmpty || unit == "%" ? "" : " ") + unit }
+    /// A percentage goes up or down by points: 21% to 20% isn't 1% less.
+    static func change(_ d: Double, _ unit: String) -> String { unit == "%" ? "\(number(d))\u{A0}\(number(d) == "1" ? "point" : "points")" : amount(d, unit) }
     /// For typing in: no separators between thousands.
     static func plain(_ d: Double) -> String { d.formatted(.number.precision(.fractionLength(0...1)).grouping(.never)) }
     static func duration(_ s: Int) -> String {
-        if s < 90 { return "\(s)s" }
+        if s < 90 { return "\(s)\u{A0}s" }
         if s >= 3600 { return s % 60 != 0 ? clock(s) : minutes(s / 60) }
         return s % 60 == 0 ? "\(s / 60) min" : String(format: "%d:%02d", s / 60, s % 60)
     }
-    /// "45 min", "2 h", "2 h 46".
-    static func minutes(_ m: Int) -> String { m < 60 ? "\(m) min" : m % 60 == 0 ? "\(m / 60) h" : "\(m / 60) h \(m % 60)" }
+    /// "45 min", "2 h", "2 h 06".
+    static func minutes(_ m: Int) -> String { m < 60 ? "\(m) min" : m % 60 == 0 ? "\(m / 60) h" : String(format: "%d h %02d", m / 60, m % 60) }
     static func clock(_ s: Int) -> String { s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String(format: "%d:%02d", max(s, 0) / 60, max(s, 0) % 60) }
     /// Chat timestamps. Fixed, so they stay true however long the screen is open.
     static func when(_ d: Date, now: Date = .now) -> String {

@@ -43,6 +43,16 @@ struct AdmitButton: ButtonStyle {
     }
 }
 
+/// Pause and play, on a cloth. Dashes mean a miss or giving something up, so its edge is solid.
+struct EdgeButton: ButtonStyle {
+    let ink: Color
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.display(18, .bold).foregroundStyle(ink).frame(maxWidth: .infinity, minHeight: 60)
+            .overlay { RoundedRectangle(cornerRadius: Corner.button.rawValue).inset(by: 1).stroke(ink, lineWidth: Stroke.line) }
+            .contentShape(.rect).pressed(configuration)
+    }
+}
+
 extension View {
     /// Behind the buttons that stay at the bottom of a page. What scrolls there needs `fades()`.
     func pinned() -> some View { background { Color.canvas.ignoresSafeArea(edges: .bottom).allowsHitTesting(false) } }

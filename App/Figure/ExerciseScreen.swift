@@ -128,7 +128,7 @@ struct ExerciseScreen: View {
             VStack(alignment: .leading, spacing: Space.s) {
                 Text("No animation yet").display(30)
                 Text(sentence(steps)).fixedSize(horizontal: false, vertical: true)
-                if app.drills.problem(name) != .noCoach || !app.store.isDemo { Button("Try again") { app.drills.again(name) }.buttonStyle(.admit).frame(width: 150).padding(.top, Space.m) }
+                if app.drills.problem(name) != .noCoach || !app.store.isDemo { Button("Try again") { app.drills.again(name) }.buttonStyle(.quiet).frame(width: 150).padding(.top, Space.m) }
             }
             .frame(maxWidth: .infinity, minHeight: 200, alignment: .bottomLeading).padding(.horizontal, Space.page).padding(.top, 76).padding(.bottom, 26)
             .background(cloth.open)

@@ -94,7 +94,7 @@ extension WorkSet {
         }
     }
     var timeParts: (String, String)? {
-        (actualSeconds ?? seconds).map { s in s >= 3600 ? (Fmt.clock(s), "hours") : s % 60 == 0 ? ("\(s / 60)", "min") : s < 60 ? ("\(s)", "seconds") : (Fmt.clock(s), "min") }
+        (actualSeconds ?? seconds).map { s in s >= 3600 ? (s % 60 == 0 ? String(format: "%d:%02d", s / 3600, s / 60 % 60) : Fmt.clock(s), "hours") : s % 60 == 0 ? ("\(s / 60)", "min") : s < 60 ? ("\(s)", "seconds") : (Fmt.clock(s), "min") }
     }
 }
 

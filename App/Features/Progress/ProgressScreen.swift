@@ -57,7 +57,7 @@ struct ProgressScreen: View {
     private func line(_ r: Reliability) -> Text {
         let target = app.store.profile.reliabilityTarget, left = r.budgetLeft(target: target), goal = Fmt.percent(target)
         if left >= 1 { return Text("You can miss \(Int(left)) more and still hit \(goal).") }
-        if left >= 0 { return Text("Right on your \(goal) target. No room for a miss.") }
+        if left >= 0 { return Text("You're on target. One miss takes you under \(goal).") }
         return Text("Keep the next \(r.keepsNeeded(for: target)) and you're at \(goal).")
     }
 
@@ -92,7 +92,7 @@ struct ProgressScreen: View {
                         } last: {
                             HStack(spacing: Space.m) {
                                 Text("\(Fmt.number(r.kept)) of \(r.due)").font(.ui(.subheadline)).foregroundStyle(.inkSoft)
-                                Text(Fmt.percent(r.rate!)).display(17).frame(minWidth: 52, alignment: .trailing)
+                                Text(Fmt.precise(r.rate!)).display(17).frame(minWidth: 52, alignment: .trailing)
                             }
                         }
                     }
@@ -270,7 +270,7 @@ private struct TrendChart: View {
         let shown = near ?? points.last!, low = min(0.5, (points.compactMap(\.value.rate).min() ?? 0.5) - 0.05)
         VStack(alignment: .leading, spacing: Space.m) {
             VStack(alignment: .leading, spacing: Space.hair) {
-                Text(Fmt.percent(shown.value.rate ?? 0)).display(24).monospacedDigit()
+                Text(Fmt.precise(shown.value.rate ?? 0)).display(24).monospacedDigit()
                 Text("28 days to \(shown.day.date.formatted(.dateTime.day().month())). The dashes are your \(Fmt.percent(target)) target.").font(.ui(.footnote)).foregroundStyle(.inkSoft)
             }
             Chart {
@@ -299,7 +299,7 @@ private struct ResultRow: View {
         HStack(spacing: Space.m) {
             VStack(alignment: .leading, spacing: Space.hair) {
                 Text(name.capitalizedFirst).font(.ui(.headline))
-                Text(values.count > 1 && abs(change) >= 0.05 ? "\(change > 0 ? "Up" : "Down") \(Fmt.amount(abs(change), last.unit)) since \(first.at.formatted(.dateTime.day().month()))" : last.at.formatted(.dateTime.day().month()))
+                Text(values.count > 1 && abs(change) >= 0.05 ? "\(change > 0 ? "Up" : "Down") \(Fmt.change(abs(change), last.unit)) since \(first.at.formatted(.dateTime.day().month()))" : last.at.formatted(.dateTime.day().month()))
                     .font(.ui(.footnote)).foregroundStyle(.inkSoft)
             }
             Spacer()
