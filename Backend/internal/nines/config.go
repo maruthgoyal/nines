@@ -21,9 +21,11 @@ type Config struct {
 	MetricsAddr string
 	PublicURL   string
 	DatabaseURL string
-	MasterKeys  []MasterKey // the first encrypts, all decrypt
-	AdminHeader string      // set by the login in front of the admin page: who it is
-	IPHeader    string      // set by the host's proxy; empty means the connection's own address
+	// When the chores say that the database is filling up, in bytes.
+	DatabaseAlert int64
+	MasterKeys    []MasterKey // the first encrypts, all decrypt
+	AdminHeader   string      // set by the login in front of the admin page: who it is
+	IPHeader      string      // set by the host's proxy; empty means the connection's own address
 	// Cloud Run stops the machine between requests, so nothing runs in the background and metrics can't be collected.
 	Serverless bool
 
@@ -119,7 +121,9 @@ func (e *env) key(name string) *ecdsa.PrivateKey {
 }
 
 // LoadConfig reads the environment and refuses to start on anything half set up.
-func LoadConfig(getenv func(string) string) (Config, error) {
+// The admin page and `migrate` do without the keys, so they never have to be given any.
+func LoadConfig(command string, getenv func(string) string) (Config, error) {
+	keyless := command == "admin" || command == "migrate"
 	if getenv == nil {
 		getenv = os.Getenv
 	}
@@ -156,7 +160,7 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 			StoreTestURL:     "https://api.storekit-sandbox.itunes.apple.com",
 		},
 		Claude: ClaudeConfig{
-			Key:            e.must("ANTHROPIC_API_KEY"),
+			Key:            e.str("ANTHROPIC_API_KEY", ""),
 			BaseURL:        e.str("ANTHROPIC_BASE_URL", "https://api.anthropic.com"),
 			Models:         strings.Split(e.str("CLAUDE_MODELS", "claude-opus-5-6"), ","),
 			TrialMicros:    e.dollars("TRIAL_BUDGET_USD", "2"),
@@ -164,7 +168,19 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 			TrialDayMicros: e.dollars("TRIAL_DAILY_USD", "50"),
 		},
 	}
-	for _, part := range strings.Split(e.must("MASTER_KEYS"), ",") {
+	if command == "serve" && c.Claude.Key == "" {
+		e.missing = append(e.missing, "ANTHROPIC_API_KEY")
+	}
+	mb, err := strconv.ParseInt(e.str("DATABASE_ALERT_MB", "400"), 10, 32)
+	if err != nil {
+		e.errs = append(e.errs, errors.New("DATABASE_ALERT_MB must be a whole number"))
+	}
+	c.DatabaseAlert = mb << 20
+	var keys []string
+	if !keyless {
+		keys = strings.Split(e.must("MASTER_KEYS"), ",")
+	}
+	for _, part := range keys {
 		id, raw, _ := strings.Cut(part, ":")
 		b, err := base64.StdEncoding.DecodeString(raw)
 		n, idErr := strconv.ParseUint(id, 10, 8)
@@ -185,10 +201,10 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 			e.errs = append(e.errs, errors.New("PUBLIC_URL must be https in production"))
 		}
 		// Without this key, deleting an account couldn't tell Apple, which App Review requires.
-		if c.Apple.SignInKey == nil || c.Apple.TeamID == "" || c.Apple.SignInKeyID == "" {
+		if !keyless && (c.Apple.SignInKey == nil || c.Apple.TeamID == "" || c.Apple.SignInKeyID == "") {
 			e.missing = append(e.missing, "APPLE_SIGNIN_KEY, APPLE_SIGNIN_KEY_ID and APPLE_TEAM_ID")
 		}
-		if c.Apple.StoreKey == nil || c.Apple.StoreKeyID == "" || c.Apple.StoreIssuer == "" {
+		if !keyless && (c.Apple.StoreKey == nil || c.Apple.StoreKeyID == "" || c.Apple.StoreIssuer == "") {
 			e.missing = append(e.missing, "APPLE_STORE_KEY, APPLE_STORE_KEY_ID and APPLE_STORE_ISSUER_ID")
 		}
 	}

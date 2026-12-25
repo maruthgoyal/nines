@@ -34,7 +34,7 @@ func run() error {
 		return nil
 	}
 
-	cfg, err := nines.LoadConfig(nil)
+	cfg, err := nines.LoadConfig(command, nil)
 	if err != nil {
 		return err
 	}
@@ -42,7 +42,7 @@ func run() error {
 	stop, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()
 
-	db, err := nines.Connect(stop, cfg.DatabaseURL)
+	db, err := nines.Connect(stop, cfg.DatabaseURL, cfg.Env == "production")
 	if err != nil {
 		return err
 	}

@@ -83,6 +83,13 @@ func (s *Server) Chores(ctx context.Context) error {
 	if oldest > 86400 {
 		s.log.Error("Apple hasn't been told about a deleted account for a day. See last_error in the jobs table.")
 	}
+	var size int64
+	if err := s.db.QueryRow(ctx, `select pg_database_size(current_database())`).Scan(&size); err != nil {
+		return err
+	}
+	if size > s.cfg.DatabaseAlert {
+		s.log.Error("The database is filling up. Give it more space, then raise DATABASE_ALERT_MB.", "mb", size>>20)
+	}
 	if err := s.flag(ctx); err != nil {
 		return err
 	}
@@ -188,7 +195,9 @@ func (s *Server) crash(w http.ResponseWriter, r *http.Request) error {
 	if len(in.AppVersion) > 40 || len(in.OSVersion) > 80 || len(in.Report) == 0 {
 		return fail(400, "invalid_request_error", "That isn't a crash report.")
 	}
-	if _, err := s.db.Exec(r.Context(), `insert into crash_reports (app_version, os_version, report) values ($1, $2, $3)`, in.AppVersion, in.OSVersion, in.Report); err != nil {
+	// Anyone can send these, so together they get a fixed amount of space. What doesn't fit is only counted.
+	if _, err := s.db.Exec(r.Context(), `insert into crash_reports (app_version, os_version, report) select $1, $2, $3
+		where (select coalesce(sum(pg_column_size(report)), 0) from crash_reports) < 20 << 20`, in.AppVersion, in.OSVersion, in.Report); err != nil {
 		return err
 	}
 	// Anyone can send one, so an unknown version can't be allowed to make a new metric each time.

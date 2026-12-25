@@ -233,7 +233,7 @@ func TestTrialEndsAndAPlanBringsTheCoachBack(t *testing.T) {
 }
 
 func TestManyAtOnceCantOverspend(t *testing.T) {
-	w := newWorld(t)
+	w := newWorld(t, func(c *Config) { c.Claude.TrialMicros = 12_000_000 })
 	p := w.person("ana")
 	gate := make(chan struct{})
 	open := sync.OnceFunc(func() { close(gate) })
@@ -258,6 +258,82 @@ func TestManyAtOnceCantOverspend(t *testing.T) {
 	want(t, "told to wait", got[429], 30-mostAtOnce)
 	want(t, "holds", w.one(`select count(*) from usage_holds`), 0)
 	want(t, "cost", w.one(`select trial_micros from users`), int64(mostAtOnce*(400+200)))
+}
+
+// A few huge requests at once used to get a trial's worth each.
+func TestHugeRequestsWaitForEachOther(t *testing.T) {
+	w := newWorld(t)
+	p := w.person("ana")
+	gate := make(chan struct{})
+	w.setClaude(func(rw http.ResponseWriter, r *http.Request) { <-gate; reply(tokens{Input: 200_000})(rw, r) })
+	huge := map[string]any{"messages": []any{map[string]any{"role": "user", "content": strings.Repeat("abc", 200_000)}}, "max_tokens": 32000}
+	first := make(chan int, 1)
+	go func() { first <- p.ask(huge).status }()
+	waitFor(t, func() bool { return w.one(`select count(*) from usage_holds`) == 1 })
+	want(t, "second", p.ask(huge).status, 429)
+	want(t, "small one", p.ask(nil).status, 429)
+	close(gate)
+	want(t, "first", <-first, 200)
+	want(t, "room is free again", w.s.room.left, int64(mostRoom))
+
+	huge["messages"] = []any{map[string]any{"role": "user", "content": strings.Repeat("abc", mostInput+1)}}
+	a := p.ask(huge)
+	want(t, "far too long", a.status, 400)
+	has(t, "so the app starts over", a.body, "too long")
+}
+
+func TestWhatARequestCouldCost(t *testing.T) {
+	read := func(text string) [2]int64 {
+		var v any
+		must(t, json.Unmarshal([]byte(text), &v))
+		w, d := inputTokens(v)
+		return [2]int64{w, d}
+	}
+	photo := read(`[{"type":"image","source":{"type":"base64","media_type":"image/jpeg","data":"` + strings.Repeat("A", 3_000_000) + `"}}]`)
+	if photo[0] > 6000 || photo[1] != 0 {
+		t.Error("a photo isn't text", photo)
+	}
+	want(t, "a document", read(`{"type":"document","source":{"type":"base64","media_type":"application/pdf","data":"AAAA"}}`)[1], mostInput)
+}
+
+func TestRoom(t *testing.T) {
+	r := newRoom()
+	a, err := r.take("ana", mostRoomEach)
+	must(t, err)
+	if _, err := r.take("ana", 1); err == nil {
+		t.Error("one person took more than their share")
+	}
+	for _, who := range []string{"ben", "cat"} {
+		_, err = r.take(who, mostRoomEach)
+		must(t, err)
+	}
+	if _, err := r.take("dan", 1); err == nil {
+		t.Error("took room that isn't there")
+	}
+	a()
+	a()
+	want(t, "back once", r.left, int64(mostRoomEach))
+}
+
+func TestStorageHasALimit(t *testing.T) {
+	w := newWorld(t)
+	p := w.person("ana")
+	w.sql(`insert into records (user_id, kind, key, body, rev) select $1, 'food', 'old' || i, convert_to(repeat('x', 1 << 20), 'UTF8'), 0 from generate_series(1, 50) i`, p.id)
+	want(t, "full", w.send("POST", "/v1/sync/push", p.token, `{"changes":[{"kind":"food","key":"1","payload":{}}]}`, nil).status, 413)
+	want(t, "nothing added", w.one(`select count(*) from records`), 50)
+	w.sql(`delete from records`)
+	want(t, "room again", w.send("POST", "/v1/sync/push", p.token, `{"changes":[{"kind":"food","key":"1","payload":{}}]}`, nil).status, 200)
+
+	crash := map[string]any{"app_version": "1.0", "os_version": "26", "report": map[string]int{"a": 1}}
+	want(t, "a crash", w.send("POST", "/v1/crashes", "", crash, nil).status, 204)
+	w.sql(`alter table crash_reports alter column report set storage external`)
+	w.sql(`insert into crash_reports (app_version, os_version, report) values ('1.0', '26', to_jsonb(repeat('x', 21 << 20)))`)
+	want(t, "still fine to the phone", w.send("POST", "/v1/crashes", "", crash, nil).status, 204)
+	want(t, "but not kept", w.one(`select count(*) from crash_reports`), 2)
+
+	w.s.cfg.DatabaseAlert = 1
+	must(t, w.s.Chores(context.Background()))
+	has(t, "says so", w.logs.String(), "filling up")
 }
 
 func TestHangingUpStillCounts(t *testing.T) {
@@ -622,7 +698,7 @@ func TestKeysCanBeRotated(t *testing.T) {
 func TestConfigRefusesAHalfSetUpServer(t *testing.T) {
 	env := map[string]string{}
 	load := func() string {
-		_, err := LoadConfig(func(k string) string { return env[k] })
+		_, err := LoadConfig("serve", func(k string) string { return env[k] })
 		if err == nil {
 			return ""
 		}
@@ -647,6 +723,30 @@ func TestConfigRefusesAHalfSetUpServer(t *testing.T) {
 		if !strings.Contains(load(), s) {
 			t.Errorf("production should refuse %s", s)
 		}
+	}
+}
+
+func TestSomeCommandsNeverSeeTheKeys(t *testing.T) {
+	env := map[string]string{"PUBLIC_URL": "https://nines.test", "DATABASE_URL": "x", "SUPPORT_EMAIL": "x", "LEGAL_NAME": "x"}
+	for _, command := range []string{"admin", "migrate"} {
+		_, err := LoadConfig(command, func(k string) string { return env[k] })
+		must(t, err)
+	}
+	for _, command := range []string{"serve", "chores"} {
+		if _, err := LoadConfig(command, func(k string) string { return env[k] }); err == nil || !strings.Contains(err.Error(), "MASTER_KEYS") {
+			t.Errorf("%s started without keys: %v", command, err)
+		}
+	}
+}
+
+func TestTheDatabaseHasToProveItsName(t *testing.T) {
+	for address, checks := range map[string]bool{"postgres://a:b@db.test/x?sslmode=require&channel_binding=require": true, "postgres://a:b@db.test/x": true, "postgres://a:b@db.test/x?sslmode=disable": false} {
+		db, err := Connect(context.Background(), address, true)
+		must(t, err)
+		c := db.Config().ConnConfig
+		want(t, address, c.TLSConfig != nil && !c.TLSConfig.InsecureSkipVerify && c.TLSConfig.ServerName == "db.test", checks)
+		want(t, "no way around it", len(c.Fallbacks), 0)
+		db.Close()
 	}
 }
 

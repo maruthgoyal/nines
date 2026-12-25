@@ -17,7 +17,7 @@ App Store ── webhooks ─────────────────> �
   app doesn't use, and counts what each one costs. It never logs what was said.
 - **The phone works offline.** Each change is noted in the same save as the change itself, then sent. A new phone gets
   everything back except photos and files, which aren't backed up.
-- **Each person's backup has its own key**, itself encrypted with `MASTER_KEYS`. A stolen database alone is unreadable.
+- **Each person's backup has its own key**, itself encrypted with `MASTER_KEYS`. See [Who can read what](#who-can-read-what).
 - **Sign in with Apple is the only way in.** No passwords to leak or reset.
 - **Before anything goes to Claude**, the app says what and asks. Apple requires that (5.1.2(i)).
 - **It's serverless**: Google Cloud Run and a Neon database, both of which sleep when nobody's there. The first request
@@ -177,7 +177,9 @@ the coach and the backup at once. They can still sign in, take their data and de
 law expect. Deleting and signing up again with the same Apple Account stays closed for a year. Only they can cancel
 the plan with Apple, and the app tells them to.
 
-**What caps the damage meanwhile**: each trial is $2, each plan $12 a month, and all free trials together stop at
+**What caps the damage meanwhile**: each trial is $2, each plan $12 a month. The last reply can go past that: nobody
+knows what one costs until it's written. Usually that's cents, and at worst, with a document as long as Claude can read, up to
+about $9. So before each reply, the most it could cost is set aside, and others wait until there's room for them. All free trials together stop at
 `TRIAL_DAILY_USD` ($50) a day until midnight UTC. That one raises an alert too. Raise it before a big launch. `"0"` stops all trials.
 
 **One trial per phone**: Apple remembers that a phone has had its trial, through DeviceCheck, even if the app is deleted or the
@@ -187,11 +189,29 @@ Turn it off with `ONE_TRIAL_PER_PHONE: ""`. It only works in builds from TestFli
 
 **What gets past it**: a closed person can come back with another Apple Account, but only by paying, or with another phone.
 
+## Who can read what
+
+It isn't end-to-end encrypted. Say so if someone asks.
+
+| Who | What |
+|---|---|
+| Someone with a copy of the database | Emails, plans, usage, and which kinds of things were logged and when. Not what's in them |
+| Neon | The same |
+| The admin page | The same, and it has no key to the rest |
+| Whoever controls the Google project | Everything: the server there holds `MASTER_KEYS`. Turn on two-step login for Google, Neon, Apple, GitHub and the Claude Console |
+| Anthropic | What people send their coach |
+
+- The server and the admin page run as different Google accounts. Only the server's can reach the keys.
+- The database has to prove its name before the server sends it anything, even if its address only says `sslmode=require`.
+- Each account's backup stops at 50 MB and all crash reports together at 20 MB. The chores raise an alert when the database passes `DATABASE_ALERT_MB`.
+- Big requests wait their turn, so a few people can't fill the server's memory.
+- Nobody but its author has reviewed any of this yet. Have that done before strangers get in.
+
 ## Not in it yet
 
 - Paying on the web. It was built with Stripe and taken out again; commit `34b81f6` still has it.
 - Push notifications from the server. The personal server is getting them first.
 - App Attest, which would prove a request comes from the real app. Budgets and rate limits cap the damage until then.
 - Photos in the backup.
-- Limits on rapid tries that hold across machines. Each counts its own, and at most two run. Spending limits are exact.
+- Limits on rapid tries that hold across machines. Each counts its own, and at most two run.
 - Two phones used at the same moment: the last change wins.

@@ -122,9 +122,9 @@ func (s *Server) finishSignIn(w http.ResponseWriter, r *http.Request, sub, email
 				return err
 			}
 			_, err = tx.Exec(ctx, `with was as (delete from spent_trials where sub_hash = $5 returning micros, banned_at, expires_at), before as (select * from was where expires_at > now())
-				insert into users (id, apple_sub, email, data_key, network, trial_micros, banned_at, ban_reason) values ($1, $2, nullif($3, ''), $4, $6,
+				insert into users (id, apple_sub, email, data_key, network, anthropic_id, trial_micros, banned_at, ban_reason) values ($1, $2, nullif($3, ''), $4, $6, $8,
 				coalesce((select micros from before), $7), (select banned_at from before), (select 'Closed earlier, then deleted and made again' from before where banned_at is not null))`,
-				uid, sub, email, s.cfg.wrap(randomBytes(32), "data:"+uid), s.cfg.keyed("trial", sub), s.network(s.ip(r)), map[bool]int64{true: s.cfg.Claude.TrialMicros}[hadTrial])
+				uid, sub, email, s.cfg.wrap(randomBytes(32), "data:"+uid), s.cfg.keyed("trial", sub), s.network(s.ip(r)), map[bool]int64{true: s.cfg.Claude.TrialMicros}[hadTrial], s.anthropicID(uid))
 		}
 		if err != nil {
 			return err
@@ -276,6 +276,11 @@ var errConsent = fail(403, "consent_required", "Your coach needs your OK before 
 // export gives everything kept about someone, readable.
 func (s *Server) export(w http.ResponseWriter, r *http.Request, u user) error {
 	ctx := r.Context()
+	done, err := s.room.take(u.id, mostRoomEach)
+	if err != nil {
+		return err
+	}
+	defer done()
 	a, err := s.account(ctx, u.id)
 	if err != nil {
 		return err

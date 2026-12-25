@@ -19,6 +19,8 @@ const (
 	mostChanges   = 500
 	mostRecord    = 512 << 10
 	mostRecords   = 200_000
+	mostPush      = 8 << 20
+	mostBackup    = 50 << 20 // everything one person has here, years of logging
 	recordsInPull = 500
 )
 
@@ -48,8 +50,13 @@ func (s *Server) push(w http.ResponseWriter, r *http.Request, u user) error {
 	if u.consent < consentVersion {
 		return errConsent
 	}
+	done, err := s.room.take(u.id, size(r, mostPush))
+	if err != nil {
+		return err
+	}
+	defer done()
 	var in struct{ Changes []record }
-	if err := readJSON(w, r, 8<<20, &in); err != nil {
+	if err := readJSON(w, r, mostPush, &in); err != nil {
 		return err
 	}
 	if len(in.Changes) > mostChanges {
@@ -84,11 +91,12 @@ func (s *Server) push(w http.ResponseWriter, r *http.Request, u user) error {
 		if err := tx.SendBatch(ctx, b).Close(); err != nil {
 			return err
 		}
-		var n int
-		if err := tx.QueryRow(ctx, `select count(*) from records where user_id = $1`, u.id).Scan(&n); err != nil {
+		var n, bytes int64
+		// The 100 is for what a row takes up besides its contents.
+		if err := tx.QueryRow(ctx, `select count(*), coalesce(sum(100 + length(key) + coalesce(octet_length(body), 0)), 0)::bigint from records where user_id = $1`, u.id).Scan(&n, &bytes); err != nil {
 			return err
 		}
-		if n > mostRecords {
+		if n > mostRecords || bytes > mostBackup {
 			return fail(413, "too_large", "This account's backup is full.")
 		}
 		return nil
@@ -106,6 +114,11 @@ func (s *Server) pull(w http.ResponseWriter, r *http.Request, u user) error {
 	if err != nil || since < 0 {
 		return fail(400, "invalid_request_error", "Say where to start.")
 	}
+	done, err := s.room.take(u.id, mostPush)
+	if err != nil {
+		return err
+	}
+	defer done()
 	key, err := s.dataKey(ctx, u.id)
 	if err != nil {
 		return err

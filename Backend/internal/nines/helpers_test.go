@@ -77,7 +77,7 @@ func newWorld(t *testing.T, change ...func(*Config)) *world {
 	must(t, err)
 	cc, err := pgx.ParseConfig(base)
 	must(t, err)
-	db, err := Connect(ctx, fmt.Sprintf("host=%s port=%d user=%s password='%s' dbname=%s pool_max_conns=8", cc.Host, cc.Port, cc.User, cc.Password, name))
+	db, err := Connect(ctx, fmt.Sprintf("host=%s port=%d user=%s password='%s' dbname=%s pool_max_conns=8", cc.Host, cc.Port, cc.User, cc.Password, name), false)
 	must(t, err)
 	must(t, Migrate(ctx, db))
 
@@ -90,7 +90,7 @@ func newWorld(t *testing.T, change ...func(*Config)) *world {
 	must(t, err)
 
 	cfg := Config{
-		Env: "development", PublicURL: "https://nines.test", AdminHeader: "X-Goog-Authenticated-User-Email", BundleID: "com.maruthgoyal.nines", SupportEmail: "help@nines.test", LegalName: "Nines Test", DevLogin: true,
+		Env: "development", PublicURL: "https://nines.test", AdminHeader: "X-Goog-Authenticated-User-Email", DatabaseAlert: 400 << 20, BundleID: "com.maruthgoyal.nines", SupportEmail: "help@nines.test", LegalName: "Nines Test", DevLogin: true,
 		MasterKeys: []MasterKey{{1, randomBytes(32)}},
 		Apple: AppleConfig{TeamID: "TEAM", SignInKeyID: "K1", SignInKey: k, StoreKeyID: "K2", StoreIssuer: "iss", StoreKey: k,
 			Products: []string{"com.maruthgoyal.nines.monthly", "com.maruthgoyal.nines.yearly"},
