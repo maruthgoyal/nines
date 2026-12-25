@@ -331,7 +331,7 @@ final class FlowTests: XCTestCase {
         XCUIDevice.shared.press(.home); sleep(2)
         pullDownLockScreen()
         see(home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Microphone on")).firstMatch); snap("lock-mic")
-        app.activate(); see(button("hands-free-stop")).tap(); see(button("hands-free"))
+        back(); see(button("hands-free-stop")).tap(); see(button("hands-free"))
     }
 
     // MARK: Plates and sounds
@@ -430,7 +430,8 @@ final class FlowTests: XCTestCase {
         connect.tap()
         // A new simulator on a busy Mac can take a long time over its first question.
         let asked = home.buttons["Allow"].appears(within: 60)
-        if asked { home.buttons["Allow"].tap() } else { snap("no-question") }
+        // iOS ignores a tap while the question is still coming in.
+        if asked { for _ in 0..<5 where home.buttons["Allow"].exists { home.buttons["Allow"].tap(); usleep(500_000) } } else { snap("no-question") }
         XCTAssertTrue(connect.goesAway(within: 30), "Notifications didn't turn on. iOS \(asked ? "asked" : "never asked"), and the app \(text("Notifications are off").exists ? "was told no" : "is still waiting").")
     }
 
@@ -457,13 +458,17 @@ final class FlowTests: XCTestCase {
     }
     /// Presses a button on the workout's card, then waits for the card to show `next`.
     private func press(_ name: String, then next: String, file: StaticString = #filePath, line: UInt = #line) {
-        see(home.buttons[name].firstMatch, file: file, line: line).tap()
+        see(home.buttons[name].firstMatch, file: file, line: line)
+        // The card fades from one state to the next, and iOS ignores a tap until that's over.
+        usleep(700_000); home.buttons[name].firstMatch.tap()
         see(home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", next)).firstMatch, file: file, line: line)
     }
+    /// Opens the app again. iOS ignores taps until it's all the way in front.
+    private func back() { app.activate(); _ = app.wait(for: .runningForeground, timeout: 5); usleep(500_000) }
     /// Goes back into the app, which must be the same one that was left, not a restart after a crash.
     private func checkWorkout(_ value: String, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertNotEqual(app.state, .notRunning, "The app closed", file: file, line: line)
-        app.activate()
+        back()
         wait(see(button("all-exercises"), file: file, line: line), value: value, file: file, line: line)
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 5), file: file, line: line)
     }
@@ -511,10 +516,10 @@ final class FlowTests: XCTestCase {
         let still = clock(); XCTAssertNotNil(still); sleep(3); XCTAssertEqual(clock(), still)
         press("Carry on", then: "26 km")
         see(home.buttons["Pause"].firstMatch); snap("lock-count-on", after: 2)
-        app.activate(); XCTAssertEqual(see(app.descendants(matching: .any)["count-up"].firstMatch).label, "Time so far")
+        back(); XCTAssertEqual(see(app.descendants(matching: .any)["count-up"].firstMatch).label, "Time so far")
         XCUIDevice.shared.press(.home); sleep(2); pullDownLockScreen()
         press("Done", then: "Open the app"); snap("lock-count-done")
-        app.activate(); see(app.textFields["how-far"].firstMatch)
+        back(); see(app.textFields["how-far"].firstMatch)
     }
     func testLockScreenStartsARepeat() {
         launch("set", ["-set", "repeats", "-sets", "2"]); see(button("Start"))
@@ -1040,12 +1045,12 @@ final class FlowTests: XCTestCase {
         XCUIDevice.shared.press(.home); sleep(2); pullDownLockScreen()
         see(home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Fill 4 oat jars'")).firstMatch); snap("lock-prep")
         press("Done", then: "Slice 2 peppers")
-        app.activate(); see(text("Slice 2 peppers"))
+        back(); see(text("Slice 2 peppers"))
         meals("ring", "plan"); openMeals()
         XCUIDevice.shared.press(.home); sleep(2); pullDownLockScreen()
         see(home.buttons["It's ready"].firstMatch); snap("lock-prep-ringing")
         press("5 more min", then: "Step 9 of 12")
-        app.activate(); see(button("prep"))
+        back(); see(button("prep"))
     }
 
     func testMealsAtTheLargestText() {
@@ -1251,7 +1256,7 @@ final class FlowTests: XCTestCase {
         launch("rest", ["-set", "ask", "-sets", "3"]); see(text("How's the left knee?"))
         XCUIDevice.shared.press(.home); sleep(2); pullDownLockScreen()
         press("Skip rest", then: "Heel raise"); press("Done", then: "Skip rest")
-        app.activate(); see(button("Skip rest")); sleep(1); snap("rest-after-lock")
+        back(); see(button("Skip rest")); sleep(1); snap("rest-after-lock")
         XCTAssertFalse(text("How's the left knee?").exists, "The question of the rest before is still there")
     }
     func testAnswersInWordsAndSkipping() {

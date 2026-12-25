@@ -60,20 +60,43 @@ def take_simulators(most):
         time.sleep(1)
 
 
+# A simulator's home screen can stop telling XCTest that it's done moving. From then on every touch outside the app takes a minute.
+STUCK = re.compile(r"Wait for com\.apple\.springboard to idle\n(?:(?! +t =).*\n)* +t = +[\d.]+s App animations complete notification not received")
+restarted = []   # The tests that were cut off by that, and ran again after a restart.
+
+
 def run(simulator, tests, xctestrun, name):
     """Returns {test: (passed, seconds)} for what ran."""
-    log, bundle = Path(f"build/{name}.log"), Path(f"build/{name}.xcresult")
-    shutil.rmtree(bundle, ignore_errors=True)
-    with open(log, "w") as f:
-        subprocess.run(["xcodebuild", "test-without-building", "-xctestrun", xctestrun, "-destination", f"platform=iOS Simulator,id={simulator.id}",
-                        "-derivedDataPath", f"build/dd-{name}", "-resultBundlePath", str(bundle), "-parallel-testing-enabled", "NO",
-                        *[f"-only-testing:{t}" for t in tests]], stdout=f, stderr=subprocess.STDOUT)
-    return {"/".join(m[:3]): (m[3] != "failed", float(m[4])) for m in RESULT.findall(log.read_text(errors="replace"))}
+    results, left = {}, list(tests)
+    for part in range(1, 5):
+        this = name if part == 1 else f"{name}-{part}"
+        log, bundle = Path(f"build/{this}.log"), Path(f"build/{this}.xcresult")
+        shutil.rmtree(bundle, ignore_errors=True)
+        stuck = False
+        with open(log, "w") as f:
+            going = subprocess.Popen(["xcodebuild", "test-without-building", "-xctestrun", xctestrun, "-destination", f"platform=iOS Simulator,id={simulator.id}",
+                                      "-derivedDataPath", f"build/dd-{name}", "-resultBundlePath", str(bundle), "-parallel-testing-enabled", "NO",
+                                      *[f"-only-testing:{t}" for t in left]], stdout=f, stderr=subprocess.STDOUT)
+            while going.poll() is None:
+                time.sleep(1)
+                if part < 4 and STUCK.search(log.read_text(errors="replace")): stuck = True; going.terminate(); going.wait(); break
+        text = log.read_text(errors="replace")
+        done = {"/".join(m[:3]): (m[3] != "failed", float(m[4])) for m in RESULT.findall(text)}
+        results.update(done)
+        left = [t for t in left if not any(d == t or d.startswith(t + "/") for d in done)]
+        if not stuck or not left: break
+        cut = re.findall(r"Test Case '-\[\w+\.\w+ (\w+)\]' started", text)[-1]
+        restarted.append(cut)
+        say(f"{simulator.name} got stuck in {cut}. Restarting it, then going on from there.")
+        quiet("xcrun", "simctl", "shutdown", simulator.id)
+        subprocess.run(["Tools/start-simulator.sh", simulator.id], check=True, stdout=subprocess.DEVNULL)
+    return results
 
 
 def main(names):
     tested = clean_commit()
     Path("build").mkdir(exist_ok=True)
+    for old in [*Path("build").glob("run-*.log"), Path("build/again.log")]: old.unlink(missing_ok=True)
     every = re.findall(r"func (test\w+)\(", Path("UITests/FlowTests.swift").read_text())
     unknown = [n for n in names if n != "logic" and n not in every]
     if unknown: sys.exit(f"There is no tap-through test called {', '.join(unknown)}.")
