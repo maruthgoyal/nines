@@ -49,6 +49,8 @@ final class FlowTests: XCTestCase {
         while (e.value as? String)?.contains(part) != true, Date.now < end { usleep(50_000) }
         XCTAssertTrue((e.value as? String)?.contains(part) == true, "\(e) is \(String(describing: e.value)), not \(part)", file: file, line: line)
     }
+    /// Taps something in a menu. iOS ignores taps on one that's still opening.
+    private func choose(_ name: String, file: StaticString = #filePath, line: UInt = #line) { see(button(name), file: file, line: line); usleep(400_000); button(name).tap() }
     private func scroll(to e: XCUIElement) { for _ in 0..<8 where !e.exists || !e.isHittable { app.swipeUp(velocity: .slow) } }
 
     /// iOS hides the keyboard for a moment when a test types, which moves Send. A tap on its old place would hit the delete key.
@@ -82,12 +84,12 @@ final class FlowTests: XCTestCase {
         walk.tap(); wait(walk, value: "Open")
         walk.press(forDuration: 1)
         see(button("Miss it")); snap("menu")
-        button("Miss it").tap(); wait(walk, value: "Missed")
-        walk.press(forDuration: 1); see(button("Doesn't count today")).tap(); wait(walk, value: "Doesn't count")
+        choose("Miss it"); wait(walk, value: "Missed")
+        walk.press(forDuration: 1); choose("Doesn't count today"); wait(walk, value: "Doesn't count")
         snap("excused")
-        walk.press(forDuration: 1); see(button("Did some of it")).tap(); wait(walk, value: "Partly")
+        walk.press(forDuration: 1); choose("Did some of it"); wait(walk, value: "Partly")
         snap("partly")
-        walk.press(forDuration: 1); see(button("Clear")).tap(); wait(walk, value: "Open")
+        walk.press(forDuration: 1); choose("Clear"); wait(walk, value: "Open")
     }
 
     /// The app freezes over and over here, so presses arrive late. The menu may not open, but the piece must not be marked.
@@ -117,12 +119,12 @@ final class FlowTests: XCTestCase {
         launch()
         let food = see(button("piece-protein")), walk = button("piece-walk")
         walk.tap(); wait(walk, value: "Kept")
-        food.press(forDuration: 1); see(button("Miss it")).tap()
+        food.press(forDuration: 1); choose("Miss it")
         wait(food, value: "Missed"); wait(walk, value: "Kept"); snap("missed")
         food.tap(); wait(food, value: "Open")
         // A workout too: only a finished one stays put.
         let train = button("piece-train")
-        train.press(forDuration: 1); see(button("Miss it")).tap()
+        train.press(forDuration: 1); choose("Miss it")
         wait(train, value: "Missed"); train.tap(); wait(train, value: "Open")
     }
 
@@ -1056,7 +1058,7 @@ final class FlowTests: XCTestCase {
         let step = see(app.staticTexts["prep-step"].firstMatch); XCTAssertEqual(step.label, "Oven to 425°F"); snap("prep")
         button("prep-done").tap(); see(text("Brown the turkey")); XCTAssertEqual(button("prep-done").label, "Done, start 8 min")
         button("prep-done").tap(); see(text("Season the chicken")); see(app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Turkey, pan'")).firstMatch); snap("prep-timer")
-        button("Steps").tap(); see(button("Back a step")).tap(); see(text("Brown the turkey"))
+        button("Steps").tap(); choose("Back a step"); see(text("Brown the turkey"))
         button("Skip").tap(); see(text("Season the chicken"))
         // What they've done is there after the app closes.
         button("Minimise").tap(); see(button("prep")).tap(); see(text("Season the chicken"))
@@ -1096,7 +1098,11 @@ final class FlowTests: XCTestCase {
         // The card turns over by itself, though the app is gone.
         see(home.buttons["It's ready"].firstMatch, 150); snap("lock-prep-turned", after: 1)
         // Seen to from there, both alerts go away too.
-        press("It's ready", then: "Thick, and hot all through"); press("It's ready", then: "Fill 4 oat jars")
+        // The alert below has the same words as the card, so this looks for the name that only the card has on its own.
+        func card(_ timer: String) -> XCUIElement { home.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", timer)).firstMatch }
+        see(card("Chicken, oven")); press("It's ready", then: "Chili, simmer")
+        XCTAssertTrue(card("Chicken, oven").goesAway(within: 15), "The card still shows the first timer"); see(card("Chili, simmer"))
+        press("It's ready", then: "Fill 4 oat jars")
         XCTAssertTrue(home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS \"Time's up\"")).firstMatch.goesAway(within: 15), "an alert is left over")
     }
 
@@ -1323,7 +1329,7 @@ final class FlowTests: XCTestCase {
     /// The end of a workout scrolls, and the scale is in the middle of it.
     func testScrollingOverTheScaleSaysNothing() {
         launch("rest", ["-set", "ask", "-sets", "1"]); see(button("Skip rest"))
-        button("More").firstMatch.tap(); see(button("Say how it felt")).tap()
+        button("More").firstMatch.tap(); choose("Say how it felt")
         let scale = see(app.descendants(matching: .any)["felt-scale"].firstMatch); XCTAssertEqual(scale.value as? String, "Not answered")
         func at(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate { scale.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.5)).withOffset(CGVector(dx: 0, dy: y)) }
         at(0.6, 0).press(forDuration: 0.05, thenDragTo: at(0.62, -140)); sleep(1); snap("scale-scrolled")
