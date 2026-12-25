@@ -92,7 +92,7 @@ final class Store {
     /// Where the name comes up: the workout that's running first, then the plan.
     func exercise(named n: String) -> Exercise? {
         let k = Drill.key(n)
-        return ((activeSession?.blocks.flatMap(\.exercises) ?? []) + (plan?.workouts.flatMap(\.exercises) ?? [])).first { Drill.key($0.name) == k }
+        return ((activeSession?.blocks.flatMap(\.exercises) ?? []) + (plan?.workouts.flatMap(\.exercises) ?? [])).flatMap(\.versions).first { Drill.key($0.name) == k }
     }
     /// Its cloth in the workout that's running, or teal.
     func cloth(of name: String, showing id: String? = nil) -> Cloth {
@@ -168,6 +168,10 @@ final class Store {
                 c.setSchedule(nil, from: today)
                 old.commitments.append(c)
             }
+            // What was planned from here on comes back. What was planned before stays, and so does today once it's settled.
+            func isPast(_ s: PlannedSession) -> Bool { s.day < today || (s.day == today && entry(s.promiseID, on: today) != nil) }
+            old.sessions = (p.sessions ?? []).filter(isPast) + (old.sessions ?? []).filter { !isPast($0) }
+            old.settleSessions(today: today)
             p = old
         }
     }
@@ -194,8 +198,8 @@ final class Store {
 
     func entry(_ commitmentID: String, on day: Day) -> LogEntry? { entries["\(commitmentID)@\(day.key)"] }
 
-    func log(_ commitmentID: String, on day: Day = .today, _ status: LogEntry.Status, fraction: Double? = nil, note: String? = nil, source: String = "you") {
-        let e = LogEntry(commitmentID: commitmentID, day: day, status: status, fraction: fraction, note: note, source: source)
+    func log(_ commitmentID: String, on day: Day = .today, _ status: LogEntry.Status, fraction: Double? = nil, note: String? = nil, source: String = "you", seconds: Int? = nil, meters: Double? = nil) {
+        let e = LogEntry(commitmentID: commitmentID, day: day, status: status, fraction: fraction, note: note, source: source, seconds: seconds, meters: meters)
         entries[e.id] = e
         records.put(.entry, key: e.id, order: e.day.date.timeIntervalSince1970, e)
         if source != "honest" { forget(commitmentID, on: day) }
@@ -215,7 +219,9 @@ final class Store {
         pieces(on: day, today: max(day, today)).filter { ($0.outcome == .pending || $0.outcome == .unlogged) && entry($0.id, on: day) == nil && !isRunning($0.commitment) }
     }
     func isRunning(_ c: Commitment) -> Bool {
-        guard let s = activeSession, c.isWorkout else { return false }
+        guard let s = activeSession else { return false }
+        if let p = s.promiseID { return p == c.id }
+        guard c.isWorkout else { return false }
         return c.workoutID == nil || c.workoutID == s.workoutID
     }
 
@@ -267,6 +273,7 @@ final class Store {
     func startWorkout(_ workout: Workout) throws -> Session {
         if let a = activeSession { throw StoreError("\(a.title) is already running. Finish or discard it first.") }
         var s = Session(workout: workout)
+        s.promiseID = planned(workout, on: s.day)?.promiseID
         s.recall { lastSets(named: $0) }
         sessions.append(s)
         persist(s)
@@ -298,9 +305,23 @@ final class Store {
         let s = sessions[i]
         persist(s)
         // Its own promise, or else today's open workout promise: doing a different session still counts as training.
-        var kept = commitments.filter { s.workoutID != nil && $0.workoutID == s.workoutID && $0.isActive(on: s.day) }
-        if kept.isEmpty, let c = due(on: s.day, today: s.day).first(where: { $0.commitment.isWorkout && $0.outcome == .pending })?.commitment { kept = [c] }
-        for c in kept { log(c.id, on: s.day, s.credit, fraction: s.credit == .partial ? s.fraction : nil, source: "workout") }
+        var kept = commitments.filter { c in c.isActive(on: s.day) && (s.promiseID.map { $0 == c.id } ?? (s.workoutID != nil && c.workoutID == s.workoutID && plan?.planned(c.id, on: s.day)?.workoutID == nil)) }
+        if kept.isEmpty {
+            let open = due(on: s.day, today: s.day).filter { $0.commitment.isWorkout && $0.outcome == .pending }.map(\.commitment)
+            // With two sports in a day, the one they did.
+            let match = open.first { c in sport(of: c, on: s.day).map { mine in s.blocks.flatMap(\.exercises).contains { $0.sport.map { Sport.same($0, mine) } == true } } == true }
+            kept = [match ?? open.first].compactMap { $0 }
+        }
+        let effort = s.effort
+        for c in kept {
+            // An outline has one set: how much of it was done says more than that it was done.
+            let asked = plan?.planned(c.id, on: s.day)
+            let other = s.blocks.flatMap(\.exercises).contains { ($0.using ?? ExerciseOption.planned) != ExerciseOption.planned }
+            // Another version keeps it in full.
+            let share = s.promiseID == nil || asked?.workoutID != nil || other ? nil : asked?.fraction(meters: effort.meters, seconds: effort.seconds)
+            let r = s.doneCount > 0 && share != nil ? PlannedSession.credit(share) : (s.credit, s.credit == .partial ? s.fraction : nil)
+            log(c.id, on: s.day, r.0, fraction: r.1, source: "workout", seconds: effort.seconds, meters: effort.meters)
+        }
         onSession?(nil)
         onSessionFinished?(s)
         return s
@@ -325,6 +346,16 @@ final class Store {
         sessions.append(s)
         sessions.sort { $0.startedAt < $1.startedAt }
         persist(s)
+    }
+
+    /// How a workout felt, during it or after. Everything else about a finished one stays as it was.
+    func feel(_ f: Felt, session id: String, set: String? = nil) throws {
+        guard let i = sessions.firstIndex(where: { $0.id == id }) else { throw StoreError("No session with id \(id).") }
+        var s = sessions[i]
+        guard s.feel(f, set: set) else { throw StoreError("No set with id \(set ?? "") in that session.") }
+        sessions[i] = s
+        persist(s)
+        if s.isActive { onSession?(s) }
     }
 
     private func persist(_ s: Session) { records.put(.session, key: s.id, order: s.startedAt.timeIntervalSince1970, s) }
@@ -463,8 +494,11 @@ final class Store {
     private func isOutdated(_ m: ChatMessage, on day: Day) -> Bool {
         let later = planVersions.filter { $0.date > m.at }
         guard let then = later.first?.plan, later.contains(where: { $0.byHand == true || $0.date.timeIntervalSince(m.at) > 600 }) else { return false }
-        func due(_ all: [Commitment]) -> Set<[String?]> { Set(self.due(on: day, of: all).map { [$0.commitment.id, $0.commitment.workoutID] }) }
-        return due(then.commitments) != due(commitments)
+        func due(_ p: Plan?) -> Set<[String?]> { Set(self.due(on: day, of: p?.commitments ?? []).map { d in
+            let s = p?.planned(d.commitment.id, on: day)
+            return [d.commitment.id, s?.workoutID ?? d.commitment.workoutID, s?.title, s?.outline]
+        }) }
+        return due(then) != due(plan)
     }
 
     /// The app's own words for Today while the coach has said nothing that fits.
@@ -479,7 +513,7 @@ final class Store {
             return due.contains { $0.commitment.isWorkout } ? (many ? "\(open.count) things left today." : "One thing left today.")
                 : (many ? "No workout today, \(open.count) things left." : "No workout today, one thing left.")
         }
-        let title = train.workoutID.flatMap(workout)?.title ?? train.title
+        let title = plan?.planned(train.id, on: day)?.title ?? train.workoutID.flatMap(workout)?.title ?? train.title
         return "\(title) today" + (open.count == 1 ? "." : open.count == 2 ? ", and one more thing." : ", and \(open.count - 1) more things.")
     }
 

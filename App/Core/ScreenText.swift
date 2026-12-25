@@ -4,6 +4,8 @@ import Foundation
 /// Never for what the person typed: that's kept and shown in full.
 enum Limit {
     static let name = 28, exercise = 40, line = 60, summary = 80, value = 16, step = 120, heading = 40, folded = 240
+    /// Beside a set's number, on a version's button, on an answer, and at each end of a scale.
+    static let target = 24, version = 16, answer = 24, end = 16
 }
 
 extension String {

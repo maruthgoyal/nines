@@ -97,7 +97,7 @@ struct DayBlockView: View {
 private struct PieceActions {
     let app: AppModel, piece: DayPiece, day: Day
     private var id: String { piece.commitment.id }
-    var workout: Workout? { piece.commitment.workoutID.flatMap(app.store.workout) }
+    var workout: Workout? { app.store.workout(for: piece.commitment, on: day) }
     var running: Bool { app.store.isRunning(piece.commitment) }
     private var entry: LogEntry? { app.store.entry(id, on: day) }
 
@@ -424,7 +424,8 @@ extension AppModel {
             guard let check = c.check, let v = noted ?? measured(check, on: day), v >= check.min ?? 0, v <= check.max ?? .infinity else { return "Kept" }
             return amount(v.rounded(), check.metric)
         case .pending:
-            if let w = c.workoutID.flatMap(store.workout) { return w.shape }
+            if let s = store.plan?.planned(c.id, on: day), s.workoutID == nil, let o = s.outline { return o }
+            if let w = store.workout(for: c, on: day) { return w.shape }
             guard let check = c.check, let goal = check.min ?? check.max else { return c.detail }
             return measured(check, on: day).map { "\(Fmt.number($0.rounded())) of \(amount(goal, check.metric))" } ?? c.detail
         }

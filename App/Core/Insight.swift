@@ -33,12 +33,13 @@ extension Store {
     /// Whether a plan change in the last week made this coming day different.
     func isChanged(_ day: Day, now: Date = .now) -> Bool {
         guard let plan, let old = planVersions.first(where: { $0.date > now.addingTimeInterval(-7 * 86400) })?.plan else { return false }
-        func shape(_ p: Plan) -> ([String], [Workout]) {
+        func shape(_ p: Plan) -> ([String], [Workout], [PlannedSession]) {
             let ids = Set(ReliabilityEngine(commitments: p.commitments, entries: [LogEntry](), today: .today).occurrences(in: day...day).map(\.commitmentID))
-            return (ids.sorted(), p.workouts.filter { w in p.commitments.contains { ids.contains($0.id) && $0.workoutID == w.id } })
+            let planned = (p.sessions ?? []).filter { $0.day == day && ids.contains($0.promiseID) }
+            return (ids.sorted(), p.workouts.filter { w in planned.contains { $0.workoutID == w.id } || p.commitments.contains { c in ids.contains(c.id) && c.workoutID == w.id && !planned.contains { $0.promiseID == c.id } } }, planned)
         }
         let a = shape(old), b = shape(plan)
-        return a.0 != b.0 || a.1 != b.1
+        return a.0 != b.0 || a.1 != b.1 || a.2 != b.2
     }
 }
 

@@ -297,13 +297,13 @@ final class AppModel {
         guard store.activeSession?.step(setID)?.set.status == .pending else { return }
         _ = try? store.updateSession { s in
             // Done in the middle of a hold keeps the time actually held.
-            if status == .done, let t = s.timer, t.kind == .hold, t.setID == setID { s.stopHold() } else { s.mark(setID, status) }
+            if status == .done, let t = s.timer, t.kind != .rest, t.setID == setID { if t.kind == .hold { s.stopHold() } else { s.stopCount() } } else { s.mark(setID, status) }
         }
         status == .done ? Haptics.success() : Haptics.soft()
     }
 
     func tick() {
-        guard let t = store.activeSession?.timer, t.pausedRemaining == nil, t.endsAt <= .now else { return }
+        guard let t = store.activeSession?.timer, t.kind != .count, t.pausedRemaining == nil, t.endsAt <= .now else { return }
         let late = Date.now.timeIntervalSince(t.endsAt) > 2
         if (try? store.updateSession({ $0.settle() })) ?? nil != nil, !late {
             Haptics.success()

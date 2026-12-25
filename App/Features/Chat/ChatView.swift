@@ -540,7 +540,7 @@ private struct SwapCard: View {
     }
     private func take() {
         do {
-            try app.store.updateSession { try WorkoutEdit.replaceExercise(id: swap.exerciseID, with: swap.new).apply(to: &$0.blocks); if $0.timer?.kind == .hold { $0.timer = nil } }
+            try app.store.updateSession { try WorkoutEdit.replaceExercise(id: swap.exerciseID, with: swap.new).apply(to: &$0.blocks); if let k = $0.timer?.kind, k != .rest { $0.timer = nil } }
             settle(true)
         } catch { problem = error.localizedDescription }
     }
