@@ -63,6 +63,10 @@ struct Prefs: Codable, Equatable {
     var listens: Bool { listen ?? true }
     var effort = "medium"
     var lastHeartbeat: Date?
+    /// Days they took back after Apple Health had filled them in: "promise@day".
+    var letGo: [String]?
+    /// Asked once whether Health may share distance and heart rate too.
+    var askedForSport: Bool?
 }
 
 // MARK: - Commitments
@@ -212,7 +216,7 @@ struct LogEntry: Codable, Equatable, Identifiable {
     /// How much was kept when partial, 0…1.
     var fraction: Double?
     var note: String?
-    /// "you", "coach", "workout", "auto" or "honest" for one tap on "Can't" or "Today's cooked".
+    /// "you", "coach", "workout", "auto", "health" for something their watch recorded, or "honest" for one tap on "Can't" or "Today's cooked".
     var source: String
     var loggedAt = Date.now
     /// How long and how far it really was, when that's known.

@@ -453,6 +453,11 @@ private struct LinkCard: View {
                 }
                 Text("Includes anything that syncs to Health, like Whoop, Oura, Garmin or your scale. Summaries your coach reads are sent to Anthropic.").font(.ui(.caption)).foregroundStyle(.inkSoft).padding(.horizontal, Space.xs)
             }
+        case "sport":
+            connection("heart.fill", "Distance and heart rate", "Allow", done: app.store.prefs.askedForSport == true) {
+                busy = true
+                Task { problem = await app.connectHealth(); busy = false }
+            }
         case "notifications":
             connection("bell.fill", "Let me check in on you", "Turn on", done: app.store.prefs.notifications) {
                 busy = true

@@ -108,7 +108,7 @@ final class AppModel {
             open: { [weak self] in self?.open($0) },
             readHealth: { [weak self] m, d in
                 guard self?.store.prefs.healthConnected == true else { throw StoreError("Apple Health isn't connected. Offer the connect_health card.") }
-                return try await health.read(m, days: d)
+                return try await health.read(m, days: d, home: self?.store.profile.distance ?? .km)
             },
             readCalendar: { try calendar.busy(days: $0) },
             animate: { [weak self] name, complaint in
@@ -137,7 +137,7 @@ final class AppModel {
             Task { try? await health.save(f) }
         }
         // A new promise that checks itself may already be met today.
-        store.onPlan = { [weak self] in Task { await self?.syncHealth() } }
+        store.onPlan = { [weak self] in Task { await self?.syncHealth(); await self?.offerSport() } }
         store.onCheckIns = { [weak self] c in self?.reminders.sync(c) }
         reminders.onOpen = { [weak self] in self?.tab = .coach }
         reminders.prefs = { [weak self] in self?.store.prefs ?? Prefs() }
@@ -422,7 +422,8 @@ final class AppModel {
                 store.updatePrefs { $0.healthConnected = false }
                 return "Health isn't sharing anything yet. In the Health app, tap your picture, then Apps, and turn on what your coach can see."
             }
-            store.updatePrefs { $0.healthConnected = true }
+            // That asked for everything there is.
+            store.updatePrefs { $0.healthConnected = true; $0.askedForSport = true }
             await syncHealth()
             return nil
         } catch { return error.localizedDescription }
@@ -442,12 +443,20 @@ final class AppModel {
         return ok
     }
 
+    /// Whoever connected Health before it could share distance and heart rate gets one card about it, once there's a sport in the plan.
+    private func offerSport() async {
+        guard store.prefs.healthConnected, store.prefs.askedForSport == nil, !store.isDemo, store.hasSport, await health.hasMoreToAsk(), store.prefs.askedForSport == nil else { return }
+        store.updatePrefs { $0.askedForSport = false }
+        store.appendChat(ChatMessage(role: .coach, text: "Want me to see how far and how hard your training was? Health can share that too.", link: .connect("sport")))
+    }
+
     func syncHealth() async {
         guard store.prefs.healthConnected, !store.isDemo else { return }
         for name in Set(store.commitments.compactMap { $0.check?.source == "health" ? $0.check?.metric : nil }) {
             guard let m = HealthMetric(rawValue: name), let v = try? await health.daily(m, days: 7), !v.isEmpty else { continue }
             store.runHealthCheck(metric: name, values: v)
         }
+        if let all = try? await health.efforts(days: 7) { store.keep(all) }
         if let v = try? await health.daily(.body_weight_kg, days: 90) {
             let lb = store.profile.weightUnit == "lb"
             for (day, kg) in v {

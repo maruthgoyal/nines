@@ -207,6 +207,8 @@ final class Store {
     }
     func clearLog(_ commitmentID: String, on day: Day) {
         let id = "\(commitmentID)@\(day.key)"
+        // Taken back by hand, so Apple Health shouldn't put it right back.
+        if entries[id]?.source == "health" { updatePrefs { $0.letGo = Array((($0.letGo ?? []) + [id]).suffix(40)) } }
         entries[id] = nil
         records.delete(.entry, key: id)
         forget(commitmentID, on: day)
