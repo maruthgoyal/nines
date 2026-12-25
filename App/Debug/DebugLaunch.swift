@@ -17,6 +17,8 @@ enum DebugLaunch {
         if motionless { UIView.setAnimationsEnabled(false) }
         // Someone made up is signed in before the app looks.
         if FakeServer.isOn, Sandbox.mode == "live", UserDefaults.standard.bool(forKey: "filled") || UserDefaults.standard.bool(forKey: "fresh") { Cloud.pretend() }
+        // A coach text left on the Lock Screen by the test before would land in this one's chat.
+        if UserDefaults.standard.bool(forKey: "filled") { UNUserNotificationCenter.current().removeAllDeliveredNotifications() }
         // Nobody's signed in at the start of `-mode none`, whoever the test before this one left.
         if FakeServer.isOn, Sandbox.mode == "none" { Keychain.set(nil) }
         // `-reopen 1`: when iOS starts the app by itself, for a button on the Lock Screen, it opens this same database.
