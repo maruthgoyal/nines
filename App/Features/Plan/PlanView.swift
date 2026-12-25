@@ -46,11 +46,9 @@ struct PlanView: View {
 
     /// The next seven days, each as the block it will be.
     private var week: some View {
-        let recent = app.store.planVersions.last.flatMap { $0.date > .now.addingTimeInterval(-7 * 86400) ? $0.reason : nil }
-        return VStack(alignment: .leading, spacing: Space.l) {
+        VStack(alignment: .leading, spacing: Space.l) {
             ScreenTitle("Next seven days").padding(.horizontal, Space.page)
             VStack(spacing: 10) { MealsRow(); RoadCard() }.padding(.horizontal, Space.page)
-            if let recent = recent?.glance(Limit.summary) { CoachTexts(texts: [recent]).padding(.horizontal, Space.l) }
             // At the largest sizes a day is as tall as the screen, and needs to end somewhere.
             VStack(spacing: type >= .accessibility1 ? 20 : 1) { ForEach(1..<8, id: \.self) { day(Day.today.adding($0)) } }
         }

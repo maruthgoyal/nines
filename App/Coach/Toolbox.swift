@@ -170,6 +170,9 @@ struct Toolbox {
         "rest": S.integer("Seconds of rest after this set. The app runs the timer.", min: 0, max: 3600),
     ])
 
+    /// Every place a change says why. It lands on their screen, in chat or under What changed on Plan, so it's written to them.
+    static let reason = S.string("What changed or why, as a short past-tense line. They read it on screen, so write it to them: Swapped bench for floor press, no 17.5s at your gym. Never write about them as he, she, they or by name.", limit: Limit.line)
+
     private static let distanceUnit = S.string("How it's shown. Leave it out for their usual one.", oneOf: DistanceUnit.allCases.map(\.rawValue))
     private static let sport = S.string("The kind of training, by Apple Health's name for it: running, walking, cycling, swimming, rowing, hiking, yoga, strength, physical therapy, and so on. A wrong one gets you the whole list. It matches the session to what their watch records, so set it on cardio.")
 
@@ -213,7 +216,7 @@ struct Toolbox {
         "title": S.string("e.g. Warm-up, Main lift, Finisher", limit: Limit.name),
         "role": S.string("warmup, main, cooldown, or your own word."),
         "alternate": S.bool("true rotates through the exercises set by set: supersets, circuits."),
-        "note": S.string(limit: Limit.line),
+        "note": S.string("Shown to them while they do the block.", limit: Limit.line),
         "exercises": S.array(exercise, min: 1),
     ], required: ["title", "role", "exercises"])
 
@@ -349,7 +352,7 @@ struct Toolbox {
             CoachTool("set_road", "Where the plan is heading, for anything with a date or a long build: a race, a season, getting back after surgery. It shows on Plan as a strip of weeks with the training in it. Leave out a list to keep it, send one to replace it, send both empty to take the road away.", S.object([
                 "events": S.array(S.object(["id": S.string("Keep it when you change one."), "title": S.string("e.g. Riverside Marathon", limit: Limit.name), "day": S.string("YYYY-MM-DD"), "note": S.string(limit: Limit.line)], required: ["title", "day"]), "Dates that matter: a race, a tune-up, a trip, a scan."),
                 "stretches": S.array(S.object(["id": S.string("Keep it when you change one."), "title": S.string("e.g. Base, Build, Taper, Back to stairs", limit: Limit.name), "from": S.string("First day, YYYY-MM-DD."), "to": S.string("Last day, YYYY-MM-DD."), "focus": S.string("What these weeks are for.", limit: Limit.line)], required: ["title", "from", "to"]), "Weeks with one idea. They can't overlap. Gaps are fine."),
-                "reason": S.string(limit: Limit.line),
+                "reason": Self.reason,
             ])) { (i: RoadInput) in
                 guard i.events != nil || i.stretches != nil else { throw StoreError("Pass events, stretches or both.") }
                 var next = store.plan?.road ?? Road()
@@ -370,7 +373,7 @@ struct Toolbox {
                     "meters": S.number("Always in meters. 1 mile is 1609.34, 1 yard 0.9144.", min: 1), "distance_unit": Self.distanceUnit, "seconds": S.integer("Planned time.", min: 1, max: 86_400),
                     "target": S.string("How it should feel or go: easy, zone 2, 5:10 /km.", limit: Limit.target), "workout_id": S.string("A workout in the plan, for the detail."),
                 ])),
-                "remove_ids": S.array(S.string()), "reason": S.string(limit: Limit.line),
+                "remove_ids": S.array(S.string()), "reason": Self.reason,
             ])) { (i: Sessions) in
                 guard i.sessions?.isEmpty == false || i.remove_ids?.isEmpty == false else { throw StoreError("Pass sessions, remove_ids or both.") }
                 guard let plan = store.plan else { throw StoreError("There's no plan yet.") }
@@ -441,7 +444,7 @@ struct Toolbox {
                 "workouts": S.array(Self.workout),
                 "nutrition": Self.nutrition(isNew: true),
                 "starts_on": S.string("YYYY-MM-DD. Defaults to today."),
-                "reason": S.string("Why you're changing it, in a few words.", limit: Limit.line),
+                "reason": Self.reason,
             ], required: ["title", "summary", "promises"])) { (i: PlanInput) in
                 let start = max(i.starts_on ?? today(), today())
                 var workouts = i.workouts ?? []
@@ -481,7 +484,7 @@ struct Toolbox {
                 }
                 return .init(["ok": true, "id": .string(new.id)], activity: ("checkmark.circle", old == nil ? "Added \(new.title)" : "Updated \(new.title)"), about: new.id)
             },
-            CoachTool("retire_promise", "Stop a promise from here on. Its history stays.", S.object(["id": S.string(), "reason": S.string(limit: Limit.line)], required: ["id"])) { (i: IDReason) in
+            CoachTool("retire_promise", "Stop a promise from here on. Its history stays.", S.object(["id": S.string(), "reason": Self.reason], required: ["id"])) { (i: IDReason) in
                 guard let c = store.commitment(i.id) else { throw StoreError("No promise with id \(i.id).") }
                 store.changePlan(reason: i.reason ?? "Dropped \(c.title)") { p in
                     p.commitments[p.commitments.firstIndex { $0.id == i.id }!].setSchedule(nil, from: lastDay(of: c))
@@ -513,7 +516,7 @@ struct Toolbox {
                 store.changePlan(reason: "Lifted the pause") { $0.commitments = all }
                 return .init(["resumed": .array(back.map(JSON.string))], activity: ("play.circle", back.count == 1 ? "\(back[0]) is back on" : "\(back.count) promises are back on"))
             },
-            CoachTool("save_workout", "Create or fully rewrite one planned workout. To change the workout running right now use edit_workout with target live.", S.object(["workout": Self.workout, "reason": S.string(limit: Limit.line)], required: ["workout"])) { (i: SaveWorkout) in
+            CoachTool("save_workout", "Create or fully rewrite one planned workout. To change the workout running right now use edit_workout with target live.", S.object(["workout": Self.workout, "reason": Self.reason], required: ["workout"])) { (i: SaveWorkout) in
                 var w = i.workout
                 w.blocks.makeIDsUnique()
                 let exists = store.workout(w.id) != nil
@@ -522,7 +525,7 @@ struct Toolbox {
                 }
                 return .init(["ok": true, "id": .string(w.id)], activity: ("dumbbell", exists ? "Rewrote \(w.title)" : "Added \(w.title)"), about: promise(for: w.id))
             },
-            CoachTool("delete_workout", "Remove a planned workout. Promises that start it lose the link but stay.", S.object(["id": S.string(), "reason": S.string(limit: Limit.line)], required: ["id"])) { (i: IDReason) in
+            CoachTool("delete_workout", "Remove a planned workout. Promises that start it lose the link but stay.", S.object(["id": S.string(), "reason": Self.reason], required: ["id"])) { (i: IDReason) in
                 guard let w = store.workout(i.id) else { throw StoreError("No workout with id \(i.id).") }
                 store.changePlan(reason: i.reason ?? "Removed \(w.title)") { p in
                     p.workouts.removeAll { $0.id == i.id }
@@ -531,7 +534,7 @@ struct Toolbox {
                 }
                 return .init(activity: ("trash", "Removed \(w.title)"))
             },
-            CoachTool("set_nutrition", "Change the food side of the plan. Inside nutrition, whatever you leave out stays as it was, so only send what changes. A list you send replaces that list. Leave out nutrition itself to remove all of it.", S.object(["nutrition": Self.nutrition(isNew: false), "reason": S.string(limit: Limit.line)])) { (i: NutritionChange) in
+            CoachTool("set_nutrition", "Change the food side of the plan. Inside nutrition, whatever you leave out stays as it was, so only send what changes. A list you send replaces that list. Leave out nutrition itself to remove all of it.", S.object(["nutrition": Self.nutrition(isNew: false), "reason": Self.reason])) { (i: NutritionChange) in
                 store.changePlan(reason: i.reason ?? "Changed nutrition") { p in p.nutrition = i.nutrition?.plan(changing: p.nutrition) }
                 return .init(activity: ("fork.knife", i.nutrition == nil ? "Removed nutrition targets" : "Updated your nutrition"))
             },
@@ -597,9 +600,9 @@ struct Toolbox {
                 services.open(.workout)
                 return .init(live(), activity: ("play.circle", "Started \(w.title)"), about: store.activeSession?.promiseID ?? promise(for: w.id))
             },
-            CoachTool("edit_workout", "Change a workout in any way: swap, add, cut, reorder, change weights, turn it into a circuit, or start over with replace_all. target live changes only the session running now. A workout id changes the plan for next time. Finished sets are always kept. set_sets replaces the sets not done yet.", S.object([
+            CoachTool("edit_workout", "Change a workout in any way: swap, add, cut, reorder, change weights, turn it into a circuit, or start over with replace_all. target live changes only the session running now. A workout id changes the plan for next time. Finished sets are always kept. set_sets replaces the sets not done yet. When the reason is worth knowing while they train, like a weight their gym doesn't have, put it in that exercise's cue too.", S.object([
                 "target": S.string("live, or a planned workout's id."),
-                "summary": S.string("What changed, as a short past-tense line they'll see, e.g. Swapped bench for floor press.", limit: Limit.line),
+                "summary": Self.reason,
                 "edits": S.array(S.object([
                     "op": S.string(oneOf: ["replace_exercise", "add_exercise", "remove_exercise", "move_exercise", "set_sets", "add_block", "remove_block", "update_block", "replace_all", "use_option"]),
                     "exercise_id": S.string(), "block_id": S.string(), "after_exercise_id": S.string(), "position": S.integer("From 0.", min: 0), "option_id": S.string("For use_option, live only: switches the exercise to one of its options, or back with \(ExerciseOption.planned)."),
@@ -678,7 +681,7 @@ struct Toolbox {
                 }
                 return .init(live(), activity: ("timer", "Adjusted the timer"))
             },
-            CoachTool("finish_workout", "End the live session and log it. discard throws it away as if it never started: only when they ask.", S.object(["note": S.string("Something worth remembering next time."), "discard": S.bool()])) { (i: Finish) in
+            CoachTool("finish_workout", "End the live session and log it. discard throws it away as if it never started: only when they ask.", S.object(["note": S.string("Something worth remembering next time. They see it on this workout in Progress, so write it to them, never about them."), "discard": S.bool()])) { (i: Finish) in
                 if i.discard == true {
                     guard store.activeSession != nil else { throw StoreError("There's no workout running right now.") }
                     store.discardSession()

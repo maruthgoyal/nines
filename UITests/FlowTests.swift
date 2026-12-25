@@ -568,6 +568,20 @@ final class FlowTests: XCTestCase {
         XCTAssertFalse(app.keyboards.firstMatch.exists)
     }
 
+    /// A coach's note without its context, right under the title, only confused people.
+    func testPlanKeepsReasonsUnderWhatChanged() {
+        launch("plan", ["-changed", "1"])
+        see(text("Next seven days")); snap("plan-after-a-change")
+        // Coach texts are read out as one element, so look at every kind, wherever Plan is scrolled to.
+        let reason = NSPredicate(format: "label CONTAINS 'Moved your legs to Friday'"), heading = text("What changed")
+        func check(line: UInt = #line) {
+            for e in app.descendants(matching: .any).matching(reason).allElementsBoundByIndex { XCTAssertGreaterThan(e.frame.minY, heading.frame.minY, line: line) }
+        }
+        see(heading); check()
+        scroll(to: app.staticTexts.matching(reason).firstMatch); XCTAssertTrue(app.staticTexts.matching(reason).firstMatch.isHittable)
+        check(); snap("plan-what-changed")
+    }
+
     func testSettings() {
         launch("settings")
         see(button("95%")).tap()

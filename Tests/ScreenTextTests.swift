@@ -43,6 +43,22 @@ final class ScreenTextTests: XCTestCase {
         XCTAssertEqual(NutritionPlan.Target(key: "x", label: "X", unit: LongText.words(300), min: 130).amount, "130 or more")
     }
 
+    /// "no 17.5s at his gym" ended up on that person's own screen.
+    func testEveryReasonIsWrittenToThePerson() throws {
+        let box = Toolbox(store: Store(records: try RecordStore(name: nil)), services: ToolServices(open: { _ in }))
+        var found = 0
+        for t in box.tools {
+            for f in ["reason", "summary"] {
+                guard let field = t.schema["properties"]?[f], f == "reason" || t.name == "edit_workout" else { continue }
+                found += 1
+                XCTAssertEqual(field.text, Toolbox.reason.text, "\(t.name) \(f)")
+            }
+        }
+        XCTAssertGreaterThanOrEqual(found, 9, "every tool that changes the plan, a workout or the meals")
+        XCTAssertTrue(Toolbox.reason.text.contains("write it to them"))
+        XCTAssertTrue(box.tools.first { $0.name == "edit_workout" }?.description.contains("cue") == true)
+    }
+
     func testLongTextIsTurnedDownAllAtOnce() async {
         let before = store.plan
         let r = await call("set_nutrition", ["nutrition": ["summary": words(300), "targets": [["key": "protein_g", "label": words(60), "unit": "g", "min": 130]],

@@ -78,7 +78,7 @@ enum DebugLaunch {
         if UserDefaults.standard.bool(forKey: "long") { LongText.fill(app.store) }
         // `-wordy limits|old`: every text the coach writes, as long as it may be or as long as it once could.
         if let w = arg("wordy") { LongText.fillAll(app.store, atLimits: w == "limits") }
-        // `-changed 1`: the coach changed something this week, as long as its reason may be.
+        // `-changed 1`: the coach changed something this week. Its reason belongs under What changed, further down Plan.
         if UserDefaults.standard.bool(forKey: "changed") { app.store.changePlan(reason: "Moved your legs to Friday since Thursday's your late one.") { $0.summary += " " } }
         // `-avoid "nuts, dairy"`: an allergy they only mention once there's a plan.
         if let a = arg("avoid") { app.store.updateProfile { $0.avoid = Avoid.split([.init(name: a, allergy: true)]) } }
