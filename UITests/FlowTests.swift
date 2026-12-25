@@ -820,6 +820,22 @@ final class FlowTests: XCTestCase {
         see(text("Your coach"), 20); snap("signed-in")
     }
 
+    /// Their old phone locked the backup, and iCloud Keychain hasn't brought the key.
+    func testANewPhoneNeedsTheKey() {
+        launch(demo: nil, ["-mode", "none", "-cloud", "locked", "-devlogin", "Sam", "-net", "script"], store: "uitest-\(Int(Date.now.timeIntervalSince1970))")
+        see(button("Meet your coach")).tap(); see(button("Makes sense")).tap(); see(button("Sign in for testing")).tap()
+        see(text("Your backup is locked")); snap("backup-locked")
+        see(button("Look again")).tap(); see(text("The key isn't here yet"))
+        let field = see(app.descendants(matching: .any)["recovery-field"].firstMatch)
+        field.tap(); field.typeText("0000-0000-0000-0000-0000-0000-00VN"); scroll(to: button("Unlock")); button("Unlock").tap(); see(text("That isn't a recovery code"))
+        field.tap(); field.typeText(XCUIKeyboardKey.delete.rawValue + "M"); scroll(to: button("Unlock")); button("Unlock").tap()
+        see(app.navigationBars["Your coach"], 20)
+        // Settings has the code for next time.
+        launch("settings", demo: nil, ["-mode", "live", "-filled", "1"], store: "uitest-filled")
+        scroll(to: button("Recovery code")); button("Recovery code").tap()
+        see(app.descendants(matching: .any)["recovery-code"].firstMatch); see(text("iCloud Keychain")); snap("recovery-code")
+    }
+
     private func signUp(_ cloud: String) throws {
         let shop = try SKTestSession(configurationFileNamed: "Nines")
         shop.resetToDefaultState(); shop.clearTransactions(); shop.disableDialogs = true

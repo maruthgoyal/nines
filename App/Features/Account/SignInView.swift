@@ -8,9 +8,12 @@ struct SignInView: View {
     @State private var problem: String?
     /// They're new and have said yes. What's free and what isn't comes before their coach does.
     @State private var picking = false
+    /// They have a backup, and its key isn't here.
+    @State private var isLocked = false
 
     var body: some View {
-        if picking, app.cloud.me != nil { PlansView { try await app.enter() } } else { signIn }
+        if isLocked, app.cloud.me != nil { ScrollView { Unlock { app.cloud.signOut(); isLocked = false }.padding(Space.xl) }.onCanvas() }
+        else if picking, app.cloud.me != nil { PlansView { try await app.enter() } } else { signIn }
     }
 
     private var signIn: some View {
@@ -61,7 +64,7 @@ struct SignInView: View {
             do {
                 try await first()
                 if app.cloud.me?.consented == true, !picking { try await app.enter() }
-            } catch { problem = error.spoken }
+            } catch is NeedsKey { isLocked = true } catch { problem = error.spoken }
             busy = false
         }
     }
@@ -161,8 +164,8 @@ private struct Consent: View {
     var body: some View {
         Text("What your coach sees").display(34).accessibilityAddTraits(.isHeader)
         VStack(alignment: .leading, spacing: Space.l) {
-            Note("bubble.left.and.text.bubble.right.fill", "Your coach is Claude, an AI made by Anthropic. To answer you, and to check in if notifications are on, it's sent your messages, photos, files, plan and logs, and Health and calendar details if you connect them.")
-            Note("lock.fill", "Your plan, logs and chat are also backed up to your Nines account, encrypted. Photos aren't backed up.")
+            Note("bubble.left.and.text.bubble.right.fill", "Your coach is Claude, an AI made by Anthropic. To answer you, and to check in if notifications are on, your phone sends it your messages, photos, files, plan and logs, and Health and calendar details if you connect them.")
+            Note("lock.fill", "We can't read any of it. Chats go straight from your phone to Anthropic. Your backup is locked with a key that only your devices have. Photos aren't backed up.")
             Note("nosign", "None of it is sold or used for ads.")
             Note("stethoscope", "It's a coach, not a doctor. It can be wrong. Check with a doctor before a new routine, and about anything medical.")
         }

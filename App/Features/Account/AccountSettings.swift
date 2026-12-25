@@ -23,11 +23,16 @@ struct AccountSettings: View {
                     }
                     plan(me)
                     used(me)
-                    Ends { Text("Backup") } last: { Text(backup).foregroundStyle(.inkSoft) }.accessibilityElement(children: .combine)
+                    if app.backup?.needsKey == true {
+                        Ends { Text("Your backup is locked") } last: { small("Unlock") { app.sheet = .backupKey } }
+                    } else {
+                        Ends { Text("Backup") } last: { Text(backup).foregroundStyle(.inkSoft) }.accessibilityElement(children: .combine)
+                        if app.backup?.lock != nil { Button { app.sheet = .backupKey } label: { row("Recovery code", "key") }.buttonStyle(.plain).disabled(busy) }
+                    }
                     if let export {
                         ShareLink(item: export) { row("Save or share your data", "square.and.arrow.up") }.buttonStyle(.plain)
                     } else {
-                        Button { run { export = try await app.cloud.export() } } label: { row("Get a copy of your data", "arrow.down.doc") }.buttonStyle(.plain).disabled(busy)
+                        Button { run { export = try await app.cloud.export(app.store.records.everything()) } } label: { row("Get a copy of your data", "arrow.down.doc") }.buttonStyle(.plain).disabled(busy)
                     }
                     Button { picking = true } label: { row("Bring in your other Nines", "square.and.arrow.down") }.buttonStyle(.plain).disabled(busy)
                         .fileImporter(isPresented: $picking, allowedContentTypes: [UTType(exportedAs: "com.maruthgoyal.nines.move")]) { r in

@@ -21,7 +21,7 @@ struct ModelReply: Sendable {
 }
 
 /// Anything that can take a Messages request and answer it. The real one talks to
-/// Claude through our server; demo mode and tests plug in here, so they exercise the same agent loop.
+/// Claude; demo mode and tests plug in here, so they exercise the same agent loop.
 protocol ModelClient: Sendable {
     func send(_ request: JSON, onUpdate: @escaping @Sendable (StreamUpdate) -> Void) async throws -> ModelReply
 }
@@ -35,7 +35,7 @@ enum ClaudeError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .signedOut, .http(401, _, _): "You've been signed out. Sign in again and I'm all yours."
-        // Written by our server, for the person reading it.
+        // Written by our server or by `ClaudeClient.plain`, for the person reading it.
         case .http(402, _, let m), .http(403, _, let m), .http(413, _, let m), .http(429, _, let m), .http(502, _, let m), .http(503, _, let m), .http(529, _, let m): m
         case .http(let s, _, let m): "Something went wrong on our side (\(s)): \(m)"
         case .stream(let m): "The reply broke off: \(m)"
@@ -72,8 +72,19 @@ struct ClaudeClient: ModelClient {
     /// Test runs add up token counts here.
     nonisolated(unsafe) static var onUsage: ((JSON?) -> Void)?
 
-    /// Who's asking. Our server adds the Claude key, so there isn't one in the app.
+    /// Who's asking, for our server.
     var token: @Sendable () -> String?
+    /// The way straight to Claude, so our server never sees what's said. A development copy goes through the server instead:
+    /// a simulator can't prove that it's a phone. A released copy has no other way.
+    var pass: ClaudePass? = {
+        #if DEBUG
+        nil
+        #else
+        .shared
+        #endif
+    }()
+    var time = CoachTime.shared
+    var server = Server.usual
     var session: URLSession = {
         let c = URLSessionConfiguration.ephemeral
         c.timeoutIntervalForRequest = 120   // between bytes; keepalives arrive about once a second
@@ -87,14 +98,17 @@ struct ClaudeClient: ModelClient {
 
     func send(_ request: JSON, onUpdate: @escaping @Sendable (StreamUpdate) -> Void) async throws -> ModelReply {
         guard let token = token(), !token.isEmpty else { throw ClaudeError.signedOut }
-        var http = Server(token: token).request("POST", "/v1/messages", request.data)
-        http.setValue(Self.version, forHTTPHeaderField: "anthropic-version")
-        http.setValue(Self.betas, forHTTPHeaderField: "anthropic-beta")
-
-        var attempt = 0
+        let ours = Server(token: token, session: server)
+        var attempt = 0, isRenewed = false
         while true {
             do {
-                return try await stream(http, onUpdate: onUpdate)
+                guard let pass else { return try await stream(Self.prepared(ours.request("POST", "/v1/messages", request.data)), onUpdate: onUpdate) }
+                do { return try await direct(request, pass, ours, onUpdate: onUpdate) } catch let e as Turned {
+                    // The pass ran out early, or Anthropic forgot this phone. A new one settles which.
+                    guard e.isPass, !isRenewed else { throw e.plain }
+                    isRenewed = true
+                    continue
+                }
             } catch let e as ClaudeError where e.isRetryable && attempt < 2 {
                 attempt += 1
             } catch let e as URLError where [.networkConnectionLost, .timedOut, .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed, .secureConnectionFailed].contains(e.code) && attempt < 2 {
@@ -104,7 +118,85 @@ struct ClaudeClient: ModelClient {
         }
     }
 
-    private func stream(_ http: URLRequest, onUpdate: @escaping @Sendable (StreamUpdate) -> Void) async throws -> ModelReply {
+    private static func prepared(_ r: URLRequest) -> URLRequest {
+        var r = r
+        r.setValue(version, forHTTPHeaderField: "anthropic-version")
+        r.setValue(betas, forHTTPHeaderField: "anthropic-beta")
+        return r
+    }
+
+    /// Claude itself turned us down.
+    private struct Turned: Error { var plain: ClaudeError; var isPass = false }
+
+    /// One try straight to Claude: ask our server for room, talk, and say how much it took, whichever way it ended.
+    private func direct(_ request: JSON, _ pass: ClaudePass, _ ours: Server, onUpdate: @escaping @Sendable (StreamUpdate) -> Void) async throws -> ModelReply {
+        async let key = pass.token()
+        let start: CoachTime.Start
+        do { start = try await time.start(request, ours) } catch { _ = try? await key; throw error }
+        let model = request["model"], used = Locked<JSON>([:])
+        func tell(_ trouble: String? = nil, _ why: String? = nil) async {
+            await time.note(start, model, used.value, trouble: trouble, why: why)
+            // It gets through even if they've closed the app on it.
+            Task.detached { [time] in await time.send(ours) }
+        }
+        do {
+            let mine: String
+            do { mine = try await key } catch let e as ClaudePass.Refused {
+                await tell("our_account", "\(e.step) \(e.status)")
+                #if TRYOUT
+                // Only in the first copy that goes straight to Claude, for the one person who tries it.
+                return try await stream(Self.prepared(ours.request("POST", "/v1/messages", request.data)), onUpdate: onUpdate)
+                #else
+                throw Turned(plain: Self.away)
+                #endif
+            }
+            var body = request
+            body["metadata"] = ["user_id": .string(start.user)]
+            var http = URLRequest(url: ClaudePass.home.appending(path: "v1/messages"))
+            http.httpMethod = "POST"; http.httpBody = body.data
+            http.setValue("application/json", forHTTPHeaderField: "content-type")
+            http.setValue("Bearer \(mine)", forHTTPHeaderField: "authorization")
+            let reply: ModelReply
+            do {
+                reply = try await stream(Self.prepared(http), onUsage: { u in
+                    used.value = u
+                    Task { [time] in await time.note(start, model, u) }
+                }, onUpdate: onUpdate)
+            } catch let ClaudeError.http(status, type, message) {
+                if status == 401 { await pass.reject(mine) }
+                let (plain, trouble) = Self.plain(status, type, message)
+                await tell(trouble, trouble == nil ? nil : "messages \(status)")
+                throw Turned(plain: plain, isPass: status == 401)
+            }
+            used.value = reply.usage ?? [:]
+            await tell(reply.stopReason == "refusal" ? "refusal" : nil)
+            return reply
+        } catch let e as Turned { throw e } catch {
+            await tell()
+            throw error
+        }
+    }
+
+    private static let away = ClaudeError.http(status: 503, type: "coach_unavailable", message: "Your coach is out for a moment. We're on it.")
+
+    /// What Claude said, in words for the person reading it, and what we'd want to hear about.
+    static func plain(_ status: Int, _ type: String, _ message: String, now: Date = .now) -> (ClaudeError, trouble: String?) {
+        // Our own spend limit is a 400 and Anthropic's a 429, and trying again at once helps with neither.
+        // https://platform.claude.com/docs/en/api/rate-limits, checked 2026-12-25.
+        if message.contains("API usage limits") {
+            var c = Calendar(identifier: .gregorian)
+            c.timeZone = .gmt
+            let next = c.dateInterval(of: .month, for: now)!.end, day = next.formatted(Date.FormatStyle(timeZone: .gmt).month(.wide).day())
+            return (.http(status: 403, type: "coach_resting", message: "Your coach is out of time for this month. It's back by \(day), maybe sooner. Nothing you wrote is lost."), "spend_limit")
+        }
+        if [401, 402, 403, 404].contains(status) || message.contains("credit balance") { return (away, "our_account") }
+        if status == 429 || status >= 500 { return (.http(status: 529, type: "overloaded_error", message: swamped), nil) }
+        // The coach starts a fresh thread on some of these, so it needs the words.
+        return (.http(status: status, type: type, message: message), nil)
+    }
+    fileprivate static let swamped = "Your coach is swamped right now. Try again in a minute."
+
+    private func stream(_ http: URLRequest, onUsage: ((JSON) -> Void)? = nil, onUpdate: @escaping @Sendable (StreamUpdate) -> Void) async throws -> ModelReply {
         let (bytes, response) = try await session.bytes(for: http)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 else {
@@ -114,12 +206,18 @@ struct ClaudeClient: ModelClient {
             throw ClaudeError.http(status: status, type: error?["type"]?.string ?? "unknown", message: error?["message"]?.string ?? "No details given.")
         }
         var acc = StreamAccumulator()
-        for try await line in bytes.lines {
-            guard line.hasPrefix("data:") else { continue }
-            let event = try JSON(parsing: String(line.dropFirst(5)))
-            if let u = try acc.consume(event) { onUpdate(u) }
-            if acc.finished { break }
-        }
+        // Broken off, by the network or by them, it still counts for what was read and written up to there.
+        do {
+            for try await line in bytes.lines {
+                guard line.hasPrefix("data:") else { continue }
+                let event = try JSON(parsing: String(line.dropFirst(5)))
+                let u = try acc.consume(event)
+                if event["type"]?.string == "message_start" { onUsage?(acc.usageSoFar) }
+                if let u { onUpdate(u) }
+                if acc.finished { break }
+            }
+        } catch { onUsage?(acc.usageSoFar); throw error }
+        if !acc.finished { onUsage?(acc.usageSoFar) }
         let reply = try acc.reply()
         Self.onUsage?(reply.usage)
         return reply
@@ -189,7 +287,7 @@ struct StreamAccumulator {
         case "error":
             let type = e["error"]?["type"]?.string ?? "error"
             let message = e["error"]?["message"]?.string ?? type
-            throw type == "overloaded_error" ? ClaudeError.http(status: 529, type: type, message: message) : ClaudeError.stream(message)
+            throw type == "overloaded_error" ? ClaudeError.http(status: 529, type: type, message: ClaudeClient.swamped) : ClaudeError.stream(message)
         default: break
         }
         return nil
@@ -211,6 +309,14 @@ struct StreamAccumulator {
         for m in u.members ?? [] where m.value != .null { usage[m.key] = m.value }
         let total = ["input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"].reduce(0) { $0 + (u[$1]?.int ?? 0) }
         tokens = max(tokens, total)
+    }
+
+    /// Claude only says at the end how much it wrote, so until then it's a guess from what arrived.
+    var usageSoFar: JSON {
+        var u = usage
+        let written = blocks.values.reduce(0) { $0 + CoachTime.tokens($1) } + partialInput.values.reduce(0) { $0 + $1.utf8.count / 3 }
+        if written > u["output_tokens"]?.int ?? 0 { u["output_tokens"] = .num(written) }
+        return u
     }
 
     func reply() throws -> ModelReply {

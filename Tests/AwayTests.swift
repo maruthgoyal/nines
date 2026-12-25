@@ -1,14 +1,20 @@
 import XCTest
 @testable import Coach
 
-/// The coach texting first while the app is closed: what the phone tells the server, and what it does with the texts.
+/// The coach texting first while the app is closed: when the phone lets it look, what it's told, and what it does with the answer.
 @MainActor
 final class AwayTests: XCTestCase {
-    private func contract() throws -> JSON {
-        let url = Bundle(for: Self.self).url(forResource: "contract", withExtension: "json") ?? URL(fileURLWithPath: #filePath).deletingLastPathComponent().appending(path: "Fixtures/contract.json")
-        return try XCTUnwrap(JSON(parsing: Data(contentsOf: url))["away"])
+    private final class Ear { var asked: [(method: String, body: JSON?)] = []; var isDown = false }
+    private final class Mind: ModelClient, @unchecked Sendable {
+        var heard: [JSON] = [], answer = #"{"text":"Shoes on?","look_again_at":"","note_for_the_app":""}"#, during: (@MainActor () -> Void)?
+        func send(_ request: JSON, onUpdate: @escaping @Sendable (StreamUpdate) -> Void) async throws -> ModelReply {
+            heard.append(request)
+            await during?()
+            return ModelReply(content: [["type": "text", "text": .string(answer)]], stopReason: "end_turn")
+        }
     }
-    private final class Ear { var asked: [(method: String, body: JSON?)] = []; var answer = JSON.obj(["push": true, "texts": []]); var isDown = false }
+    /// Noon today, so none of this depends on when the tests run.
+    private let noon = Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: .now)!
 
     private func someone(on: Bool = true) throws -> Store {
         let store = Store(records: try RecordStore(name: nil))
@@ -16,47 +22,34 @@ final class AwayTests: XCTestCase {
         store.updatePrefs { $0.notifications = on }
         return store
     }
-    private func away(_ store: Store, _ ear: Ear, delay: Double = 15, token: String? = "ab") -> Away {
-        let name = "away-test", d = UserDefaults(suiteName: name)!
-        d.removePersistentDomain(forName: name)
-        let a = Away(saved: d, delay: delay) { method, path, body in
-            XCTAssertEqual(path, "/v1/away")
+    private var saved: UserDefaults { UserDefaults(suiteName: "away-test")! }
+    private func away(_ store: Store, _ ear: Ear = Ear(), _ mind: Mind = Mind(), token: String? = "ab", used: Date? = nil) -> Away {
+        saved.removePersistentDomain(forName: "away-test")
+        saved.set(used ?? noon - 4 * 3600, forKey: "lastUsed" + Sandbox.suffix)
+        let a = Away(saved: saved) { method, path, body in
+            XCTAssertEqual(path, "/v1/nudge")
             ear.asked.append((method, body))
             if ear.isDown { throw URLError(.notConnectedToInternet) }
-            return ear.answer.data
+            return JSON.obj(["push": true]).data
         }
-        a.pushToken = token
-        a.store = { store }
+        if let token { saved.set(token, forKey: "pushToken" + Sandbox.suffix) }
+        a.store = { store }; a.client = mind; a.mayThink = { true }
         return a
     }
 
-    func testSendsHowThingsStandAndTakesTexts() async throws {
-        let store = try someone(), ear = Ear(), a = away(store, ear), c = try contract()
-        _ = await Toolbox(store: store, services: ToolServices(open: { _ in })).call("set_plan", DemoData.plan)
+    // MARK: The server
+
+    func testTheServerOnlyHearsWhereAndWhen() async throws {
+        let ear = Ear(), store = try someone(), a = away(store, ear)
         store.appendChat(ChatMessage(role: .user, text: "Knee's sore"))
-        store.saveCheckIn(CheckIn(at: .now + 3600, message: "Shoes on"))
-        ear.answer = c["answer"]!
-        var got: [Away.Text] = []
-        a.onTexts = { got += $0 }
         XCTAssertFalse(a.isLookingAfterThem)
         await a.send(); await a.send()
-        XCTAssertTrue(a.isLookingAfterThem)
-        XCTAssertEqual(ear.asked.map(\.method), ["PUT"], "Nothing changed the second time")
-        XCTAssertEqual(got.map(\.text), ["Hey", "Hi"]); XCTAssertEqual(got.map(\.note), ["Shorten it", nil]); XCTAssertEqual(got[0].at.ISO8601Format(), "2027-01-01T00:00:00Z")
-
-        a.finish("away1")
-        await a.send()
-        let letter = try XCTUnwrap(ear.asked.last?.body), text = try XCTUnwrap(letter["context"]?.string)
-        XCTAssertEqual(letter["have"]?.array?.compactMap(\.string), ["away1"])
-        for s in ["Sam", "Knee's sore", "Shoes on", "The coming week", "Due today"] { XCTAssertTrue(text.contains(s), s) }
-        XCTAssertFalse(text.contains("Now:"))
-        // The server reads exactly these.
-        XCTAssertEqual(Set(letter.members!.map(\.key)), Set(c["letter"]!.members!.map(\.key)))
-        XCTAssertEqual(Set(letter["push"]!.members!.map(\.key)), Set(c["letter"]!["push"]!.members!.map(\.key)))
-        XCTAssertEqual(letter["version"]?.string?.count, 10)
+        XCTAssertTrue(a.isLookingAfterThem); XCTAssertEqual(ear.asked.map(\.method), ["PUT"], "Nothing changed the second time")
+        let word = try XCTUnwrap(ear.asked[0].body)
+        XCTAssertEqual(Set(word.members!.map(\.key)), ["token", "sandbox", "zone"]); XCTAssertEqual(word["zone"]?.string, TimeZone.current.identifier)
     }
 
-    func testSendsNothingUnlessTheyWantTexts() async throws {
+    func testTellsTheServerNothingUnlessTheyWantTexts() async throws {
         let ear = Ear()
         await away(try someone(on: false), ear).send()
         await away(try someone(), ear, token: nil).send()
@@ -69,7 +62,7 @@ final class AwayTests: XCTestCase {
         XCTAssertTrue(ear.asked.isEmpty)
     }
 
-    func testTurningItOffErasesTheServersCopy() async throws {
+    func testTurningItOffIsToldUntilItsHeard() async throws {
         let store = try someone(), ear = Ear(), a = away(store, ear)
         await a.send()
         store.updatePrefs { $0.proactive = false }
@@ -80,12 +73,79 @@ final class AwayTests: XCTestCase {
         XCTAssertFalse(a.isLookingAfterThem)
     }
 
-    func testAChangeIsSentByItselfAWhileLater() async throws {
-        let ear = Ear(), a = away(try someone(), ear, delay: 0.1)
-        a.changed(); a.changed()
-        XCTAssertTrue(ear.asked.isEmpty)
-        for _ in 0..<50 where ear.asked.isEmpty { try await Task.sleep(for: .milliseconds(100)) }
-        XCTAssertEqual(ear.asked.count, 1)
+    // MARK: Looking in
+
+    func testATextGoesInTheChatAndOnTheLockScreen() async throws {
+        let store = try someone(), ear = Ear(), mind = Mind(), a = away(store, ear, mind)
+        var shown: [String] = []
+        a.post = { shown.append($0) }
+        _ = await Toolbox(store: store, services: ToolServices(open: { _ in })).call("set_plan", DemoData.plan)
+        store.appendChat(ChatMessage(role: .user, text: "Knee's sore", at: noon - 5 * 3600))
+        store.saveCheckIn(CheckIn(at: .now + 90000, message: "Shoes on"))
+        mind.answer = #"{"text":"Walk before it rains?\n\nTen minutes **counts**.","look_again_at":"","note_for_the_app":"Shorten Friday"}"#
+        await a.look(now: noon)
+        XCTAssertEqual(shown, ["Walk before it rains?\n\nTen minutes counts."])
+        XCTAssertEqual(store.chat.filter { $0.fromMac == true }.map(\.text), ["Walk before it rains?", "Ten minutes counts."])
+        XCTAssertEqual(a.takeNote(), "Shorten Friday"); XCTAssertNil(a.takeNote(), "It's said once")
+
+        let r = try XCTUnwrap(mind.heard.first), text = try XCTUnwrap(r["messages"]?.array?.first?["content"]?.string)
+        for s in ["Sam", "Knee's sore", "Shoes on", "The coming week", "Due today", "You haven't texted them this way lately", "at most 3 more today"] { XCTAssertTrue(text.contains(s), s) }
+        XCTAssertNil(r["tools"]); XCTAssertEqual(r["output_config"]?["format"]?["type"]?.string, "json_schema")
+        // And the server hears when to knock next, which is all it hears.
+        await a.send()
+        XCTAssertNotNil(ear.asked.last?.body?["next"]?.string.flatMap(Dates.parse))
+
+        await a.look(now: noon + 3600); XCTAssertEqual(mind.heard.count, 1, "Too soon after the last text")
+        mind.answer = #"{"text":"","look_again_at":"","note_for_the_app":""}"#
+        await a.look(now: noon + 2 * 3600)
+        XCTAssertEqual(mind.heard.count, 2); XCTAssertEqual(shown.count, 1, "Nothing to say is fine")
+        let again = try XCTUnwrap(mind.heard.last?["messages"]?.array?.first?["content"]?.string)
+        XCTAssertTrue(again.contains("Walk before it rains? Ten minutes counts.")); XCTAssertTrue(again.contains("at most 2 more today"))
+    }
+
+    func testWhenItDoesntLook() async throws {
+        let store = try someone()
+        XCTAssertTrue(away(store).isDue(noon))
+        XCTAssertFalse(away(store).isDue(noon - 6 * 3600), "At night"); XCTAssertFalse(away(store).isDue(noon + 10 * 3600))
+        XCTAssertFalse(away(store, used: noon - 600).isDue(noon), "Just had it open"); XCTAssertFalse(away(store, used: noon - 15 * 86400).isDue(noon), "Gone for good")
+        let open = away(store); open.isOpen = { true }; XCTAssertFalse(open.isDue(noon))
+        let out = away(store); out.mayThink = { false }; XCTAssertFalse(out.isDue(noon))
+        XCTAssertFalse(away(try someone(on: false)).isDue(noon))
+
+        // Six looks a day, or one once they've been gone two days.
+        for (used, most) in [(noon - 4 * 3600, 6), (noon - 3 * 86400, 1)] {
+            let mind = Mind(), a = away(store, Ear(), mind, used: used)
+            mind.answer = #"{"text":"","look_again_at":"","note_for_the_app":""}"#
+            for n in 0..<9 { await a.look(now: noon + Double(n) * 3600) }
+            XCTAssertEqual(mind.heard.count, most)
+        }
+    }
+
+    func testThreeTextsADayAtMost() async throws {
+        let store = try someone(), mind = Mind(), a = away(store, Ear(), mind)
+        for n in 0..<5 { await a.look(now: noon + Double(n) * 2 * 3600) }
+        XCTAssertEqual(store.chat.count, 3); XCTAssertEqual(mind.heard.count, 3)
+    }
+
+    func testOpeningTheAppWhileItThinksKeepsItQuiet() async throws {
+        let store = try someone(), mind = Mind(), a = away(store, Ear(), mind)
+        a.post = { _ in XCTFail("They're looking at the app") }
+        mind.during = { a.isOpen = { true } }
+        await a.look(now: noon)
+        XCTAssertTrue(store.chat.isEmpty)
+        // Or they signed out, and someone else is in now.
+        let b = away(store, Ear(), mind), other = try someone()
+        b.post = { _ in XCTFail("That wasn't meant for them") }
+        mind.during = { b.store = { other } }
+        await b.look(now: noon)
+        XCTAssertTrue(store.chat.isEmpty); XCTAssertTrue(other.chat.isEmpty)
+    }
+
+    func testWhenItLooksAgain() {
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd'T'HH:mm"
+        XCTAssertEqual(Away.next(f.string(from: noon + 5 * 3600) + ":00Z", now: noon), noon + 5 * 3600)
+        XCTAssertEqual(Away.next(f.string(from: noon + 60), now: noon), noon + 45 * 60); XCTAssertEqual(Away.next(f.string(from: noon + 9 * 86400), now: noon), noon + 86400)
+        XCTAssertEqual(Away.next("later", now: noon), noon + 3 * 3600); XCTAssertEqual(Away.next(nil, now: noon), noon + 3 * 3600)
     }
 
     func testATextGoesWhereItBelongsInTheChat() throws {

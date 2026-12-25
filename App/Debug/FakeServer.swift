@@ -3,7 +3,7 @@ import Foundation
 
 /// Nines' server, made up, for tests that tap through the app. `Tests/Fixtures/contract.json` holds both to the same shapes.
 ///
-/// `-cloud new|newout|trial|low|out|given|apple|free|expired|broken` is how the account stands. Leave it out for a trial that's just begun.
+/// `-cloud new|newout|trial|low|out|given|apple|free|locked|expired|broken` is how the account stands. Leave it out for a trial that's just begun.
 /// `given` is a used-up trial the first time the app asks, and a free plan after that.
 /// The coach's own replies come from `BadNetwork`.
 final class FakeServer: URLProtocol {
@@ -19,6 +19,8 @@ final class FakeServer: URLProtocol {
             me.plan = .init(source: "apple", product: "com.maruthgoyal.nines.monthly", valid_until: .now.addingTimeInterval(20 * 86400), renews: true)
             me.usage = .init(used: 0.35, resets_at: .now.addingTimeInterval(9 * 86400))
         case "free": give(&me)
+        // Locked by a phone that's gone. The code is 0000-0000-0000-0000-0000-0000-00VM.
+        case "locked": me.lock = Lock(secret: Data(count: 16)).id; me.rev = 3
         default: break
         }
     }
@@ -65,9 +67,12 @@ final class FakeServer: URLProtocol {
             me.plan = .init(source: "apple", product: "com.maruthgoyal.nines.monthly", valid_until: .now.addingTimeInterval(30 * 86400), renews: true)
             me.usage = .init(used: 0, resets_at: .now.addingTimeInterval(9 * 86400))
             return account()
-        case ("POST", "/v1/sync/push"): me.rev += body["changes"]?.array?.count ?? 0; return (200, JSON.obj(["rev": .num(me.rev)]).data)
+        case ("POST", "/v1/sync/push"): me.rev += body["changes"]?.array?.count ?? 0; me.lock = me.lock ?? body["lock"]?.string; return (200, JSON.obj(["rev": .num(me.rev)]).data)
         case ("GET", "/v1/sync/pull"): return (200, JSON.obj(["changes": [], "rev": .num(me.rev), "more": false]).data)
-        case ("PUT", "/v1/away"): return (200, JSON.obj(["push": true, "texts": []]).data)
+        case ("DELETE", "/v1/sync"): me.lock = nil; return account()
+        case ("PUT", "/v1/nudge"): return (200, JSON.obj(["push": true]).data)
+        case ("POST", "/v1/coach/start"): return (200, JSON.obj(["id": .string(UUID().uuidString), "user": "ab"]).data)
+        case ("POST", "/v1/coach/done"): return (204, Data())
         case ("DELETE", _), ("POST", "/v1/auth/signout"), ("POST", "/v1/crashes"): return (204, Data())
         default: return fail(404, "not_found", "There's nothing here.")
         }

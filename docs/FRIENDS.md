@@ -28,6 +28,7 @@ invited until Maruth says so.
 **Review notes**
 
 > The coach is an AI, Claude, made by Anthropic. Before anything is sent to it, the app shows what is sent and to whom, and asks.
+> Chats go straight from the phone to Anthropic. Backups are locked on the phone, and we can't read either.
 > To look around without an account, tap "Look around with a demo coach" on the first screen.
 > To try the coach, use Sign in with Apple. A free trial starts by itself. Subscriptions run in Apple's sandbox.
 > Deleting the account: Settings > Delete account.
