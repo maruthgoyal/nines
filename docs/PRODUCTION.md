@@ -25,7 +25,7 @@ App Store ── webhooks ─────────────────> �
 - **Nothing runs between requests.** Apple hears about a deleted account before the phone gets its answer. `nines chores`
   runs four times a day for the rest: trying again, checking plans that are about to lapse, and clearing out old rows.
 - **The coach texts first.** With notifications on, the phone sends how things stand, encrypted like the backup. `nines look`
-  runs three times an hour, asks Claude about whoever is due, and sends its text through Apple. It never runs at night on
+  runs twice an hour, asks Claude about whoever is due, and sends its text through Apple. It never runs at night on
   their clock, texts at most three times a day, and takes at most about a quarter of someone's monthly limit. It counts like any
   other reply. Turning it off or signing out erases what the server had for it.
 - **It isn't tied to Google.** The same container runs on any host, where it does its chores by itself
@@ -52,7 +52,7 @@ App Store ── webhooks ─────────────────> �
 |---|---|---|
 | Cloud Run | About 10¢ for each hour it's answering someone, with the first 50 hours a month free | $0 |
 | Neon, free plan | 100 compute hours (400 hours awake at the smallest size) and 1 GB. Can go back 6 hours | $0 |
-| Neon, Launch plan | 2.7¢ for each hour awake, 35¢ per GB a month. Can go back up to 7 days | $1 to $5 |
+| Neon, Launch plan | 2.7¢ for each hour awake, 35¢ per GB a month. Can go back up to 7 days | $4 to $10, most of it for the coach texting first |
 | The same, awake all month | The most it costs at the smallest size | $20 |
 
 Move to the Launch plan before the first paying customer: six hours isn't enough to notice a mistake and undo it.
@@ -142,8 +142,8 @@ Without it, a test purchase only gets as much coach as the free trial.
 
 | What | How |
 |---|---|
-| Deploy | `Tools/deploy-server.sh`. The database is updated first, then new requests go to the new version while the old one finishes its replies |
-| Undo | `gcloud run services update-traffic nines --to-revisions <the one before>=100`. Database changes only ever add, so older versions keep working |
+| Deploy | `Tools/deploy-server.sh`. The database is updated first. The new version is tried at an address of its own, and only then gets new requests while the old one finishes its replies. For three minutes after that, an error or a failed check switches back by itself |
+| Undo | `Tools/deploy-server.sh back`, a few seconds. Database changes only ever add, and a test checks that, so the version before keeps working |
 | Change a secret | `gcloud secrets versions add <NAME> --data-file -`, then deploy |
 | Change the master key | Put the new one first: `MASTER_KEYS=2:new,1:old`. Keep the old one: older backups still need it |
 | Stop spending | Lower the limit in the Claude Console. The app then says the coach is out for a moment, and logging still works |
@@ -151,7 +151,8 @@ Without it, a test purchase only gets as much coach as the free trial.
 | Look at who's misusing it | The admin page: `gcloud run services describe nines-admin --region us-west1 --format 'value(status.url)'` |
 | Practise a restore | Before launch, then every few months |
 
-On Cloud Run, one alert covers everything the server logs as an error: failing requests, Claude refusing the key, usage
+On Cloud Run, two alerts go out by email. One says the server can't be reached: Google checks it from several places every
+five minutes, and replaces a machine that hangs. The other covers everything the server logs as an error: failing requests, Claude refusing the key, usage
 that wasn't saved, Apple not hearing about a deletion for a day, and an app version that crashes a lot. Google's own
 Cloud Run page has requests, speed and errors. On an ordinary host, `Backend/ops` has eleven alerts and a dashboard.
 

@@ -1,6 +1,6 @@
 // Command nines runs the server. `nines migrate` updates the database and stops, `nines newkey` makes a master key.
 // `nines chores` does one round of the background work, for hosts where nothing runs between requests.
-// `nines look` lets the coach look in on everyone who's due, and text first. Run it every 20 minutes.
+// `nines look` lets the coach look in on everyone who's due, and text first. Run it every 30 minutes.
 // `nines admin` serves the admin page, which must have a login in front of it.
 package main
 

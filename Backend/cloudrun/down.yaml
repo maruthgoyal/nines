@@ -1,0 +1,17 @@
+# Sends word when Google can't reach the server from outside: at least two places, for ten minutes.
+displayName: Nines is down
+combiner: OR
+conditions:
+  - displayName: The outside check fails
+    conditionThreshold:
+      filter: resource.type="uptime_url" AND metric.type="monitoring.googleapis.com/uptime_check/check_passed"
+      aggregations:
+        - alignmentPeriod: 600s
+          perSeriesAligner: ALIGN_NEXT_OLDER
+          crossSeriesReducer: REDUCE_COUNT_FALSE
+      comparison: COMPARISON_GT
+      thresholdValue: 1
+      duration: 0s
+      trigger: { count: 1 }
+alertStrategy:
+  autoClose: 86400s

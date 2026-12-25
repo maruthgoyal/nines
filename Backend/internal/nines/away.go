@@ -23,7 +23,7 @@ import (
 // The coach while the app is closed. It keeps the last thing the phone sent, looks at it now and then, and texts first
 // when there's a reason to. It changes nothing: the plan and the log live on the phone.
 //
-// `nines look` does everyone who's due and stops. A scheduler runs it every 20 minutes.
+// `nines look` does everyone who's due and stops. A scheduler runs it every 30 minutes.
 
 const (
 	firstHour, lastHour = 7, 22 // on their clock
