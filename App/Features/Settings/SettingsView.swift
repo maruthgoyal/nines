@@ -13,7 +13,7 @@ struct SettingsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.xxl) {
-                ScreenTitle(title: "Settings") { CloseButton() }
+                ScreenTitle(title: "Settings", beside: true) { CloseButton() }
                 if app.store.isDemo { demo }
                 target
                 if !app.store.pickable.isEmpty { cloths }
@@ -36,7 +36,7 @@ struct SettingsView: View {
         .sheet(isPresented: $showLicence) {
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.l) {
-                    ScreenTitle(title: "Gabarito") { CloseButton() }
+                    ScreenTitle(title: "Gabarito", beside: true) { CloseButton() }
                     Text((try? String(contentsOf: Bundle.main.url(forResource: "OFL", withExtension: "txt")!, encoding: .utf8)) ?? "SIL Open Font License 1.1").font(.ui(.footnote)).textSelection(.enabled)
                 }
                 .padding(.horizontal, Space.page).padding(.vertical, Space.xl)

@@ -23,7 +23,7 @@ struct FoodSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.xl) {
-                    ScreenTitle(title: "Add food") { CloseButton() }
+                    ScreenTitle(title: "Add food", beside: true) { CloseButton() }
                     if let photo {
                         AttachmentThumb(attachment: photo, size: 200).frame(maxWidth: .infinity)
                             .overlay(alignment: .bottom) { Button("Remove photo") { self.photo = nil }.font(.ui(.subheadline, .semibold)).padding(.horizontal, Space.m).frame(minHeight: 44).background(Color.surface, in: .corner(.button)).padding(Space.s) }

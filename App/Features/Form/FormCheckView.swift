@@ -18,7 +18,7 @@ struct FormCheckView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.xl) {
-                    ScreenTitle(title: "Form check") { CloseButton() }
+                    ScreenTitle(title: "Form check", beside: true) { CloseButton() }
                     TextField(text: $exercise, prompt: Text("Which exercise?").foregroundStyle(.inkSoft)) { Text("Which exercise?") }.display(24).textInputAutocapitalization(.sentences).padding(.horizontal, Space.l).frame(minHeight: 60).background(Color.surface, in: .corner(.card))
                     if stills.isEmpty { start } else { result }
                     if let problem { Text(problem).foregroundStyle(.inkSoft) }

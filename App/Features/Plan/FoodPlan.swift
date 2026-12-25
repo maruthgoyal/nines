@@ -61,7 +61,7 @@ struct FoodDetails: View {
                 VStack(alignment: .leading, spacing: 0) {
                     BackButton()
                     Text("Food").display(32).accessibilityAddTraits(.isHeader)
-                    if let s = n.summary.glance(.max) ?? (n.summary.isEmpty ? nil : n.summary) { Text(s).foregroundStyle(.inkSoft).padding(.top, Space.xs) }
+                    if let s = n.summary.glance(.max) ?? (n.summary.isEmpty ? nil : n.summary) { FourLines(s).foregroundStyle(.inkSoft).padding(.top, Space.xs) }
                 }
                 if !n.targets.isEmpty {
                     rows(n.ordered(tracked: app.store.tracked)) { _, t in TargetRow(target: t).padding(.horizontal, Space.l) }.accessibilityElement(children: .contain).accessibilityIdentifier("food-targets")

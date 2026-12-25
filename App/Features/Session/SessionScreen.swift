@@ -687,12 +687,16 @@ private struct SessionSummary: View {
                     .scaleEffect(leaving ? 0.5 : 1, anchor: .topLeading).offset(x: leaving ? g.size.width * 0.05 : 0, y: leaving ? 80 : 0).opacity(leaving ? 0 : 1)
                     .frame(maxWidth: .infinity)
             }
-            .aspectRatio(1, contentMode: .fit).layoutPriority(-1)
+            // After the words, before the gap: as wide as the screen where there's room for it.
+            .aspectRatio(1, contentMode: .fit).frame(maxWidth: .infinity).layoutPriority(-1)
             .accessibilityElement().accessibilityLabel("Your block").accessibilityValue(session.spoken)
             VStack(alignment: .leading, spacing: 0) {
                 Text(session.doneCount == 0 ? "Logged. That's honest." : "That's a block.").display(36).accessibilityAddTraits(.isHeader)
-                Text(story).foregroundStyle(.inkSoft).padding(.top, Space.s)
-                Spacer(minLength: Space.l)
+                Text(story).foregroundStyle(.inkSoft).fixedSize(horizontal: false, vertical: true).padding(.top, Space.s)
+            }
+            .padding(.horizontal, Space.page).padding(.top, Space.l).opacity(leaving ? 0 : 1)
+            Spacer(minLength: Space.l).layoutPriority(-2)
+            VStack(alignment: .leading, spacing: 0) {
                 if !texts.isEmpty { CoachTexts(texts: Array(texts)).padding(.horizontal, -Space.xs).padding(.bottom, Space.l).transition(.opacity) }
                 HStack(spacing: Space.m) {
                     if let picture {
@@ -701,11 +705,13 @@ private struct SessionSummary: View {
                     Button("Sew it into today", action: sew).buttonStyle(.cloth(cloth)).accessibilityIdentifier("sew-in")
                 }
             }
-            .padding(.horizontal, Space.page).padding(.top, Space.l).padding(.bottom, Space.s).opacity(leaving ? 0 : 1)
+            .padding(.horizontal, Space.page).padding(.bottom, Space.s).opacity(leaving ? 0 : 1)
         }
         .animation(.standard, value: texts.count)
         .task {
-            let r = ImageRenderer(content: SharePicture(cabin: session.cabin, title: session.title.label(), story: session.pieces))
+            let figure = session.figure(app.store)
+            if let figure { await FigureSilhouette.prepare(figure) }
+            let r = ImageRenderer(content: SharePicture(cabin: session.cabin, figure: figure, title: session.title.label(), story: session.pieces))
             r.scale = 3
             picture = r.uiImage.map(Image.init(uiImage:))
         }
@@ -719,10 +725,10 @@ private struct SessionSummary: View {
 }
 
 private struct SharePicture: View {
-    let cabin: LogCabin, title: String, story: String
+    let cabin: LogCabin, figure: Movement?, title: String, story: String
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            CabinView(cabin: cabin).frame(width: 360, height: 360)
+            CabinView(cabin: cabin, figure: figure).frame(width: 360, height: 360)
             VStack(alignment: .leading, spacing: Space.xs) { Text(title).display(28); Text(story).font(.ui(.subheadline)).foregroundStyle(.inkSoft) }.padding(Space.page)
         }
         .frame(width: 360, alignment: .leading).foregroundStyle(.ink).background(Color.canvas)

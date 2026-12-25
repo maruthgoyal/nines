@@ -10,7 +10,7 @@ struct BackupKey: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.xl) {
                 if app.backup?.needsKey == true { Unlock { dismiss() } } else {
-                    ScreenTitle(title: "Recovery code") { CloseButton() }
+                    ScreenTitle(title: "Recovery code", beside: true) { CloseButton() }
                     if let code = app.backup?.lock?.code {
                         Text("Only your devices can open your backup. We can't.").foregroundStyle(.inkSoft)
                         // Two groups to a line, the way it's easiest to copy by hand.

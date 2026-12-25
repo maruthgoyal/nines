@@ -332,6 +332,11 @@ struct MealsRow: View {
                 .contentShape(.rect).accessibilityElement(children: .combine)
             }
             .buttonStyle(.plain).accessibilityIdentifier("meals")
+        } else if let p = app.store.suggestedMeals, p.single != true, p.unfinished != true, p.meals.contains(where: { $0.day >= .today }) {
+            // It only asks for a yes, and asking for another one would throw it away.
+            row("A week to say yes to") { WeekCloth(plan: p, seam: 1.2, wobble: 1.5) } end: {
+                Button("Look") { app.sheet = .meals(p.id) }.buttonStyle(SolidButton(height: 44)).fixedSize().accessibilityIdentifier("look-meals")
+            }
         } else {
             row("No plan yet") {
                 // Seven days with nothing sewn on yet.

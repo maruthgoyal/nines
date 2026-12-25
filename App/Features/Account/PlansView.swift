@@ -78,7 +78,7 @@ struct PlansView: View {
     }
 
     @ViewBuilder private var reasons: some View {
-        ScreenTitle(title: "Keep your coach") { CloseButton() }
+        ScreenTitle(title: "Keep your coach", beside: true) { CloseButton() }
         if let me = app.cloud.me { Text(me.isOut ? "That was your free trial. Everything you've sewn in stays yours." : "You've used \(Int(me.usage.used * 100))% of your free trial.").foregroundStyle(.inkSoft) }
         VStack(alignment: .leading, spacing: Space.l) {
             point(.mustard, "A plan that bends when life does")
