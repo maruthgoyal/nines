@@ -137,8 +137,8 @@ final class DirectTests: XCTestCase {
         _ = try await done(1)
         // The app was closed and opened in between.
         isDown.value = false
-        // Twice, since the first may only wait for the try that failed.
-        for _ in 0..<2 { await time.send(Server(token: Wire.me, session: Wire.session)) }
+        // Until it's heard, since the first tries may only wait for the one that failed.
+        for _ in 0..<100 where Wire.paths().count(where: { $0 == "/v1/coach/done" }) < 2 { await time.send(Server(token: Wire.me, session: Wire.session)); try await Task.sleep(for: .milliseconds(5)) }
         let again = CoachTime(saved: saved), before = Wire.paths().count
         await again.send(Server(token: Wire.me, session: Wire.session))
         XCTAssertEqual(Wire.paths().count, before, "Once it's heard, it isn't said again")
