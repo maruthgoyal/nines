@@ -107,13 +107,19 @@ final class PictureTests: XCTestCase {
     }
 
     /// Keeping every figure has to stay cheap: this is each exercise once on screen and once as an outline.
-    func testKeptFiguresAreSmall() throws {
+    func testKeptFiguresAreSmall() async throws {
         let skin = try XCTUnwrap(FigureScene.skin)
         func memory() -> Int { var i = task_vm_info_data_t(), n = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / 4); _ = withUnsafeMutablePointer(to: &i) { $0.withMemoryRebound(to: integer_t.self, capacity: Int(n)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &n) } }; return Int(i.phys_footprint) }
-        let before = memory()
+        // It's the whole app's memory, so what the tests before this one set going has to be done first.
+        func settled() async throws -> Int {
+            var last = memory(), still = 0
+            for _ in 0..<100 where still < 5 { try await Task.sleep(for: .milliseconds(100)); let m = memory(); still = abs(m - last) < 200_000 ? still + 1 : 0; last = m }
+            return last
+        }
+        let before = try await settled()
         var kept: [FigureScene] = []
         for m in MovementLibrary.all { autoreleasepool { kept.append(FigureScene(movement: m, look: FigureLook(.teal, dark: false), skin: skin)) } }
-        let each = (memory() - before) / kept.count
+        let each = (try await settled() - before) / kept.count
         print("KEPT \(each / 1024) KB each")
         XCTAssertLessThan(each, 300 * 1024)
     }
