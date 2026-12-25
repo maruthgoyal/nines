@@ -6,6 +6,14 @@ extension Store {
     /// The day the first promise began. Days before it aren't rest, there was no plan.
     var planStart: Day? { commitments.compactMap { $0.phases.first?.from }.min() }
 
+    /// The day the first promise came due, which is where their quilt starts. Nil until one does.
+    /// Promises a new plan retired still count: their days are in the quilt.
+    func quiltStart(today: Day = .today) -> Day? {
+        guard var d = planStart else { return nil }
+        while d <= today { if !pieces(on: d, today: today).isEmpty { return d }; d = d.adding(1) }
+        return nil
+    }
+
     /// The cloths on the rest-day quilt, a block for each day: what was really kept in the last 28 days, newest first.
     /// With nothing kept yet, the plan's own.
     func restCloths(today: Day = .today) -> [[Cloth]] {

@@ -165,35 +165,50 @@ struct ProgressScreen: View {
     }
 }
 
-/// The last 28 days, seven across, on dark batting. Gaps are where nothing was sewn.
+/// The last 28 days, seven across, on dark batting. Gaps are where nothing was sewn. Days before their first promise came due are only stitched outlines.
 private struct QuiltGrid: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
         @Bindable var app = app
-        let days = (0..<28).map { Day.today.adding($0 - 27) }
+        let days = (0..<28).map { Day.today.adding($0 - 27) }, start = app.store.quiltStart()
         VStack(alignment: .leading, spacing: Space.s) {
             HStack(spacing: 0) {
                 ForEach(days.prefix(7), id: \.self) { Text($0.date.formatted(.dateTime.weekday(.narrow))).font(.ui(.footnote, .semibold)).foregroundStyle(.inkSoft).frame(maxWidth: .infinity) }
             }
             .accessibilityHidden(true)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 0) {
-                ForEach(days, id: \.self) { cell($0) }
+                ForEach(Array(days.enumerated()), id: \.element) { i, d in
+                    if let start, d >= start { cell(d, open: d.adding(-7) < start) } else { ahead(i) }
+                }
             }
-            .background(Color.batting)
             if let d = app.quiltDay, days.contains(d) { detail(d) }
-            else { Text("Tap a day to open it.").font(.ui(.footnote)).foregroundStyle(.inkSoft).padding(.horizontal, Space.page).padding(.top, Space.xs) }
+            else if start != nil { Text("Tap a day to open it.").font(.ui(.footnote)).foregroundStyle(.inkSoft).padding(.horizontal, Space.page).padding(.top, Space.xs) }
         }
         .animation(.quick, value: app.quiltDay)
     }
 
-    private func cell(_ day: Day) -> some View {
+    /// A day from before the start: a place for a patch, stitched but empty. Neighbours share their lines, so none is drawn twice.
+    private func ahead(_ i: Int) -> some View {
+        Canvas { g, s in
+            var p = Path()
+            func line(_ a: CGPoint, _ b: CGPoint) { p.move(to: a); p.addLine(to: b) }
+            line(.init(x: 0, y: 0.75), .init(x: s.width, y: 0.75))
+            if i % 7 > 0 { line(.init(x: 0.75, y: 0), .init(x: 0.75, y: s.height)) }
+            if i >= 21 { line(.init(x: 0, y: s.height - 0.75), .init(x: s.width, y: s.height - 0.75)) }
+            g.stroke(p, with: .color(.inkSoft.opacity(0.35)), style: .init(lineWidth: 1.5, lineCap: .round, dash: [5, 5]))
+        }
+        .frame(height: 62).overlay { if i == 27 { Rectangle().inset(by: 1.25).stroke(Color.ink, lineWidth: 2.5) } }.accessibilityHidden(true)
+    }
+
+    /// `open`: nothing but outlines above it, so today's ring can't be white.
+    private func cell(_ day: Day, open: Bool) -> some View {
         let p = app.store.pieces(on: day), picked = app.quiltDay == day, r = Reliability(p.map { .init(commitmentID: $0.id, day: day, outcome: $0.outcome) })
         return Button { app.quiltDay = picked ? nil : day; Haptics.tick() } label: {
             // A day of rest is part of the quilt. A day before the plan began isn't.
-            SmallDay(pieces: p, day: day).background(p.isEmpty && app.store.planStart.map { day >= $0 } == true ? Color.restCloth : .clear).frame(height: 62)
+            SmallDay(pieces: p, day: day).background(p.isEmpty && app.store.planStart.map { day >= $0 } == true ? Color.restCloth : .batting).frame(height: 62)
                 .overlay { Rectangle().stroke(Color.batting, lineWidth: 1) }
-                .overlay { if picked { Rectangle().inset(by: 1.5).stroke(Cloth.mustard.color, lineWidth: 3) } else if day == .today { Rectangle().inset(by: 1.25).stroke(.white, lineWidth: 2.5) } }
+                .overlay { if picked { Rectangle().inset(by: 1.5).stroke(Cloth.mustard.color, lineWidth: 3) } else if day == .today { Rectangle().inset(by: 1.25).stroke(open ? Color.ink : .white, lineWidth: 2.5) } }
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -242,11 +257,10 @@ private struct TrendChart: View {
         VStack(alignment: .leading, spacing: Space.m) {
             VStack(alignment: .leading, spacing: Space.hair) {
                 Text(Fmt.percent(shown.value.rate ?? 0)).display(24).monospacedDigit()
-                Text("28 days to \(shown.day.date.formatted(.dateTime.day().month()))").font(.ui(.footnote)).foregroundStyle(.inkSoft)
+                Text("28 days to \(shown.day.date.formatted(.dateTime.day().month())). The dashes are your \(Fmt.percent(target)) target.").font(.ui(.footnote)).foregroundStyle(.inkSoft)
             }
             Chart {
                 RuleMark(y: .value("Target", target)).foregroundStyle(Color.hairline).lineStyle(.init(lineWidth: Stroke.fine, dash: [4, 4]))
-                    .annotation(position: .top, alignment: .leading, spacing: Space.hair) { Text("Target \(Fmt.percent(target))").font(.ui(.caption2)).foregroundStyle(.inkSoft) }
                 ForEach(points, id: \.day) { p in
                     LineMark(x: .value("Day", p.day.date), y: .value("Reliability", p.value.rate ?? 0)).foregroundStyle(Color.ink).lineStyle(.init(lineWidth: Stroke.line, lineCap: .round, lineJoin: .round)).interpolationMethod(.monotone)
                 }
@@ -271,7 +285,7 @@ private struct ResultRow: View {
         HStack(spacing: Space.m) {
             VStack(alignment: .leading, spacing: Space.hair) {
                 Text(name.capitalizedFirst).font(.ui(.headline))
-                Text(values.count > 1 && abs(change) >= 0.05 ? "\(change > 0 ? "Up" : "Down") \(Fmt.number(abs(change))) \(last.unit) since \(first.at.formatted(.dateTime.day().month()))" : last.at.formatted(.dateTime.day().month()))
+                Text(values.count > 1 && abs(change) >= 0.05 ? "\(change > 0 ? "Up" : "Down") \(Fmt.amount(abs(change), last.unit)) since \(first.at.formatted(.dateTime.day().month()))" : last.at.formatted(.dateTime.day().month()))
                     .font(.ui(.footnote)).foregroundStyle(.inkSoft)
             }
             Spacer()
@@ -280,7 +294,7 @@ private struct ResultRow: View {
                 Chart(values) { v in LineMark(x: .value("Date", v.at), y: .value(name, v.value)).foregroundStyle(Color.inkSoft).lineStyle(.init(lineWidth: Stroke.line, lineCap: .round)) }
                     .chartXAxis(.hidden).chartYAxis(.hidden).chartYScale(domain: lo - pad...hi + pad).frame(width: 70, height: 30).accessibilityHidden(true)
             }
-            Text("\(Fmt.number(last.value)) \(last.unit)").font(.ui(.headline)).monospacedDigit()
+            Text(Fmt.amount(last.value, last.unit)).font(.ui(.headline)).monospacedDigit()
         }
         .padding(Space.l)
     }
