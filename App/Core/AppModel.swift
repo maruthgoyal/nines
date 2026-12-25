@@ -133,6 +133,7 @@ final class AppModel {
         coach.stop()
         handsFree.stop()
         if store.isDemo { store.wipe() }
+        reminders.clear()
         activity.sync(nil)
         prepActivity.sync(nil, in: nil)
         openPrep = nil; replacing = nil

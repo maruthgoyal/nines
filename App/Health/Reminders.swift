@@ -146,6 +146,9 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
     /// The coach's texts still on the Lock Screen. They're in the chat even if the server can't be reached now.
     func arrived() async -> [Away.Text] { await center.deliveredNotifications().compactMap(Self.text).sorted { $0.at < $1.at } }
 
+    /// Whoever signs in next mustn't get the last one's texts in their chat.
+    func clear() { center.removeAllDeliveredNotifications() }
+
     /// Buzzes when a rest or hold ends while the phone is locked.
     func syncTimer(_ s: Session?) {
         inOrder(.timer) { [self] in
