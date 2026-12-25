@@ -86,6 +86,8 @@ struct ChatView: View {
                     .frame(maxWidth: 280, alignment: .leading).padding(.leading, gutter).padding(.top, Space.s)
                 }
             }
+            // Without messages it would be no wider than nothing, and so would the greeting over it.
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, Space.l).padding(.vertical, Space.m)
         }
         .overlay {
