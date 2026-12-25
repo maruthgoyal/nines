@@ -524,6 +524,8 @@ struct WorkSet: Codable, Equatable, Identifiable {
 
 enum Fmt {
     static func number(_ d: Double) -> String { d.formatted(.number.precision(.fractionLength(0...1)).grouping(.automatic)) }
+    /// "82 kg", "20.9%"
+    static func amount(_ d: Double, _ unit: String) -> String { number(d) + (unit.isEmpty || unit == "%" ? "" : " ") + unit }
     /// For typing in: no separators between thousands.
     static func plain(_ d: Double) -> String { d.formatted(.number.precision(.fractionLength(0...1)).grouping(.never)) }
     static func duration(_ s: Int) -> String {

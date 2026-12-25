@@ -87,7 +87,7 @@ extension Store {
 
     func amount(_ v: Double, _ metric: String?) -> String {
         if metric == "sleep_hours" { let m = Int((v * 60).rounded()); return Fmt.minutes(m) }
-        return "\(Fmt.number(v)) \(metric.map(unit) ?? "")".trimmingCharacters(in: .whitespaces)
+        return Fmt.amount(v, metric.map(unit) ?? "")
     }
 
     /// "protein_g" → "g"
