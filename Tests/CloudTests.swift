@@ -288,7 +288,8 @@ final class CloudTests: XCTestCase {
         XCTAssertFalse(ear.heard.isEmpty)
         XCTAssertTrue(Set(ClaudeClient.betas.split(separator: ",").map(String.init)).isSubset(of: list("betas")))
         #if DEBUG
-        if let dir = ProcessInfo.processInfo.environment["REQUESTS"] { try JSON.array(ear.heard).data.write(to: URL(fileURLWithPath: dir)) }
+        // For `Tools/direct.sh chat`.
+        if let dir = ProcessInfo.processInfo.environment["REQUESTS"] { try JSON.array(ear.heard + [Away.request(coach.store, used: .now, now: .now)]).data.write(to: URL(fileURLWithPath: dir)) }
         #endif
     }
 
