@@ -860,11 +860,11 @@ final class FlowTests: XCTestCase {
     /// A file like the personal app's, from someone called Robin, with a photo in the chat.
     private func moveFile() throws -> URL {
         let photo = UIGraphicsImageRenderer(size: CGSize(width: 300, height: 200)).jpegData(withCompressionQuality: 0.8) { c in UIColor.systemOrange.setFill(); c.fill(CGRect(x: 0, y: 0, width: 300, height: 200)) }
-        let at = Date.now.addingTimeInterval(-86400), day = at.formatted(.iso8601)
+        let at = Date.now.addingTimeInterval(-86400), day = at.formatted(.iso8601), later = at.addingTimeInterval(60).formatted(.iso8601)
         let things: [(kind: String, key: String, json: String)] = [
             ("profile", "me", #"{"committed":true,"facts":[],"goals":[],"name":"Robin","onboarded":true,"reliabilityTarget":0.9,"toured":true,"weightUnit":"kg"}"#),
             ("chat", "old-1", #"{"at":"\#(day)","attachments":[{"id":"photo-1","kind":"image","name":"Lunch","mime":"image/jpeg"}],"id":"old-1","role":"user","text":"Lunch from the other app"}"#),
-            ("chat", "old-2", #"{"at":"\#(day)","attachments":[],"id":"old-2","role":"coach","text":"Good plate"}"#),
+            ("chat", "old-2", #"{"at":"\#(later)","attachments":[],"id":"old-2","role":"coach","text":"Good plate"}"#),
         ]
         var d = Data("Nines move 1\n".utf8)
         for t in things { d += Data(#"{"kind":"\#(t.kind)","key":"\#(t.key)","order":\#(at.timeIntervalSince1970),"size":\#(t.json.utf8.count)}"#.utf8) + Data("\n".utf8) + Data(t.json.utf8) }
