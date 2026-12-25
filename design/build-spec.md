@@ -164,8 +164,8 @@ Maruth: "The nothing due today screen looks cold." Pictures: `TodayRest`, `RestS
 - **Colours that aren't cloth**, light then dark: mattress #E2D8DE, #33272E. Pillow #FFFFFF, #5B4A54. Turned-down sheet #FFFFFF, #4A3B44. Head ink. Stitches and the three z's inkSoft.
 - **Words**, on canvas under the drawing, 14 pt gap, 20 pt from the left: "Nothing due today" Gabarito 26 bold, then SF 16 inkSoft: "Rest up. Lower A is next, tomorrow." with the next workout set in the coming seven days. For later days use the weekday: "Rest up. Lower A is next, on Sunday." With none: "Rest is part of it." This replaces the day line, so the same thing isn't said twice. A coach text for the day still shows below.
 - Then the meal card and Food as on any day, 20 pt below.
-- **Motion:** the chest rises and falls 2.5 pt over 4 s, ease in and out (`b` in `top`). The head and z's stay still. Stops when off screen, and with Reduce Motion or Low Power Mode it is still.
-- **Largest text:** the words wrap, the drawing keeps its size.
+- **Motion:** the chest rises and falls 6 pt over 5 s (was 2.5 pt over 4 s, too slight to notice on screen), ease in and out (`b` in `top`). The head and z's stay still. Stops when off screen, and with Reduce Motion or Low Power Mode it is still.
+- **Largest text:** at accessibility sizes leave out the z's and the empty space above the quilt, and keep "Nothing due today" at 40 pt or less. On the SE the whole title must show above the tab bar without scrolling. (Changed 2026-12-25 after seeing it built; it used to say the drawing keeps its size.)
 - **VoiceOver:** the drawing is hidden. The two lines are read as one.
 - **Plan, a day with nothing due:** the 74 by 72 thumbnail is a crop of the same drawing (x 208 to 319, y 84 to 192), still, in place of the grey square. "Rest day", "Nothing due".
 - **28-day quilt, a day with nothing due:** plain restCloth, no knot. Today it draws nothing, which reads as not logged.
@@ -694,7 +694,7 @@ Screens: Versions, VersionsChair, VersionsLarge.
 
 Screens: FeltScale, FeltOptions, FeltStates.
 
-- **Where.** On the rest screen the card takes the log cabin's place, and the cabin shrinks to 76 pt under it. After the last set, or for a whole workout, it goes above the summary. For something Health recorded it comes in chat, with the same buttons. It is never a pop-up, and never sits between Done and the rest timer.
+- **Where.** On the rest screen the card takes the log cabin's place, and the cabin shrinks to 76 pt under it. After the last set it takes the height that's left instead, between 76 and 240 pt, so a tall phone isn't half empty. After the last set, or for a whole workout, it goes above the summary. For something Health recorded it comes in chat, with the same buttons. It is never a pop-up, and never sits between Done and the rest timer.
 - **Card.** White, radius 14. "Quick one", or "1 of 2" when there are more, "Skip" at the right (44 pt), the question at Gabarito 26, then the answers. Question limit 60 characters.
 - **0 to 10.** Eleven pieces, 58 pt tall, 3 pt apart. They act as one slider, so a tap or a drag anywhere works although each piece is only 26 pt wide. Pieces up to the answer turn into the exercise's cloth, with stitches. The number says it, never the color: no green to red, no faces. Words at both ends, up to 16 characters each. Nothing is selected at first.
 - **Options.** Up to five answer buttons, as in chat. Label limit 24 characters.
@@ -704,3 +704,33 @@ Screens: FeltScale, FeltOptions, FeltStates.
 - **Unasked** (FeltStates): "Say how it felt" in the three dots on the set, rest and end screens. Pain, Effort, Energy, Other, then where, 0 to 10, a note, Save. Only the first is needed.
 - **Largest text**: the numbers become a grid, four to a row, 60 pt tall, ends written as a sentence. While the question is open the countdown sits in the top row, Gabarito 34, between the chevron and the three dots, without the cabin. The card scrolls, with Skip rest pinned at the bottom under a 24 pt fade.
 - VoiceOver: one adjustable item, "Left knee, 0 no pain, 10 worst it gets", and "Not answered" until it is.
+
+## Days before the plan began, in the 28-day quilt (2026-12-25)
+
+A hole means a day that was due and never logged. Days before the first promise came due are not holes. Draw them with no fill, so the page shows through, and a dashed stitch outline in inkSoft at 35%, 1.5 pt, shared between neighbours. No diagonal, not tappable. With nothing sewn yet the whole quilt is this open stitched grid with today ringed, never a black slab. "Tap a day to open it" shows once there is a day to open.
+
+## A day in Plan, opened (2026-12-25)
+
+Maruth asked to tap any day in Plan, see that day's promises, and go on into the workout. No drawing; this is the app thread's layout with these rules.
+
+- **Every day opens the same screen**, also a day with one promise, a rest day and today. The whole row is the target, with a chevron.
+- **Order:** back, weekday title, "Dec 27, 3 promises", the larger block, the promise card (workout first, Food last), Meals, the flexible line, "Change this day".
+- **The block is a way in too:** tapping a piece opens the same detail as its row. Each row's swatch is that piece's cloth, in the state the block shows.
+- **Rows stay short:** title plus one line, at most two lines at normal text sizes. The line is built from the plan's numbers ("6 exercises, about 50 min", "150 g protein"), never cut from the coach's note. The full note is one tap further in.
+- **Food and Meals don't repeat each other:** the Food row gives the target, Meals gives the dishes. No meals planned means no Meals heading.
+- **No workout set:** no workout row and no empty slot. The flexible line sits in the workout's place at the top of the card, without a chevron.
+- **Rest day:** the sleeper, "Nothing due", then meals, then "Change this day".
+- **Today:** shows what is already done, in the real states. Marking stays on the Today tab.
+- **Back** returns to the same scroll position in Plan.
+- **Largest text and SE:** the block shrinks before any text does; swatch sits above the title if the row gets tight.
+
+## Menus, questions, page controls and the status bar (2026-12-25)
+
+- **Never glass over cloth.** Menus: fill surface, 16 pt corners, 1 pt hairline edge, shadow black 18%, blur 24, y 8. Rows 48 pt, icon and text ink. Rows that can't be used are left out.
+- **Yes or no questions** ("End this workout?", "Erase everything?"): a sheet from the bottom sized to its content, on canvas. Title Gabarito 28, text inkSoft 17, full width 56 pt buttons 12 pt apart. The safe action filled ink, the one that throws something away raised with crimson text (#B3173A light, #F0567A dark), staying as plain ink text. When the only action erases, it is the raised one with crimson text. Pulling down means stay. Dim black 30%.
+- **Status bar on scrolling pages:** solid canvas to its bottom edge, then a 12 pt fade. No blur. A full-bleed cloth that doesn't scroll may run under it, except a finished block, which starts below it.
+- **Page controls:** plain chevron, bin or X in ink, 44 pt touch area, on the 20 pt margin. Titles in Gabarito, left. In a workout, the chevron and the small block share one line, at the same height on every screen.
+- **Dashed edges** are only for a miss, giving something up, or a slot not filled yet. Pause and play have a solid edge.
+- **A block with one piece** carries its exercise's silhouette, white 92%, 45% of the block's height, on the end and summary screens.
+- **Can't be pressed yet:** fill raised, text inkSoft, full opacity.
+- **Time:** "2 h 01", "40 s", "1:30" over "hours". A number and its unit never split over two lines.
