@@ -104,6 +104,10 @@ struct ClaudeClient: ModelClient {
             do {
                 guard let pass else { return try await stream(Self.prepared(ours.request("POST", "/v1/messages", request.data)), onUpdate: onUpdate) }
                 do { return try await direct(request, pass, ours, onUpdate: onUpdate) } catch let e as Turned {
+                    #if TRYOUT
+                    // Only in the first copy that goes straight to Claude, for the one person who tries it.
+                    if e.isRefused { return try await stream(Self.prepared(ours.request("POST", "/v1/messages", request.data)), onUpdate: onUpdate) }
+                    #endif
                     // The pass ran out early, or Anthropic forgot this phone. A new one settles which.
                     guard e.isPass, !isRenewed else { throw e.plain }
                     isRenewed = true
@@ -126,7 +130,7 @@ struct ClaudeClient: ModelClient {
     }
 
     /// Claude itself turned us down.
-    private struct Turned: Error { var plain: ClaudeError; var isPass = false }
+    private struct Turned: Error { var plain: ClaudeError; var isPass = false, isRefused = false }
 
     /// One try straight to Claude: ask our server for room, talk, and say how much it took, whichever way it ended.
     private func direct(_ request: JSON, _ pass: ClaudePass, _ ours: Server, onUpdate: @escaping @Sendable (StreamUpdate) -> Void) async throws -> ModelReply {
@@ -135,7 +139,7 @@ struct ClaudeClient: ModelClient {
         do { start = try await time.start(request, ours) } catch { _ = try? await key; throw error }
         let model = request["model"], used = Locked<JSON>([:])
         func tell(_ trouble: String? = nil, _ why: String? = nil) async {
-            await time.note(start, model, used.value, trouble: trouble, why: why)
+            await time.note(start, model, used.value, trouble: trouble, why: why, isLast: true)
             // It gets through even if they've closed the app on it.
             Task.detached { [time] in await time.send(ours) }
         }
@@ -143,12 +147,7 @@ struct ClaudeClient: ModelClient {
             let mine: String
             do { mine = try await key } catch let e as ClaudePass.Refused {
                 await tell("our_account", "\(e.step) \(e.status)")
-                #if TRYOUT
-                // Only in the first copy that goes straight to Claude, for the one person who tries it.
-                return try await stream(Self.prepared(ours.request("POST", "/v1/messages", request.data)), onUpdate: onUpdate)
-                #else
-                throw Turned(plain: Self.away)
-                #endif
+                throw Turned(plain: Self.away, isRefused: true)
             }
             var body = request
             body["metadata"] = ["user_id": .string(start.user)]
