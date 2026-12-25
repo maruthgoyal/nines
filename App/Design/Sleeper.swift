@@ -91,8 +91,20 @@ enum SleeperArt {
         g.stroke(Path { $0.addLines(v.dropFirst().dropLast().map { v in let p = at(0, v, breath); return CGPoint(x: p.x + 1, y: p.y) }) }, with: .color(.inkSoft), style: stitch())
     }
 
-    /// 2.5 points up and back over four seconds.
-    static func breath(at time: TimeInterval) -> Double { 1.25 * (1 - cos(time / 4 * 2 * .pi)) }
+}
+
+/// 2.5 points up and back over four seconds. Starts at rest, holds still when it's stopped and goes on from there, so the quilt never jumps.
+struct Breath: Equatable {
+    private var began: Date?
+    private var before: TimeInterval = 0
+
+    mutating func run(_ on: Bool, now: Date = .now) {
+        guard on != (began != nil) else { return }
+        before = spent(now)
+        began = on ? now : nil
+    }
+    private func spent(_ now: Date) -> TimeInterval { before + (began.map { max(0, now.timeIntervalSince($0)) } ?? 0) }
+    func height(_ now: Date = .now) -> Double { 1.25 * (1 - cos(spent(now) / 4 * 2 * .pi)) }
 }
 
 /// The whole drawing, breathing while someone can see it.
@@ -103,6 +115,7 @@ struct Sleeper: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var phase
     @State private var onScreen = false
+    @State private var chest = Breath()
     @State private var saving = ProcessInfo.processInfo.isLowPowerModeEnabled
 
     init(days: [[Cloth]], isShown: Bool) { patches = SleeperArt.patches(days); self.isShown = isShown }
@@ -116,7 +129,7 @@ struct Sleeper: View {
         ZStack {
             Canvas { g, s in fit(&g, s); SleeperArt.drawBed(&g) }
             TimelineView(.animation(minimumInterval: 1.0 / 20, paused: !moves)) { t in
-                let breath = moves ? SleeperArt.breath(at: t.date.timeIntervalSinceReferenceDate) : 0
+                let breath = chest.height(t.date)
                 Canvas { g, s in
                     fit(&g, s)
                     SleeperArt.drawQuilt(&g, patches, breath: breath)
@@ -126,6 +139,7 @@ struct Sleeper: View {
         }
         .aspectRatio(SleeperArt.size, contentMode: .fit)
         .frame(maxWidth: .infinity)
+        .onChange(of: moves, initial: true) { chest.run(moves) }
         .onScrollVisibilityChange(threshold: 0.05) { onScreen = $0 }
         .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange).receive(on: RunLoop.main)) { _ in saving = ProcessInfo.processInfo.isLowPowerModeEnabled }
         .accessibilityHidden(true)

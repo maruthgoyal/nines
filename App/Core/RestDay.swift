@@ -21,8 +21,11 @@ extension Store {
     func restLine(today: Day = .today) -> String {
         for n in 1...7 {
             let d = planDay(today.adding(n), today: today)
-            guard !d.set.isEmpty else { continue }
-            return "Rest up. \(d.title) is next, \(n == 1 ? "tomorrow" : "on \(today.adding(n).date.formatted(.dateTime.weekday(.wide)))")."
+            // A run that falls on that day counts, also when no workout is attached.
+            guard d.pieces.contains(where: \.commitment.isWorkout) else { continue }
+            // Seven days on, its weekday is today's own name.
+            let when = n == 1 ? "tomorrow" : n == 7 ? "in a week" : "on \(today.adding(n).date.formatted(.dateTime.weekday(.wide)))"
+            return "Rest up. \(d.title) is next, \(when)."
         }
         return "Rest is part of it."
     }

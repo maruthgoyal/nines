@@ -127,8 +127,12 @@ final class PlanDayTests: XCTestCase {
         XCTAssertEqual(store.restLine(today: monday), "Rest up. Gym is next, tomorrow.")
         XCTAssertEqual(store.restLine(today: day(2)), "Rest up. Gym is next, on Tuesday.")
         XCTAssertNil(store.dayLine(on: day(2)), "so nothing is said twice")
-        // One with no day of its own isn't next, and neither is one with no workout.
-        for c in [promise("train", "workout", .timesPerWeek(3), workout: "gym"), promise("train", "workout", .weekdays([3])), protein] {
+        XCTAssertEqual(store.restLine(today: day(1)), "Rest up. Gym is next, in a week.")
+        // A run with no workout attached is still next, by the name Plan gives that day.
+        try await plan([promise("run", "workout", .weekdays([2]))])
+        XCTAssertEqual(store.restLine(today: monday), "Rest up. Run is next, tomorrow."); XCTAssertEqual(store.planDay(day(1), today: monday).title, "Run")
+        // One with no day of its own isn't next, and neither is a promise that's no workout.
+        for c in [promise("train", "workout", .timesPerWeek(3), workout: "gym"), protein] {
             try await plan([c]); XCTAssertEqual(store.restLine(today: monday), "Rest is part of it.")
         }
     }
@@ -147,7 +151,12 @@ final class PlanDayTests: XCTestCase {
         }
         XCTAssertTrue(b())
         for still in [b(false), b(true, false), b(true, true, false), b(motion: true), b(saving: true), b(quiet: true)] { XCTAssertFalse(still) }
-        XCTAssertEqual(SleeperArt.breath(at: 0), 0, accuracy: 0.001); XCTAssertEqual(SleeperArt.breath(at: 2), 2.5, accuracy: 0.001); XCTAssertEqual(SleeperArt.breath(at: 4), 0, accuracy: 0.001)
+        // From rest, up and back. Stopped, it stays where it is, however long that takes.
+        let t = Date(timeIntervalSinceReferenceDate: 12_345.6); var c = Breath()
+        XCTAssertEqual(c.height(t), 0); c.run(true, now: t)
+        for (s, h) in [(0.0, 0.0), (1, 1.25), (2, 2.5), (4, 0)] { XCTAssertEqual(c.height(t + s), h, accuracy: 0.001) }
+        c.run(false, now: t + 1); XCTAssertEqual(c.height(t + 60), 1.25, accuracy: 0.001)
+        c.run(true, now: t + 90); XCTAssertEqual(c.height(t + 90), 1.25, accuracy: 0.001); XCTAssertEqual(c.height(t + 91), 2.5, accuracy: 0.001)
         // Only the chest: the knees and the feet stay where they are.
         XCTAssertGreaterThan(SleeperArt.at(0.17, 0, 0).y - SleeperArt.at(0.17, 0, 2.5).y, 2)
         XCTAssertEqual(SleeperArt.at(0.8, 0, 0).y, SleeperArt.at(0.8, 0, 2.5).y, accuracy: 0.05)
