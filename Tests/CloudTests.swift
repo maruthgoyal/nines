@@ -11,16 +11,19 @@ final class CloudTests: XCTestCase {
         return try JSON(parsing: Data(contentsOf: url))
     }
 
-    /// Stands in for the server's backup: the newest change wins, and each gets the next number.
+    /// Stands in for the server's backup: the newest change wins, and each gets the next number. It never sees what's in one.
     @MainActor private final class Shelf {
-        var rows: [String: (rev: Int, change: JSON)] = [:], rev = 0, down = false, calls = 0
+        var rows: [String: (rev: Int, change: JSON)] = [:], rev = 0, down = false, calls = 0, lock: String?
         var during: (() -> Void)?
 
         func call(_ method: String, _ path: String, _ body: Data?) async throws -> Data {
             calls += 1
             if down { throw URLError(.notConnectedToInternet) }
             if path == "/v1/sync/push" {
-                for c in try JSON(parsing: body!)["changes"]!.array! { rev += 1; rows["\(c["kind"]!.string!)/\(c["key"]!.string!)"] = (rev, c) }
+                let j = try JSON(parsing: body!)
+                if lock == nil { lock = j["lock"]?.string }
+                if j["lock"]?.string != lock { throw ServerError(status: 409, type: "other_lock", message: "") }
+                for c in j["changes"]!.array! { rev += 1; rows["\(c["kind"]!.string!)/\(c["key"]!.string!)"] = (rev, c) }
                 during?(); during = nil
                 return JSON.obj(["rev": .num(rev)]).data
             }
@@ -28,11 +31,20 @@ final class CloudTests: XCTestCase {
             let all = rows.values.filter { $0.rev > since }.sorted { $0.rev < $1.rev }, page = all.prefix(3)
             return JSON.obj(["changes": .array(page.map(\.change)), "rev": .num(page.last?.rev ?? since), "more": .bool(all.count > 3)]).data
         }
+        /// The way it was before backups were locked.
+        func saveReadable(_ kind: String, _ key: String, _ payload: JSON) { rev += 1; rows["\(kind)/\(key)"] = (rev, ["kind": .string(kind), "key": .string(key), "order": 0, "payload": payload]) }
+        /// What someone with the key finds, by "kind/key".
+        func opened(_ l: Lock = CloudTests.lock) -> [String: RecordStore.Change] {
+            Dictionary(rows.values.compactMap { RecordStore.Change($0.change, l) }.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
+        }
     }
 
-    private func phone(_ s: Shelf) throws -> (Store, Backup) {
-        let r = try RecordStore(name: nil)
-        return (Store(records: r), Backup(records: r, call: s.call))
+    private static let lock = Lock()
+
+    private func phone(_ s: Shelf, _ lock: Lock = CloudTests.lock) throws -> (Store, Backup) {
+        let r = try RecordStore(name: nil), b = Backup(records: r, call: s.call)
+        b.use(lock, isNew: false)
+        return (Store(records: r), b)
     }
 
     // MARK: Backup
@@ -46,9 +58,18 @@ final class CloudTests: XCTestCase {
         await backup.send()
         XCTAssertEqual(old.records.waiting, 0)
         XCTAssertEqual(old.records.rev, shelf.rev)
-        XCTAssertFalse(shelf.rows.keys.contains { $0.hasPrefix("wire") || $0.hasPrefix("outbox") }, "the coach's working notes stay on the phone")
+        XCTAssertFalse(shelf.opened().keys.contains { $0.hasPrefix("wire") || $0.hasPrefix("outbox") }, "the coach's working notes stay on the phone")
+        XCTAssertEqual(shelf.opened().count, 11)
+        // Nothing the server holds says anything, not even what kind of thing it is.
+        for row in shelf.rows.values {
+            XCTAssertEqual(Set(row.change.members!.map(\.key)), ["kind", "key", "order", "payload"]); XCTAssertEqual(row.change["kind"]?.string, "locked"); XCTAssertEqual(row.change["order"]?.int, 0)
+            for word in ["Sam", "message", "chat", "profile"] { XCTAssertFalse(row.change.text.contains(word), word) }
+        }
 
         let r = try RecordStore(name: nil), b = Backup(records: r, call: shelf.call)
+        do { _ = try await b.fetch(upTo: shelf.rev); XCTFail("It read on without the key") } catch is NeedsKey { XCTAssertEqual(r.rev, 0) }
+        // The recovery code is all a new phone needs.
+        b.use(try XCTUnwrap(Lock(code: Self.lock.code)), isNew: false)
         let changed = try await b.fetch(upTo: shelf.rev)
         XCTAssertTrue(changed)
         let new = Store(records: r)
@@ -65,6 +86,7 @@ final class CloudTests: XCTestCase {
         defer { for e in ["", "-wal", "-shm"] { try? FileManager.default.removeItem(at: URL.applicationSupportDirectory.appending(path: "\(name).store\(e)")) } }
         do {
             let r = try RecordStore(name: name), s = Store(records: r), b = Backup(records: r, call: shelf.call)
+            b.use(Self.lock, isNew: true)
             shelf.down = true
             s.updateProfile { $0.name = "Sam" }
             await b.send()
@@ -73,9 +95,11 @@ final class CloudTests: XCTestCase {
         }
         shelf.down = false
         let r = try RecordStore(name: name), b = Backup(records: r, call: shelf.call)
-        XCTAssertEqual(r.waiting, 1)
+        XCTAssertEqual(r.waiting, 1); XCTAssertEqual(r.lockedWith, Self.lock.id)
+        await b.send(); XCTAssertEqual(r.waiting, 1, "Nothing goes out before the key is here")
+        b.use(Self.lock, isNew: false)
         await b.send()
-        XCTAssertNil(b.problem); XCTAssertEqual(r.waiting, 0); XCTAssertEqual(shelf.rows["profile/me"]?.change["payload"]?["name"]?.string, "Sam")
+        XCTAssertNil(b.problem); XCTAssertEqual(r.waiting, 0); XCTAssertEqual(Self.name(shelf), "Sam")
     }
 
     func testAChangeMadeWhileSendingIsSentToo() async throws {
@@ -83,7 +107,7 @@ final class CloudTests: XCTestCase {
         s.updateProfile { $0.name = "Sam" }
         shelf.during = { s.updateProfile { $0.name = "Alex" } }
         await b.send()
-        XCTAssertEqual(shelf.rows["profile/me"]?.change["payload"]?["name"]?.string, "Alex"); XCTAssertEqual(s.records.waiting, 0)
+        XCTAssertEqual(Self.name(shelf), "Alex"); XCTAssertEqual(s.records.waiting, 0)
     }
 
     func testDeletingReachesTheOtherPhoneAndNewerChangesHereStay() async throws {
@@ -105,7 +129,7 @@ final class CloudTests: XCTestCase {
         s.updateProfile { $0.name = "Sam" }; s.appendChat(ChatMessage(role: .user, text: "hi")); await b.send()
         shelf.rows = [:]; shelf.rev = 1
         s.records.resendAll(from: 1); await b.send()
-        XCTAssertEqual(Set(shelf.rows.keys), ["profile/me", "chat/\(s.chat[0].id)"]); XCTAssertEqual(s.records.rev, shelf.rev); XCTAssertEqual(s.records.waiting, 0)
+        XCTAssertEqual(Set(shelf.opened().keys), ["profile/me", "chat/\(s.chat[0].id)"]); XCTAssertEqual(s.records.rev, shelf.rev); XCTAssertEqual(s.records.waiting, 0)
     }
 
     func testTheDemoAndErasingNeverReachTheServer() async throws {
@@ -116,7 +140,91 @@ final class CloudTests: XCTestCase {
         s.updateProfile { $0.name = "Sam" }; await b.send()
         let before = shelf.calls
         s.wipe(); await b.send()
-        XCTAssertEqual(shelf.calls, before); XCTAssertNotNil(shelf.rows["profile/me"]?.change["payload"])
+        XCTAssertEqual(shelf.calls, before); XCTAssertNotNil(shelf.opened()["profile/me"]?.payload)
+    }
+
+    private static func name(_ s: Shelf) -> String? { s.opened()["profile/me"]?.payload.flatMap { try? JSON(parsing: $0) }?["name"]?.string }
+
+    // MARK: The lock
+
+    func testABackupFromBeforeTheLockIsSentAgainLocked() async throws {
+        let shelf = Shelf(), r = try RecordStore(name: nil), s = Store(records: r), b = Backup(records: r, call: shelf.call)
+        s.updateProfile { $0.name = "Sam" }; s.appendChat(ChatMessage(role: .user, text: "hi"))
+        shelf.saveReadable("profile", "me", ["name": "Sam"]); r.rev = 1; r.sent(try r.outgoing())
+        XCTAssertEqual(r.waiting, 0)
+        b.use(Self.lock, isNew: true); await b.send()
+        XCTAssertEqual(Set(shelf.opened().keys), ["profile/me", "chat/\(s.chat[0].id)"]); XCTAssertEqual(shelf.rows.values.count { $0.change["kind"] == "locked" }, 2); XCTAssertEqual(r.waiting, 0)
+        // Opening the app again sends nothing twice.
+        let calls = shelf.calls
+        Backup(records: r, call: shelf.call).use(Self.lock, isNew: false); XCTAssertEqual(r.waiting, 0); XCTAssertEqual(shelf.calls, calls)
+    }
+
+    /// The old phone is gone, and it never got to lock anything.
+    func testANewPhoneLocksWhatWasReadable() async throws {
+        let shelf = Shelf(), r = try RecordStore(name: nil), b = Backup(records: r, call: shelf.call)
+        shelf.saveReadable("profile", "me", ["name": "Old"]); shelf.saveReadable("profile", "x", ["name": "Sam"])
+        _ = try await b.fetch(upTo: shelf.rev)
+        b.use(Self.lock, isNew: true); await b.send()
+        XCTAssertEqual(shelf.rows.values.count { $0.change["kind"] == "locked" }, 2); XCTAssertEqual(Self.name(shelf), "Old")
+    }
+
+    func testALockedChangeBeatsTheReadableOneBeforeIt() async throws {
+        let shelf = Shelf(), (a, ab) = try phone(shelf)
+        shelf.saveReadable("profile", "me", ["name": "Old"])
+        a.updateProfile { $0.name = "New" }; await ab.send()
+        let (b, bb) = try phone(shelf)
+        _ = try await bb.fetch(upTo: shelf.rev)
+        XCTAssertEqual(b.records.one(.profile, as: Profile.self)?.name, "New"); XCTAssertEqual(b.records.waiting, 0)
+    }
+
+    func testAnotherPhonesKeyComesFirst() async throws {
+        let shelf = Shelf(), (a, ab) = try phone(shelf), (b, bb) = try phone(shelf, Lock())
+        a.updateProfile { $0.name = "A" }; await ab.send()
+        b.updateProfile { $0.name = "B" }; await bb.send()
+        XCTAssertNil(bb.lock); XCTAssertNil(bb.problem); XCTAssertEqual(b.records.waiting, 1); XCTAssertEqual(Self.name(shelf), "A")
+        // Its own key gives way to the one the backup has.
+        bb.use(Self.lock, isNew: false); await bb.send()
+        XCTAssertEqual(Self.name(shelf), "B")
+    }
+
+    func testStartingOverSendsEverythingWithTheNewKey() async throws {
+        let shelf = Shelf(), (s, b) = try phone(shelf)
+        s.updateProfile { $0.name = "Sam" }; await b.send()
+        shelf.rows = [:]; shelf.lock = nil
+        let new = Lock()
+        b.use(new, isNew: true); await b.send()
+        XCTAssertEqual(Set(shelf.opened(new).keys), ["profile/me"]); XCTAssertTrue(shelf.opened().isEmpty)
+    }
+
+    func testABoxOpensOnlyWithItsKeyAndInItsPlace() throws {
+        let l = Lock(), c = RecordStore.Change(kind: .chat, key: "a\"b", order: 1.25, payload: Data(#"{"text":"hi é"}"#.utf8), stamp: 3), gone = RecordStore.Change(kind: .food, key: "f", order: 0, payload: nil, stamp: 0)
+        let box = try l.seal(c), back = try XCTUnwrap(l.open(box, name: l.name(c)))
+        XCTAssertEqual(back.id, c.id); XCTAssertEqual(back.order, 1.25); XCTAssertEqual(back.payload, c.payload)
+        XCTAssertEqual(l.open(try l.seal(gone), name: l.name(gone))?.id, "food/f"); XCTAssertNil(l.open(try l.seal(gone), name: l.name(gone))?.payload)
+        XCTAssertNil(Lock().open(box, name: l.name(c))); XCTAssertNil(l.open(box, name: l.name(gone)), "It was put in another one's place")
+        XCTAssertNotEqual(try l.seal(c), box); XCTAssertNotEqual(l.name(c), Lock().name(c))
+    }
+
+    func testTheRecoveryCode() throws {
+        for _ in 0..<50 {
+            let l = Lock(), code = l.code
+            XCTAssertEqual(code.count, 34); XCTAssertEqual(code.split(separator: "-").count, 7)
+            XCTAssertEqual(Lock(code: code), l); XCTAssertEqual(Lock(code: " " + code.lowercased().replacing("-", with: " ").replacing("0", with: "o").replacing("1", with: "l") + "\n"), l)
+            // One wrong letter is noticed nearly always, and one too few always.
+            XCTAssertNil(Lock(code: String(code.dropLast())))
+        }
+        let l = Lock(secret: Data(count: 16))
+        XCTAssertEqual(l.code, "0000-0000-0000-0000-0000-0000-00VM"); XCTAssertNil(Lock(code: "1000-0000-0000-0000-0000-0000-00VM")); XCTAssertNil(Lock(code: "")); XCTAssertNil(Lock(code: "U" + l.code.dropFirst()))
+        XCTAssertNotNil(l.id.wholeMatch(of: /[0-9a-f]{16}/))
+    }
+
+    func testKeysAreKeptSideBySide() {
+        let who = "test-\(newID())", a = Lock(), b = Lock()
+        defer { Locks.forget(who) }
+        XCTAssertTrue(Locks.all(who).isEmpty)
+        XCTAssertTrue(Locks.keep(a, for: who)); XCTAssertTrue(Locks.keep(b, for: who)); XCTAssertTrue(Locks.keep(a, for: who), "Twice is fine")
+        XCTAssertEqual(Set(Locks.all(who).map(\.id)), [a.id, b.id]); XCTAssertTrue(Locks.all("someone else").isEmpty)
+        Locks.forget(who); XCTAssertTrue(Locks.all(who).isEmpty)
     }
 
     // MARK: The contract
@@ -126,11 +234,17 @@ final class CloudTests: XCTestCase {
         let new = try XCTUnwrap(c["new"]).decode(SignedIn.self), paid = try XCTUnwrap(c["paid"]).decode(Me.self)
         XCTAssertFalse(new.account.consented); XCTAssertFalse(new.account.plan.isPaid); XCTAssertNil(new.account.email)
         XCTAssertTrue(paid.plan.isPaid); XCTAssertEqual(paid.usage.used, 0.25); XCTAssertEqual(paid.rev, 12); XCTAssertNotNil(paid.plan.valid_until); XCTAssertNotNil(paid.usage.resets_at)
-        let pulled = (c["pull"]?["changes"]?.array ?? []).compactMap(RecordStore.Change.init)
+        XCTAssertEqual(paid.lock, "0123456789abcdef"); XCTAssertNil(new.account.lock)
+        let pulled = (c["pull"]?["changes"]?.array ?? []).compactMap { RecordStore.Change($0) }
         XCTAssertEqual(pulled.map(\.key), ["a", "b"]); XCTAssertNil(pulled[1].payload); XCTAssertEqual(pulled[0].order, 1.5)
         XCTAssertEqual(Set(RecordStore.Kind.allCases.filter(\.isSynced).map(\.rawValue)), Set(c["synced_kinds"]!.array!.compactMap(\.string)))
         XCTAssertEqual(Shop.ids, c["products"]!.array!.compactMap(\.string))
-        XCTAssertLessThan(RecordStore.largest, c["most_record"]!.int!); XCTAssertLessThan(400, c["most_changes"]!.int!)
+        XCTAssertLessThan(400, c["most_changes"]!.int!)
+        // Locked, the largest one still fits, and it goes out in the shape the server wants.
+        let l = Lock(), big = RecordStore.Change(kind: .chat, key: newID(), order: 0, payload: Data(count: RecordStore.largest), stamp: 0)
+        XCTAssertLessThan(try l.seal(big).base64EncodedString().count + 2, c["most_record"]!.int!)
+        let body = try JSON(parsing: RecordStore.Change.body([.init(kind: .food, key: "f", order: 0, payload: nil, stamp: 0)], l))
+        XCTAssertEqual(body["changes"]?.array?[0]["kind"], c["locked"]?["kind"]); XCTAssertEqual(body["lock"]?.string?.count, c["locked"]?["lock"]?.string?.count)
     }
 
     /// The server refuses anything it doesn't know, so what the coach sends has to be on its list.

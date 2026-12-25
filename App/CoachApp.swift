@@ -146,6 +146,7 @@ struct SheetContent: View {
         case .meals(let id): MealsSheet(id: id)
         case .plans: PlansView()
         case .signIn: SignInAgain()
+        case .backupKey: BackupKey()
         }
     }
 }

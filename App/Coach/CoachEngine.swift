@@ -289,7 +289,8 @@ final class CoachEngine {
                 "fallbacks": "default",
                 "cache_control": ["type": "ephemeral"],
                 "container": container.map(JSON.string),
-                "system": [["type": "text", "text": .string(system)]],
+                // Marked by itself, so a fresh conversation doesn't pay for all of this again.
+                "system": [["type": "text", "text": .string(system), "cache_control": ["type": "ephemeral"]]],
                 "tools": tools,
                 "messages": .array(messages.map(Self.hydrate)),
             ])

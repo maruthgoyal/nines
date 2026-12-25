@@ -93,7 +93,7 @@ final class RecordStore {
         onChange?()
     }
 
-    /// The most the server takes for one record. Nothing the app makes comes near it.
+    /// The most the server takes for one record, before it's locked. Nothing the app makes comes near it.
     static let largest = 500_000
 
     var waiting: Int {
@@ -119,6 +119,14 @@ final class RecordStore {
         return out
     }
 
+    /// Everything that belongs in the backup, for their own copy.
+    func everything() throws -> [Change] {
+        try context.fetch(FetchDescriptor<Record>(sortBy: [SortDescriptor(\.kind), SortDescriptor(\.order)])).compactMap { r in
+            guard let k = Kind(rawValue: r.kind), k.isSynced else { return nil }
+            return Change(kind: k, key: r.key, order: r.order, payload: r.payload, stamp: 0)
+        }
+    }
+
     /// The server has these. One that changed again since stays noted.
     func sent(_ all: [Change]) {
         for c in all { if let n = try? fetch(.outbox, key: "\(c.kind.rawValue)/\(c.key)"), n.order == c.stamp { context.delete(n) } }
@@ -142,14 +150,19 @@ final class RecordStore {
         return changed
     }
 
-    /// The server went back to an older copy of itself, so it gets everything again.
+    /// The server went back to an older copy of itself, or the backup gets a new key, so it gets everything again.
     func resendAll(from newest: Int) {
+        resend(nil)
+        rev = newest
+    }
+    /// These, by "kind/key", or everything.
+    func resend(_ ids: Set<String>?) {
         let was = isBackedUp
         isBackedUp = true
-        let notes = Set(((try? context.fetch(FetchDescriptor<Record>())) ?? []).filter { Kind(rawValue: $0.kind)?.isSynced == true }.map { [$0.kind, $0.key] })
+        let notes = Set(((try? context.fetch(FetchDescriptor<Record>())) ?? []).filter { Kind(rawValue: $0.kind)?.isSynced == true && ids?.contains("\($0.kind)/\($0.key)") != false }.map { [$0.kind, $0.key] })
         for n in notes { try? note(n[0], n[1]) }
         isBackedUp = was
-        rev = newest
+        save()
     }
 
     /// Puts what came from another app in place of everything here, all or nothing. The backup hears about each change.
@@ -167,6 +180,16 @@ final class RecordStore {
             try context.save()
         } catch { context.rollback(); throw error }
         unreadable = []; unread = []; unfetched = []; aside = []
+    }
+
+    /// The key that everything here has gone out with, or is waiting to. Nothing until the first time.
+    var lockedWith: String? {
+        get { (try? fetch(.rev, key: "lock")).map { String(decoding: $0.payload, as: UTF8.self) } }
+        set {
+            let id = Data((newValue ?? "").utf8)
+            if let r = try? fetch(.rev, key: "lock") { r.payload = id } else { context.insert(Record(kind: Kind.rev.rawValue, key: "lock", order: 0, payload: id)) }
+            save()
+        }
     }
 
     /// How much of the account's changes this phone has seen.

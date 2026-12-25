@@ -1,112 +1,171 @@
 import Foundation
 
-/// Tells the server how things stand, so the coach there can text first while the app is closed (`Backend/internal/nines/away.go`).
-/// Only when they want that: with it off, or without notifications, nothing is sent and the server's copy is erased.
+/// The coach texting first while the app is closed. All of it happens on this phone: a few times a day our server wakes the app
+/// with an empty nudge (`Backend/internal/nines/away.go`), the coach looks at how things stand, and texts if there's a reason to.
+/// The server only knows where to knock and when. With texts or notifications off, it doesn't even know that.
 @MainActor
 final class Away {
-    /// Something the coach wrote while the app was closed.
-    struct Text: Equatable, Sendable { var id: String; var at: Date; var text: String; var note: String? }
-
     var store: () -> Store? = { nil }
-    var onTexts: ([Text]) -> Void = { _ in }
     /// The app is in front right now.
     var isOpen: () -> Bool = { false }
+    /// There's coach time left, and someone's signed in.
+    var mayThink: () -> Bool = { false }
+    var client: ModelClient?
+    /// Shows it as a notification.
+    var post: (String) -> Void = { _ in }
 
     private let call: (String, String, JSON?) async throws -> Data
     private let saved: UserDefaults
-    private let delay: Double
-    private var waiting: Task<Void, Never>?
     private var sending: Task<Void, Never>?
-    private var again = false
-    private var last: (letter: JSON, at: Date)?
+    private var isLooking = false
 
-    private static let tokenKey = "pushToken" + Sandbox.suffix, usedKey = "lastUsed" + Sandbox.suffix, doneKey = "awayDone" + Sandbox.suffix, onKey = "awayOn" + Sandbox.suffix
+    private enum Key: String {
+        case token = "pushToken", used = "lastUsed", heard = "awayOn", told = "awayTold", looks = "awayLooks", next = "awayNext", note = "awayNote"
+        var name: String { rawValue + Sandbox.suffix }
+    }
+    private func date(_ k: Key) -> Date? { saved.object(forKey: k.name) as? Date }
 
-    init(saved: UserDefaults = .standard, delay: Double = 15, call: @escaping (String, String, JSON?) async throws -> Data) { self.saved = saved; self.delay = delay; self.call = call }
+    init(saved: UserDefaults = .standard, call: @escaping (String, String, JSON?) async throws -> Data) { self.saved = saved; self.call = call }
 
     /// This phone's address at Apple. It can change, and comes again each time the app starts.
     var pushToken: String? {
-        get { saved.string(forKey: Self.tokenKey) }
-        set { if newValue != pushToken { saved.set(newValue, forKey: Self.tokenKey); changed() } }
+        get { saved.string(forKey: Key.token.name) }
+        set { if newValue != pushToken { saved.set(newValue, forKey: Key.token.name); Task { await send() } } }
     }
-    /// When the server last said it can text this phone. The phone then needn't look in by itself in the background.
-    private var heard: Date? { get { saved.object(forKey: Self.onKey) as? Date } set { saved.set(newValue, forKey: Self.onKey) } }
-    var isLookingAfterThem: Bool { (heard ?? .distantPast).timeIntervalSinceNow > -86400 }
+    /// The server said lately that it wakes this phone.
+    var isLookingAfterThem: Bool { (date(.heard) ?? .distantPast).timeIntervalSinceNow > -86400 }
 
-    func used() { saved.set(Date.now, forKey: Self.usedKey) }
+    func used() { saved.set(Date.now, forKey: Key.used.name) }
 
-    /// In the chat, and what the coach noted for itself has been passed on. The server can let go of these.
-    private(set) var done: [String] {
-        get { saved.stringArray(forKey: Self.doneKey) ?? [] }
-        set { saved.set(Array(newValue.suffix(60)), forKey: Self.doneKey) }
-    }
-    func finish(_ id: String) { if !done.contains(id) { done.append(id) } }
+    /// Signed out. Whoever comes next starts clean.
+    func forget() { for k in [Key.heard, .told, .looks, .next, .note] { saved.removeObject(forKey: k.name) } }
 
-    /// Signed out, which erases the server's copy as well.
-    func forget() {
-        waiting?.cancel()
-        waiting = nil; heard = nil; last = nil
+    // MARK: Being woken
+
+    private var isWanted: Bool {
+        guard let s = store(), !s.isDemo, s.profile.onboarded else { return false }
+        return s.prefs.proactive && s.prefs.notifications
     }
 
-    /// Something was saved. Sent a little later, so a set logged every minute doesn't mean a message every second.
-    func changed() {
-        waiting?.cancel()
-        waiting = Task { [weak self, delay] in
-            try? await Task.sleep(for: .seconds(delay))
-            guard !Task.isCancelled, let self else { return }
-            waiting = nil
-            await send()
-        }
-    }
-
-    /// Returns once what's here now has been sent, or couldn't be.
+    /// Tells the server where and when to knock, or not to any more. Returns once it knows, or can't be reached.
     func send() async {
-        waiting?.cancel()
-        waiting = nil
-        again = true
-        if sending == nil {
-            sending = Task {
-                while again { again = false; await sendOnce() }
-                sending = nil
-            }
-        }
-        await sending?.value
+        if let sending { await sending.value }
+        let t = Task { await sendOnce() }
+        sending = t
+        await t.value
+        sending = nil
     }
 
     private func sendOnce() async {
         guard let store = store(), !store.isDemo, store.profile.onboarded else { return }
-        if isOpen() { used() }
-        guard store.prefs.proactive, store.prefs.notifications, let pushToken else {
-            guard heard != nil, (try? await call("DELETE", "/v1/away", nil)) != nil else { return }
-            heard = nil; last = nil
+        guard isWanted, let pushToken else {
+            guard date(.heard) != nil, (try? await call("DELETE", "/v1/nudge", nil)) != nil else { return }
+            for k in [Key.heard, .told] { saved.removeObject(forKey: k.name) }
             return
         }
-        let letter = Self.letter(store, used: saved.object(forKey: Self.usedKey) as? Date ?? .distantPast, token: pushToken, have: done)
-        if let last, last.letter == letter, last.at.timeIntervalSinceNow > -600 { return }
-        guard let d = try? await call("PUT", "/v1/away", letter), let j = try? JSON(parsing: d) else { return }
-        last = (letter, .now)
-        heard = j["push"]?.bool == true ? .now : nil
-        let texts = Self.texts(j)
-        if !texts.isEmpty { onTexts(texts) }
+        let next = date(.next).flatMap { $0 > .now ? $0 : nil }
+        let word = JSON.obj(["token": .string(pushToken), "sandbox": .bool(Self.isTestService), "zone": .string(TimeZone.current.identifier), "next": next.map { .string($0.formatted(.iso8601)) }])
+        // Each time it hears from here it starts over with counting the hours, so not on every little visit.
+        if saved.string(forKey: Key.told.name) == word.text, let h = date(.heard), h.timeIntervalSinceNow > -3600 { return }
+        guard let d = try? await call("PUT", "/v1/nudge", word), let j = try? JSON(parsing: d) else { return }
+        if j["push"]?.bool == true { saved.set(Date.now, forKey: Key.heard.name); saved.set(word.text, forKey: Key.told.name) } else { saved.removeObject(forKey: Key.heard.name) }
     }
 
-    static func texts(_ j: JSON) -> [Text] {
-        (j["texts"]?.array ?? []).compactMap { t in
-            guard let id = t["id"]?.string, let at = t["at"]?.string.flatMap(Dates.parse) else { return nil }
-            return Text(id: id, at: at, text: t["text"]?.string ?? "", note: t["note"]?.string)
+    // MARK: Looking in
+
+    static let textsADay = 3, looksADay = 6
+    static let betweenTexts = 90 * 60.0, betweenLooks = 45 * 60.0, afterUse = 20 * 60.0, givesUpAfter = 14 * 86400.0
+
+    /// Whether this is a moment to spend a look on. Costs nothing, so it's asked first.
+    func isDue(_ now: Date) -> Bool {
+        guard isWanted, mayThink(), !isOpen(), !isLooking, let store = store(), store.activeSession == nil, store.activePrep == nil else { return false }
+        guard (7..<22).contains(Calendar.current.component(.hour, from: now)) else { return false }
+        // Texts are for people who are around. After two quiet days there's one a day, and after two weeks none.
+        let quiet = now.timeIntervalSince(date(.used) ?? .distantPast)
+        guard quiet > Self.afterUse, quiet < Self.givesUpAfter else { return false }
+        let looks = self.looks(now), texts = Self.texts(store).filter { Calendar.current.isDate($0.at, inSameDayAs: now) }
+        guard looks.count < (quiet > 2 * 86400 ? 1 : Self.looksADay), now.timeIntervalSince(looks.last ?? .distantPast) > Self.betweenLooks else { return false }
+        return texts.count < Self.textsADay && now.timeIntervalSince(Self.texts(store).last?.at ?? .distantPast) > Self.betweenTexts
+    }
+    private func looks(_ now: Date) -> [Date] { (saved.array(forKey: Key.looks.name) as? [Date] ?? []).filter { Calendar.current.isDate($0, inSameDayAs: now) } }
+
+    /// What the coach sent this way. A long one is several bubbles, all from the same moment.
+    private static func texts(_ store: Store) -> [ChatMessage] {
+        store.chat.filter { $0.fromMac == true }.reduce(into: []) { all, m in
+            if let l = all.last, m.at.timeIntervalSince(l.at) < 1 { all[all.count - 1].text += "\n" + m.text } else { all.append(m) }
         }
     }
 
-    /// Everything the coach gets to know while the app is closed.
-    static func letter(_ store: Store, used: Date, token: String, have: [String], zone: TimeZone = .current) -> JSON {
-        let p = store.prefs
+    /// The coach looks at how things stand, and may text. iOS gives this half a minute.
+    func look(now: Date = .now) async {
+        guard isDue(now), let store = store(), let client else { return }
+        isLooking = true
+        defer { isLooking = false }
+        saved.set(looks(now) + [now], forKey: Key.looks.name)
+        guard let reply = try? await client.send(Self.request(store, used: date(.used) ?? now, now: now), onUpdate: { _ in }), reply.stopReason == "end_turn",
+              let j = try? JSON(parsing: StreamAccumulator.text(of: reply.content)) else { return }
+        saved.set(Self.next(j["look_again_at"]?.string, now: now), forKey: Key.next.name)
+        // Turned off or signed out in the meantime, or they have the app in their hands by now.
+        guard isWanted, self.store() === store else { return }
+        if let n = j["note_for_the_app"]?.string.map(Self.clean), !n.isEmpty { saved.set(n, forKey: Key.note.name) }
+        guard !isOpen(), let text = j["text"]?.string.map(Self.clean), !text.isEmpty else { return }
+        for (i, b) in CoachEngine.bubbles(text).enumerated() { store.insertChat(ChatMessage(role: .coach, text: b, at: now.addingTimeInterval(Double(i) / 1000), fromMac: true)) }
+        post(text)
+    }
+
+    /// What the coach wanted to do once they open the app, where it has its tools.
+    func takeNote() -> String? {
+        defer { saved.removeObject(forKey: Key.note.name) }
+        return saved.string(forKey: Key.note.name)
+    }
+
+    private static func clean(_ s: String) -> String { s.replacing("[quiet]", with: "").replacing("**", with: "").trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    static func next(_ said: String?, now: Date) -> Date {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd'T'HH:mm"
+        let t = said.flatMap { f.date(from: String($0.prefix(16))) } ?? now + 3 * 3600
+        return min(max(t, now + betweenLooks), now + 86400)
+    }
+
+    static func request(_ store: Store, used: Date, now: Date) -> JSON {
+        let clock = Date.FormatStyle.dateTime.weekday(.wide).day().month(.wide).year().hour(.twoDigits(amPM: .omitted)).minute()
+        let short = Date.FormatStyle.dateTime.weekday(.abbreviated).hour(.twoDigits(amPM: .omitted)).minute()
+        let recent = texts(store).filter { now.timeIntervalSince($0.at) < 72 * 3600 }, left = textsADay - recent.count { Calendar.current.isDate($0.at, inSameDayAs: now) }
+        let event = """
+        <app_snapshot>
+        \(Snapshot(store: store).away)
+        </app_snapshot>
+        <app_event>
+        The app is closed and you're looking in.
+        Now: \(now.formatted(clock)), their time.
+        They last had the app open \(used.formatted(clock)). Things may be done that they haven't told you about. Never say or hint that they missed something they may have done.
+        \(recent.isEmpty ? "You haven't texted them this way lately." : "Texts you sent this way lately:\n" + recent.map { "- \($0.at.formatted(short)): \($0.text.replacing("\n", with: " "))" }.joined(separator: "\n"))
+        You can send at most \(left) more today.
+        </app_event>
+        """
+        let text: JSON = ["type": "string"]
         return .obj([
-            "used": .string(used.formatted(.iso8601)), "zone": .string(zone.identifier), "wanted": .bool(true),
-            "model": .string(ClaudeClient.model), "effort": .string(p.effort), "version": .string(ClaudeClient.version), "betas": .string(ClaudeClient.betas),
-            "system": .string(Prompt.system), "context": .string(Snapshot(store: store).away), "busy": .bool(store.activeSession != nil || store.activePrep != nil),
-            "push": .obj(["token": .string(token), "sandbox": .bool(isTestService), "sound": p.playsMessageSound ? "message.caf" : nil]), "have": .array(have.map(JSON.string)),
+            "model": .string(ClaudeClient.model), "max_tokens": 8000, "stream": true, "thinking": ["type": "adaptive"], "fallbacks": "default",
+            "system": [["type": "text", "text": .string(Prompt.system + "\n\n" + role)]],
+            // Half a minute isn't enough for long thoughts.
+            "output_config": .obj(["effort": store.prefs.effort == "low" ? "low" : "medium", "format": ["type": "json_schema", "schema": [
+                "type": "object", "additionalProperties": false, "required": ["text", "look_again_at", "note_for_the_app"],
+                "properties": ["text": text, "look_again_at": text, "note_for_the_app": text],
+            ]]]),
+            "messages": [["role": "user", "content": .string(event)]],
         ])
     }
+
+    private static let role = """
+    # When the app is closed
+    When an <app_event> says you're looking in while the app is closed, you have no tools and can't change, log or schedule anything, so never say you did or will. You only choose whether to text them, as a notification on their phone.
+    Text when this moment is a good one and it helps them keep a promise or feel seen: before something they tend to skip, late enough that an open promise needs a push but early enough to still do it, the morning after a miss, a streak worth a word. Most looks end without a text. Don't repeat a check-in that's already set, something you said lately, or what they already told you.
+    Answer with these fields:
+    - text: the text, or empty to stay quiet. One or two short sentences in your usual voice, clear without opening the app. It can show on a locked phone that others see, so leave out weight, medical and other private things.
+    - look_again_at: when to look in again, in their time, like 2026-01-31T17:30. Pick a moment that matters for today's or tomorrow's promises. Looks happen between 7:00 and 22:00, and there may be only two or three in a day, so spend them well.
+    - note_for_the_app: empty, or something you'd want to change or check with your tools once they open the app, such as making a promise easier. Only when it's really worth it.
+    """
 
     /// Copies from Xcode get their pushes from Apple's test service, and TestFlight and the App Store from the real one.
     static let isTestService: Bool = {
@@ -120,10 +179,10 @@ final class Away {
 }
 
 extension Snapshot {
-    /// For the coach while the app is closed, who can't look anything up: what it would have asked for, written out. Says nothing about the time now.
+    /// For the coach while the app is closed, which has no tools then: what it would have asked for, written out.
     var away: String {
         // Its first line is the clock.
-        var lines = ["How things stood on \(today.key):"] + brief.split(separator: "\n").dropFirst().map(String.init)
+        var lines = ["How things stand on \(today.key):"] + brief.split(separator: "\n").dropFirst().map(String.init)
         if store.plan != nil {
             lines.append("\nThe coming week:")
             for n in 0..<7 {

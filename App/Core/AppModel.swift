@@ -7,7 +7,7 @@ import SwiftUI
 final class AppModel {
     enum Mode: String { case demo, live }
     enum Sheet: Identifiable, Equatable {
-        case settings, food, formCheck(exercise: String?), movement(String), sessionChat, meals(String?), plans, signIn
+        case settings, food, formCheck(exercise: String?), movement(String), sessionChat, meals(String?), plans, signIn, backupKey
         var id: String { String(describing: self) }
     }
 
@@ -83,19 +83,60 @@ final class AppModel {
 
     /// After signing in: brings back what's in their account, then opens it.
     func enter() async throws {
+        // Another phone may have locked the backup since this one last asked.
+        if cloud.me?.consented == true { try? await cloud.refresh() }
         guard let me = cloud.me else { return }
         backup?.stop()
         let opened = Self.open(.live, me)
         if opened.1 == nil {
             let b = Backup(records: opened.0, call: { [cloud] in try await cloud.call($0, $1, raw: $2) })
             defer { b.stop() }
-            do { _ = try await b.fetch(upTo: me.rev) } catch {
+            do {
+                if me.lock != nil { unlock(b, me) }
+                if b.needsKey { throw NeedsKey() }
+                _ = try await b.fetch(upTo: me.rev)
+                if me.lock == nil { unlock(b, me) }
+            } catch {
                 // With their things already here they can go on, and the rest follows later.
                 if opened.0.rev == 0 { throw error }
             }
         }
         start(.live, opened)
         Task { [shop] in await shop.collect() }
+    }
+
+    /// Finds the key to the backup, or makes one if nothing is locked yet. `me` has to be fresh: an old answer may not know about a key yet.
+    private func unlock(_ b: Backup, _ me: Me) {
+        guard me.consented, b.lock == nil || b.lock?.id != me.lock else { return }
+        let mine = Locks.all(me.id)
+        if let id = me.lock {
+            if let l = mine.first(where: { $0.id == id }) { b.use(l, isNew: false) } else { b.needsKey = true }
+        } else {
+            let l = b.lock ?? mine.first { $0.id == b.records.lockedWith } ?? mine.first ?? Lock()
+            if Locks.keep(l, for: me.id) { b.use(l, isNew: true) }
+        }
+    }
+
+    /// What they saved for a day like this.
+    func unlock(code: String) async throws {
+        guard let l = Lock(code: code) else { throw StoreError("That isn't a recovery code. Check it letter by letter.") }
+        try await cloud.refresh()
+        guard let me = cloud.me, me.lock == l.id else { throw StoreError("That code belongs to another backup.") }
+        guard Locks.keep(l, for: me.id) else { throw StoreError("Couldn't save the key to the Keychain. Try again.") }
+        try await openBackup()
+    }
+
+    /// The key may have come through iCloud Keychain by now.
+    func openBackup() async throws {
+        guard mode == .live else { return try await enter() }
+        await sync()
+        if backup?.needsKey == true { throw NeedsKey() }
+    }
+
+    /// Without the key nobody can open the old backup. A new one starts with what's on this phone.
+    func startBackupOver() async throws {
+        try await cloud.dropBackup()
+        try await openBackup()
     }
 
     /// Everything stays on this phone, under their account, for when they come back.
@@ -107,7 +148,9 @@ final class AppModel {
     }
 
     func deleteAccount() async throws {
+        let id = cloud.me?.id
         try await cloud.delete()
+        if let id { Locks.forget(id) }
         backup?.stop()
         away.forget()
         store.wipe()
@@ -146,16 +189,19 @@ final class AppModel {
         connect()
     }
 
+    private var claude: ClaudeClient { ClaudeClient(token: cloud.currentToken) }
+
     private func connect() {
         backup?.stop()
         backup = nil
         if mode == .live, storageProblem == nil, let id = cloud.me?.id {
+            let known = cloud.me?.lock ?? store.records.lockedWith
             backup = Backup(records: store.records, call: { [cloud] method, path, body in
                 // Someone else may have signed in since. Their account never gets this person's data.
                 guard cloud.me?.id == id else { throw CancellationError() }
                 return try await cloud.call(method, path, raw: body)
             })
-            backup?.onSent = { [weak self] in self?.away.changed() }
+            if let known, let l = Locks.all(id).first(where: { $0.id == known }) { backup?.use(l, isNew: false) }
         }
         let health = health, calendar = calendar
         let services = ToolServices(
@@ -169,7 +215,7 @@ final class AppModel {
                 guard let self else { return }
                 if complaint != nil { drills.again(name, complaint: complaint) } else if let e = store.exercise(named: name) { drills.want(e, now: true) } else { drills.want(.init(name: name), now: true) }
             })
-        let claude = ClaudeClient(token: cloud.currentToken)
+        let claude = claude
         coach = CoachEngine(store: store, client: store.isDemo ? DemoModel() : claude, services: services)
         drills.stop()
         drills = DrillMaker(store: store, client: store.isDemo || mode == nil ? nil : claude)
@@ -201,10 +247,12 @@ final class AppModel {
             reminders.sync(store.checkIns)
         }
         store.onMeals = { [weak self] in self?.syncPrep() }
-        reminders.onText = { [weak self] t in self?.takeIn([t]) }
         away.store = { [weak self] in self.flatMap { $0.mode == .live && $0.backup != nil ? $0.store : nil } }
         away.isOpen = { [weak self] in self?.isInFront ?? false }
-        away.onTexts = { [weak self] in self?.takeIn($0, whole: true) }
+        away.mayThink = { [weak self] in self.map { !$0.cloud.isExpired && $0.cloud.me?.consented == true && $0.cloud.me?.isOut == false && !$0.coach.isWorking } ?? false }
+        away.client = store.isDemo || mode == nil ? nil : claude
+        away.post = { [weak self] in self?.reminders.post($0) }
+        PushDelegate.onNudge = { [weak self] in await self?.nudged() }
         PushDelegate.onToken = { [weak self] in self?.away.pushToken = $0 }
         reminders.isPrepInFront = { [weak self] in self?.prepInFront != nil }
         reminders.onOpenPrep = { [weak self] in
@@ -525,7 +573,9 @@ final class AppModel {
     /// Asks how the account stands, brings in what another phone saved, and sends what this one did.
     func sync() async {
         guard mode == .live, let backup, !cloud.isExpired else { return }
-        try? await cloud.refresh()
+        let isFresh = (try? await cloud.refresh()) != nil
+        if isFresh, let me = cloud.me, me.lock != nil { unlock(backup, me) }
+        guard !backup.needsKey else { return }
         if let me = cloud.me, me.rev < store.records.rev { store.records.resendAll(from: me.rev) }
         // Never underneath a workout, or while the coach is changing things.
         if let me = cloud.me, me.consented, me.rev > store.records.rev, store.activeSession == nil, store.activePrep == nil, !coach.isWorking,
@@ -533,29 +583,20 @@ final class AppModel {
             store = Store(records: store.records)
             connect()
         }
+        // The first key comes last, so what another phone changed isn't covered with what's here.
+        if isFresh, let me = cloud.me, me.lock == nil, let b = self.backup { unlock(b, me) }
         await self.backup?.send()
     }
 
     private var isInFront: Bool { UIApplication.shared.applicationState == .active }
 
-    /// Texts the coach sent while the app was closed, into the chat. Each can come twice: as a notification, and `whole` from the server.
-    func takeIn(_ texts: [Away.Text], whole: Bool = false) {
-        guard mode == .live else { return }
-        var added = false
-        for t in texts where !away.done.contains(t.id) {
-            for (i, b) in CoachEngine.bubbles(t.text).enumerated() {
-                let id = i == 0 ? t.id : "\(t.id)-\(i)"
-                if store.chat.contains(where: { $0.id == id }) { continue }
-                store.insertChat(ChatMessage(id: id, role: .coach, text: b, at: t.at.addingTimeInterval(Double(i) / 1000), fromMac: true))
-                added = true
-            }
-            // Only the server's copy has the coach's note, and it's for when they open the app: iOS would cut the coach off in the background.
-            guard whole, t.note == nil || isInFront else { continue }
-            away.finish(t.id)
-            if let n = t.note { coach.notify("You looked in while the app was closed, and left yourself this note: \(n)\nSee if it still makes sense. If you change something, say so in one short text.") }
-        }
-        // With the app open there was no banner.
-        if added { chime() }
+    /// The server nudged the app so the coach can look in. iOS gives half a minute, and closes apps that take longer.
+    func nudged() async {
+        guard mode == .live, !isInFront else { return }
+        let look = Task { await syncHealth(); await away.look(); await reminders.settle(); await away.send(); await backup?.send() }
+        let limit = Task { try? await Task.sleep(for: .seconds(25)); if !Task.isCancelled { look.cancel() } }
+        await look.value
+        limit.cancel()
     }
 
     /// The last changes still get out when the app is put away.
@@ -585,8 +626,12 @@ final class AppModel {
         tick()
         store.settleChecks()
         if !store.isDemo {
-            if !background { away.used() }
-            takeIn(await reminders.arrived())
+            if !background {
+                away.used()
+                if let n = away.takeNote() { coach.notify("You looked in while the app was closed, and left yourself this note: \(n)\nSee if it still makes sense. If you change something, say so in one short text.") }
+                // Getting a pass takes a moment, so it's here before the first message is.
+                if cloud.me?.consented == true { Task { try? await claude.pass?.token() } }
+            }
             if allowed, !cloud.isExpired { UIApplication.shared.registerForRemoteNotifications() }
         }
         await syncHealth()
@@ -595,10 +640,11 @@ final class AppModel {
         reminders.sync(store.checkIns)
         if background { await reminders.settle() }
         await sync()
+        if !store.isDemo, !cloud.isExpired { await CoachTime.shared.send(cloud.server) }
         // Opening the app never waits for this.
         if background { await away.send() } else { Task { await away.send() } }
-        // The server looks in at better moments than iOS allows here.
-        if background, away.isLookingAfterThem { return }
+        // The nudges come at better moments than iOS allows here. One of them may have got lost, though.
+        if background, away.isLookingAfterThem { await away.look(); return await reminders.settle() }
         guard !store.isDemo, store.profile.onboarded, store.prefs.proactive, store.activeSession == nil, !coach.isWorking, !cloud.isExpired, cloud.me?.isOut == false else { return }
         let last = store.prefs.lastHeartbeat ?? .distantPast
         guard Day(containing: last) != .today, !background || Calendar.current.component(.hour, from: .now) >= 7 else { return }

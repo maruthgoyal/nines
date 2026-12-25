@@ -23,7 +23,7 @@ var lockShape = regexp.MustCompile(`^[0-9a-f]{16}$`)
 
 const (
 	mostChanges   = 500
-	mostRecord    = 512 << 10
+	mostRecord    = 720 << 10 // locked, half a megabyte takes a third more
 	mostRecords   = 200_000
 	mostPush      = 8 << 20
 	mostBackup    = 50 << 20 // everything one person has here, years of logging

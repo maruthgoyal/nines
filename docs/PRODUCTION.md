@@ -1,33 +1,38 @@
 # The production version
 
-A version of Nines for many people: accounts, plans, backup, and a server that holds the Claude key.
+A version of Nines for many people: accounts, plans, locked backups, and a server that never sees what anyone says or logs.
 It has its own bundle ID, `com.maruthgoyal.nines`, so it installs next to the personal app and never touches its data.
 The server is online, and the app is on TestFlight for its owner only. It hasn't been submitted to the App Store.
 
 ## How it fits together
 
 ```
-iPhone ── Sign in with Apple ──> Nines server (Backend/, Go) ──> Claude
-  │  everything is logged here first     │  accounts, plans, budgets
-  └─ backup, a few seconds later ──────> │  encrypted backup        Postgres
+iPhone ── chats, photos ───────────────────────────────────────> Claude
+  │  everything is logged here first
+  ├─ Sign in with Apple, "may I?", token counts ──> Nines server (Backend/, Go)
+  │                                      │  accounts, plans, budgets
+  └─ locked backup, seconds later ─────> │  boxes it can't open     Postgres
 App Store ── webhooks ─────────────────> │  subscriptions
 ```
 
-- **The coach still runs on the phone.** The server passes its requests on with the Claude key, refuses anything the
-  app doesn't use, and counts what each one costs. It never logs what was said.
+- **The coach runs on the phone and talks to Claude by itself.** Apple's App Attest proves to Anthropic that it's the real app
+  on a real phone, and gets an hour's pass for it (`ClaudePass.swift`). There's no key in the app. Before each reply the app
+  asks the server whether there's budget left, and afterwards says how many tokens it took (`CoachTime.swift`, `coach.go`).
+  So limits, trials and bans work without the server seeing a word. A hacked phone could report too little. The spend limit in the
+  Claude Console caps that.
 - **The phone works offline.** Each change is noted in the same save as the change itself, then sent. A new phone gets
   everything back except photos and files, which aren't backed up.
-- **Each person's backup has its own key**, itself encrypted with `MASTER_KEYS`. See [Who can read what](#who-can-read-what).
+- **Backups are locked on the phone** (`Lock.swift`) with a key the server never gets. iCloud Keychain brings the key to someone's
+  other devices, and Settings has it as a recovery code. See [Who can read what](#who-can-read-what).
 - **Sign in with Apple is the only way in.** No passwords to leak or reset.
 - **Before anything goes to Claude**, the app says what and asks. Apple requires that (5.1.2(i)).
 - **It's serverless**: Google Cloud Run and a Neon database, both of which sleep when nobody's there. The first request
   after that waits for them to wake, which should be a second or two. Logging a meal or a workout never waits.
 - **Nothing runs between requests.** Apple hears about a deleted account before the phone gets its answer. `nines chores`
   runs four times a day for the rest: trying again, checking plans that are about to lapse, and clearing out old rows.
-- **The coach texts first.** With notifications on, the phone sends how things stand, encrypted like the backup. `nines look`
-  runs twice an hour, asks Claude about whoever is due, and sends its text through Apple. It never runs at night on
-  their clock, texts at most three times a day, and takes at most about a quarter of someone's monthly limit. It counts like any
-  other reply. Turning it off or signing out erases what the server had for it.
+- **The coach texts first, from the phone** (`Away.swift`). `nines look` runs twice an hour and wakes phones that are due with an
+  empty push. The phone then has half a minute to look at how things stand, ask Claude and show a text. Never at night on their
+  clock, at most three texts and six looks a day. iOS doesn't wake an app that was swiped away, or one in Low Power Mode.
 - **It isn't tied to Google.** The same container runs on any host, where it does its chores by itself
   and offers Prometheus metrics (`Backend/compose.yaml`).
 - `Tests/Fixtures/contract.json` holds the app and server to the same shapes; both test suites read it.
@@ -102,7 +107,7 @@ The admin page is on :8081. Then run the app in the simulator with `-server http
 8. **A lawyer's look** at `/privacy` and `/terms`. They're honest drafts, not legal advice.
 9. An outside uptime check at `/health`. Don't use `/readyz`, which would keep the database awake.
 
-`MASTER_KEYS`: make it with `nines newkey` and keep a copy outside the host. **Losing it loses every backup.**
+`MASTER_KEYS`: make it with `nines newkey` and keep a copy outside the host. It covers sign-in tokens and is a second lock on backups, so losing it still loses every backup.
 
 ## Free plans and codes
 
@@ -168,7 +173,7 @@ Proxy) lets in only the people you name. It works on a phone. It shows:
 - What Claude cost today and this month, free trials against their daily limit, paying people, refunds and crashes.
 - Accounts worth a look, and why. Everything that was done, and by whom.
 - One person's plan, daily cost, phones and odd events. Find them by email, account ID, Apple's subscription ID, or the ID
-  Anthropic would name if it ever reports someone. **It never shows what people log or say.** That's encrypted.
+  Anthropic would name if it ever reports someone. **It never shows what people log or say.** The phone locks that before it gets here.
 
 **What gets someone on the list**
 
@@ -208,16 +213,19 @@ Turn it off with `ONE_TRIAL_PER_PHONE: ""`. It only works in builds from TestFli
 
 ## Who can read what
 
-It isn't end-to-end encrypted. Say so if someone asks.
+Nobody but the person can read what they log or say, except Anthropic, which has to read it to answer.
 
 | Who | What |
 |---|---|
-| Someone with a copy of the database | Emails, plans, usage, and which kinds of things were logged and when. Not what's in them |
-| Neon | The same |
-| The admin page | The same, and it has no key to the rest. Its database login can change anything, though, so guard it like the server |
-| Whoever controls the Google project | Everything: the server there holds `MASTER_KEYS`. Turn on two-step login for Google, Neon, Apple, GitHub and the Claude Console |
-| Anthropic | What people send their coach |
+| Us, with the database, the keys, the logs and the admin page | Emails, plans, tokens used and when, how big a backup is and when it changed. Not what's in it, not even which kinds of things |
+| Neon and Google | The same or less |
+| Apple | Payments, and when a phone was woken. The backup key passes through iCloud Keychain, which Apple can't open |
+| Anthropic | What people send their coach, normally deleted within 30 days. The Claude Console shows us costs, not the words |
 
+What people still trust us with: that a later version of the app keeps doing this. Someone who loses every device and the
+recovery code loses the backup, and nobody can help. Turn on two-step login for Google, Neon, Apple, GitHub and the Claude Console.
+
+- Backups from before 25 December 2026 were readable with `MASTER_KEYS`. The app sends them again, locked, and the old copies are then deleted.
 - The server and the admin page run as different Google accounts. Only the server's can reach the keys.
 - The database has to prove its name before the server sends it anything, even if its address only says `sslmode=require`.
 - Each account's backup stops at 50 MB and all crash reports together at 20 MB. The chores raise an alert when the database passes `DATABASE_ALERT_MB`.
@@ -227,7 +235,6 @@ It isn't end-to-end encrypted. Say so if someone asks.
 ## Not in it yet
 
 - Paying on the web. It was built with Stripe and taken out again; commit `34b81f6` still has it.
-- App Attest, which would prove a request comes from the real app. Budgets and rate limits cap the damage until then.
 - Photos in the backup.
 - A database login for the admin page that can only do what the page does, and checking the signature on Google's login.
 - Limits on slow uploads and on requests from people who aren't signed in. Enough of them could keep others waiting, but reach nothing.

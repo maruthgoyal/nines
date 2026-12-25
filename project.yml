@@ -34,6 +34,7 @@ targets:
         com.apple.developer.applesignin: [Default]
         com.apple.developer.usernotifications.time-sensitive: true
         aps-environment: development
+        com.apple.developer.devicecheck.appattest-environment: production
     info:
       path: Config/Coach-Info.plist
       properties:
@@ -55,7 +56,7 @@ targets:
             UTTypeTagSpecification: { public.filename-extension: [ninesmove] }
         CFBundleDocumentTypes:
           - { CFBundleTypeName: Nines move, LSHandlerRank: Owner, LSItemContentTypes: [com.maruthgoyal.nines.move] }
-        UIBackgroundModes: [fetch, processing, audio]
+        UIBackgroundModes: [fetch, processing, audio, remote-notification]
         BGTaskSchedulerPermittedIdentifiers: [com.maruthgoyal.nines.checkin]
         NSHealthShareUsageDescription: Your coach reads steps, sleep, heart rate, distance, body and workout data to shape your plan and check off things you've done.
         NSHealthUpdateUsageDescription: Finished workouts, how far you went and logged food can be saved to Apple Health.

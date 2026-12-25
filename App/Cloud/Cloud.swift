@@ -86,10 +86,18 @@ final class Cloud {
 
     func bought(_ transaction: String) async throws { try take(await call("POST", "/v1/billing/apple", ["signed_transaction": .string(transaction)])) }
 
-    /// Everything the server keeps about them, as a file to save or share.
-    func export() async throws -> URL {
+    // MARK: The backup
+
+    /// Throws the backup away, for someone who lost the key to it.
+    func dropBackup() async throws { try take(await call("DELETE", "/v1/sync")) }
+
+    /// Everything about them, as a file to save or share: the account as the server knows it, and what's in the backup from this phone,
+    /// which is the only one of the two that can read it.
+    func export(_ rows: [RecordStore.Change]) async throws -> URL {
+        var all = try JSON(parsing: await call("GET", "/v1/account/export"))
+        all["records"] = .array(rows.compactMap { try? JSON(parsing: $0.json) })
         let file = URL.temporaryDirectory.appending(path: "Nines export.json")
-        try await call("GET", "/v1/account/export").write(to: file, options: [.atomic, .completeFileProtection])
+        try all.data.write(to: file, options: [.atomic, .completeFileProtection])
         return file
     }
 

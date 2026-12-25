@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"regexp"
 	"slices"
 	"time"
 
@@ -26,12 +27,16 @@ type coachStarted struct {
 	User string `json:"user"`
 }
 
+var troubleShape = regexp.MustCompile(`^[a-z]{1,20} -?\d{1,5}$`)
+
 type coachDone struct {
 	ID    string `json:"id"`
 	Model string `json:"model"`
 	Usage tokens `json:"usage"`
 	// "refusal" when Claude's safety checks stopped it, "spend_limit" or "our_account" when Claude turned us away.
 	Trouble string `json:"trouble,omitempty"`
+	// Where it was turned away, like "register 403".
+	Why string `json:"why,omitempty"`
 }
 
 func (s *Server) coachStart(w http.ResponseWriter, r *http.Request, u user) error {
@@ -84,7 +89,7 @@ func (s *Server) coachDone(w http.ResponseWriter, r *http.Request, u user) error
 		s.log.Error("Claude has stopped answering: this month's spend limit is reached. Raise it in the Claude Console.")
 	case "our_account":
 		s.m.claude.WithLabelValues("our_account").Inc()
-		s.log.Error("Claude turns the app away. Check the app integration and the account in the Claude Console.")
+		s.log.Error("Claude turns the app away. Check the app integration and the account in the Claude Console.", "why", troubleShape.FindString(in.Why))
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 10*time.Second)
 	defer cancel()

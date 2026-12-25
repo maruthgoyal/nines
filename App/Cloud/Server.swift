@@ -86,6 +86,8 @@ struct Me: Codable, Equatable {
     var consented: Bool
     /// The newest change in the backup. Zero means there is none.
     var rev: Int
+    /// Which key the backup is locked with (`Lock.id`). Nothing until the first locked change arrives.
+    var lock: String?
 
     var isOut: Bool { usage.used >= 1 }
     /// Most of the free trial is gone, but not all of it.
