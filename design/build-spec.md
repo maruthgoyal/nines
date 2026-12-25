@@ -554,7 +554,7 @@ Maruth asked for "natural abstractions for things like marathon/triathlon/runnin
 
 ### What counts as time
 
-Use a session's planned seconds, and the logged seconds for done. With only a distance, work the time out from the person's own recent pace in that sport and write "about". If any session has neither, the whole road counts sessions instead ("3 of 5"), so heights stay comparable. Weeks start on the person's calendar's first weekday.
+Use a session's planned seconds, and the logged seconds for done. Training on an ordinary weekly schedule counts too, with the workout's planned minutes. With only a distance, work the time out from the person's own recent pace in that sport and write "about". If any session has neither, the whole road counts sessions instead ("3 of 5"), so heights stay comparable. Weeks start on the person's calendar's first weekday.
 
 ### The card on Plan (PlanRoad)
 
@@ -617,3 +617,66 @@ func star(_ c: CGPoint, r: CGFloat) -> Path {
     return p   // then a square of 0.45 r in the background color on top
 }
 ```
+
+## Sessions: targets, distance and counting up (2026-12-25)
+
+Screens: SetDistance, SetRepeats, CountUp, HowFar, each with a `Night` version. LockDistance is dark only. The runner is a stand-in for the app's 3D body.
+
+### Before it starts
+
+- Same set screen, same 452 pt stage. The big numbers are what was planned, with no plus and minus.
+- **One amount** (SetDistance): the number at Gabarito 76, unit in SF 16, target label beside it.
+- **Distance and time** (SetRepeats): two numbers at 58, like reps and weight, target label centred under them.
+- **The target is a label**: a 38 pt outlined tag, 1.7 pt in ink, radius 4, Gabarito 19, in the coach's words. It isn't a button and has no color of its own, so "zone 2" never looks like a zone chart. Limit 24 characters. Past 14 it goes on its own line under the number.
+- `load` that isn't a number ("Red band") takes the weight's place at Gabarito 24, with no plus and minus.
+- Hours show as "1:30:00" in timers, "1 h 30" in text.
+- Buttons: Missed, and Start instead of Done. "Already did it" at the bottom left opens HowFar with the plan filled in, for people whose watch did the work. A single-set exercise leaves out "Set 1 of 1".
+
+### Counting up (CountUp)
+
+- The hold screen's layout in the exercise's cloth: name, one line, stitched square, buttons. The time is at 74 pt with hours, 100 without.
+- With only a distance, one lap of the square is a minute and starts again. The app doesn't know how far someone is, so nothing may look like distance progress. With a planned time, one lap is the whole time, and past it the square stays full while the time keeps counting.
+- Pause (dashed) and Done. Done is the text color on dark cloths, ink on light ones. It keeps counting when the phone is locked or the app is closed, from a saved start time.
+- "Lock your phone if you like. It keeps counting." shows the first three times, then never again.
+
+### The real distance (HowFar)
+
+- Opens after Done when the exercise has one distance set. Sheet over the cloth, 250 pt from the top. The planned distance is filled in. The number at 84 opens the number pad, plus and minus move 0.1 km or mi, or 50 m or 25 yd in short sets.
+- "All 26 km" sets it back to the plan. "Not sure" saves the time without a distance and never counts it as less. Below: time, which can be edited, and pace, worked out, for running and walking. Speed for cycling, time per 100 for swimming, nothing for other sports.
+- **Repeats don't ask.** Done logs the planned distance and the real time, and rest starts at once. The rest screen says "Last one: 800 m in 3:27" with "Change", which opens the same sheet.
+- When Health already has the effort, fill the sheet from it and say "From Apple Watch" under the number.
+
+### Lock Screen (LockDistance)
+
+Second line is the amount and the target. Counting up: the time at 34 on the right, then Pause and Done. Done there logs the planned distance with the real time. The session then opens on HowFar the next time the app is opened. It never blocks anything.
+
+## Other versions, one tap away (2026-12-25)
+
+Screens: Versions, VersionsChair, VersionsLarge.
+
+- A row of capsules on the stage's floor, 392 pt from the top, 44 pt tall, 8 pt apart, scrolling sideways. First is always "As planned", then the coach's labels in the coach's order. Selected: filled with the cloth's text color. Others: 1.7 pt outline in it. With no options there is no row. Label limit 16 characters.
+- With plates, the row sits just above the plate band.
+- One tap switches: the figure crossfades in 0.2 s, and the name, cue, amounts and load change with it. One soft tap. No confirmation, no sheet. Tapping "As planned" goes back. If the numbers were changed by hand, each version keeps its own while the exercise is open.
+- The words on when to use it replace the cue for that set: "For days the knee is sore."
+- The choice stays for the remaining sets of this exercise in this workout. Finished sets stay as they were. The next workout starts on "As planned" unless the coach changes it.
+- The cloth and the place in the log cabin don't change. It's the same promise, and an easier version counts in full. Nothing says "only", "just" or "instead".
+- The row also shows on rest, under "Next", in ink on canvas. While a timer runs it is hidden. Pausing brings it back.
+- Hands-free: saying a label switches to it.
+- The coach is told quietly. There is no message about it on the session screen.
+- Largest text (VersionsLarge): the row stays one tap, 56 pt tall, the chosen one scrolled fully into view. The figure shrinks to about 100 pt, then goes. The load goes under the reps, Done above Missed at full width.
+- VoiceOver: "Version, With a chair, selected, 3 of 4".
+
+## How did it feel (2026-12-25)
+
+Screens: FeltScale, FeltOptions, FeltStates.
+
+- **Where.** On the rest screen the card takes the log cabin's place, and the cabin shrinks to 76 pt under it. After the last set, or for a whole workout, it goes above the summary. For something Health recorded it comes in chat, with the same buttons. It is never a pop-up, and never sits between Done and the rest timer.
+- **Card.** White, radius 14. "Quick one", or "1 of 2" when there are more, "Skip" at the right (44 pt), the question at Gabarito 26, then the answers. Question limit 60 characters.
+- **0 to 10.** Eleven pieces, 58 pt tall, 3 pt apart. They act as one slider, so a tap or a drag anywhere works although each piece is only 26 pt wide. Pieces up to the answer turn into the exercise's cloth, with stitches. The number says it, never the color: no green to red, no faces. Words at both ends, up to 16 characters each. Nothing is selected at first.
+- **Options.** Up to five answer buttons, as in chat. Label limit 24 characters.
+- **One tap answers it.** For the slider, letting go does. It folds to "Left knee 3 of 10" with "Change", then the next question, then the cabin comes back when the card has been still for 1.5 s.
+- The timer never waits. Skip rest, or rest ending, counts as skipping. A skipped question isn't asked again in that workout, and nothing says it was skipped.
+- The app never gives advice from the number. If the coach has something to say, it arrives as a normal message, straight away when the person reported pain.
+- **Unasked** (FeltStates): "Say how it felt" in the three dots on the set, rest and end screens. Pain, Effort, Energy, Other, then where, 0 to 10, a note, Save. Only the first is needed.
+- **Largest text**: the numbers become a grid, four to a row, 60 pt tall, ends written as a sentence. The countdown goes under the card and the screen scrolls, with Skip rest pinned at the bottom.
+- VoiceOver: one adjustable item, "Left knee, 0 no pain, 10 worst it gets", and "Not answered" until it is.
