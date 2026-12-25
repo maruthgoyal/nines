@@ -4,16 +4,18 @@ Everything runs on the Mac mini, with Apple's own tools and XcodeGen. GitHub onl
 
 | Command | What it does |
 |---|---|
-| `Tools/test.sh logic` | The logic tests |
-| `Tools/test.sh testEndEarly` | The logic tests and the one tap-through test you name |
 | `Tools/test.sh` | Every test |
+| `Tools/test.sh testEndEarly testSettings` | The logic tests and the tap-through tests you name |
+| `Tools/test.sh logic` | The logic tests |
+| `Tools/release.sh` | A signed build goes to TestFlight. If no tests have passed here on this code, every test runs while it builds, and a failure stops it |
 | `Tools/release.sh check` | A signed build that isn't sent, to check the Apple setup |
-| `Tools/release.sh` | Every test, unless they already passed here on this code, then a signed build goes to TestFlight |
-| `Tools/release.sh tested` | A signed build goes to TestFlight without testing here, for when the tests that matter for the change have already passed |
 
-Each run makes its own simulator, with this Mac's newest iOS, and deletes it afterwards.
-A release is only made from the newest commit on GitHub, on the branch that's checked out, with nothing uncommitted, and a failed
-test stops it. With `tested`, that's up to whoever runs it. The build number is the date and time in UTC, so it always goes up, and each version sent
+The tests are shared out over up to four simulators, "Nines 1" to "Nines 4", with this Mac's newest iOS. They stay on
+between runs, every checkout uses the same ones, and the app is removed from them before each run. Two runs at once
+share them. Up to five failures get one more go, alone, on a new simulator, and the run says which passed the second time.
+`Tools/test.sh` notes in `build/tested` what passed on which commit. For a release, the logic tests and the tap-through
+tests its changes touch are enough.
+A release is only made from the newest commit on GitHub, on the branch that's checked out, with nothing uncommitted. The build number is the date and time in UTC, so it always goes up, and each version sent
 is tagged `testflight-<build>`. Raise `MARKETING_VERSION` in `project.yml` for a new version.
 
 ## Setup, once

@@ -136,6 +136,7 @@ final class EffortTests: XCTestCase {
         XCTAssertEqual(Pace.text("running", meters: 10000, seconds: 3240, home: .km), "5:24 /km"); XCTAssertEqual(Pace.text("walking", meters: 1609.344, seconds: 1200, home: .mi), "20:00 /mi")
         XCTAssertEqual(Pace.text("cycling", meters: 40000, seconds: 5000, home: .km), "28.8 km/h"); XCTAssertEqual(Pace.text("swimming", meters: 1500, seconds: 1680, home: .mi), "1:52 /100 m")
         XCTAssertEqual(Pace.text("swimming", meters: 914.4, seconds: 900, home: .mi, unit: .yd), "1:30 /100 yd")
+        XCTAssertNil(Pace.text("running", meters: 1e-300, seconds: 7200, home: .km)); XCTAssertNil(Pace.text("running", meters: 5000, seconds: 1e300, home: .km))
         XCTAssertNil(Pace.text("rowing", meters: 2000, seconds: 480, home: .km)); XCTAssertNil(Pace.text("running", meters: nil, seconds: 1, home: .km)); XCTAssertNil(Pace.text(nil, meters: 1, seconds: 1, home: .km))
     }
 

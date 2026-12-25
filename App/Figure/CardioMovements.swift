@@ -122,9 +122,9 @@ extension MovementLibrary {
             }
         }
     }
-    /// The surface runs along the back, and a rope lies on it to each side, out of the reach of the arms.
-    private static let lane: [Prop] = [.water(y: water + 0.04)] + [Float(1), -1].flatMap { s -> [Prop] in
-        [.rod(from: .room(0.95 * s, water + 0.04, -1.05), to: .room(0.95 * s, water + 0.04, 1.3), radius: 0.006)] + (0..<9).map { .sphere(at: .room(0.95 * s, water + 0.04, -0.98 + Float($0) * 0.275), radius: 0.032) }
+    /// The surface runs along the back. The rope lies on the far side only: a near one crosses the pulling arm.
+    private static let lane: [Prop] = [.water(y: water + 0.04)] + [Float(-1)].flatMap { s -> [Prop] in
+        [.rod(from: .room(1.25 * s, water + 0.04, -1.05), to: .room(1.25 * s, water + 0.04, 1.3), radius: 0.006)] + (0..<9).map { .sphere(at: .room(1.25 * s, water + 0.04, -0.98 + Float($0) * 0.275), radius: 0.032) }
     }
 
     // MARK: Rower

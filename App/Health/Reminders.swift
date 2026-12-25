@@ -143,7 +143,7 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
             guard let s, let t = s.timer, t.kind != .count, t.pausedRemaining == nil, t.endsAt.timeIntervalSinceNow > 1 else { return alerts.removePending(["timer"]) }
             let c = UNMutableNotificationContent()
             c.title = t.kind == .rest ? "Rest's up" : "Time! Nice hold"
-            c.body = (t.kind == .rest ? s.current : s.next).map { "\($0.exercise.name), \($0.set.summary)" } ?? "That's the last one."
+            c.body = (t.kind == .rest ? s.current : s.next).map { "\($0.exercise.name.label()), \($0.set.summary)" } ?? "That's the last one."
             c.sound = timerSound
             c.interruptionLevel = .timeSensitive
             // Takes the place of the one before it.
@@ -158,7 +158,7 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
             // New ones first, before waiting for any answer: the app may be closed the moment after.
             for t in want where t.endsAt.timeIntervalSinceNow > 1 {
                 let c = UNMutableNotificationContent()
-                c.title = "Time's up: \(t.title)"
+                c.title = "Time's up: \(t.title.label())"
                 c.body = s?.steps.first { $0.id == t.id }?.check ?? "Have a look at it."
                 c.sound = timerSound
                 c.interruptionLevel = .timeSensitive

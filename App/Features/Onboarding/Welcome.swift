@@ -28,7 +28,7 @@ private struct Hero: View {
             if type.isAccessibilitySize {
                 // Too much to fit at once: the words scroll and the button stays put.
                 ScrollView { VStack(spacing: 0) { SampleQuilt().frame(height: 160); words } }
-                    .safeAreaInset(edge: .bottom) { start.padding(.horizontal, Space.xl).padding(.vertical, Space.s).pinned() }
+                    .fades().safeAreaInset(edge: .bottom, spacing: 0) { start.padding(.horizontal, Space.xl).padding(.vertical, Space.s).pinned() }
             } else {
                 VStack(spacing: 0) {
                     SampleQuilt().frame(minHeight: 120, maxHeight: .infinity)
@@ -134,7 +134,7 @@ private struct Idea: View {
             }
             .padding(.horizontal, Space.xl).padding(.top, Space.s).padding(.bottom, Space.xl)
         }
-        .safeAreaInset(edge: .bottom) { Button("Makes sense", action: next).buttonStyle(.primary).padding(.horizontal, Space.xl).padding(.vertical, Space.m).pinned() }
+        .fades().safeAreaInset(edge: .bottom, spacing: 0) { Button("Makes sense", action: next).buttonStyle(.primary).padding(.horizontal, Space.xl).padding(.vertical, Space.m).pinned() }
         .onCanvas()
         .sensoryFeedback(.selection, trigger: kept / 4)
     }

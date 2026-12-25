@@ -7,9 +7,13 @@ import SwiftUI
 enum DebugLaunch {
     private static func arg(_ name: String) -> String? { UserDefaults.standard.string(forKey: name) }
 
+    /// `-motionless 1`: changes happen at once, so a test doesn't wait for them to finish.
+    static let motionless = Sandbox.name != nil && UserDefaults.standard.bool(forKey: "motionless")
+
     @MainActor static func prepare() {
         guard Sandbox.name != nil else { return }
         ClaudeClient.onUsage = DebugPort.record
+        if motionless { UIView.setAnimationsEnabled(false) }
         // Someone made up is signed in before the app looks.
         if FakeServer.isOn, Sandbox.mode == "live", UserDefaults.standard.bool(forKey: "filled") || UserDefaults.standard.bool(forKey: "fresh") { Cloud.pretend() }
         // Nobody's signed in at the start of `-mode none`, whoever the test before this one left.
@@ -69,6 +73,7 @@ enum DebugLaunch {
         // `-set versions -sets 2 -screen rest`: one of the newer kinds of set, so many done, and resting or counting. `-so 6138` is how long it's been.
         if let k = arg("set") {
             DemoRoad.start(app.store, k)
+            if let w = arg("wordy") { LongText.fillSession(app.store, atLimits: w == "limits") }
             for _ in 0..<(Int(arg("sets") ?? "0") ?? 0) { if let c = app.store.activeSession?.current { try? app.store.updateSession { $0.mark(c.id, .done, seconds: c.countsUp ? 207 : nil); if $0.current != nil { $0.timer = nil } } } }
             let so = UserDefaults.standard.double(forKey: "so")
             if arg("screen") == "count" { try? app.store.updateSession { $0.startCount(now: .now.addingTimeInterval(-so)) } }
@@ -79,8 +84,45 @@ enum DebugLaunch {
         }
         // `-long 1`: a plan written before the coach's text had limits.
         if UserDefaults.standard.bool(forKey: "long") { LongText.fill(app.store) }
-        // `-changed 1`: the coach changed something this week, as long as its reason may be.
+        // `-wordy limits|old`: every text the coach writes, as long as it may be or as long as it once could.
+        if let w = arg("wordy") { LongText.fillAll(app.store, atLimits: w == "limits") }
+        // `-weekly 4`: they train so many times a week, on any days.
+        let weekly = UserDefaults.standard.integer(forKey: "weekly")
+        if weekly > 0 { app.store.changePlan(reason: "Train on any days", versioned: false) { p in for i in p.commitments.indices where p.commitments[i].isWorkout { p.commitments[i].setSchedule(.timesPerWeek(weekly), from: .today) } } }
+        // `-rest 1`: nothing is due today. `-rest new`: and nothing was ever kept. `-rest text`: and the coach said something. `-rest tomorrow`: nothing is due then.
+        if let r = arg("rest") {
+            let off = Day.today.adding(r == "tomorrow" ? 1 : 0)
+            app.store.changePlan(reason: "Rest today", versioned: false) { p in
+                for i in p.commitments.indices {
+                    var days = Set(1...7)
+                    if case .weekdays(let d)? = p.commitments[i].schedule(on: .today) { days = d }
+                    p.commitments[i].setSchedule(.weekdays(days.subtracting([off.weekday])), from: .today)
+                }
+            }
+            for c in app.store.commitments { app.store.clearLog(c.id, on: off) }
+            // What the sample coach said was about a day with a workout.
+            for m in app.store.chat where Day(containing: m.at) == .today { app.store.removeChat(m.id) }
+            if r == "new" {
+                for f in app.store.foods { app.store.deleteFood(f.id) }
+                for c in app.store.commitments { for n in 0..<60 { app.store.clearLog(c.id, on: Day.today.adding(-n)) } }
+                // It all began today, so nothing has come due yet either.
+                app.store.changePlan(reason: "New", versioned: false) { p in for i in p.commitments.indices { p.commitments[i].phases = p.commitments[i].phases.suffix(1) } }
+            }
+            if r == "text" { app.store.appendChat(ChatMessage(role: .coach, text: "Nothing on today. Put your feet up.")) }
+        }
+        // `-changed 1`: the coach changed something this week. Its reason belongs under What changed, further down Plan.
         if UserDefaults.standard.bool(forKey: "changed") { app.store.changePlan(reason: "Moved your legs to Friday since Thursday's your late one.") { $0.summary += " " } }
+        // `-changed day`: the coach gave their next training day another workout.
+        if arg("changed") == "day" {
+            app.store.changePlan(reason: "Swapped one day for the hinge workout.") { p in
+                guard let i = p.commitments.firstIndex(where: \.isWorkout) else { return }
+                let c = p.commitments[i], days = (0..<14).map(Day.today.adding).filter { d in if case .weekdays(let w)? = c.schedule(on: d) { w.contains(d.weekday) } else { false } }
+                let next = days.first { $0 > .today }
+                p.commitments[i].plannedFrom = .today; p.commitments[i].setSchedule(.dates([]), from: .today)
+                p.sessions = days.map { PlannedSession(promiseID: c.id, day: $0, title: $0 == next ? "Full body B" : "Full body A", workoutID: $0 == next ? "full-b" : "full-a") }
+                p.settleSessions(today: .today)
+            }
+        }
         // `-avoid "nuts, dairy"`: an allergy they only mention once there's a plan.
         if let a = arg("avoid") { app.store.updateProfile { $0.avoid = Avoid.split([.init(name: a, allergy: true)]) } }
         // `-newchat 1`: nobody has said anything yet.
@@ -90,13 +132,29 @@ enum DebugLaunch {
             app.start(app.store.workout(arg("workout") ?? "full-a")!)
             let n = Int(arg("sets") ?? "0") ?? 0
             for i in 0..<n { if let c = app.store.activeSession?.current { try? app.store.updateSession { $0.mark(c.id, i == 2 ? .missed : .done); $0.timer = nil } } }
-            if s == "session-rest" { try? app.store.updateSession { $0.startRest(seconds: 90) } }
+            // `-rest 25`: a shorter rest than usual.
+            if s == "session-rest" { try? app.store.updateSession { $0.startRest(seconds: Int(arg("rest") ?? "") ?? 90) } }
             if s == "session-hold" { try? app.store.updateSession { $0.startHold() } }
             if s == "session-chat" { try? await Task.sleep(for: .seconds(1)); app.sheet = .sessionChat }
             if s == "session-min" { app.showSession = false }
         } else if s.hasPrefix("movement:") { app.sheet = .movement(String(s.dropFirst(9))) }
         else if let screen = Screen(rawValue: s) { app.open(screen) }
         if let t = arg("say") { try? await Task.sleep(for: .seconds(1)); app.coach.send(t) }
+    }
+}
+
+extension PlanPage {
+    /// `-page day:3|promise:walk:3|food`: a page on Plan, so many days from today.
+    @MainActor private static var shown = false
+    @MainActor static func asked(_ store: Store) -> PlanPage? {
+        guard !shown, let p = UserDefaults.standard.string(forKey: "page")?.split(separator: ":").map(String.init), let kind = p.first else { return nil }
+        shown = true
+        let day = Day.today.adding(Int(p.last!) ?? 1)
+        return switch kind {
+        case "day": .day(day)
+        case "promise": store.commitment(p[1]).map { store.page(for: $0, on: day) }
+        default: .food
+        }
     }
 }
 #endif

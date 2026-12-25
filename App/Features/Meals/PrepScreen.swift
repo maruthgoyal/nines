@@ -68,7 +68,7 @@ struct PrepScreen: View {
             if let problem { Text(problem).font(.ui(.subheadline, .medium)) }
         }
         .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Space.page).padding(.top, Space.l)
-        let after = next(s, after: bell == nil ? step : nil).map { Text("Next: \($0.title.lowercasedFirst)").foregroundStyle(.inkSoft).lineLimit(type >= .accessibility1 ? nil : 1).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Space.page).padding(.top, Space.l) }
+        let after = next(s, after: bell == nil ? step : nil).map { Text("Next: \($0.title.label(Limit.line).lowercasedFirst)").foregroundStyle(.inkSoft).lineLimit(type >= .accessibility1 ? nil : 1).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Space.page).padding(.top, Space.l) }
         VStack(spacing: 0) {
             GeometryReader { g in
                 ScrollView {
@@ -89,7 +89,7 @@ struct PrepScreen: View {
                     }
                     .background(alignment: .top) { after.fixedSize(horizontal: false, vertical: true).hidden().accessibilityHidden(true).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { line = $0 } }
                 }
-                .scrollBounceBehavior(.basedOnSize)
+                .scrollBounceBehavior(.basedOnSize).fades()
             }
             VStack(spacing: Space.m) {
                 actions(s, step, bell, cloth)
@@ -110,11 +110,7 @@ struct PrepScreen: View {
         HStack(alignment: .top) {
             Button { dismiss() } label: { Image(systemName: "chevron.down").font(.icon(20, .bold)).frame(width: 48, height: 48).contentShape(.rect) }.buttonStyle(.plain).foregroundStyle(cloth.ink).accessibilityLabel("Minimise")
             Spacer()
-            Menu {
-                Button("Back a step", systemImage: "arrow.uturn.backward") { change { $0.back() } }.disabled(!s.steps.contains(where: \.isOver))
-                Button("Stop here", systemImage: "flag.checkered") { finish() }
-            } label: { SmallCabin(cabin: s.cabin(in: p, at: step?.id)).frame(width: 52, height: 52).padding(Space.xs).background(Color.surface, in: .corner(.button)) }
-                .accessibilityLabel("Steps").accessibilityValue("\(s.steps.count(where: \.isOver)) of \(s.steps.count) done")
+            StepsMenu(steps: s.steps, cabin: s.cabin(in: p, at: step?.id), back: { change { $0.back() } }, stop: finish).equatable()
         }
         .padding(.horizontal, Space.s).padding(.top, Space.xs)
     }
@@ -123,14 +119,14 @@ struct PrepScreen: View {
 
     @ViewBuilder private func doing(_ step: PrepSession.Step) -> some View {
         // A recipe's own steps are whole sentences.
-        Text(step.title).display(step.title.count > 34 ? 30 : 42).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader).accessibilityIdentifier("prep-step")
+        Text(step.title).display(step.title.count > 160 ? 22 : step.title.count > 34 ? 30 : 42).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader).accessibilityIdentifier("prep-step")
         VStack(alignment: .leading, spacing: Space.m) {
             ForEach(Array(Self.rows(step.lines).enumerated()), id: \.offset) { _, r in
                 switch r {
                 case .words(let s): Text(s).font(.ui(.title3)).fixedSize(horizontal: false, vertical: true)
                 case .amounts(let all):
                     // In a column, so they can be found again from across the kitchen.
-                    if type >= .accessibility1 { ForEach(Array(all.enumerated()), id: \.offset) { _, a in (Text(a.amount).bold() + Text(" ") + Text(a.of)).font(.ui(.title3)).fixedSize(horizontal: false, vertical: true) } }
+                    if type >= .accessibility1 { ForEach(Array(all.enumerated()), id: \.offset) { _, a in Text("\(Text(verbatim: a.amount).bold()) \(Text(verbatim: a.of))").font(.ui(.title3)).fixedSize(horizontal: false, vertical: true) } }
                     else {
                         Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: Space.l, verticalSpacing: Space.m) {
                             ForEach(Array(all.enumerated()), id: \.offset) { _, a in
@@ -144,10 +140,12 @@ struct PrepScreen: View {
     }
 
     @ViewBuilder private func ringing(_ t: PrepSession.Timer, _ step: PrepSession.Step) -> some View {
-        let check = step.check ?? "", hot = check.contains("165")
-        Text(step.title).display(step.title.count > 34 ? 30 : 42).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+        let check = step.check ?? "", hot = check.isOnly165
+        Text(step.title).display(step.title.count > 160 ? 22 : step.title.count > 34 ? 30 : 42).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
         Text(hot ? "Time's up. It's ready when the middle of the thickest piece reads" : check.isEmpty ? "Time's up." : "Time's up. \(check)").font(.ui(.title3)).fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("prep-ringing")
         if hot { Text("165°F").display(76, .black) }
+        // Nothing about how to check it goes missing.
+        if hot, check.count > Limit.line { Text(check).font(.ui(.title3)).fixedSize(horizontal: false, vertical: true) }
     }
 
     @ViewBuilder private func over(_ p: MealPlan, _ s: PrepSession, _ now: Date) -> some View {
@@ -180,7 +178,7 @@ struct PrepScreen: View {
                     HStack(spacing: Space.m) {
                         Rectangle().fill(s.cloth(s.steps.first { $0.id == t.id }, in: p).color).frame(width: 30, height: 30)
                         VStack(alignment: .leading, spacing: Space.s) {
-                            Text(t.title).font(.ui(.body, .medium)).lineLimit(1)
+                            Text(t.title.label(Limit.name)).font(.ui(.body, .medium)).fixedSize(horizontal: false, vertical: true)
                             StitchRow(progress: now.timeIntervalSince(t.startedAt) / max(1, t.endsAt.timeIntervalSince(t.startedAt)), width: 3.5).frame(height: 5)
                         }
                         Text(Fmt.clock(Int(t.endsAt.timeIntervalSince(now).rounded(.up)))).display(30, .black).monospacedDigit().lineLimit(1).fixedSize()
@@ -225,4 +223,20 @@ struct PrepScreen: View {
 
     private func change(_ run: (inout PrepSession) -> Void) { do { problem = nil; try app.store.changePrep(prepID, run) } catch { problem = error.localizedDescription } }
     private func finish() { do { try app.store.finishPrep(prepID); Haptics.success(); dismiss() } catch { problem = error.localizedDescription } }
+}
+
+/// The screen around it is drawn again every second. If this were too, a tap on the open menu could get lost.
+private struct StepsMenu: View, Equatable {
+    let steps: [PrepSession.Step], cabin: LogCabin
+    let back: () -> Void, stop: () -> Void
+
+    static func == (a: Self, b: Self) -> Bool { a.steps == b.steps && a.cabin == b.cabin }
+
+    var body: some View {
+        Menu {
+            Button("Back a step", systemImage: "arrow.uturn.backward", action: back).disabled(!steps.contains(where: \.isOver))
+            Button("Stop here", systemImage: "flag.checkered", action: stop)
+        } label: { SmallCabin(cabin: cabin).frame(width: 52, height: 52).padding(Space.xs).background(Color.surface, in: .corner(.button)) }
+            .accessibilityLabel("Steps").accessibilityValue("\(steps.count(where: \.isOver)) of \(steps.count) done")
+    }
 }

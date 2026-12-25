@@ -42,16 +42,52 @@ struct AdmitButton: ButtonStyle {
 }
 
 extension View {
-    /// Behind the buttons that stay at the bottom of a page. What scrolls under them fades out just above, so nothing is cut in half.
-    func pinned() -> some View {
-        background {
-            Color.canvas.ignoresSafeArea(edges: .bottom)
-                .overlay(alignment: .top) { LinearGradient(colors: [.canvas.opacity(0), .canvas], startPoint: .top, endPoint: .bottom).frame(height: 24).offset(y: -24) }
-                .allowsHitTesting(false)
-        }
-    }
+    /// Behind the buttons that stay at the bottom of a page. What scrolls there needs `fades()`.
+    func pinned() -> some View { background { Color.canvas.ignoresSafeArea(edges: .bottom).allowsHitTesting(false) } }
+    /// On the scroll view above pinned buttons, before its safe area inset. The last lines fade out while there's more below, so nothing is cut in half.
+    func fades(_ on: Bool = true, height: CGFloat = 24) -> some View { modifier(FadesBelow(on: on, height: height)) }
     /// Every page: ink on canvas, so nothing falls back to pure black or white.
     func onCanvas() -> some View { foregroundStyle(Color.ink).background(Color.canvas.ignoresSafeArea()) }
+}
+
+extension EnvironmentValues {
+    /// How much of the bottom of the screen the floating bar takes, home indicator included. Nothing while it's away.
+    @Entry var barHeight: CGFloat = 0
+}
+
+extension View {
+    /// Outermost on every scrolling page under the floating bar, so its end and its pinned buttons stand clear of it.
+    /// Its content brings its own air at the end, `Space.xl` or more.
+    func underBar() -> some View { modifier(UnderBar()) }
+}
+
+/// A page in a navigation stack isn't told about the bar, and one outside a stack is. This adds only what's missing.
+struct UnderBar: ViewModifier {
+    @Environment(\.barHeight) private var bar
+    @State private var given: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: max(0, bar - given)).allowsHitTesting(false).accessibilityHidden(true) }
+            .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { given = $0 }
+    }
+}
+
+struct FadesBelow: ViewModifier {
+    let on: Bool, height: CGFloat
+    @State private var more = false
+
+    /// How far down the content is still to come, past a rounding error.
+    static func isMore(content: CGFloat, offset: CGFloat, height: CGFloat, inset: CGFloat) -> Bool { content - (offset + height - inset) > 1 }
+
+    func body(content: Content) -> some View {
+        content
+            .onScrollGeometryChange(for: Bool.self) { Self.isMore(content: $0.contentSize.height, offset: $0.contentOffset.y, height: $0.containerSize.height, inset: $0.contentInsets.bottom) } action: { more = $1 }
+            .overlay(alignment: .bottom) {
+                LinearGradient(colors: [.canvas.opacity(0), .canvas], startPoint: .top, endPoint: .bottom).frame(height: height)
+                    .opacity(on && more ? 1 : 0).animation(.quick, value: more).allowsHitTesting(false).accessibilityHidden(true)
+            }
+    }
 }
 
 private extension View {

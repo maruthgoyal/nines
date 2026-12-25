@@ -12,7 +12,7 @@ struct Snapshot {
     static func session(_ s: Session) -> JSON {
         .obj(["id": .string(s.id), "workout_id": s.workoutID.map(JSON.string), "title": .string(s.title), "day": .string(s.day.key),
               "status": .string(s.isActive ? "running" : "finished"),
-              "minutes_in": .num(((s.endedAt ?? .now).timeIntervalSince(s.startedAt) / 60).rounded()),
+              "minutes_in": .num(((s.stoppedAt ?? .now).timeIntervalSince(s.startedAt) / 60).rounded()),
               "sets_done": .num(s.doneCount), "sets_missed": .num(s.missedCount), "sets_total": .num(s.totalCount),
               "current_set_id": s.isActive ? s.current.map { .string($0.id) } : nil,
               "timer": s.timer.map { $0.kind == .count ? ["kind": "count_up", "seconds_so_far": .num($0.elapsed(at: .now).rounded())] : ["kind": .string($0.kind.rawValue), "seconds_left": .num($0.remaining(at: .now).rounded())] },

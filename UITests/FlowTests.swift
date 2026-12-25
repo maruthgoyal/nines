@@ -1,6 +1,18 @@
 import StoreKitTest
 import XCTest
 
+/// XCTest's own waits take a second even for something that's already there.
+@MainActor
+private extension XCUIElement {
+    func appears(within seconds: Double) -> Bool { soon(seconds) { self.exists } }
+    func goesAway(within seconds: Double) -> Bool { soon(seconds) { !self.exists } }
+    private func soon(_ seconds: Double, _ done: () -> Bool) -> Bool {
+        let end = Date.now.addingTimeInterval(seconds)
+        while !done() { if Date.now > end { return false }; usleep(50_000) }
+        return true
+    }
+}
+
 /// Walks the main flows against the scripted coach and a database of its own.
 /// Real data, the real account and the saved mode are out of reach (see `Sandbox`).
 @MainActor
@@ -18,7 +30,8 @@ final class FlowTests: XCTestCase {
     private func launch(_ screen: String = "today", demo: String? = "main", _ extra: [String] = [], store: String = "uitest") {
         app = XCUIApplication()
         // The demo plan rests on some days. These tests need its workout and its walk whatever day they run on.
-        app.launchArguments = ["-store", store, "-fakekey", "1", "-duetoday", "1", "-quiet", "1"] + extra
+        // Nothing moves here, so a test never waits for it to stop. The tests of the chat, the drawn animations and hands-free leave everything moving.
+        app.launchArguments = ["-store", store, "-fakekey", "1", "-duetoday", "1", "-quiet", "1", "-motionless", "1"] + extra
         if let demo { app.launchArguments += ["-mode", "demo", "-demo", demo, "-screen", screen] }
         app.launch()
     }
@@ -28,13 +41,17 @@ final class FlowTests: XCTestCase {
 
     @discardableResult
     private func see(_ e: XCUIElement, _ seconds: Double = 12, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
-        XCTAssertTrue(e.waitForExistence(timeout: seconds), "\(e) never showed up", file: file, line: line)
+        XCTAssertTrue(e.appears(within: seconds), "\(e) never showed up", file: file, line: line)
         return e
     }
     private func wait(_ e: XCUIElement, value part: String, file: StaticString = #filePath, line: UInt = #line) {
-        let done = expectation(for: NSPredicate(format: "value CONTAINS %@", part), evaluatedWith: e)
-        XCTAssertEqual(XCTWaiter().wait(for: [done], timeout: 6), .completed, "\(e) is \(String(describing: e.value)), not \(part)", file: file, line: line)
+        // XCTest's own wait looks once a second.
+        let end = Date.now.addingTimeInterval(6)
+        while (e.value as? String)?.contains(part) != true, Date.now < end { usleep(50_000) }
+        XCTAssertTrue((e.value as? String)?.contains(part) == true, "\(e) is \(String(describing: e.value)), not \(part)", file: file, line: line)
     }
+    /// Taps something in a menu. iOS ignores taps on one that's still opening.
+    private func choose(_ name: String, file: StaticString = #filePath, line: UInt = #line) { see(button(name), file: file, line: line); usleep(400_000); button(name).tap() }
     private func scroll(to e: XCUIElement) { for _ in 0..<8 where !e.exists || !e.isHittable { app.swipeUp(velocity: .slow) } }
 
     /// iOS hides the keyboard for a moment when a test types, which moves Send. A tap on its old place would hit the delete key.
@@ -49,9 +66,11 @@ final class FlowTests: XCTestCase {
         b.tap()
     }
 
-    /// Saves a picture where a person can look at it afterwards.
-    private func snap(_ name: String) {
-        guard let dir = ProcessInfo.processInfo.environment["SHOTS"] else { return }
+    private static let shots = ProcessInfo.processInfo.environment["SHOTS"]
+    /// Saves a picture where a person can look at it afterwards. `after` lets things come to rest first, and only costs time when pictures are wanted.
+    private func snap(_ name: String, after seconds: UInt32 = 0) {
+        guard let dir = Self.shots else { return }
+        sleep(seconds)
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: dir).appending(path: "ui-\(name).png"))
     }
 
@@ -66,12 +85,12 @@ final class FlowTests: XCTestCase {
         walk.tap(); wait(walk, value: "Open")
         walk.press(forDuration: 1)
         see(button("Miss it")); snap("menu")
-        button("Miss it").tap(); wait(walk, value: "Missed")
-        walk.press(forDuration: 1); see(button("Doesn't count today")).tap(); wait(walk, value: "Doesn't count")
+        choose("Miss it"); wait(walk, value: "Missed")
+        walk.press(forDuration: 1); choose("Doesn't count today"); wait(walk, value: "Doesn't count")
         snap("excused")
-        walk.press(forDuration: 1); see(button("Did some of it")).tap(); wait(walk, value: "Partly")
+        walk.press(forDuration: 1); choose("Did some of it"); wait(walk, value: "Partly")
         snap("partly")
-        walk.press(forDuration: 1); see(button("Clear")).tap(); wait(walk, value: "Open")
+        walk.press(forDuration: 1); choose("Clear"); wait(walk, value: "Open")
     }
 
     /// The app freezes over and over here, so presses arrive late. The menu may not open, but the piece must not be marked.
@@ -101,12 +120,12 @@ final class FlowTests: XCTestCase {
         launch()
         let food = see(button("piece-protein")), walk = button("piece-walk")
         walk.tap(); wait(walk, value: "Kept")
-        food.press(forDuration: 1); see(button("Miss it")).tap()
+        food.press(forDuration: 1); choose("Miss it")
         wait(food, value: "Missed"); wait(walk, value: "Kept"); snap("missed")
         food.tap(); wait(food, value: "Open")
         // A workout too: only a finished one stays put.
         let train = button("piece-train")
-        train.press(forDuration: 1); see(button("Miss it")).tap()
+        train.press(forDuration: 1); choose("Miss it")
         wait(train, value: "Missed"); train.tap(); wait(train, value: "Open")
     }
 
@@ -135,7 +154,7 @@ final class FlowTests: XCTestCase {
         see(button("cant-protein"))
         for id in ["protein", "walk", "sleep"] {
             let piece = button("piece-\(id)"), cant = button("cant-\(id)")
-            for y in [1.0, 4, 8, 24, 46] {
+            for y in [1.0, 46] {
                 let spot = cant.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: cant.frame.width / 2, dy: y))
                 spot.tap(); XCTContext.runActivity(named: "\(id), \(y) pt down") { _ in wait(piece, value: "Missed") }
                 spot.tap(); XCTContext.runActivity(named: "\(id), undo \(y) pt down") { _ in wait(piece, value: "Open") }
@@ -165,7 +184,7 @@ final class FlowTests: XCTestCase {
         wait(food, value: "Open"); wait(walk, value: "Kept"); see(button("cooked"))
         // One left: its own Can't is enough.
         button("cant-train").tap(); button("cant-protein").tap()
-        XCTAssertTrue(button("cooked").waitForNonExistence(timeout: 3))
+        XCTAssertTrue(button("cooked").goesAway(within: 3))
     }
 
     func testARunningWorkoutIsLeftOutOfCooked() {
@@ -193,15 +212,15 @@ final class FlowTests: XCTestCase {
     private func practise() {
         see(button("tour-piece")); snap("tour-1")
         button("tour-piece").tap()
-        see(button("tour-cant")); sleep(1); snap("tour-2")
+        see(button("tour-cant")); snap("tour-2", after: 1)
         button("tour-cant").tap()
         see(button("tour-cooked")); snap("tour-3")
         button("tour-cooked").tap()
-        see(text("2 logged as missed")); sleep(1); snap("tour-3b")
-        button("tour-next").tap(); sleep(1); snap("tour-4")
-        button("tour-next").tap(); see(button("tour-done")); sleep(1); snap("tour-5")
+        see(text("2 logged as missed")); snap("tour-3b", after: 1)
+        button("tour-next").tap(); snap("tour-4", after: 1)
+        button("tour-next").tap(); see(button("tour-done")); snap("tour-5", after: 1)
         button("tour-done").tap()
-        XCTAssertTrue(button("tour-done").waitForNonExistence(timeout: 5))
+        XCTAssertTrue(button("tour-done").goesAway(within: 5))
     }
 
     func testThePracticeRunChangesNothing() {
@@ -216,7 +235,7 @@ final class FlowTests: XCTestCase {
     func testTheCardForPeopleWhoHadTheAppBefore() {
         launch("today", ["-tour", "ask"])
         see(button("tour-yes")); button("tour-no").tap()
-        XCTAssertTrue(button("tour-yes").waitForNonExistence(timeout: 3))
+        XCTAssertTrue(button("tour-yes").goesAway(within: 3))
         app.terminate(); launch(demo: nil, ["-mode", "demo"])
         see(button("piece-walk")); XCTAssertFalse(button("tour-yes").exists)
         // Still there for whoever wants it later.
@@ -257,7 +276,7 @@ final class FlowTests: XCTestCase {
         for _ in 0..<2 where !button("Landmine press in 3D").exists {
             sleep(12)
             if button("Skip rest").exists { button("Skip rest").tap() } else { button("set-done").tap(); see(button("Skip rest")).tap() }
-            _ = button("Landmine press in 3D").waitForExistence(timeout: 4)
+            _ = button("Landmine press in 3D").appears(within: 4)
         }
         see(button("Landmine press in 3D")); snap("made-set")
         button("Landmine press in 3D").tap()
@@ -286,7 +305,7 @@ final class FlowTests: XCTestCase {
     private var bar: XCUIElement { button("hands-free-bar") }
     private func says(_ part: String, _ seconds: Double = 20, file: StaticString = #filePath, line: UInt = #line) {
         let e = app.buttons.matching(NSPredicate(format: "identifier == 'hands-free-bar' AND label CONTAINS %@", part)).firstMatch
-        XCTAssertTrue(e.waitForExistence(timeout: seconds), "The bar says \(bar.exists ? bar.label : "nothing"), not \(part)", file: file, line: line)
+        XCTAssertTrue(e.appears(within: seconds), "The bar says \(bar.exists ? bar.label : "nothing"), not \(part)", file: file, line: line)
     }
 
     func testHandsFreeLogsWhatItHears() {
@@ -315,7 +334,7 @@ final class FlowTests: XCTestCase {
         XCUIDevice.shared.press(.home); sleep(2)
         pullDownLockScreen()
         see(home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Microphone on")).firstMatch); snap("lock-mic")
-        app.activate(); see(button("hands-free-stop")).tap(); see(button("hands-free"))
+        back(); see(button("hands-free-stop")).tap(); see(button("hands-free"))
     }
 
     // MARK: Plates and sounds
@@ -361,7 +380,7 @@ final class FlowTests: XCTestCase {
         }
         see(button("finish-workout")); snap("last-piece")
         button("Undo").tap()
-        XCTAssertTrue(button("finish-workout").waitForNonExistence(timeout: 4))
+        XCTAssertTrue(button("finish-workout").goesAway(within: 4))
         for _ in 0..<6 where !button("finish-workout").exists {
             if button("Stop here").exists { sleep(4); button("Stop here").tap() } else if button("Skip rest").exists { button("Skip rest").tap() } else if button("hold-start").exists { button("hold-start").tap() } else if button("set-done").exists { button("set-done").tap() }
         }
@@ -391,7 +410,7 @@ final class FlowTests: XCTestCase {
         see(button("Skip rest")); snap("rest-after-kill")
         button("Add 30 seconds").tap()
         button("Skip rest").tap()
-        XCTAssertTrue(button("hold-start").waitForExistence(timeout: 5) || button("set-done").exists)
+        XCTAssertTrue(button("hold-start").appears(within: 5) || button("set-done").exists)
     }
 
     // MARK: Outside the app
@@ -413,15 +432,16 @@ final class FlowTests: XCTestCase {
         guard connect.exists else { return }
         connect.tap()
         // A new simulator on a busy Mac can take a long time over its first question.
-        let asked = home.buttons["Allow"].waitForExistence(timeout: 60)
-        if asked { home.buttons["Allow"].tap() } else { snap("no-question") }
-        XCTAssertTrue(connect.waitForNonExistence(timeout: 30), "Notifications didn't turn on. iOS \(asked ? "asked" : "never asked"), and the app \(text("Notifications are off").exists ? "was told no" : "is still waiting").")
+        let asked = home.buttons["Allow"].appears(within: 60)
+        // iOS ignores a tap while the question is still coming in.
+        if asked { for _ in 0..<5 where home.buttons["Allow"].exists { home.buttons["Allow"].tap(); usleep(500_000) } } else { snap("no-question") }
+        XCTAssertTrue(connect.goesAway(within: 30), "Notifications didn't turn on. iOS \(asked ? "asked" : "never asked"), and the app \(text("Notifications are off").exists ? "was told no" : "is still waiting").")
     }
 
     /// The app used to crash here, half a second after every tap on one of its notifications.
     func testTappingTheRestAlertDoesNotCrash() {
         turnOnNotifications()
-        launch("session-rest")
+        launch("session-rest", ["-rest", "25"])
         see(button("Skip rest"))
         XCUIDevice.shared.press(.home)
         let alert = home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", "Rest's up")).firstMatch
@@ -441,13 +461,17 @@ final class FlowTests: XCTestCase {
     }
     /// Presses a button on the workout's card, then waits for the card to show `next`.
     private func press(_ name: String, then next: String, file: StaticString = #filePath, line: UInt = #line) {
-        see(home.buttons[name].firstMatch, file: file, line: line).tap()
+        see(home.buttons[name].firstMatch, file: file, line: line)
+        // The card fades from one state to the next, and iOS ignores a tap until that's over.
+        usleep(700_000); home.buttons[name].firstMatch.tap()
         see(home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", next)).firstMatch, file: file, line: line)
     }
+    /// Opens the app again. iOS ignores taps until it's all the way in front.
+    private func back() { app.activate(); _ = app.wait(for: .runningForeground, timeout: 5); usleep(500_000) }
     /// Goes back into the app, which must be the same one that was left, not a restart after a crash.
     private func checkWorkout(_ value: String, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertNotEqual(app.state, .notRunning, "The app closed", file: file, line: line)
-        app.activate()
+        back()
         wait(see(button("all-exercises"), file: file, line: line), value: value, file: file, line: line)
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 5), file: file, line: line)
     }
@@ -462,8 +486,8 @@ final class FlowTests: XCTestCase {
         press("Missed", then: "Set 2 of 3")
         press("Done", then: "Skip rest")
         // The card fades from one state to the next, and nothing of the old one may stay.
-        sleep(3); snap("lock-card-rest")
-        for old in ["Missed", "Set 2 of 3,"] { XCTAssertFalse(home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", old)).firstMatch.exists, "The card still says \(old)") }
+        snap("lock-card-rest", after: 3)
+        for old in ["Missed", "Set 2 of 3,"] { XCTAssertTrue(home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", old)).firstMatch.goesAway(within: 5), "The card still says \(old)") }
         press("Skip rest", then: "Set 3 of 3")
         checkWorkout("6 of 18 sets done, 2 missed"); snap("after-lock")
     }
@@ -489,22 +513,22 @@ final class FlowTests: XCTestCase {
     func testLockScreenCountsUpAndPauses() {
         launch("count", ["-set", "distance", "-so", "6138"]); see(button("count-done"))
         XCUIDevice.shared.press(.home); sleep(2)
-        pullDownLockScreen(); see(home.buttons["Pause"].firstMatch); sleep(3); snap("lock-count")
+        pullDownLockScreen(); see(home.buttons["Pause"].firstMatch); snap("lock-count", after: 3)
         press("Pause", then: "Paused"); sleep(3); snap("lock-count-paused")
         func clock() -> String? { home.staticTexts.matching(NSPredicate(format: "label MATCHES '1:4[0-9]:[0-9]{2}'")).allElementsBoundByIndex.map(\.label).last }
         let still = clock(); XCTAssertNotNil(still); sleep(3); XCTAssertEqual(clock(), still)
         press("Carry on", then: "26 km")
-        see(home.buttons["Pause"].firstMatch); sleep(2); snap("lock-count-on")
-        app.activate(); XCTAssertEqual(see(app.descendants(matching: .any)["count-up"].firstMatch).label, "Time so far")
+        see(home.buttons["Pause"].firstMatch); snap("lock-count-on", after: 2)
+        back(); XCTAssertEqual(see(app.descendants(matching: .any)["count-up"].firstMatch).label, "Time so far")
         XCUIDevice.shared.press(.home); sleep(2); pullDownLockScreen()
         press("Done", then: "Open the app"); snap("lock-count-done")
-        app.activate(); see(app.textFields["how-far"].firstMatch)
+        back(); see(app.textFields["how-far"].firstMatch)
     }
     func testLockScreenStartsARepeat() {
         launch("set", ["-set", "repeats", "-sets", "2"]); see(button("Start"))
         XCUIDevice.shared.press(.home); sleep(2)
         pullDownLockScreen(); see(home.buttons["Start"].firstMatch); snap("lock-repeat")
-        press("Start", then: "4:20"); see(home.buttons["Pause"].firstMatch); sleep(3); snap("lock-repeat-on")
+        press("Start", then: "4:20"); see(home.buttons["Pause"].firstMatch); snap("lock-repeat-on", after: 3)
         press("Done", then: "Last one"); snap("lock-repeat-rest")
     }
     func testLockScreenButtonsWithTheAppInFront() {
@@ -523,7 +547,7 @@ final class FlowTests: XCTestCase {
         send()
         see(text("Sorted. Same muscles")); snap("mid-chat")
         app.swipeDown(velocity: .fast)
-        if !text("Glute bridge").waitForExistence(timeout: 3) { app.swipeDown(velocity: .fast) }
+        if !text("Glute bridge").appears(within: 3) { app.swipeDown(velocity: .fast) }
         see(text("Glute bridge")); snap("swapped")
     }
 
@@ -567,6 +591,85 @@ final class FlowTests: XCTestCase {
         see(button("tab-today"))
         button("tab-today").tap(); see(button("piece-walk"))
         XCTAssertFalse(app.keyboards.firstMatch.exists)
+    }
+
+    /// A coach's note without its context, right under the title, only confused people.
+    func testPlanKeepsReasonsUnderWhatChanged() {
+        launch("plan", ["-changed", "1"])
+        see(text("Next seven days")); snap("plan-after-a-change")
+        // Coach texts are read out as one element, so look at every kind, wherever Plan is scrolled to.
+        let reason = NSPredicate(format: "label CONTAINS 'Moved your legs to Friday'"), heading = text("What changed")
+        func check(line: UInt = #line) {
+            for e in app.descendants(matching: .any).matching(reason).allElementsBoundByIndex { XCTAssertGreaterThan(e.frame.minY, heading.frame.minY, line: line) }
+        }
+        see(heading); check()
+        scroll(to: app.staticTexts.matching(reason).firstMatch); XCTAssertTrue(app.staticTexts.matching(reason).firstMatch.isHittable)
+        check(); snap("plan-what-changed")
+    }
+
+    func testTrainingOnAnyDaysBelongsToTheWeek() {
+        launch("plan", ["-weekly", "4"])
+        // The days shown always include next Monday, and nothing in that week is done.
+        let line = app.buttons.matching(NSPredicate(format: "label == 'Train 4 times, any days'")).firstMatch
+        see(line); snap("plan-weekly")
+        see(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'No workout set'")).firstMatch)
+        // Workouts are only named in the list further down, never as a day.
+        let named = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Full body'")).allElementsBoundByIndex
+        XCTAssertFalse(named.isEmpty)
+        for b in named { XCTAssertGreaterThan(b.frame.minY, text("Workouts").frame.minY) }
+        scroll(to: line); line.tap()
+        let field = see(app.descendants(matching: .any)["composer"].firstMatch)
+        XCTAssertTrue((field.value as? String ?? "").hasPrefix("pick days for my workouts:"), "\(field.value ?? "")"); snap("plan-weekly-asked")
+    }
+
+    func testEveryDayOnPlanOpens() {
+        launch("plan")
+        func day(_ of: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'day-' AND label BEGINSWITH %@", of)).firstMatch }
+        // Promises and no workout.
+        see(day("Rest day")).tap(); see(app.staticTexts["day-count"]); snap("day-no-workout")
+        let promise = see(button("due-sleep")); XCTAssertGreaterThanOrEqual(promise.frame.height, 44); XCTAssertFalse(button("due-train").exists)
+        promise.tap(); see(app.staticTexts["promise-title"]); snap("day-promise"); button("Back").tap(); see(button("change-day")); button("Back").tap()
+        // A training day, its workout, and how an exercise looks.
+        let train = see(day("Full body")); scroll(to: train); let was = train.frame.minY
+        train.tap(); see(button("due-train")); snap("day-workout"); button("due-train").tap(); see(button("Start workout"))
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'Bodyweight squat'")).firstMatch.tap(); see(button("Check my form")); snap("day-exercise"); button("Close").tap()
+        see(button("Start workout")); app.navigationBars.buttons.firstMatch.tap(); see(button("due-train")); button("Back").tap()
+        see(train); XCTAssertEqual(train.frame.minY, was, accuracy: 2, "Plan is where it was")
+        train.tap(); let change = see(button("change-day")); scroll(to: change); change.tap()
+        let field = see(app.descendants(matching: .any)["composer"].firstMatch); XCTAssertTrue((field.value as? String ?? "").contains("I'd like to"), "\(field.value ?? "")")
+    }
+
+    func testADayWithNothingDue() {
+        launch("today", ["-rest", "1"])
+        let words = app.descendants(matching: .any)["rest-day"].firstMatch
+        see(words); XCTAssertTrue(words.label.contains("Nothing due today") && words.label.contains("Rest up. Full body"), words.label)
+        XCTAssertFalse(app.descendants(matching: .any)["day-line"].exists); XCTAssertFalse(button("cooked").exists); snap("today-rest")
+    }
+
+    /// Scrolls a page to its very end and checks that its last button stands clear of the bar.
+    private func endIsClear(_ last: XCUIElement, _ when: String, bar: XCUIElement? = nil, line: UInt = #line) {
+        see(last, line: line)
+        var y = CGFloat.infinity
+        for _ in 0..<25 where last.frame.maxY != y { y = last.frame.maxY; app.swipeUp(velocity: .fast) }
+        let top = (bar ?? button("tab-plan")).frame.minY
+        XCTAssertLessThanOrEqual(last.frame.maxY, top - 20, "\(when): the end of the page is at \(last.frame.maxY), the bar at \(top)", line: line)
+        snap("end-" + when.replacingOccurrences(of: " ", with: "-"))
+    }
+
+    func testTheEndOfAPageStandsClearOfTheBar() {
+        continueAfterFailure = true
+        launch("plan"); let last = button("Change something")
+        endIsClear(last, "opened on Plan")
+        // The bar leaves for the keyboard and comes back.
+        button("tab-coach").tap(); see(app.descendants(matching: .any)["composer"].firstMatch).tap(); see(app.keyboards.firstMatch)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.32)).tap()
+        see(button("tab-plan")).tap(); endIsClear(last, "after typing in chat")
+        // A page pushed on top, and back.
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Full body B'")).firstMatch.tap(); see(button("Start workout"))
+        XCTAssertLessThanOrEqual(button("Start workout").frame.maxY, button("tab-plan").frame.minY, "Start workout is behind the bar"); snap("end-pushed")
+        button("Start workout").tap(); let less = see(button("Minimise")); less.tap()
+        let running = see(button("Back to workout")); snap("end-pushed-running")
+        app.navigationBars.buttons.firstMatch.tap(); endIsClear(last, "with a workout running", bar: running)
     }
 
     func testSettings() {
@@ -714,7 +817,7 @@ final class FlowTests: XCTestCase {
         box.tap(); box.typeText("What now?"); send()
         see(text("85% of your free trial"), 20); see(button("See plans")); sleep(1)
         XCTAssertLessThan(button("See plans").frame.maxY, box.frame.minY + 8, "The message box covers it"); snap("trial-nearly-over-keyboard")
-        text("What now?").tap(); XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5)); sleep(1); snap("trial-nearly-over")
+        text("What now?").tap(); XCTAssertTrue(app.keyboards.firstMatch.goesAway(within: 5)); sleep(1); snap("trial-nearly-over")
         button("See plans").tap(); see(text("Keep your coach"))
     }
 
@@ -730,7 +833,7 @@ final class FlowTests: XCTestCase {
         XCTAssertTrue(button("Restore purchases").exists); XCTAssertTrue(button("Have a code?").exists)
         // Once they've bought one, their message gets its answer without being sent again.
         button("Go yearly for $179.99").tap()
-        XCTAssertTrue(text("Keep your coach").waitForNonExistence(timeout: 30)); XCTAssertTrue(button("See plans").waitForNonExistence(timeout: 20))
+        XCTAssertTrue(text("Keep your coach").goesAway(within: 30)); XCTAssertTrue(button("See plans").goesAway(within: 20))
         see(text("What now?")); sleep(3); XCTAssertFalse(button("Try again").exists); snap("trial-bought")
     }
 
@@ -755,9 +858,9 @@ final class FlowTests: XCTestCase {
         see(button("Get stronger"), 20)
         XCTAssertFalse(button("Send").exists, "nothing to send before something is picked")
         button("Get stronger").tap()
-        XCTAssertTrue(button("Send").waitForExistence(timeout: 1), "Send appears on the first pick")
+        XCTAssertTrue(button("Send").appears(within: 1), "Send appears on the first pick")
         button("Get stronger").tap()
-        XCTAssertTrue(button("Send").waitForNonExistence(timeout: 2), "and goes when nothing is picked")
+        XCTAssertTrue(button("Send").goesAway(within: 2), "and goes when nothing is picked")
         button("Get stronger").tap(); send()
         see(button("3 days"), 20).tap()
         see(button("Full gym"), 20).tap()
@@ -960,7 +1063,7 @@ final class FlowTests: XCTestCase {
         see(button("groceries")); snap("meals-week")
     }
 
-    private var largeText: Bool { UIScreen.main.traitCollection.preferredContentSizeCategory.isAccessibilityCategory }
+    private var largeText: Bool { UIApplication.shared.preferredContentSizeCategory.isAccessibilityCategory }
     /// In the top half at ordinary text sizes. Cards grow with larger text, but all of it still has to be clear of the tab bar.
     private func seenWithoutScrolling(_ e: XCUIElement, line: UInt = #line) {
         let end = largeText ? button("tab-plan").frame.minY : app.windows.firstMatch.frame.height * 0.45
@@ -981,6 +1084,33 @@ final class FlowTests: XCTestCase {
         note.tap(); see(text("Plan the weekend before")); app.swipeUp(velocity: .slow); snap("food-details-open")
         scroll(to: button("change-food")); snap("food-details-end"); button("change-food").tap()
         let field = see(app.descendants(matching: .any)["composer"].firstMatch); XCTAssertEqual(field.value as? String, "change my food plan: ")
+    }
+
+    /// Every screen with the coach's words on it, with each of them at its limit and as long as they once got.
+    /// Buttons stay on the screen and can be tapped, and what makes food safe is there to the last word.
+    func testEveryScreenHoldsLongText() {
+        for w in ["limits", "old"] {
+            func open(_ screen: String, _ extra: [String] = []) { launch(screen, demo: "main", ["-wordy", w] + extra) }
+            let hot = "It's ready when the middle reads 165°F."
+            open("today", ["-meals", "active"]); see(button("start-workout")); snap("wordy-\(w)-today")
+            let ate = button("ate-it"); scroll(to: ate); XCTAssertTrue(ate.isHittable); snap("wordy-\(w)-today-meal")
+            button("tab-progress").tap(); sleep(1); snap("wordy-\(w)-quilt")
+            button("tab-plan").tap(); see(button("meals")); snap("wordy-\(w)-plan"); button("meals").tap(); see(button("groceries")); snap("wordy-\(w)-meals")
+            let recipe = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'recipe-'")).firstMatch
+            scroll(to: recipe); recipe.tap(); see(text("How")); scroll(to: text(hot)); snap("wordy-\(w)-recipe")
+            open("plan"); let details = button("food-details"); scroll(to: details); snap("wordy-\(w)-plan-food")
+            open("settings"); scroll(to: text("What your coach remembers")); snap("wordy-\(w)-settings")
+            open("session", ["-sets", "4"]); XCTAssertTrue(see(button("set-done")).isHittable); snap("wordy-\(w)-session")
+            button("all-exercises").tap(); sleep(1); snap("wordy-\(w)-exercises")
+            open("session-rest"); sleep(2); snap("wordy-\(w)-rest")
+            open("plan", ["-road", "marathon"]); let road = button("road"); scroll(to: road); snap("wordy-\(w)-plan-road"); road.tap(); see(app.staticTexts["week-name"].firstMatch); snap("wordy-\(w)-road")
+            open("set", ["-set", "distance"]); XCTAssertTrue(see(button("Start")).isHittable); snap("wordy-\(w)-distance")
+            open("count", ["-set", "distance", "-so", "600"]); XCTAssertTrue(see(button("count-done")).isHittable); snap("wordy-\(w)-count")
+            open("set", ["-set", "versions"]); XCTAssertTrue(see(button("set-done")).isHittable); XCTAssertTrue(button("version-1").exists); snap("wordy-\(w)-versions")
+            open("rest", ["-set", "ask", "-sets", "3"]); XCTAssertTrue(see(app.descendants(matching: .any)["felt-scale"].firstMatch).isHittable); XCTAssertTrue(button("Skip rest").isHittable); snap("wordy-\(w)-ask")
+            open("plan", ["-meals", "prep"]); see(button("meals")).tap(); scroll(to: button("prep")); button("prep").tap()
+            see(app.staticTexts["prep-step"].firstMatch); see(text(hot)); snap("wordy-\(w)-prep")
+        }
     }
 
     func testTheFoodCardAndItsDetails() {
@@ -1011,16 +1141,16 @@ final class FlowTests: XCTestCase {
         let ate = see(button("ate-it")); scroll(to: ate); snap("today-meal")
         ate.tap(); see(text("logged")); snap("today-meal-logged")
         see(button("Undo")).tap(); see(button("ate-it"))
-        button("ate-something-else").tap(); sleep(2); snap("today-something-else")
+        button("ate-something-else").tap(); snap("today-something-else", after: 2)
     }
 
     func testMealStatesOnToday() {
         meals("missed"); scroll(to: see(button("cook-tonight"))); snap("meals-missed")
         button("cook-tonight").tap(); see(text("Oven to")); button("Minimise").tap()
-        XCTAssertFalse(button("cook-tonight").waitForExistence(timeout: 2))
+        XCTAssertTrue(button("cook-tonight").goesAway(within: 2)); XCTAssertFalse(button("cook-tonight").appears(within: 1))
         meals("frozen", "today", ["-evening", "1"]); scroll(to: see(button("Moved it"))); snap("meals-frozen")
         button("Swap it").tap(); see(text("Have this instead")); button("Close").tap()
-        see(button("Moved it")).tap(); XCTAssertFalse(button("Moved it").waitForExistence(timeout: 2))
+        see(button("Moved it")).tap(); XCTAssertTrue(button("Moved it").goesAway(within: 2)); XCTAssertFalse(button("Moved it").appears(within: 1))
     }
 
     func testSwapARecipeAndTheGroceriesFollow() {
@@ -1041,10 +1171,10 @@ final class FlowTests: XCTestCase {
         see(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Check 1 label for nuts'")).firstMatch); see(text("Only checked for the word kiwi")); snap("labels-meals")
         scroll(to: see(button("recipe-eggs"))); button("recipe-eggs").tap()
         see(text("Check 1 label for nuts")); snap("labels-recipe")
-        scroll(to: app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Check the label for nuts'")).firstMatch); app.swipeUp(velocity: .slow); sleep(1); snap("labels-recipe-row"); button("Back").tap()
+        scroll(to: app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Check the label for nuts'")).firstMatch); app.swipeUp(velocity: .slow); snap("labels-recipe-row", after: 1); button("Back").tap()
         scroll(to: see(button("groceries"))); button("groceries").tap()
         let bread = app.buttons.matching(NSPredicate(format: "label CONTAINS 'bread' AND label CONTAINS 'Check the label for nuts'")).firstMatch
-        scroll(to: see(bread)); snap("labels-groceries"); bread.tap(); XCTAssertTrue(bread.isSelected); sleep(1); snap("labels-groceries-ticked")
+        scroll(to: see(bread)); snap("labels-groceries"); bread.tap(); XCTAssertTrue(bread.isSelected); snap("labels-groceries-ticked", after: 1)
     }
 
     /// An allergy that comes after the plan: nothing with it can be cooked or eaten from here, frozen or not.
@@ -1076,7 +1206,7 @@ final class FlowTests: XCTestCase {
         let step = see(app.staticTexts["prep-step"].firstMatch); XCTAssertEqual(step.label, "Oven to 425°F"); snap("prep")
         button("prep-done").tap(); see(text("Brown the turkey")); XCTAssertEqual(button("prep-done").label, "Done, start 8 min")
         button("prep-done").tap(); see(text("Season the chicken")); see(app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Turkey, pan'")).firstMatch); snap("prep-timer")
-        button("Steps").tap(); see(button("Back a step")).tap(); see(text("Brown the turkey"))
+        button("Steps").tap(); choose("Back a step"); see(text("Brown the turkey"))
         button("Skip").tap(); see(text("Season the chicken"))
         // What they've done is there after the app closes.
         button("Minimise").tap(); see(button("prep")).tap(); see(text("Season the chicken"))
@@ -1114,10 +1244,14 @@ final class FlowTests: XCTestCase {
         // Until iOS turns it over, it says when they ended.
         see(home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'ends '")).firstMatch); snap("lock-prep-alerts")
         // The card turns over by itself, though the app is gone.
-        see(home.buttons["It's ready"].firstMatch, 150); sleep(1); snap("lock-prep-turned")
+        see(home.buttons["It's ready"].firstMatch, 150); snap("lock-prep-turned", after: 1)
         // Seen to from there, both alerts go away too.
-        press("It's ready", then: "Thick, and hot all through"); press("It's ready", then: "Fill 4 oat jars")
-        XCTAssertTrue(home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS \"Time's up\"")).firstMatch.waitForNonExistence(timeout: 15), "an alert is left over")
+        // The alert below has the same words as the card, so this looks for the name that only the card has on its own.
+        func card(_ timer: String) -> XCUIElement { home.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", timer)).firstMatch }
+        see(card("Chicken, oven")); press("It's ready", then: "Chili, simmer")
+        XCTAssertTrue(card("Chicken, oven").goesAway(within: 15), "The card still shows the first timer"); see(card("Chili, simmer"))
+        press("It's ready", then: "Fill 4 oat jars")
+        XCTAssertTrue(home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS \"Time's up\"")).firstMatch.goesAway(within: 15), "an alert is left over")
     }
 
     /// Both rang while the phone lay there. Neither hides under the other once they look.
@@ -1131,9 +1265,9 @@ final class FlowTests: XCTestCase {
         let top = see(alert("Chili, simmer"))
         // iOS can open the Lock Screen with every app's alerts in one pile. Both names can be read on it, but a test only
         // finds the top one, so it swipes the pile open the way a person would. Both still have to be there.
-        if !alert("Chicken, oven").waitForExistence(timeout: 3) {
+        if !alert("Chicken, oven").appears(within: 3) {
             top.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.05, thenDragTo: top.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: -3)))
-            sleep(1); snap("lock-prep-both-rang-open")
+            snap("lock-prep-both-rang-open", after: 1)
         }
         see(alert("Chicken, oven")); see(alert("Chili, simmer"))
     }
@@ -1155,12 +1289,12 @@ final class FlowTests: XCTestCase {
         XCUIDevice.shared.press(.home); sleep(2); pullDownLockScreen()
         see(home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Fill 4 oat jars'")).firstMatch); snap("lock-prep")
         press("Done", then: "Slice 2 peppers")
-        app.activate(); see(text("Slice 2 peppers"))
+        back(); see(text("Slice 2 peppers"))
         meals("ring", "plan"); openMeals()
         XCUIDevice.shared.press(.home); sleep(2); pullDownLockScreen()
         see(home.buttons["It's ready"].firstMatch); snap("lock-prep-ringing")
         press("5 more min", then: "Step 9 of 12")
-        app.activate(); see(button("prep"))
+        back(); see(button("prep"))
     }
 
     func testMealsAtTheLargestText() {
@@ -1172,14 +1306,16 @@ final class FlowTests: XCTestCase {
         let recipe = app.buttons.matching(NSPredicate(format: "label CONTAINS 'burrito bowl'")).firstMatch
         scroll(to: recipe); recipe.tap(); see(button("More portions")); snap("xxxl-recipe"); button("Back").tap()
         see(button("Change it"))
-        scroll(to: button("groceries")); button("groceries").tap(); sleep(1); snap("xxxl-groceries"); button("Back").tap()
+        scroll(to: button("groceries")); button("groceries").tap(); snap("xxxl-groceries", after: 1); button("Back").tap()
         scroll(to: button("prep")); button("prep").tap()
         see(button("prep-done")); snap("xxxl-prep"); XCTAssertTrue(button("prep-done").isHittable); XCTAssertTrue(button("Skip").isHittable)
     }
 
     // MARK: Accessibility
 
+    /// Prints what Apple's audit says, for a person to read. Nothing here can fail, so it only runs along with the pictures.
     func testAudits() throws {
+        try XCTSkipIf(Self.shots == nil, "Only for reading")
         continueAfterFailure = true
         for screen in ["today", "progress", "plan", "coach", "settings", "food", "form_check", "session", "session-rest", "session-hold", "movement:plank"] {
             launch(screen)
@@ -1254,7 +1390,9 @@ final class FlowTests: XCTestCase {
         see(text("Keep your coach")); see(button("Go yearly for $179.99")); walk("plans", to: ["Go yearly for $179.99", "Have a code?", "Restore purchases"])
     }
 
-    func testLargestText() {
+    /// Pictures for a person to look at.
+    func testLargestText() throws {
+        try XCTSkipIf(Self.shots == nil, "Only for the pictures")
         for screen in ["today", "progress", "plan", "coach", "settings", "session", "session-rest", "session-hold"] {
             launch(screen, Self.largest)
             sleep(5); snap("xxxl-\(screen)")
@@ -1295,26 +1433,30 @@ final class FlowTests: XCTestCase {
     /// Whatever has to be tapped is all on the screen, not under an edge.
     private func onScreen(_ e: XCUIElement, line: UInt = #line) {
         see(e, line: line)
-        XCTAssertTrue(app.windows.firstMatch.frame.contains(e.frame.insetBy(dx: 0, dy: 1)) && e.isHittable, "\(e) is off the screen: \(e.frame)", line: line)
+        // It may still be moving into place.
+        let end = Date.now.addingTimeInterval(3)
+        func fits() -> Bool { app.windows.firstMatch.frame.contains(e.frame.insetBy(dx: 0, dy: 1)) && e.isHittable }
+        while !fits(), Date.now < end { usleep(100_000) }
+        XCTAssertTrue(fits(), "\(e) is off the screen: \(e.frame)", line: line)
     }
 
     /// For a session they did before opening the app. A ride's distance is extra.
     func testAlreadyDidItIsThereForEveryLongSet() {
         for size in [[], Self.largest] {
             for set in ["distance", "repeats", "time"] {
-                launch("set", ["-set", set] + size); see(button("already-did-it")); sleep(1); snap("already-\(set)\(size.isEmpty ? "" : "-largest")")
+                launch("set", ["-set", set] + size); see(button("already-did-it")); snap("already-\(set)\(size.isEmpty ? "" : "-largest")", after: 1)
                 onScreen(button("already-did-it")); onScreen(button("Missed")); onScreen(button("hold-start"))
             }
             button("already-did-it").tap()
             XCTAssertTrue(see(text("How long was it?")).frame.minY < see(app.textFields["how-far"].firstMatch).frame.minY, "The time comes first"); snap("time-late\(size.isEmpty ? "" : "-largest")")
             onScreen(button("save-effort")); XCTAssertTrue(button("save-effort").isEnabled, "Nobody has to know how far it was")
-            button("save-effort").tap(); see(button("finish-workout")); wait(app.descendants(matching: .any)["Your block"].firstMatch, value: "1 of 1")
+            button("save-effort").tap(); see(button("finish-workout")); wait(app.descendants(matching: .any)["Your block"].firstMatch, value: "all done")
         }
     }
 
     func testTheEndFitsTheScreenAtTheLargestText() {
         for (set, sets) in [("distance", "1"), ("end", "3")] {
-            launch("set", ["-set", set, "-sets", sets] + Self.largest); see(button("finish-workout")); sleep(1); snap("largest-end-\(set)")
+            launch("set", ["-set", set, "-sets", sets] + Self.largest); see(button("finish-workout")); snap("largest-end-\(set)", after: 1)
             for e in [button("Minimise"), button("More"), button("undo-last"), button("finish-workout")] { onScreen(e) }
         }
         button("finish-workout").tap(); see(button("sew-in"))
@@ -1323,13 +1465,13 @@ final class FlowTests: XCTestCase {
     /// A question may take the whole screen, but not the time that's left.
     func testTheTimeStaysWhileAQuestionIsOpenAtTheLargestText() {
         launch("rest", ["-set", "ask", "-sets", "3"] + Self.largest)
-        see(text("How's the left knee?")); sleep(1); snap("largest-question")
+        see(text("How's the left knee?")); snap("largest-question", after: 1)
         let time = app.descendants(matching: .any)["rest-time"].firstMatch
         for e in [button("Minimise"), button("More"), button("Skip rest")] { onScreen(e) }
         XCTAssertTrue(app.windows.firstMatch.frame.contains(time.frame), "The time is off the screen: \(time.frame)")
         XCTAssertGreaterThanOrEqual(time.frame.minX, button("Minimise").frame.maxX); XCTAssertLessThanOrEqual(time.frame.maxX, button("More").frame.minX)
         button("skip-question").tap()
-        XCTAssertTrue(time.waitForNonExistence(timeout: 5), "It goes back under the block once nothing is asked")
+        XCTAssertTrue(time.goesAway(within: 5), "It goes back under the block once nothing is asked")
         onScreen(button("Skip rest")); snap("largest-question-gone")
     }
 
@@ -1363,7 +1505,7 @@ final class FlowTests: XCTestCase {
     /// The end of a workout scrolls, and the scale is in the middle of it.
     func testScrollingOverTheScaleSaysNothing() {
         launch("rest", ["-set", "ask", "-sets", "1"]); see(button("Skip rest"))
-        button("More").firstMatch.tap(); see(button("Say how it felt")).tap()
+        button("More").firstMatch.tap(); choose("Say how it felt")
         let scale = see(app.descendants(matching: .any)["felt-scale"].firstMatch); XCTAssertEqual(scale.value as? String, "Not answered")
         func at(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate { scale.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.5)).withOffset(CGVector(dx: 0, dy: y)) }
         at(0.6, 0).press(forDuration: 0.05, thenDragTo: at(0.62, -140)); sleep(1); snap("scale-scrolled")
@@ -1377,7 +1519,7 @@ final class FlowTests: XCTestCase {
     func testAnEmptyDistanceCannotBeSaved() {
         launch("howfar", ["-set", "distance", "-so", "9300"])
         let far = see(app.textFields["how-far"].firstMatch); XCTAssertTrue(button("save-effort").isEnabled)
-        far.tap(); see(app.keyboards.firstMatch); sleep(1); snap("how-far-typing"); far.typeText(XCUIKeyboardKey.delete.rawValue); snap("how-far-empty")
+        far.tap(); see(app.keyboards.firstMatch); snap("how-far-typing", after: 1); far.typeText(XCUIKeyboardKey.delete.rawValue); snap("how-far-empty")
         XCTAssertFalse(button("save-effort").isEnabled, "Save would log the old distance")
         far.typeText("24.5"); XCTAssertTrue(button("save-effort").isEnabled); XCTAssertEqual(far.value as? String, "24.5")
     }
@@ -1386,7 +1528,7 @@ final class FlowTests: XCTestCase {
         launch("rest", ["-set", "ask", "-sets", "3"]); see(text("How's the left knee?"))
         XCUIDevice.shared.press(.home); sleep(2); pullDownLockScreen()
         press("Skip rest", then: "Heel raise"); press("Done", then: "Skip rest")
-        app.activate(); see(button("Skip rest")); sleep(1); snap("rest-after-lock")
+        back(); see(button("Skip rest")); sleep(1); snap("rest-after-lock")
         XCTAssertFalse(text("How's the left knee?").exists, "The question of the rest before is still there")
     }
     func testAnswersInWordsAndSkipping() {

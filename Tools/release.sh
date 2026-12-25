@@ -1,7 +1,6 @@
 #!/bin/bash
-# Runs every test, unless they've already passed on this code, then signs the app and sends it to TestFlight. Uses only what's on GitHub, on the branch that's checked out here.
-#   Tools/release.sh            test, sign and send
-#   Tools/release.sh tested     sign and send without testing here, when the tests that matter for the change have already passed
+# Signs the app and sends it to TestFlight, once its tests have passed. Uses only what's on GitHub, on the branch that's checked out here.
+#   Tools/release.sh            sign and send. Runs every test alongside if none have passed here on this code
 #   Tools/release.sh check      sign without testing or sending, to check the Apple setup
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -9,7 +8,7 @@ export DEVELOPER_DIR=${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer
 stop() { echo "$1" >&2; exit 1; }
 
 mode=${1:-send}
-case "$mode" in send | tested | check) ;; *) stop "Use Tools/release.sh, Tools/release.sh tested, or Tools/release.sh check." ;; esac
+case "$mode" in send | check) ;; *) stop "Use Tools/release.sh, or Tools/release.sh check." ;; esac
 team=$(sed -nE 's/^ *DEVELOPMENT_TEAM *= *([A-Z0-9]{10}).*/\1/p' Config/Local.xcconfig 2> /dev/null || true)
 [ -n "$team" ] || stop "Config/Local.xcconfig needs a line DEVELOPMENT_TEAM = your 10-character team ID. See docs/RELEASING.md."
 
@@ -34,15 +33,14 @@ if [ "$mode" != check ]; then
   [ -n "$branch" ] || stop "Check out a branch first."
   git fetch --quiet origin "$branch"
   [ "$(git rev-parse HEAD)" = "$(git rev-parse FETCH_HEAD)" ] || stop "This isn't the newest version of $branch on GitHub."
-  # Test again only if something other than these tools and the docs changed since every test last passed here.
-  tested=$(cat build/tested 2> /dev/null || true)
-  if [ "$mode" = tested ]; then
-    echo "Not running the tests here."
-  elif [ -n "$tested" ] && git diff --quiet "$tested" HEAD -- . ':!Tools' ':!docs' 2> /dev/null; then
-    echo "Every test already passed on this code, at $(git rev-parse --short "$tested")."
-  else
-    Tools/test.sh
-  fi
+  # Whoever tests picks the tap-through tests the change touches. These tools and the docs can change without testing again.
+  passed=
+  while read -r commit what; do
+    if git diff --quiet "$commit" HEAD -- . ':!Tools' ':!docs' 2> /dev/null; then
+      passed=1
+      echo "Passed at ${commit:0:7}: ${what:-every test}."
+    fi
+  done < <(cat build/tested 2> /dev/null)
 fi
 
 # The date and time, so it always goes up.
@@ -51,6 +49,13 @@ out=build/release
 rm -rf "$out"
 mkdir -p "$out"
 xcodegen generate --quiet
+
+testing=
+if [ "$mode" = send ] && [ -z "$passed" ]; then
+  # In a process group of its own, so stopping early stops everything it started.
+  set -m; GENERATED=1 Tools/test.sh & testing=$!; set +m
+  trap '[ -z "$testing" ] || kill -- "-$testing" 2> /dev/null || true' EXIT
+fi
 
 echo "Building $build for iPhone."
 # Signing only at export means no development certificate is needed. Apple keeps the distribution certificate.
@@ -75,6 +80,11 @@ unzip -q "$out"/ipa/*.ipa -d "$out/unpacked"
 codesign -d --entitlements - --xml "$out/unpacked/Payload/Coach.app" 2> /dev/null | plutil -convert xml1 -o "$out/entitlements.plist" -
 grep -q com.apple.developer.healthkit "$out/entitlements.plist" || stop "The signed app has lost its Apple Health entitlement."
 [ "$mode" != check ] || { echo "Signed. Nothing was sent."; exit 0; }
+
+if [ -n "$testing" ]; then
+  wait "$testing" || { testing=; stop "The tests failed, so nothing was sent."; }
+  testing=
+fi
 
 echo "Sending."
 plutil -replace destination -string upload "$out/export.plist"
