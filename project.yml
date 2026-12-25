@@ -43,13 +43,13 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         ITSAppUsesNonExemptEncryption: false
         NSSupportsLiveActivities: true
-        UIBackgroundModes: [fetch, processing]
+        UIBackgroundModes: [fetch, processing, audio]
         BGTaskSchedulerPermittedIdentifiers: [com.maruthgoyal.coach.checkin]
         NSHealthShareUsageDescription: Your coach reads steps, sleep, heart, body and workout data to shape your plan and check off things you've done.
         NSHealthUpdateUsageDescription: Finished workouts and logged food can be saved to Apple Health.
         NSCameraUsageDescription: Snap a meal to estimate nutrition, or film a set for a form check.
         NSMicrophoneUsageDescription: Talk to your coach hands-free, and record audio with form check videos.
-        NSSpeechRecognitionUsageDescription: Turns what you say into a message to your coach.
+        NSSpeechRecognitionUsageDescription: Turns what you say into a message to your coach, or a logged set or finished step when you train or cook hands-free.
         NSCalendarsFullAccessUsageDescription: Lets your coach plan training around your day.
   CoachWidgets:
     type: app-extension
@@ -78,7 +78,7 @@ targets:
   CoachUITests:
     type: bundle.ui-testing
     platform: iOS
-    sources: [UITests]
+    sources: [UITests, { path: Tests/Fixtures/drills.json, buildPhase: resources }]
     dependencies: [{ target: Coach }]
     settings:
       base: { GENERATE_INFOPLIST_FILE: YES, TEST_TARGET_NAME: Coach }

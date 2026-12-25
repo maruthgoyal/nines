@@ -217,7 +217,7 @@ struct Toolbox {
     private func requireWorkout(_ id: String?, in workouts: [Workout]) throws {
         if let id, !workouts.contains(where: { $0.id == id }) { throw StoreError("There's no workout with id \(id). Create it first or leave workout_id out.") }
     }
-    private func day(_ d: Day?) throws -> Day {
+    func day(_ d: Day?) throws -> Day {
         let d = d ?? today()
         guard d <= today().adding(1) else { throw StoreError("\(d.key) is in the future.") }
         return d
@@ -225,7 +225,7 @@ struct Toolbox {
 
     // MARK: Tools
 
-    var tools: [CoachTool] { reading + planning + training + logging + talking }
+    var tools: [CoachTool] { reading + planning + training + logging + cooking + talking }
 
     private var reading: [CoachTool] {
         struct ReadInput: Decodable { var sections: [String]; var days: Int? }
@@ -608,7 +608,7 @@ struct Toolbox {
         struct Remake: Decodable { var exercise: String; var problem: String }
         struct Open: Decodable { var screen: String }
         struct Mark: Decodable { var frame: Int; var side: String; var part: String; var turn: Double }
-        struct Settings: Decodable { var proactive: Bool?; var save_workouts_to_health: Bool?; var timer_sounds: Bool?; var message_sound: Bool? }
+        struct Settings: Decodable { var proactive: Bool?; var save_workouts_to_health: Bool?; var timer_sounds: Bool?; var message_sound: Bool?; var voice_in_workouts: Bool?; var voice_listens: Bool?; var voice_every_workout: Bool? }
 
         return [
             CoachTool("ask", "Ask one question with tappable answers. They can always type instead. The answer comes back as their next message, so end your turn after calling this. Don't repeat the question in text.", S.object([
@@ -731,12 +731,16 @@ struct Toolbox {
             },
             CoachTool("update_settings", "Change app settings when they ask.", S.object([
                 "proactive": S.bool("Whether you may message first."), "save_workouts_to_health": S.bool(), "timer_sounds": S.bool("When a rest or hold ends."), "message_sound": S.bool("When you text them."),
+                "voice_in_workouts": S.bool("Hands-free: reads out sets, rest and plates once they tap the headphones in a workout."), "voice_listens": S.bool("Hands-free also hears done, reps or missed. Off means it only talks."), "voice_every_workout": S.bool("Hands-free starts by itself."),
             ])) { (i: Settings) in
                 store.updatePrefs { p in
                     if let v = i.proactive { p.proactive = v }
                     if let v = i.save_workouts_to_health { p.saveWorkoutsToHealth = v }
                     if let v = i.timer_sounds { p.sounds = v }
                     if let v = i.message_sound { p.messageSound = v }
+                    if let v = i.voice_in_workouts { p.voice = v }
+                    if let v = i.voice_listens { p.listen = v }
+                    if let v = i.voice_every_workout { p.voiceAlways = v }
                 }
                 return .init(activity: ("gearshape", "Changed settings"))
             },

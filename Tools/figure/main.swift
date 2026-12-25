@@ -1,11 +1,15 @@
 // Bakes the body mesh and renders contact sheets of every movement for review.
 //   Tools/figure.sh bake           → App/Resources/figure.mesh
 //   Tools/figure.sh sheet out.png [orbit] [ids…]
+//   Tools/figure.sh drills out.png file.json [names…]    → exercises in the coach's format: what the checks say, then side and front views
 //   Tools/figure.sh film out.mp4 id    → a made-up "set" for trying form check without filming anyone
 import AppKit
 import SceneKit
 import Metal
 import AVFoundation
+
+// Bad input ends with Swift's message and an error code, not with a "quit unexpectedly" alert on the Mac.
+signal(SIGTRAP) { _ in _exit(1) }
 
 let args = CommandLine.arguments
 let meshURL = URL(fileURLWithPath: "App/Resources/figure.mesh")
@@ -36,6 +40,7 @@ case "sheet":
             if toe < -0.015 || head < 0.085 { print("\(m.id) key \(i): through the floor, toes \(toe), head \(head)") }
         }
         let f = FigureScene(movement: m, look: FigureLook(stage: stage), skin: skin, shot: orbit ? .orbit : .stage)
+        f.aim(CGSize(width: cell, height: cell))
         r.scene = f.scene
         r.pointOfView = f.camera
         for n in 0..<frames {
@@ -49,6 +54,52 @@ case "sheet":
     image.unlockFocus()
     let rep = NSBitmapImageRep(data: image.tiffRepresentation!)!
     try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: args[2]))
+case "corners":
+    // Draws every exercise at the size of a stage and measures how close it comes to the buttons in its corners.
+    //   Tools/figure.sh corners width height top [drills.json]
+    let skin = Skin(data: try! Data(contentsOf: meshURL))!, n = args.dropFirst(2).prefix(3).compactMap(Double.init), stage = CGSize(width: n[0], height: n[1])
+    let made = args.count > 5 ? try! JSONDecoder().decode([Drill].self, from: Data(contentsOf: URL(fileURLWithPath: args[5]))).compactMap(\.movement) : []
+    let corners = [CGRect(x: 8, y: 58, width: 48, height: 48), CGRect(x: stage.width - 68, y: 58, width: 60, height: 60)], r = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
+    for m in MovementLibrary.all + made {
+        let place = Framing.room(for: m, in: stage, from: n[2], corners: corners), size = CGSize(width: stage.width - place.sides * 2, height: stage.height - place.top)
+        let f = FigureScene(movement: m, look: FigureLook(stage: V3(0.09, 0.345, 0.31)), skin: skin, shot: .stage)
+        f.aim(size); r.scene = f.scene; r.pointOfView = f.camera
+        var near = CGFloat.infinity
+        for i in 0..<24 {
+            f.seek(Double(m.duration) * Double(i) / 24)
+            let shot = r.snapshot(atTime: 0, with: size, antialiasingMode: .none), w = Int(size.width), h = Int(size.height)
+            var px = [UInt8](repeating: 0, count: w * h * 4)
+            let c = CGContext(data: &px, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            c.draw(shot.cgImage(forProposedRect: nil, context: nil, hints: nil)!, in: CGRect(x: 0, y: 0, width: w, height: h))
+            for y in 0..<h { for x in 0..<w where px[(y * w + x) * 4 + 3] > 60 {
+                let p = CGPoint(x: Double(x) + place.sides, y: Double(y) + place.top)
+                for b in corners { near = min(near, hypot(max(b.minX - p.x, 0, p.x - b.maxX), max(b.minY - p.y, 0, p.y - b.maxY))) }
+            } }
+        }
+        print("\(near < 12 ? "CLOSE" : "ok   ") \(m.id): \(Int(near)) pt, down \(Int(place.top)), in \(Int(place.sides))")
+    }
+case "drills":
+    let skin = Skin(data: try! Data(contentsOf: meshURL))!, names = args.dropFirst(4).map { $0.lowercased() }
+    let list = try! JSONDecoder().decode([Drill].self, from: Data(contentsOf: URL(fileURLWithPath: args[3]))).filter { d in names.isEmpty || names.contains { d.name.lowercased().contains($0) } }
+    let cell = 260, frames = 4, image = NSImage(size: NSSize(width: cell * frames * 2, height: cell * list.count)), r = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
+    image.lockFocus()
+    NSColor(srgbRed: 0.09, green: 0.345, blue: 0.31, alpha: 1).setFill(); NSRect(origin: .zero, size: image.size).fill()
+    for (i, d) in list.enumerated() {
+        guard let m = d.movement else { do { _ = try Drill.poses(d.keys ?? []) } catch { print("\(d.name): \(error.localizedDescription)") }; continue }
+        print("\(d.name): \(DrillCheck.problems(d, m).map { "\n  - " + $0 }.joined())")
+        for (half, view) in [m.view, m.view > 45 ? 1 : 90].enumerated() {
+            var turned = m; turned.view = view
+            let f = FigureScene(movement: turned, look: FigureLook(stage: V3(0.09, 0.345, 0.31)), skin: skin, shot: .stage)
+            f.aim(CGSize(width: cell, height: cell))
+            r.scene = f.scene; r.pointOfView = f.camera
+            for n in 0..<frames {
+                f.seek(Double(m.duration) * Double(n) / Double(frames))
+                r.snapshot(atTime: 0, with: CGSize(width: cell * 2, height: cell * 2), antialiasingMode: .multisampling4X).draw(in: NSRect(x: (half * frames + n) * cell, y: (list.count - 1 - i) * cell, width: cell, height: cell))
+            }
+        }
+    }
+    image.unlockFocus()
+    try! NSBitmapImageRep(data: image.tiffRepresentation!)!.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: args[2]))
 case "stand":
     // The neutral figure's shape, for tracing the sewing pattern in `PatternFigure`.
     let m = Movement(id: "stand", name: "", aliases: [], primary: [], secondary: [], steps: [], props: [], keys: [(1, MovementLibrary.standing)], view: 62)

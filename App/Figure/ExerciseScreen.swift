@@ -55,9 +55,9 @@ struct PatternStage: View {
                 if app.store.demo(name) != nil {
                     capsule("Animation's ready", "play.fill") { app.sheet = .movement(name) }
                 } else if app.drills.isMaking(name) {
-                    label("Making the animation", nil)
+                    label("Making the animation")
                 } else if quiet {
-                    label("No animation yet", nil)
+                    label("No animation yet")
                 } else {
                     capsule("No animation yet. Try again", nil) { app.drills.again(name) }
                 }
@@ -67,12 +67,13 @@ struct PatternStage: View {
         .clipped()
     }
 
-    private func label(_ s: String, _ symbol: String?) -> some View {
+    /// Dark when it only tells you something, white when it can be tapped.
+    private func label(_ s: String, _ symbol: String? = nil, taps: Bool = false) -> some View {
         HStack(spacing: Space.s) { if let symbol { Image(systemName: symbol) }; Text(s) }
             .font(.ui(.subheadline, .semibold)).dynamicTypeSize(...DynamicTypeSize.accessibility1).lineLimit(1).minimumScaleFactor(0.7)
-            .foregroundStyle(cloth.isDeep ? cloth.color : .white).padding(.horizontal, 20).frame(minHeight: 44).background(cloth.ink, in: .capsule).padding(.horizontal, Space.l)
+            .foregroundStyle(taps ? PlateLook.dark : .white).padding(.horizontal, 20).frame(minHeight: 44).background(taps ? .white : PlateLook.dark, in: .capsule).padding(.horizontal, Space.l)
     }
-    private func capsule(_ s: String, _ symbol: String?, _ run: @escaping () -> Void) -> some View { Button(action: run) { label(s, symbol) }.buttonStyle(.plain) }
+    private func capsule(_ s: String, _ symbol: String?, _ run: @escaping () -> Void) -> some View { Button(action: run) { label(s, symbol, taps: true) }.buttonStyle(.plain) }
 }
 
 /// An exercise by name or by the id of its demo: the 3D viewer, or its steps while there's nothing to view.
@@ -100,7 +101,7 @@ struct ExerciseScreen: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     ZStack(alignment: .topLeading) {
-                        if making { PatternStage(name: name, cloth: cloth, top: 60).frame(height: 420) } else { sorry(steps: !steps.isEmpty) }
+                        if making { PatternStage(name: name, cloth: cloth, top: 60).containerRelativeFrame(.vertical) { h, _ in min(420, h * 0.5) } } else { sorry(steps: !steps.isEmpty) }
                         Button { dismiss() } label: { Image(systemName: "chevron.down").font(.icon(18, .semibold)).frame(width: 48, height: 48).contentShape(.rect) }
                             .buttonStyle(.plain).foregroundStyle(making ? cloth.ink : .ink).accessibilityLabel("Close").padding(Space.s)
                     }

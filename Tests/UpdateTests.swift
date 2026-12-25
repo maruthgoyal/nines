@@ -70,6 +70,7 @@ final class UpdateTests: XCTestCase {
                 case .prefs: new = try again(Prefs.self, d)
                 case .plan: new = try again(Plan.self, d)
                 case .planVersion: new = try again(PlanVersion.self, d)
+                case .mealPlan: new = try again(MealPlan.self, d)
                 case .entry: new = try again(LogEntry.self, d)
                 case .honestDay: new = try again(HonestDay.self, d)
                 case .session: new = try again(Session.self, d)

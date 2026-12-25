@@ -70,7 +70,7 @@ struct FigureView: UIViewRepresentable {
             c.minimumVerticalAngle = -4
             c.maximumVerticalAngle = 85
             c.inertiaEnabled = true
-            if let f = held.scene?.focus { c.target = SCNVector3(f) }
+            if let f = held.scene?.target { c.target = SCNVector3(f) }
         }
         if let s = held.scene {
             s.playing = playing && position == nil && !reduceMotion
@@ -105,17 +105,30 @@ struct FigureStage: View {
     var playing = true
     /// Room kept clear for controls and the status bar.
     var top: CGFloat = 0
+    /// Buttons on top of it, which the figure stays 12 pt clear of all through the movement.
+    var corners: ((CGFloat) -> [CGRect])?
     @State private var floor: CGFloat = 0.9
+    @State private var room = Room()
+
+    /// Worked out once for each movement and size.
+    private final class Room {
+        var key = "", value: (top: CGFloat, sides: CGFloat) = (0, 0)
+        func find(_ m: Movement, _ size: CGSize, _ top: CGFloat, _ corners: [CGRect]) -> (top: CGFloat, sides: CGFloat) {
+            let k = "\(m.id) \(size) \(top)"
+            if k != key { key = k; value = Framing.room(for: m, in: size, from: top, corners: corners) }
+            return value
+        }
+    }
 
     var body: some View {
         GeometryReader { g in
-            let h = g.size.height - top
+            let place = movement.flatMap { m in corners.map { room.find(m, g.size, top, $0(g.size.width)) } } ?? (top, 0), h = g.size.height - place.top
             ZStack(alignment: .top) {
                 cloth.color
                 cloth.floor.frame(height: max(0, h * (1 - floor) + h * 0.045)).frame(maxHeight: .infinity, alignment: .bottom)
                 if let movement {
                     FigureView(movement: movement, cloth: cloth, shot: .stage, playing: playing, onFloor: { floor = $0 })
-                        .padding(.top, top).allowsHitTesting(false)
+                        .padding(.top, place.top).padding(.horizontal, place.sides).allowsHitTesting(false)
                 }
             }
         }

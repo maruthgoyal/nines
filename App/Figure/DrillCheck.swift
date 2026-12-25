@@ -22,7 +22,10 @@ struct DrillCheck {
     private struct Solid { var name: String, low: V3, high: V3 }
 
     /// `held` when the exercise is a position to stay in.
-    init(_ m: Movement) {
+    init(_ m: Movement) { self.init(solidsOf: m); run() }
+
+    /// Only the equipment, without looking at the poses.
+    init(solidsOf m: Movement) {
         movement = m
         solids = m.props.compactMap {
             switch $0 {
@@ -33,7 +36,6 @@ struct DrillCheck {
             default: nil
             }
         }
-        run()
     }
     private let solids: [Solid]
 
@@ -212,6 +214,8 @@ struct DrillCheck {
     private func top(under x: V3) -> [Float] {
         solids.filter { x.x > $0.low.x - 0.06 && x.x < $0.high.x + 0.06 && x.z > $0.low.z - 0.06 && x.z < $0.high.z + 0.06 }.map(\.high.y) + [0]
     }
+    /// The surface nearest below this point.
+    func under(_ x: V3) -> Float { top(under: x).filter { $0 < x.y + 0.03 }.max() ?? 0 }
     private func rests(_ x: V3, _ r: Float) -> Bool { top(under: x).contains { abs(x.y - r - $0) < Allowed.contact } }
     /// Heel, ball and toes of a foot, on the sole.
     private func sole(_ s: Skeleton, _ f: Float) -> [V3] { [V3(0, -Body.ankle, -0.05), V3(0, -Body.ankle, 0.12), V3(0, -Body.ankle + 0.015, 0.18)].map { s[f > 0 ? .footL : .footR].point($0) } }
@@ -257,12 +261,24 @@ struct DrillCheck {
         let m = movement
         guard m.keys.count > 1 else { return }
         let ends = m.keys.map { $0.pose.solve() }
+        for case .landmine(let from, let hand) in m.props {
+            let held = m.keys.map { k in simd_distance(from, hand == "left" ? k.pose.handL.at : hand == "right" ? k.pose.handR.at : (k.pose.handL.at + k.pose.handR.at) / 2) }, slip = held.max()! - held.min()!
+            if slip > 0.06 { add("landmine-slip", slip, "The grip slides \(cm(slip)) along the landmine bar. Keep the hand the same distance from the pivot in every key: it moves on an arc.") }
+        }
         for i in m.keys.indices {
             let from = (i + m.keys.count - 1) % m.keys.count, a = ends[from], b = ends[i], pa = m.keys[from].pose, pb = m.keys[i].pose
             let far = [Bone.head, .handL, .handR, .footL, .footR, .pelvis].map { simd_distance(a[$0].origin, b[$0].origin) }.max()!
             // Eased movement peaks at nearly twice its average.
             let top = far / m.keys[i].seconds * (m.through.contains(i) || m.through.contains(from) ? 1.2 : 1.875)
             if top > Allowed.speed { add("speed", top, "The move from key \(from + 1) to key \(i + 1) is too fast to be real: \(n(far)) m in \(n(m.keys[i].seconds)) s.\(i == 0 ? " Key 1 is reached from the last key, so the loop has to end near where it began." : "")") }
+            // So does a flat hand. (One that has let go of the ground on the way is fine.)
+            for (f, x, y) in [("left", pa.handL, pb.handL), ("right", pa.handR, pb.handR)] where x.aim != nil && y.aim != nil {
+                let moved = simd_length(V3(x.at.x - y.at.x, 0, x.at.z - y.at.z))
+                func down(_ l: Limb) -> Bool { let g = l.at.y - under(l.at); return g > -0.03 && g < 0.06 }
+                if moved > Allowed.slide, down(x), down(y), !m.airborne.contains(i), !m.airborne.contains(from) {
+                    add("slide-hand-\(f)", moved, "The \(f) hand slides \(cm(moved)) along the ground from key \(from + 1) to key \(i + 1). Keep it still, or lift it in a key in between.")
+                }
+            }
             // A foot that stays on the ground stays where it is.
             for (f, x, y) in [("left", pa.footL, pb.footL), ("right", pa.footR, pb.footR)] {
                 let side: Float = f == "left" ? 1 : -1, moved = simd_length(V3(x.at.x - y.at.x, 0, x.at.z - y.at.z)), balls = (sole(a, side)[1], sole(b, side)[1])

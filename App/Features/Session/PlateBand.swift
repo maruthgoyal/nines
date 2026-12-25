@@ -2,7 +2,12 @@ import SwiftUI
 
 /// What goes on the bar for this set: the plain line, then one end of the bar, heaviest plate nearest the collar.
 struct PlateBand: View {
-    let loading: Loading, wanted: Double, unit: String, cloth: Cloth
+    let loading: Loading
+    /// Less air around it, for the smallest phones.
+    var snug = false
+    /// The words stay when the bar has to go.
+    var drawing = true
+    let wanted: Double, unit: String, cloth: Cloth
     let choose: (Double) -> Void
 
     var body: some View {
@@ -10,8 +15,8 @@ struct PlateBand: View {
             switch loading {
             case .loaded(let stack):
                 VStack(alignment: .leading, spacing: 0) {
-                    line(stack).padding(.horizontal, Space.page).padding(.top, 14)
-                    BarEnd(stack: stack, unit: unit, ink: cloth.ink).frame(height: 104)
+                    line(stack).padding(.horizontal, Space.page).padding(.top, snug ? 8 : 14).padding(.bottom, drawing ? 0 : 14)
+                    if drawing { BarEnd(stack: stack, unit: unit, ink: cloth.ink).frame(height: snug ? 94 : 104) }
                 }
                 .accessibilityElement(children: .ignore).accessibilityLabel(stack.spoken(unit))
             case .cannot(let below, let above):
@@ -24,7 +29,7 @@ struct PlateBand: View {
             }
         }
         .foregroundStyle(cloth.ink)
-        .frame(maxWidth: .infinity, minHeight: 160, alignment: .topLeading)
+        .frame(maxWidth: .infinity, minHeight: !drawing ? nil : snug ? 136 : 160, alignment: .topLeading)
         .background(cloth.floor)
         .animation(.quick, value: loading)
         .accessibilityIdentifier("plates")

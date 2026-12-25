@@ -26,6 +26,8 @@ struct Profile: Codable, Equatable {
     var racks: [String: Rack]?
     /// How an exercise is loaded, by lowercased name, when the plan itself doesn't say.
     var bars: [String: BarLoad]?
+    /// What they can't or won't eat. nil means nobody has asked yet; empty means there's nothing.
+    var avoid: [Avoid]?
 
     struct Goal: Codable, Equatable, Identifiable {
         var id = newID()
@@ -51,6 +53,12 @@ struct Prefs: Codable, Equatable {
     /// Missing in settings saved before it existed, which means on.
     var messageSound: Bool?
     var playsMessageSound: Bool { messageSound ?? true }
+    /// Hands-free in workouts. Missing in older settings: voice and listening are there to turn on, never on by themselves.
+    var voice: Bool?
+    var listen: Bool?
+    var voiceAlways: Bool?
+    var hasVoice: Bool { voice ?? true }
+    var listens: Bool { listen ?? true }
     var effort = "medium"
     var lastHeartbeat: Date?
 }
@@ -555,6 +563,8 @@ struct ChatMessage: Codable, Equatable, Identifiable {
         case plan
         case workout(String)
         case swap(Swap)
+        case meals(String)
+        case recipe(plan: String, id: String)
         case form(FormFix)
     }
     /// One frame of a form check with the part that's off, and where it should be.

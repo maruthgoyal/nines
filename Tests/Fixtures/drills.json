@@ -1,0 +1,672 @@
+[
+ {
+  "name": "Landmine press",
+  "steps": [
+   "Stand tall with the end of the bar at your shoulder.",
+   "Brace, and press it up and away along its arc.",
+   "Lower it slowly back to your shoulder."
+  ],
+  "primary": [
+   "shoulders"
+  ],
+  "secondary": [
+   "triceps",
+   "chest"
+  ],
+  "keys": [
+   {
+    "seconds": 0.6,
+    "hips": [
+     0,
+     0.95,
+     -0.02
+    ],
+    "lean": 8,
+    "spine": 0,
+    "neck": -4,
+    "feet": {
+     "at": [
+      0.15,
+      0.08,
+      0
+     ],
+     "knee": [
+      0.15,
+      0,
+      1
+     ],
+     "toes_down": 0,
+     "toes_out": 8
+    },
+    "left_hand": {
+     "at": [
+      0.07,
+      -0.6,
+      0.05
+     ],
+     "elbow": [
+      0.3,
+      0,
+      -1
+     ],
+     "from": "shoulder"
+    },
+    "right_hand": {
+     "at": [
+      0.17,
+      1.27,
+      0.24
+     ],
+     "elbow": [
+      0.4,
+      -1,
+      -0.2
+     ]
+    }
+   },
+   {
+    "seconds": 1.1,
+    "lean": 12,
+    "right_hand": {
+     "at": [
+      0.13,
+      1.62,
+      0.594
+     ],
+     "elbow": [
+      0.4,
+      -1,
+      -0.2
+     ]
+    }
+   },
+   {
+    "seconds": 0.4
+   },
+   {
+    "seconds": 1.8,
+    "lean": 8,
+    "right_hand": {
+     "at": [
+      0.17,
+      1.27,
+      0.24
+     ],
+     "elbow": [
+      0.4,
+      -1,
+      -0.2
+     ]
+    }
+   }
+  ],
+  "gear": [
+   {
+    "type": "landmine",
+    "at": [
+     0,
+     0.03,
+     1.8
+    ],
+    "hand": "right"
+   }
+  ],
+  "view": 65,
+  "version": 1
+ },
+ {
+  "name": "Cable face pull",
+  "steps": [
+   "Set the cable at eye height and step back.",
+   "Pull toward your face, elbows out wide.",
+   "Let your arms go straight again, slowly."
+  ],
+  "primary": [
+   "upper back"
+  ],
+  "secondary": [
+   "shoulders"
+  ],
+  "keys": [
+   {
+    "seconds": 0.6,
+    "hips": [
+     0,
+     0.95,
+     -0.06
+    ],
+    "lean": -2,
+    "spine": 0,
+    "neck": 0,
+    "feet": {
+     "at": [
+      0.16,
+      0.08,
+      0
+     ],
+     "knee": [
+      0.1,
+      0,
+      1
+     ],
+     "toes_down": 0,
+     "toes_out": 8
+    },
+    "hands": {
+     "at": [
+      0.05,
+      1.5,
+      0.53
+     ],
+     "elbow": [
+      1,
+      0.1,
+      0
+     ]
+    }
+   },
+   {
+    "seconds": 1.0,
+    "hands": {
+     "at": [
+      0.09,
+      1.5,
+      0.2
+     ],
+     "elbow": [
+      1,
+      0.15,
+      -0.35
+     ]
+    }
+   },
+   {
+    "seconds": 0.5
+   },
+   {
+    "seconds": 1.6,
+    "hands": {
+     "at": [
+      0.05,
+      1.5,
+      0.53
+     ],
+     "elbow": [
+      1,
+      0.1,
+      0
+     ]
+    }
+   }
+  ],
+  "gear": [
+   {
+    "type": "cable",
+    "at": [
+     0,
+     1.55,
+     1.7
+    ]
+   }
+  ],
+  "view": 65,
+  "version": 1
+ },
+ {
+  "name": "Leg extension machine",
+  "steps": [
+   "Sit back with your knees at the edge of the seat.",
+   "Straighten your legs until they're level.",
+   "Lower them slowly."
+  ],
+  "primary": [
+   "quads"
+  ],
+  "secondary": [],
+  "keys": [
+   {
+    "seconds": 0.6,
+    "hips": [
+     0,
+     0.6,
+     0
+    ],
+    "lean": -8,
+    "spine": 4,
+    "neck": 2,
+    "hands": {
+     "at": [
+      0.25,
+      0.54,
+      -0.02
+     ],
+     "elbow": [
+      0.3,
+      0,
+      -1
+     ]
+    },
+    "feet": {
+     "at": [
+      0.1,
+      0.124,
+      0.377
+     ],
+     "knee": [
+      0.05,
+      0.3,
+      1
+     ],
+     "toes_down": 0,
+     "toes_out": 0
+    }
+   },
+   {
+    "seconds": 0.4,
+    "through": true,
+    "feet": {
+     "at": [
+      0.1,
+      0.153,
+      0.599
+     ],
+     "knee": [
+      0.05,
+      0.3,
+      1
+     ],
+     "toes_down": 5,
+     "toes_out": 0
+    }
+   },
+   {
+    "seconds": 0.35,
+    "through": true,
+    "feet": {
+     "at": [
+      0.1,
+      0.293,
+      0.775
+     ],
+     "knee": [
+      0.05,
+      1,
+      1
+     ],
+     "toes_down": 15,
+     "toes_out": 0
+    }
+   },
+   {
+    "seconds": 0.35,
+    "feet": {
+     "at": [
+      0.1,
+      0.496,
+      0.853
+     ],
+     "knee": [
+      0.05,
+      1,
+      0.3
+     ],
+     "toes_down": 20,
+     "toes_out": 0
+    }
+   },
+   {
+    "seconds": 0.5
+   },
+   {
+    "seconds": 0.6,
+    "through": true,
+    "feet": {
+     "at": [
+      0.1,
+      0.293,
+      0.775
+     ],
+     "knee": [
+      0.05,
+      1,
+      1
+     ],
+     "toes_down": 15,
+     "toes_out": 0
+    }
+   },
+   {
+    "seconds": 0.6,
+    "through": true,
+    "feet": {
+     "at": [
+      0.1,
+      0.153,
+      0.599
+     ],
+     "knee": [
+      0.05,
+      0.3,
+      1
+     ],
+     "toes_down": 5,
+     "toes_out": 0
+    }
+   },
+   {
+    "seconds": 0.6,
+    "feet": {
+     "at": [
+      0.1,
+      0.124,
+      0.377
+     ],
+     "knee": [
+      0.05,
+      0.3,
+      1
+     ],
+     "toes_down": 0,
+     "toes_out": 0
+    }
+   }
+  ],
+  "gear": [
+   {
+    "type": "bench",
+    "at": [
+     0,
+     0,
+     -0.02
+    ],
+    "size": [
+     0.42,
+     0.49,
+     0.5
+    ]
+   }
+  ],
+  "view": 78,
+  "version": 1,
+  "touching": [
+   "hips"
+  ],
+  "clear": [
+   "feet"
+  ]
+ },
+ {
+  "name": "Hollow hold",
+  "steps": [
+   "Lie on your back and press your lower back into the floor.",
+   "Lift your shoulders and legs just off it.",
+   "Hold, and keep breathing."
+  ],
+  "primary": [
+   "core"
+  ],
+  "secondary": [
+   "hip flexors"
+  ],
+  "keys": [
+   {
+    "seconds": 2,
+    "hips": [
+     0,
+     0.12,
+     0
+    ],
+    "lean": -112,
+    "spine": 34,
+    "neck": 10,
+    "hands": {
+     "from": "chest",
+     "at": [
+      0.15,
+      0.79,
+      0.03
+     ],
+     "elbow": [
+      1,
+      0,
+      0.1
+     ]
+    },
+    "feet": {
+     "at": [
+      0.05,
+      0.27,
+      0.868
+     ],
+     "knee": [
+      0,
+      1,
+      0.1
+     ],
+     "toes_down": -20,
+     "toes_out": 0
+    }
+   },
+   {
+    "seconds": 2,
+    "spine": 35.4
+   }
+  ],
+  "gear": [
+   {
+    "type": "mat"
+   }
+  ],
+  "view": 80,
+  "version": 1,
+  "touching": [
+   "lower_back"
+  ],
+  "clear": [
+   "shoulders",
+   "feet"
+  ]
+ },
+ {
+  "name": "Bear hold",
+  "steps": [
+   "Start on your hands and knees.",
+   "Lift your knees just off the floor.",
+   "Hold, back flat, and keep breathing."
+  ],
+  "primary": [
+   "core"
+  ],
+  "secondary": [
+   "shoulders",
+   "quads"
+  ],
+  "keys": [
+   {
+    "seconds": 2,
+    "hips": [
+     0,
+     0.578,
+     -0.28
+    ],
+    "lean": 88,
+    "spine": 0,
+    "neck": -14,
+    "hands": {
+     "at": [
+      0.178,
+      0.035,
+      0.185
+     ],
+     "elbow": [
+      0.4,
+      0,
+      -1
+     ],
+     "fingers": [
+      0,
+      -0.12,
+      1
+     ]
+    },
+    "feet": {
+     "at": [
+      0.1,
+      0.15,
+      -0.735
+     ],
+     "knee": [
+      0,
+      -1,
+      0.6
+     ],
+     "toes_down": 62,
+     "toes_out": 0
+    }
+   },
+   {
+    "seconds": 2,
+    "spine": 1.4
+   }
+  ],
+  "gear": [
+   {
+    "type": "mat"
+   }
+  ],
+  "view": 78,
+  "version": 1,
+  "touching": [
+   "hands",
+   "feet"
+  ],
+  "clear": [
+   "knees"
+  ]
+ },
+ {
+  "name": "Superman",
+  "steps": [
+   "Lie face down with your arms out in front.",
+   "Lift your chest, arms and legs together.",
+   "Hold for a moment, then lower."
+  ],
+  "primary": [
+   "lower back"
+  ],
+  "secondary": [
+   "glutes"
+  ],
+  "keys": [
+   {
+    "seconds": 0.6,
+    "hips": [
+     0,
+     0.115,
+     0
+    ],
+    "lean": 90,
+    "spine": -4,
+    "neck": -6,
+    "hands": {
+     "at": [
+      0.2,
+      0.12,
+      0.98
+     ],
+     "elbow": [
+      1,
+      0.2,
+      0
+     ]
+    },
+    "feet": {
+     "at": [
+      0.1,
+      0.1,
+      -0.887
+     ],
+     "knee": [
+      0,
+      -1,
+      0.05
+     ],
+     "toes_down": 165,
+     "toes_out": 0
+    }
+   },
+   {
+    "seconds": 0.9,
+    "spine": -22,
+    "neck": -8,
+    "hands": {
+     "at": [
+      0.2,
+      0.34,
+      0.94
+     ],
+     "elbow": [
+      1,
+      0.2,
+      0
+     ]
+    },
+    "feet": {
+     "at": [
+      0.1,
+      0.27,
+      -0.873
+     ],
+     "knee": [
+      0,
+      -1,
+      0.05
+     ],
+     "toes_down": 165,
+     "toes_out": 0
+    }
+   },
+   {
+    "seconds": 0.8
+   },
+   {
+    "seconds": 1.2,
+    "spine": -4,
+    "neck": -6,
+    "hands": {
+     "at": [
+      0.2,
+      0.12,
+      0.98
+     ],
+     "elbow": [
+      1,
+      0.2,
+      0
+     ]
+    },
+    "feet": {
+     "at": [
+      0.1,
+      0.1,
+      -0.887
+     ],
+     "knee": [
+      0,
+      -1,
+      0.05
+     ],
+     "toes_down": 165,
+     "toes_out": 0
+    }
+   }
+  ],
+  "gear": [
+   {
+    "type": "mat"
+   }
+  ],
+  "view": 82,
+  "version": 1
+ }
+]

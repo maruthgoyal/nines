@@ -9,9 +9,10 @@ final class LiveActivityController {
     private var last: Task<Void, Never>?
 
     /// Mirrors the session. Call on every change; it starts, updates and ends the activity.
-    func sync(_ session: Session?, profile: Profile = Profile()) {
+    func sync(_ session: Session?, profile: Profile = Profile(), micOn: Bool = false) {
         guard let session, session.isActive else { return end() }
-        let state = Self.state(session, profile: profile)
+        var state = Self.state(session, profile: profile)
+        state.micOn = micOn ? true : nil
         // The app is usually asleep when a timer runs out, so going stale is what moves the Lock Screen on.
         let content = ActivityContent(state: state, staleDate: state.isTiming ? state.timerEnd : .now.addingTimeInterval(3600))
         if activity == nil { activity = Activity<SessionActivityAttributes>.activities.first { !ending.contains($0.id) } }
@@ -28,6 +29,8 @@ final class LiveActivityController {
         ending.formUnion(running.map(\.id))
         inOrder { for a in running { await a.end(nil, dismissalPolicy: .immediate) } }
     }
+
+    var isShowing: Bool { activity?.activityState == .active || activity?.activityState == .stale }
 
     /// iOS puts the app back to sleep the moment a button's intent returns, so those wait for this.
     func settle() async { await last?.value }

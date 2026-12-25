@@ -21,6 +21,7 @@ struct CoachApp: App {
                 #endif
         }
         .onChange(of: phase) { _, p in
+            app.awayChanged(p == .background)
             if p == .active { Pictures.setUpEarly(); Task { await app.wake() }; app.drills.resume() }
             if p == .background { AppModel.scheduleBackgroundWake() }
         }
@@ -78,7 +79,7 @@ struct MainView: View {
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if !typing {
+            if !typing, !(app.onRecipe && app.tab == .plan) {
                 VStack(spacing: Space.s) {
                     SessionBar()
                     TabBar(tab: $app.tab)
@@ -105,6 +106,7 @@ struct MainView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in withAnimation(.quick) { typing = false } }
         .fullScreenCover(isPresented: $app.showSession) { SessionScreen() }
         .sheet(item: Binding(get: { app.showSession ? nil : app.sheet }, set: { app.sheet = $0 })) { SheetContent(sheet: $0) }
+        .background { Color.clear.fullScreenCover(item: $app.openPrep.identified) { PrepScreen(prepID: $0.id) } }
         .onReceive(clock) { _ in app.tick() }
         .safeAreaInset(edge: .top, spacing: 0) {
             if let e = app.store.saveError { Text(e).font(.ui(.footnote)).padding(Space.s).frame(maxWidth: .infinity).background(Color.raised) }
@@ -124,14 +126,16 @@ private extension MainView {
 }
 
 struct SheetContent: View {
+    @Environment(AppModel.self) private var app
     let sheet: AppModel.Sheet
     var body: some View {
         switch sheet {
         case .settings: SettingsView()
-        case .food: FoodSheet()
+        case .food: FoodSheet().onDisappear { app.replacing = nil }
         case .formCheck(let e): FormCheckView(exercise: e)
         case .movement(let k): ExerciseScreen(which: k)
         case .sessionChat: SessionChat()
+        case .meals(let id): MealsSheet(id: id)
         }
     }
 }
@@ -139,18 +143,22 @@ struct SheetContent: View {
 /// While a workout runs, a small bar above the tabs takes you back to it.
 private struct SessionBar: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
+        // Side by side, large text would cut the name short.
+        let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.hair)) : AnyLayout(HStackLayout(spacing: Space.m))
         if let s = app.store.activeSession {
             Button { app.showSession = true } label: {
                 HStack(spacing: Space.m) {
                     SmallCabin(cabin: s.cabin).frame(width: 34, height: 34)
-                    Text(s.current?.exercise.name ?? "All sets done").display(17, .bold).lineLimit(1)
-                    Spacer()
-                    if let t = s.timer, t.pausedRemaining == nil, t.endsAt > .now {
-                        Text(timerInterval: Date.now...t.endsAt, countsDown: true).multilineTextAlignment(.trailing).frame(width: 64, alignment: .trailing)
-                    } else {
-                        Text("\(s.doneCount) of \(s.totalCount)").foregroundStyle(.inkSoft)
+                    layout {
+                      Text(s.current?.exercise.name ?? "All sets done").display(17, .bold).lineLimit(1).minimumScaleFactor(type.isAccessibilitySize ? 0.6 : 1).frame(maxWidth: .infinity, alignment: .leading)
+                      if let t = s.timer, t.pausedRemaining == nil, t.endsAt > .now {
+                        Text(timerInterval: Date.now...t.endsAt, countsDown: true).multilineTextAlignment(type.isAccessibilitySize ? .leading : .trailing).frame(width: type.isAccessibilitySize ? nil : 64, alignment: .trailing)
+                      } else {
+                        Text("\(s.doneCount) of \(s.totalCount)").foregroundStyle(.inkSoft).lineLimit(1)
+                      }
                     }
                 }
                 .font(.ui(.subheadline, .semibold)).monospacedDigit().foregroundStyle(.ink)

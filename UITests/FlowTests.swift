@@ -225,6 +225,98 @@ final class FlowTests: XCTestCase {
         wait(see(button("piece-walk")), value: "Open")
     }
 
+    // MARK: Animations the coach makes
+
+    /// Starts a workout with one exercise the app has no animation for. `good` or not, its steps come first.
+    private func launchDrawing(_ name: String, good: Bool, pause: Double) throws {
+        let url = try XCTUnwrap(Bundle(for: FlowTests.self).url(forResource: "drills", withExtension: "json"))
+        let all = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [[String: Any]])
+        let d = try XCTUnwrap(all.first { $0["name"] as? String == name })
+        func call(_ tool: String, _ input: [String: Any], after s: Double = 0.5) -> [[String: Any]] { [["type": "pause", "seconds": s], ["type": "tool_use", "id": UUID().uuidString, "name": tool, "input": input]] }
+        var keys = try XCTUnwrap(d["keys"] as? [[String: Any]])
+        if !good { keys[0]["hips"] = [0, 3, 0] }
+        let steps = call("write_steps", ["steps": d["steps"]!, "primary": d["primary"]!, "secondary": d["secondary"]!])
+        let draw = call("animate", ["touching": ["left_foot", "right_foot"], "clear": [String](), "keys": keys, "gear": d["gear"]!, "view": d["view"]!], after: pause)
+        let replies = good ? [steps, draw, call("keep", [:])] : [steps] + (0..<10).map { _ in draw }
+        app = XCUIApplication()
+        app.launchArguments = ["-store", "uitest-draw", "-fakekey", "1", "-quiet", "1", "-duetoday", "1", "-net", "script", "-stream", "1", "-filled", "1", "-mode", "live", "-exercise", name]
+        app.launchEnvironment["DRAWN"] = String(data: try JSONSerialization.data(withJSONObject: replies), encoding: .utf8)
+        app.launch()
+    }
+
+    func testAnAnimationIsMadeWithoutHoldingUpASet() throws {
+        try launchDrawing("Landmine press", good: true, pause: 14)
+        see(text("Making the animation"), 20); snap("making-set")
+        see(button("See the steps")).tap()
+        see(text("Brace, and press it up"), 15); see(text("You don't have to wait")); snap("making-steps")
+        button("Got it").tap()
+        see(button("set-done")).tap(); snap("making-rest")
+        see(button("Skip rest"))
+        // It's ready for the set after this rest, or the one after that if it's still being drawn.
+        for _ in 0..<2 where !button("Landmine press in 3D").exists {
+            sleep(12)
+            if button("Skip rest").exists { button("Skip rest").tap() } else { button("set-done").tap(); see(button("Skip rest")).tap() }
+            _ = button("Landmine press in 3D").waitForExistence(timeout: 4)
+        }
+        see(button("Landmine press in 3D")); snap("made-set")
+        button("Landmine press in 3D").tap()
+        scroll(to: button("Looks off?")); snap("made-viewer")
+        XCTAssertTrue(button("Looks off?").exists)
+    }
+
+    func testAnAnimationThatCannotBeMadeLeavesTheSteps() throws {
+        try launchDrawing("Landmine press", good: false, pause: 0.3)
+        see(button("No animation yet. Try again"), 60); snap("failed-set")
+        see(button("See the steps")).tap()
+        see(text("No animation yet")); see(text("Brace, and press it up")); see(button("Try again")); snap("failed-steps")
+        button("Got it").tap()
+        see(button("set-done")).tap(); see(button("Skip rest"))
+    }
+
+    // MARK: Hands-free
+
+    /// The microphone is a made-up one that hears `phrases`, one each time it's on for a moment. "" is silence.
+    private func launchHandsFree(_ phrases: [String], ears: String = "script", _ extra: [String] = ["-workout", "full-b", "-sets", "2"]) {
+        app = XCUIApplication()
+        app.launchArguments = ["-store", "uitest", "-fakekey", "1", "-duetoday", "1", "-quiet", "1", "-ears", ears, "-mode", "demo", "-demo", "main", "-screen", "session"] + extra
+        app.launchEnvironment["HEARD"] = String(data: try! JSONSerialization.data(withJSONObject: phrases), encoding: .utf8)
+        app.launch()
+    }
+    private var bar: XCUIElement { button("hands-free-bar") }
+    private func says(_ part: String, _ seconds: Double = 20, file: StaticString = #filePath, line: UInt = #line) {
+        let e = app.buttons.matching(NSPredicate(format: "identifier == 'hands-free-bar' AND label CONTAINS %@", part)).firstMatch
+        XCTAssertTrue(e.waitForExistence(timeout: seconds), "The bar says \(bar.exists ? bar.label : "nothing"), not \(part)", file: file, line: line)
+    }
+
+    func testHandsFreeLogsWhatItHears() {
+        launchHandsFree(["", "18", "", "", "eight", "", "", "skip rest", "missed"])
+        see(button("hands-free")).tap()
+        says("Romanian deadlift"); snap("voice-speaking")
+        says("Listening"); usleep(500_000); snap("voice-listening")
+        says("Was that 8 or 18?"); see(button("18 reps")); XCTAssertFalse(button("set-done").exists); snap("voice-unsure")
+        says("8 at 50 logged"); see(button("Undo")); see(button("Skip rest")); snap("voice-logged")
+        see(button("set-done"), 20)
+        says("Set 2 missed"); wait(button("all-exercises"), value: "3 of 12 sets done, 1 missed")
+        button("hands-free-stop").tap()
+        see(button("hands-free")); XCTAssertFalse(bar.exists)
+    }
+
+    func testHandsFreeWithoutAMicStillReadsAndButtonsWork() {
+        launchHandsFree([], ears: "refused")
+        see(button("hands-free")).tap()
+        says("Can't use the mic"); see(button("Fix")); snap("voice-no-mic")
+        button("set-done").tap(); says("Rest 2 minutes"); see(button("Skip rest"))
+    }
+
+    func testTheLockScreenSaysWhenTheMicIsOn() {
+        launchHandsFree([])
+        see(button("hands-free")).tap(); says("Listening")
+        XCUIDevice.shared.press(.home); sleep(2)
+        pullDownLockScreen()
+        see(home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Microphone on")).firstMatch); snap("lock-mic")
+        app.activate(); see(button("hands-free-stop")).tap(); see(button("hands-free"))
+    }
+
     // MARK: Plates and sounds
 
     func testPlatesFollowTheWeightAndWhatTheyOwn() {
@@ -367,9 +459,20 @@ final class FlowTests: XCTestCase {
         press("Done", then: "Skip rest")
         press("Skip rest", then: "Dumbbell bench press")
         press("Missed", then: "Set 2 of 3")
-        press("Done", then: "Skip rest"); snap("lock-card-rest")
+        press("Done", then: "Skip rest")
+        // The card fades from one state to the next, and nothing of the old one may stay.
+        sleep(3); snap("lock-card-rest")
+        for old in ["Missed", "Set 2 of 3,"] { XCTAssertFalse(home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", old)).firstMatch.exists, "The card still says \(old)") }
         press("Skip rest", then: "Set 3 of 3")
         checkWorkout("6 of 18 sets done, 2 missed"); snap("after-lock")
+    }
+    /// iOS has closed the app, and starts it again for each button.
+    func testLockScreenButtonsWithTheAppClosed() {
+        launch("session", ["-sets", "5", "-reopen", "1"]); see(button("all-exercises"))
+        app.terminate(); pullDownLockScreen()
+        press("Done", then: "Skip rest")
+        press("Skip rest", then: "Dumbbell bench press")
+        press("Missed", then: "Set 2 of 3"); snap("lock-card-closed")
     }
     func testLockScreenTimerButtons() {
         launch("session"); see(button("hold-start"))
@@ -674,6 +777,167 @@ final class FlowTests: XCTestCase {
         XCTAssertGreaterThan(said.count, 0)
     }
 
+    // MARK: Meals
+
+    private func meals(_ state: String, _ screen: String = "today", _ extra: [String] = []) { launch(screen, ["-meals", state] + extra) }
+    private func openMeals() { let m = button("meals"); if !m.exists { see(button("Plan")).tap() }; scroll(to: see(button("meals"))); button("meals").tap() }
+
+    func testAWeekOfFoodFromTheChat() {
+        launch("coach")
+        let field = see(app.descendants(matching: .any)["composer"].firstMatch); field.tap(); field.typeText("Can you plan my meals for the week?"); send()
+        see(text("allergies"), 30); snap("meals-ask")
+        field.tap(); field.typeText("I'm allergic to nuts"); send()
+        let use = see(button("use-meals"), 40); scroll(to: use); snap("meals-plan-card")
+        // A label to read doesn't stand in the way, and shows which one.
+        button("plan-notes").tap(); see(text("Whole wheat bread")); snap("meals-look-labels"); button("Close").tap()
+        button("Look first").tap(); see(text("This week's food")); snap("meals-look"); button("Close").tap()
+        see(use).tap(); see(button("See it"), 20).tap()
+        see(button("groceries")); snap("meals-week")
+    }
+
+    func testEatingAPlannedMeal() {
+        meals("active")
+        let ate = see(button("ate-it")); scroll(to: ate); snap("today-meal")
+        ate.tap(); see(text("logged")); snap("today-meal-logged")
+        see(button("Undo")).tap(); see(button("ate-it"))
+        button("ate-something-else").tap(); sleep(2); snap("today-something-else")
+    }
+
+    func testMealStatesOnToday() {
+        meals("missed"); scroll(to: see(button("cook-tonight"))); snap("meals-missed")
+        button("cook-tonight").tap(); see(text("Oven to")); button("Minimise").tap()
+        XCTAssertFalse(button("cook-tonight").waitForExistence(timeout: 2))
+        meals("frozen", "today", ["-evening", "1"]); scroll(to: see(button("Moved it"))); snap("meals-frozen")
+        button("Swap it").tap(); see(text("Have this instead")); button("Close").tap()
+        see(button("Moved it")).tap(); XCTAssertFalse(button("Moved it").waitForExistence(timeout: 2))
+    }
+
+    func testSwapARecipeAndTheGroceriesFollow() {
+        meals("active", "plan"); openMeals()
+        see(button("recipe-bowl")); snap("meals-screen"); scroll(to: button("recipe-bowl")); button("recipe-bowl").tap()
+        see(text("For ")); snap("recipe")
+        XCTAssertFalse(button("tab-today").exists); XCTAssertTrue(button("Cook again").isHittable)
+        button("More portions").tap(); see(text("Now on your list")); snap("recipe-more")
+        button("Swap it").tap(); see(text("Have this instead")); snap("swap")
+        app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'idea-'")).firstMatch.tap()
+        see(button("Back")).tap(); scroll(to: see(button("groceries"))); button("groceries").tap()
+        see(app.descendants(matching: .any)["bought"].firstMatch); snap("groceries-after")
+    }
+
+    /// What only a label can say is on the plan, the recipe, the list and the swap, and never in the way.
+    func testCheckTheLabelIsEverywhereItMatters() {
+        meals("open", "plan", ["-avoid", "nuts, kiwi"]); openMeals()
+        see(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Check 1 label for nuts'")).firstMatch); see(text("Only checked for the word kiwi")); snap("labels-meals")
+        scroll(to: see(button("recipe-eggs"))); button("recipe-eggs").tap()
+        see(text("Check 1 label for nuts")); snap("labels-recipe")
+        scroll(to: app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Check the label for nuts'")).firstMatch); app.swipeUp(velocity: .slow); sleep(1); snap("labels-recipe-row"); button("Back").tap()
+        scroll(to: see(button("groceries"))); button("groceries").tap()
+        let bread = app.buttons.matching(NSPredicate(format: "label CONTAINS 'bread' AND label CONTAINS 'Check the label for nuts'")).firstMatch
+        scroll(to: see(bread)); snap("labels-groceries"); bread.tap(); XCTAssertTrue(bread.isSelected); sleep(1); snap("labels-groceries-ticked")
+    }
+
+    /// An allergy that comes after the plan: nothing with it can be cooked or eaten from here, frozen or not.
+    func testAnAllergyThatComesLater() {
+        meals("active", "today", ["-avoid", "dairy"])
+        scroll(to: see(button("today-swap"))); snap("later-today"); XCTAssertFalse(button("ate-it").exists)
+        button("today-swap").tap(); see(text("Have this instead")); XCTAssertFalse(app.buttons["idea-oats"].exists); snap("later-swap"); button("Close").tap()
+        openMeals(); see(text("dairy in them")); see(button("swap-refused")); snap("later-meals")
+        scroll(to: see(button("recipe-bowl"))); button("recipe-bowl").tap()
+        see(text("You avoid dairy")); XCTAssertFalse(button("Cook again").exists); XCTAssertFalse(button("cook-this").exists); snap("later-recipe"); button("Back").tap()
+        scroll(to: see(button("groceries"))); button("groceries").tap(); see(app.buttons.matching(NSPredicate(format: "label CONTAINS 'You avoid dairy'")).firstMatch); snap("later-groceries")
+    }
+
+    func testTickingGroceries() {
+        meals("open", "plan"); openMeals()
+        scroll(to: see(button("groceries"))); button("groceries").tap()
+        let bought = see(app.descendants(matching: .any)["bought"].firstMatch); XCTAssertTrue(bought.label.hasPrefix("0 of"), bought.label); snap("groceries")
+        let first = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'buy-'")).firstMatch
+        first.tap(); XCTAssertTrue(bought.label.hasPrefix("1 of"), bought.label); XCTAssertTrue(first.isSelected); snap("groceries-ticked")
+        first.tap(); XCTAssertTrue(bought.label.hasPrefix("0 of"), bought.label)
+        let more = app.textFields["Add something else"].firstMatch
+        for _ in 0..<8 where !more.exists || !more.isHittable || more.frame.maxY > app.windows.firstMatch.frame.maxY - 90 { app.swipeUp(velocity: .slow) }
+        snap("groceries-end"); more.tap(); more.typeText("Foil\n"); see(button("buy-foil"))
+    }
+
+    func testCookingAStepAtATime() {
+        meals("open", "plan"); openMeals()
+        scroll(to: see(button("prep"))); button("prep").tap()
+        let step = see(app.staticTexts["prep-step"].firstMatch); XCTAssertEqual(step.label, "Oven to 425°F"); snap("prep")
+        button("prep-done").tap(); see(text("Brown the turkey")); XCTAssertEqual(button("prep-done").label, "Done, start 8 min")
+        button("prep-done").tap(); see(text("Season the chicken")); see(app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Turkey, pan'")).firstMatch); snap("prep-timer")
+        button("Steps").tap(); see(button("Back a step")).tap(); see(text("Brown the turkey"))
+        button("Skip").tap(); see(text("Season the chicken"))
+        // What they've done is there after the app closes.
+        button("Minimise").tap(); see(button("prep")).tap(); see(text("Season the chicken"))
+    }
+
+    func testATimerTakesTheStage() {
+        meals("ring", "plan"); openMeals()
+        scroll(to: see(button("prep"))); button("prep").tap()
+        see(button("prep-seen")); see(text("165°F")); snap("prep-ringing")
+        button("prep-more").tap(); see(app.staticTexts["prep-step"].firstMatch); snap("prep-more")
+        XCTAssertFalse(button("prep-seen").exists)
+    }
+
+    func testCookingHandsFree() {
+        app = XCUIApplication()
+        app.launchArguments = ["-store", "uitest", "-fakekey", "1", "-duetoday", "1", "-quiet", "1", "-ears", "script", "-mode", "demo", "-demo", "main", "-screen", "plan", "-meals", "open"]
+        app.launchEnvironment["HEARD"] = "[\"\", \"done\", \"\", \"done\", \"skip\"]"
+        app.launch(); openMeals()
+        scroll(to: see(button("prep"))); button("prep").tap()
+        see(button("hands-free")).tap(); says("Oven to 425"); snap("prep-voice-speaking")
+        says("Listening"); usleep(500_000); snap("prep-voice-listening")
+        see(text("Brown the turkey"), 20); see(text("Season the chicken"), 20); see(text("Chicken in the oven"), 20)
+        button("hands-free-stop").tap(); see(button("hands-free")); XCTAssertFalse(bar.exists)
+    }
+
+    /// Two timers at once, and the app is gone: both still ring.
+    func testCookingTimersRingWithTheAppClosed() {
+        turnOnNotifications()
+        meals("soon", "plan", ["-reopen", "1"]); openMeals()
+        scroll(to: see(button("prep"))); button("prep").tap()
+        see(app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Chili, simmer'")).firstMatch)
+        app.terminate()
+        pullDownLockScreen()
+        for name in ["Time's up: Chicken, oven", "Time's up: Chili, simmer"] { see(home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch, 60) }
+        // Until iOS turns it over, it says when they ended.
+        see(home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'ends '")).firstMatch); snap("lock-prep-alerts")
+        // The card turns over by itself, though the app is gone.
+        see(home.buttons["It's ready"].firstMatch, 150); sleep(1); snap("lock-prep-turned")
+        // Seen to from there, both alerts go away too.
+        press("It's ready", then: "Thick, and hot all through"); press("It's ready", then: "Fill 4 oat jars")
+        XCTAssertTrue(home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS \"Time's up\"")).firstMatch.waitForNonExistence(timeout: 15), "an alert is left over")
+    }
+
+    /// Done, 5 more minutes and It's ready, pressed on the Lock Screen while the app is in the background.
+    func testCookingFromTheLockScreen() {
+        meals("prep", "plan"); openMeals()
+        scroll(to: see(button("prep"))); button("prep").tap(); see(app.staticTexts["prep-step"].firstMatch)
+        XCUIDevice.shared.press(.home); sleep(2); pullDownLockScreen()
+        see(home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Fill 4 oat jars'")).firstMatch); snap("lock-prep")
+        press("Done", then: "Slice 2 peppers")
+        app.activate(); see(text("Slice 2 peppers"))
+        meals("ring", "plan"); openMeals()
+        XCUIDevice.shared.press(.home); sleep(2); pullDownLockScreen()
+        see(home.buttons["It's ready"].firstMatch); snap("lock-prep-ringing")
+        press("5 more min", then: "Step 9 of 12")
+        app.activate(); see(button("prep"))
+    }
+
+    func testMealsAtTheLargestText() {
+        for state in ["active", "missed", "frozen"] { meals(state, "today", Self.largest + ["-evening", "1"]); see(button("tab-plan")); sleep(1)
+            let first = button(["active": "ate-it", "missed": "Cook tonight", "frozen": "Moved it"][state]!)
+            for _ in 0..<12 where !first.exists || !first.isHittable || first.frame.maxY > app.windows.firstMatch.frame.maxY - 110 { app.swipeUp(velocity: .slow) }
+            snap("xxxl-today-\(state)"); XCTAssertTrue(first.isHittable, state) }
+        meals("open", "plan", Self.largest); openMeals(); snap("xxxl-meals")
+        let recipe = app.buttons.matching(NSPredicate(format: "label CONTAINS 'burrito bowl'")).firstMatch
+        scroll(to: recipe); recipe.tap(); see(button("More portions")); snap("xxxl-recipe"); button("Back").tap()
+        see(button("Change it"))
+        scroll(to: button("groceries")); button("groceries").tap(); sleep(1); snap("xxxl-groceries"); button("Back").tap()
+        scroll(to: button("prep")); button("prep").tap()
+        see(button("prep-done")); snap("xxxl-prep"); XCTAssertTrue(button("prep-done").isHittable); XCTAssertTrue(button("Skip").isHittable)
+    }
+
     // MARK: Accessibility
 
     func testAudits() throws {
@@ -688,9 +952,44 @@ final class FlowTests: XCTestCase {
         }
     }
 
+    private static let largest = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+
+    func testTheWorkoutStartsAtTheLargestText() {
+        launch("today", Self.largest)
+        let start = see(button("start-workout"))
+        scroll(to: start); snap("largest-start")
+        XCTAssertTrue(start.isHittable)
+        let cant = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'cant-'")).firstMatch
+        XCTAssertTrue(start.frame.minY < cant.frame.minY || start.frame.minX < cant.frame.minX, "Start comes first")
+        start.tap()
+        // It opens with a hold.
+        see(button("hold-start"))
+        button("Minimise").tap()
+        XCTAssertEqual(see(button("start-workout")).label, "Back to it"); snap("largest-running")
+    }
+
+    /// Nothing they need in the middle of a set is a scroll away, whatever the text size.
+    func testASetFitsTheScreenAtTheLargestText() {
+        for (name, extra) in [("plates", ["-workout", "full-b", "-sets", "2"]), ("plain", ["-workout", "full-a", "-sets", "1"]), ("hold", ["-workout", "full-a", "-sets", "0"])] {
+            launch("session", Self.largest + extra)
+            let done = button(name == "hold" ? "hold-start" : "set-done")
+            see(done); sleep(2); snap("largest-set-\(name)")
+            let screen = app.windows.firstMatch.frame
+            var seen = [done, button("Missed"), button("exercise-name"), button("Minimise"), button("all-exercises")]
+            if name != "hold" { seen.append(app.descendants(matching: .any)["reps"].firstMatch) }
+            if name == "plates" { seen += [app.descendants(matching: .any)["kg"].firstMatch, app.descendants(matching: .any)["plates"].firstMatch] }
+            for (i, e) in seen.enumerated() {
+                XCTAssertTrue(e.exists && screen.contains(e.frame.insetBy(dx: 0, dy: 1)), "\(name) \(i) is off the screen: \(e.exists ? "\(e.frame)" : "missing")")
+                for o in seen.dropFirst(i + 1) where e.exists && o.exists { XCTAssertFalse(e.frame.insetBy(dx: 2, dy: 2).intersects(o.frame.insetBy(dx: 2, dy: 2)), "\(name): \(e) is under \(o)") }
+            }
+            button("exercise-name").tap()
+            see(button("Reset view")); app.terminate()
+        }
+    }
+
     func testLargestText() {
         for screen in ["today", "progress", "plan", "coach", "settings", "session", "session-rest", "session-hold"] {
-            launch(screen, ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+            launch(screen, Self.largest)
             sleep(5); snap("xxxl-\(screen)")
         }
     }

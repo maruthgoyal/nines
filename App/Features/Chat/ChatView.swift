@@ -398,6 +398,8 @@ private struct LinkCard: View {
             case .connect(let what): connect(what)
             case .swap(let s): SwapCard(messageID: message.id, swap: s)
             case .form(let f): FormCard(fix: f)
+            case .meals(let id): MealPlanCard(id: id)
+            case .recipe(let plan, let id): RecipeSuggestion(plan: plan, id: id)
             }
         }
         .frame(maxWidth: 300)

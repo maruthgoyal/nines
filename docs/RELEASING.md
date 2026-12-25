@@ -21,9 +21,15 @@ is tagged `testflight-<build>`. Raise `MARKETING_VERSION` in `project.yml` for a
 2. The app ID and its widget's ID registered with Apple, with HealthKit turned on for the app,
    and an app record in App Store Connect that uses the app ID.
 3. On the Mac: Xcode 27.2 or a later 27 with its iOS simulator, and XcodeGen.
-4. In Xcode > Settings > Apple Accounts, signed in with the account that has the membership. Xcode uses it
-   to sign and to send. It asks to sign in again now and then.
-5. `Config/Local.xcconfig`, which git ignores, with the line `DEVELOPMENT_TEAM = ` and the 10-character team ID.
+4. An App Store Connect key, so releases never need the screen or a password: in App Store Connect >
+   Users and Access > Integrations > App Store Connect API, make a team key with the Admin role (signing
+   fails with less) and download it. Apple offers the download once. Move it to
+   `~/.appstoreconnect/private_keys/`, keep its name `AuthKey_<key ID>.p8`, and run `chmod 600` on it.
+   Never put it in the repo. If the Mac is lost, revoke the key on the same page.
+   Without a key, the account in Xcode > Settings > Apple Accounts is used. That needs an unlocked
+   screen the first time, and asks to sign in again now and then.
+5. `Config/Local.xcconfig`, which git ignores, with the line `DEVELOPMENT_TEAM = ` and the 10-character team ID,
+   and with a key also `ASC_ISSUER_ID = ` and the issuer ID shown above the keys.
 6. In App Store Connect > TestFlight, an internal testing group with automatic distribution on.
 
 An Anthropic key is never needed here. The tests use the scripted coach, and the app keeps its key on the phone.

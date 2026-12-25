@@ -9,6 +9,7 @@ import Foundation
 /// `-stream 1` sends it the way the real API does: uneven pieces, pauses, thinking, searches. In `REPLIES`, `{"type":"pause","seconds":2}`
 /// waits, `{"type":"break"}` drops the connection the first time, and `{"type":"decline"}` ends the reply as declined.
 /// `REPLIES` in the environment is a JSON list of replies, each a list of content blocks, used before the demo coach's own.
+/// `DRAWN` is the same for the requests that make an animation. Without any left, those never get one.
 final class BadNetwork: URLProtocol {
     static let mode = UserDefaults.standard.string(forKey: "net")
 
@@ -65,6 +66,7 @@ final class BadNetwork: URLProtocol {
     private enum Script {
         nonisolated(unsafe) private static var seen: [String] = [], tries: [String: Int] = [:]
         nonisolated(unsafe) private static var replies = ProcessInfo.processInfo.environment["REPLIES"].flatMap { try? JSON(parsing: $0) }?.array ?? []
+        nonisolated(unsafe) private static var drawn = ProcessInfo.processInfo.environment["DRAWN"].flatMap { try? JSON(parsing: $0) }?.array ?? []
         nonisolated(unsafe) private static var given: [String: JSON] = [:]
         private static let lock = NSLock()
         private static let problems: [Int: String] = Dictionary(uniqueKeysWithValues: (UserDefaults.standard.string(forKey: "fail") ?? "").split(separator: ",").compactMap {
@@ -88,6 +90,7 @@ final class BadNetwork: URLProtocol {
             var content: JSON
             let messages = request["messages"]?.array ?? []
             if let g = given[id] { content = g }
+            else if request["tools"]?.array?.contains(where: { $0["name"]?.string == "animate" }) == true { content = drawn.isEmpty ? [["type": "text", "text": "I can't."]] : drawn.removeFirst() }
             else if !replies.isEmpty {
                 content = replies.removeFirst()
                 // `FIRST_ID` stands for the first id in what the app just answered.
