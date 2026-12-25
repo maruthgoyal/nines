@@ -810,14 +810,14 @@ final class FlowTests: XCTestCase {
         see(text("Save your spot")); see(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Apple'")).firstMatch); snap("sign-in")
         button("Sign in for testing").tap()
         see(text("What your coach sees")); see(text("made by Anthropic")); snap("consent")
-        XCTAssertFalse(text("Your coach").exists, "Nothing starts before they agree")
+        XCTAssertFalse(app.staticTexts["Your coach"].exists, "Nothing starts before they agree")
         scroll(to: button("Not now")); button("Not now").tap(); see(button("Sign in for testing")).tap()
         scroll(to: button("I agree")); button("I agree").tap()
         // The free trial can be started anyway.
         see(text("Start free")); see(text("You won't be charged")); see(text("Couldn't reach the App Store")); XCTAssertFalse(option("Monthly").exists); snap("start-free-no-plans")
-        XCTAssertFalse(text("Your coach").exists, "They hear what's free before it starts")
+        XCTAssertFalse(app.staticTexts["Your coach"].exists, "They hear what's free before it starts")
         scroll(to: button("Start my free trial")); button("Start my free trial").tap()
-        see(text("Your coach"), 20); snap("signed-in")
+        see(app.staticTexts["Your coach"].firstMatch, 20); snap("signed-in")
     }
 
     /// Their old phone locked the backup, and iCloud Keychain hasn't brought the key.
@@ -829,9 +829,9 @@ final class FlowTests: XCTestCase {
         let field = see(app.descendants(matching: .any)["recovery-field"].firstMatch)
         field.tap(); field.typeText("0000-0000-0000-0000-0000-0000-00VN"); scroll(to: button("Unlock")); button("Unlock").tap(); see(text("That isn't a recovery code"))
         field.tap(); field.typeText(XCUIKeyboardKey.delete.rawValue + "M"); scroll(to: button("Unlock")); button("Unlock").tap()
-        see(app.navigationBars["Your coach"], 20)
+        see(app.staticTexts["Your coach"].firstMatch, 20)
         // Settings has the code for next time.
-        launch("settings", demo: nil, ["-mode", "live", "-filled", "1"], store: "uitest-filled")
+        account("trial")
         scroll(to: button("Recovery code")); button("Recovery code").tap()
         see(app.descendants(matching: .any)["recovery-code"].firstMatch); see(text("iCloud Keychain")); snap("recovery-code")
     }
@@ -852,7 +852,7 @@ final class FlowTests: XCTestCase {
         option("Monthly").tap()
         see(button("Go monthly for $19.99")); see(text("charged to your Apple Account")); snap("start-monthly")
         button("Go monthly for $19.99").tap()
-        see(text("Your coach"), 30)
+        see(app.staticTexts["Your coach"].firstMatch, 30)
     }
 
     /// A phone that already had its trial isn't promised another one, and they can still look inside.
@@ -860,7 +860,7 @@ final class FlowTests: XCTestCase {
         try signUp("newout")
         see(text("already had its free trial")); see(button("Go monthly for $19.99")); XCTAssertFalse(option("Free trial").exists); snap("start-no-trial")
         scroll(to: button("Not now")); button("Not now").tap()
-        see(text("Your coach"), 20)
+        see(app.staticTexts["Your coach"].firstMatch, 20)
     }
 
     func testTheChatSaysWhenTheTrialIsNearlyUsedUp() {

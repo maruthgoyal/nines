@@ -45,6 +45,9 @@ final class Backup {
         if records.lockedWith != l.id { records.lockedWith = l.id }
     }
 
+    /// The account couldn't be reached. Without a key nothing is even tried, so this is all there is to say why nothing goes out.
+    func missed(_ e: Error) { if lock == nil, !(e is CancellationError) { problem = e.spoken } }
+
     /// A few seconds after the last change, so a workout's taps go together.
     private func soon() {
         waiting?.cancel()

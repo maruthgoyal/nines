@@ -574,7 +574,8 @@ final class AppModel {
     /// Asks how the account stands, brings in what another phone saved, and sends what this one did.
     func sync() async {
         guard mode == .live, let backup, !cloud.isExpired else { return }
-        let isFresh = (try? await cloud.refresh()) != nil
+        var isFresh = false
+        do { try await cloud.refresh(); isFresh = true } catch { backup.missed(error) }
         if isFresh, let me = cloud.me, me.lock != nil { unlock(backup, me) }
         guard !backup.needsKey else { return }
         if let me = cloud.me, me.rev < store.records.rev { store.records.resendAll(from: me.rev) }
