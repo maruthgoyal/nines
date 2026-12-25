@@ -7,7 +7,7 @@ struct TargetTag: View {
     let text: String
     var color = Color.ink
     var body: some View {
-        Text(text).display(19, .bold).lineLimit(2).multilineTextAlignment(.center).foregroundStyle(color)
+        Text(text.label(Limit.target)).display(19, .bold).lineLimit(2).multilineTextAlignment(.center).foregroundStyle(color)
             .padding(.horizontal, 14).padding(.vertical, 6).frame(minHeight: 38)
             .overlay { RoundedRectangle(cornerRadius: 4).inset(by: 0.85).stroke(color, lineWidth: 1.7) }
             .fixedSize(horizontal: false, vertical: true)

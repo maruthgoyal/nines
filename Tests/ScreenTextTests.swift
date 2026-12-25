@@ -111,12 +111,26 @@ final class ScreenTextTests: XCTestCase {
         XCTAssertTrue(Prompt.system.contains("Text on screens is a label"))
     }
 
+    /// The instructions name tools and what they return. One that was renamed would send the coach looking for nothing.
+    func testTheInstructionsOnlyNameWhatThereIs() {
+        let there = Set(box.tools.map(\.name)).union(["app_snapshot", "app_event", "web_search", "connect_health"])
+        let named = Set(Prompt.system.matches(of: /[a-z]+(?:_[a-z]+)+/).map { String($0.output) })
+        XCTAssertEqual(named.subtracting(there), []); XCTAssertTrue(named.isSuperset(of: ["set_road", "plan_sessions", "read_data", "read_health"]))
+        XCTAssertTrue(Snapshot.sections.contains("calendar"))
+        let schedule = JSON.string(box.tools.first { $0.name == "save_promise" }!.schema.text); XCTAssertTrue(schedule.string?.contains("planned") == true)
+        XCTAssertFalse(Prompt.system.contains("gym banter"))
+    }
+
     func testTitlesHaveNoFullStopAndNumbersKeepTheirUnit() {
         XCTAssertEqual("Protein first.".label(), "Protein first"); XCTAssertEqual(Guideline("Protein first.\nThen the rest.").heading, "Protein first")
         XCTAssertEqual(Guideline("Protein first. Then the rest of it, whatever that may be.").heading, "Protein first")
         XCTAssertEqual("Wait...".label(), "Wait..."); XCTAssertEqual("Ready?".label(), "Ready?")
         XCTAssertEqual("About 51 g protein".tied, "About 51\u{A0}g protein"); XCTAssertEqual("2 h 46 min, 28.9 km".tied, "2\u{A0}h 46\u{A0}min, 28.9\u{A0}km")
         XCTAssertEqual("½ cup oats, 2 gala apples, Set 3 of 6".tied, "½\u{A0}cup oats, 2 gala apples, Set 3 of 6")
+    }
+    func testAnOutlineStaysALine() {
+        var p = PlannedSession(promiseID: "a", day: .today, title: "Long run"); p.meters = 22_000; p.distanceUnit = .km; p.target = "zone 2"
+        XCTAssertEqual(p.outline, "22 km, zone 2"); p.target = LongText.words(2000); XCTAssertEqual(p.outline, "22 km")
     }
     @MainActor func testOnlyARealDistanceCounts() {
         for s in ["", " ", ".", "abc", "-3", "0", "nan", "inf"] { XCTAssertEqual(HowFarView.number(s), 0, s) }

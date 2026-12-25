@@ -149,7 +149,7 @@ struct PlannedSession: Codable, Equatable, Identifiable {
 
     /// "16 km, 1 h 30 min, easy"
     var outline: String? {
-        let parts = [meters.map { Fmt.distance($0, distanceUnit) }, seconds.map(Fmt.duration), target].compactMap { $0 }
+        let parts = [meters.map { Fmt.distance($0, distanceUnit) }, seconds.map(Fmt.duration), target?.glance(Limit.target)].compactMap { $0 }
         return parts.isEmpty ? nil : parts.joined(separator: ", ")
     }
 
