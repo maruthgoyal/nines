@@ -1,24 +1,15 @@
-# Feature build 3
+# Feature build 3, after the allergy, kitchen and figure fixes
 
-The app is commit `1fedcb2` on iOS 27.3 simulators. All data is made up, and the coach is scripted.
+Pictures of the 39 exercises (`exercise-*`), and `lock-prep-alerts`, `lock-prep-turned` and `lock-card-closed` on the SE, are commit `69e8ff9`. The other meals pictures are `0bc79e0`, one commit earlier. Between them only the clearing of old timer alerts changed. All data is made up, and the coach is scripted.
 
-Names are `screen-state-phone-mode.png`. `se` is the iPhone SE (the smallest supported), `promax` is the iPhone 18 Pro Max. `xxxl` is the largest text size.
+Names are `screen-state-phone-mode`. `se` is the iPhone SE (the smallest supported), `promax` is the iPhone 18 Pro Max. `xxxl` is the largest text size.
 
-Meals, in the order you'd meet them:
+New or changed since the last set:
 
-- `meals-ask`, `meals-plan-card`, `meals-look`: asking in the chat, the card, looking before using it
-- `meals-week`, `meals-screen`: the week, new and half way through
-- `today-meal`, `today-meal-logged`, `today-something-else`: the next meal on Today
-- `meals-frozen`, `meals-missed`: still frozen the evening before, and a prep day that didn't happen
-- `recipe`, `recipe-more`, `swap`: a recipe, one portion more, and having something else
-- `groceries`, `groceries-ticked`, `groceries-after`, `groceries-end`
-- `prep`, `prep-more`, `prep-timer`, `prep-ringing`: cooking a step at a time
-- `prep-voice-speaking`, `prep-voice-listening`: hands-free cooking
-- `lock-prep`, `lock-prep-ringing`: the Lock Screen card. `lock-prep-alerts`: two timers that rang with the app closed
+- `meals-plan-card`, `meals-look-labels`, `labels-meals`, `labels-recipe`, `labels-recipe-row`, `labels-groceries`, `labels-groceries-ticked`: "check the label", and "Only checked for the word kiwi"
+- `later-today`, `later-meals`, `later-recipe`, `later-swap`, `later-groceries`: an allergy they mention once the plan is in use
+- `lock-prep`: full timer names on the SE. `lock-prep-alerts`: both timers at zero with the app closed. `lock-prep-turned`: the card after iOS turned it over. `lock-card-closed`: the workout's buttons with the app closed
+- `recipe-more`: 6 portions. `meals-screen`: an eaten meal. `xxxl-prep`: Next hidden on the SE
+- `exercise-*-start`, `-middle`, `-end`: every built-in exercise in the app from the default camera
 
-The figure:
-
-- `figure-1` to `figure-5`: every built-in exercise at four moments, drawn on the Mac by the app's own code
-- `exercise-*`: in the app, from the default camera
-
-Not here: the Dynamic Island, recordings, and full-resolution pictures of every exercise. Those come with the design review set.
+Dark pictures of some meals screens on the SE are missing. The full design review set has them.
