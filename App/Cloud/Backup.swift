@@ -94,12 +94,12 @@ extension RecordStore {
             self.init(kind: kind, key: key, order: j["order"]?.double ?? 0, payload: p == nil || p == .null ? nil : p!.data, stamp: 0)
         }
 
-        /// The payloads go out exactly as they were saved.
+        /// The payloads go out exactly as they were saved. So does the order: rounded, texts from the same instant would trade places.
         static func body(_ all: [Change]) -> Data {
             var out = Data(#"{"changes":["#.utf8)
             for (i, c) in all.enumerated() {
                 if i > 0 { out.append(contentsOf: ",".utf8) }
-                out.append(contentsOf: #"{"kind":"\#(c.kind.rawValue)","key":\#(JSON.string(c.key).text),"order":\#(JSON.num(c.order).text)"#.utf8)
+                out.append(contentsOf: #"{"kind":"\#(c.kind.rawValue)","key":\#(JSON.string(c.key).text),"order":\#(c.order.isFinite ? "\(c.order)" : "0")"#.utf8)
                 if let p = c.payload { out.append(contentsOf: #","payload":"#.utf8); out.append(p) }
                 out.append(contentsOf: "}".utf8)
             }
