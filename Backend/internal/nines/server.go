@@ -1,0 +1,302 @@
+package nines
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"runtime/debug"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
+)
+
+type Server struct {
+	cfg    Config
+	db     *pgxpool.Pool
+	log    *slog.Logger
+	m      *metrics
+	keys   *appleKeys
+	roots  appleRoots
+	claude *http.Client
+	out    *http.Client // Apple and Stripe
+	byIP   *limiter
+	byUser *limiter
+	now    func() time.Time
+}
+
+func New(cfg Config, db *pgxpool.Pool, log *slog.Logger) *Server {
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.MaxIdleConnsPerHost = 100
+	t.ResponseHeaderTimeout = 90 * time.Second
+	s := &Server{
+		cfg: cfg, db: db, log: log, m: newMetrics(db),
+		roots:  appleRootCA(),
+		claude: &http.Client{Transport: t},
+		out:    &http.Client{Timeout: 15 * time.Second},
+		byIP:   newLimiter(30, time.Minute),
+		byUser: newLimiter(240, time.Minute),
+		now:    time.Now,
+	}
+	s.keys = &appleKeys{url: cfg.Apple.JWKSURL, client: s.out}
+	return s
+}
+
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	open := func(pattern string, h handler) { mux.Handle(pattern, s.wrap(pattern, h)) }
+	limited := func(pattern string, h handler) { open(pattern, s.limitIP(h)) }
+	signedIn := func(pattern string, h userHandler) { open(pattern, s.signedIn(h)) }
+
+	open("GET /healthz", func(w http.ResponseWriter, r *http.Request) error { w.WriteHeader(204); return nil })
+	open("GET /readyz", s.ready)
+
+	limited("POST /v1/auth/apple", s.signInWithApple)
+	if s.cfg.DevLogin {
+		limited("POST /v1/auth/dev", s.signInForDevelopment)
+	}
+	signedIn("POST /v1/auth/signout", s.signOut)
+	signedIn("GET /v1/account", s.getAccount)
+	signedIn("POST /v1/account/consent", s.consent)
+	signedIn("GET /v1/account/export", s.export)
+	signedIn("DELETE /v1/account", s.deleteAccount)
+
+	signedIn("POST /v1/billing/apple", s.appleTransaction)
+	signedIn("POST /v1/billing/stripe/checkout", s.stripeCheckout)
+	signedIn("POST /v1/billing/stripe/portal", s.stripePortal)
+	open("POST /webhooks/stripe", s.stripeWebhook)
+	open("POST /webhooks/appstore", s.appStoreWebhook)
+	open("POST /webhooks/apple-account", s.appleAccountWebhook)
+
+	signedIn("POST /v1/messages", s.messages)
+	signedIn("POST /v1/sync/push", s.push)
+	signedIn("GET /v1/sync/pull", s.pull)
+	limited("POST /v1/crashes", s.crash)
+	s.pages(open)
+	open("/", func(http.ResponseWriter, *http.Request) error { return fail(404, "not_found", "There's nothing here.") })
+	return mux
+}
+
+// Metrics is served on its own port, which must not be public.
+func (s *Server) Metrics() http.Handler {
+	return promhttp.HandlerFor(s.m.reg, promhttp.HandlerOpts{})
+}
+
+func (s *Server) ready(w http.ResponseWriter, r *http.Request) error {
+	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+	defer cancel()
+	if err := s.db.Ping(ctx); err != nil {
+		return &apiError{Status: 503, Type: "not_ready", Message: "The database isn't answering.", cause: err}
+	}
+	w.WriteHeader(204)
+	return nil
+}
+
+// MARK: Errors
+
+// apiError is what the app sees. Its shape matches Claude's own errors, so the app reads both the same way.
+type apiError struct {
+	Status     int
+	Type       string
+	Message    string
+	RetryAfter time.Duration
+	cause      error
+}
+
+func (e *apiError) Error() string {
+	if e.cause != nil {
+		return e.Type + ": " + e.cause.Error()
+	}
+	return e.Type
+}
+func (e *apiError) Unwrap() error { return e.cause }
+
+func fail(status int, kind, message string) *apiError {
+	return &apiError{Status: status, Type: kind, Message: message}
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) error {
+	w.Header().Set("content-type", "application/json")
+	w.Header().Set("cache-control", "no-store")
+	w.WriteHeader(status)
+	return json.NewEncoder(w).Encode(v)
+}
+
+func readJSON(w http.ResponseWriter, r *http.Request, most int64, into any) error {
+	b, err := io.ReadAll(http.MaxBytesReader(w, r.Body, most))
+	var big *http.MaxBytesError
+	if errors.As(err, &big) {
+		return fail(413, "too_large", "That's too much to send at once.")
+	}
+	if err != nil {
+		return &apiError{Status: 400, Type: "invalid_request_error", Message: "The request broke off.", cause: err}
+	}
+	if err := json.Unmarshal(b, into); err != nil {
+		return &apiError{Status: 400, Type: "invalid_request_error", Message: "The request couldn't be read.", cause: err}
+	}
+	return nil
+}
+
+// MARK: Around every request
+
+type handler func(http.ResponseWriter, *http.Request) error
+type user struct {
+	id      string
+	token   []byte // hash of the session's token
+	consent int
+}
+type userHandler func(http.ResponseWriter, *http.Request, user) error
+
+type statusWriter struct {
+	http.ResponseWriter
+	status int
+	bytes  int
+}
+
+func (w *statusWriter) WriteHeader(s int) {
+	if w.status == 0 {
+		w.status = s
+	}
+	w.ResponseWriter.WriteHeader(s)
+}
+func (w *statusWriter) Write(b []byte) (int, error) {
+	if w.status == 0 {
+		w.status = 200
+	}
+	n, err := w.ResponseWriter.Write(b)
+	w.bytes += n
+	return n, err
+}
+func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+type logKey struct{}
+
+// note adds to the request's one log line. Never put health data, messages or tokens here.
+func note(ctx context.Context, key string, value any) {
+	if l, ok := ctx.Value(logKey{}).(*[]any); ok {
+		*l = append(*l, key, value)
+	}
+}
+
+func (s *Server) wrap(pattern string, h handler) http.Handler {
+	_, route, found := strings.Cut(pattern, " ")
+	if !found {
+		route = "other"
+	}
+	return http.HandlerFunc(func(raw http.ResponseWriter, r *http.Request) {
+		start, w := time.Now(), &statusWriter{ResponseWriter: raw}
+		id := fmt.Sprintf("req_%x", randomBytes(10))
+		extra := []any{}
+		r = r.WithContext(context.WithValue(r.Context(), logKey{}, &extra))
+		w.Header().Set("x-request-id", id)
+		w.Header().Set("x-content-type-options", "nosniff")
+		if s.cfg.Env == "production" {
+			w.Header().Set("strict-transport-security", "max-age=31536000")
+		}
+
+		err := func() (err error) {
+			defer func() {
+				if p := recover(); p != nil {
+					if p == http.ErrAbortHandler {
+						panic(p)
+					}
+					err = fmt.Errorf("panic: %v\n%s", p, debug.Stack())
+				}
+			}()
+			return h(w, r)
+		}()
+
+		level := slog.LevelInfo
+		if err != nil {
+			var e *apiError
+			if !errors.As(err, &e) {
+				e = &apiError{Status: 500, Type: "api_error", Message: "Something broke on our side. Try again in a minute.", cause: err}
+			}
+			if r.Context().Err() != nil && w.status == 0 {
+				e.Status = 499 // they hung up; nobody reads this
+			}
+			if e.Status >= 500 {
+				level = slog.LevelError
+			}
+			extra = append(extra, "error", err.Error())
+			if w.status == 0 {
+				if e.RetryAfter > 0 {
+					w.Header().Set("retry-after", strconv.Itoa(int(e.RetryAfter.Seconds()+0.99)))
+				}
+				writeJSON(w, e.Status, map[string]any{"type": "error", "error": map[string]string{"type": e.Type, "message": e.Message}, "request_id": id})
+			}
+		}
+		if w.status == 0 {
+			w.status = 200
+		}
+		took := time.Since(start)
+		s.m.requests.WithLabelValues(route, strconv.Itoa(w.status)).Inc()
+		if route == "/healthz" || route == "/readyz" {
+			if level == slog.LevelInfo {
+				return
+			}
+		}
+		if route != "/v1/messages" {
+			s.m.seconds.WithLabelValues(route).Observe(took.Seconds())
+		}
+		s.log.Log(r.Context(), level, "request", append([]any{"id", id, "route", route, "method", r.Method, "status", w.status, "ms", took.Milliseconds(), "bytes", w.bytes, "app", r.Header.Get("x-nines-app")}, extra...)...)
+	})
+}
+
+func (s *Server) ip(r *http.Request) string {
+	if s.cfg.IPHeader != "" {
+		return r.Header.Get(s.cfg.IPHeader)
+	}
+	host, _, _ := net.SplitHostPort(r.RemoteAddr)
+	return host
+}
+
+func (s *Server) limitIP(h handler) handler {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		if wait := s.byIP.take(s.ip(r)); wait > 0 {
+			return &apiError{Status: 429, Type: "rate_limit_error", Message: "Too many tries. Give it a minute.", RetryAfter: wait}
+		}
+		return h(w, r)
+	}
+}
+
+var errSignedOut = fail(401, "authentication_error", "You're signed out. Sign in again to carry on.")
+
+func (s *Server) signedIn(h userHandler) handler {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		token, ok := strings.CutPrefix(r.Header.Get("authorization"), "Bearer ")
+		if !ok || len(token) < 40 || len(token) > 100 {
+			return errSignedOut
+		}
+		u := user{token: hash(token)}
+		var used time.Time
+		err := s.db.QueryRow(r.Context(), `select s.user_id, s.last_used_at, u.consent_version from sessions s join users u on u.id = s.user_id
+			where s.token_hash = $1 and s.expires_at > now()`, u.token).Scan(&u.id, &used, &u.consent)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errSignedOut
+		}
+		if err != nil {
+			return err
+		}
+		note(r.Context(), "user", u.id)
+		if wait := s.byUser.take(u.id); wait > 0 {
+			return &apiError{Status: 429, Type: "rate_limit_error", Message: "Too much at once. Give it a minute.", RetryAfter: wait}
+		}
+		// A session lasts as long as it's used. Noting that once an hour is enough.
+		if s.now().Sub(used) > time.Hour {
+			if _, err := s.db.Exec(r.Context(), `with s as (update sessions set last_used_at = now(), expires_at = $2 where token_hash = $1 returning user_id)
+				update users set last_seen_at = now() where id = (select user_id from s)`, u.token, s.now().Add(sessionLife)); err != nil {
+				return err
+			}
+		}
+		return h(w, r, u)
+	}
+}

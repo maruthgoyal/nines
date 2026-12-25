@@ -1,0 +1,406 @@
+package nines
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+)
+
+// The coach runs on the phone. This passes its requests on to Claude with the server's key, inside each
+// person's budget, and never writes down what was said.
+
+const (
+	holdMicros   = 250_000 // what's set aside while a reply is being written
+	mostAtOnce   = 6
+	mostTokens   = 32_000
+	mostRequest  = 32 << 20
+	longestReply = 15 * time.Minute
+)
+
+// Only what the app uses, so a stolen session can't turn on anything that costs more.
+var allowedFields = map[string]bool{
+	"model": true, "max_tokens": true, "messages": true, "system": true, "tools": true, "stream": true,
+	"thinking": true, "output_config": true, "fallbacks": true, "cache_control": true, "container": true,
+}
+var allowedBetas = map[string]bool{"server-side-fallback-2026-07-01": true}
+
+// Dollars per million tokens, which is also millionths of a dollar per token.
+// https://platform.claude.com/docs/en/about-claude/pricing, checked 2026-12-25.
+type price struct{ in, write, hourWrite, read, out float64 }
+
+var prices = map[string]price{
+	"claude-opus-5-6":   {4, 5, 8, .20, 20},
+	"claude-opus-5-5":   {4, 5, 8, .20, 20},
+	"claude-sonnet-5-6": {2, 2.5, 4, .10, 10},
+	"claude-sonnet-5-5": {2, 2.5, 4, .10, 10},
+}
+
+// Fallbacks run on models this list may not know. Better to count too much than too little.
+var unknownPrice = price{5, 6.25, 10, .50, 25}
+
+const searchMicros = 10_000
+
+type tokens struct {
+	Type       string `json:"type"`
+	Model      string `json:"model"`
+	Input      int64  `json:"input_tokens"`
+	Output     int64  `json:"output_tokens"`
+	CacheRead  int64  `json:"cache_read_input_tokens"`
+	CacheWrite int64  `json:"cache_creation_input_tokens"`
+	Creation   struct {
+		Hour int64 `json:"ephemeral_1h_input_tokens"`
+	} `json:"cache_creation"`
+	Server struct {
+		Searches int64 `json:"web_search_requests"`
+	} `json:"server_tool_use"`
+	// One entry per attempt, when a request was tried on more than one model.
+	Attempts []tokens `json:"iterations"`
+}
+
+func (t tokens) micros(model string) int64 {
+	p, ok := prices[model]
+	if !ok {
+		p = unknownPrice
+	}
+	hour := min(t.Creation.Hour, t.CacheWrite)
+	c := float64(t.Input)*p.in + float64(t.CacheWrite-hour)*p.write + float64(hour)*p.hourWrite + float64(t.CacheRead)*p.read + float64(t.Output)*p.out
+	each := int64(0)
+	for _, a := range t.Attempts {
+		m := a.Model
+		if m == "" && a.Type != "fallback_message" {
+			m = model
+		}
+		each += a.micros(m)
+	}
+	return max(int64(c+.5), each) + t.Server.Searches*searchMicros
+}
+
+// meter reads the usage out of a reply as it goes by.
+type meter struct {
+	model   string
+	t       tokens
+	started bool
+	done    bool
+	written int64 // bytes of reply, for when it breaks off before Claude says how much it was
+}
+
+func (m *meter) read(line []byte) {
+	data, ok := bytes.CutPrefix(line, []byte("data:"))
+	if !ok {
+		return
+	}
+	switch {
+	case bytes.Contains(line[:min(len(line), 80)], []byte("content_block_delta")):
+		m.written += int64(len(data)) - 90 // the wrapping around each piece
+		return
+	case !bytes.Contains(data, []byte(`"message_`)):
+		return
+	}
+	var e struct {
+		Type    string `json:"type"`
+		Message struct {
+			Model string          `json:"model"`
+			Usage json.RawMessage `json:"usage"`
+		} `json:"message"`
+		Usage json.RawMessage `json:"usage"`
+	}
+	if json.Unmarshal(data, &e) != nil {
+		return
+	}
+	switch e.Type {
+	case "message_start":
+		m.started, m.model = true, e.Message.Model
+		m.merge(e.Message.Usage)
+	case "message_delta":
+		m.merge(e.Usage)
+	case "message_stop":
+		m.done = true
+	}
+}
+
+// merge takes the newest number for each kind. They're running totals, and a later event may leave some out.
+func (m *meter) merge(raw json.RawMessage) {
+	if len(raw) > 0 {
+		json.Unmarshal(raw, &m.t)
+	}
+}
+
+func (m *meter) total() tokens {
+	if m.started && !m.done {
+		m.t.Output = max(m.t.Output, m.written/3)
+	}
+	return m.t
+}
+
+func (s *Server) prepare(r *http.Request, body []byte, uid string) ([]byte, error) {
+	bad := func(msg string) error { return fail(400, "invalid_request_error", msg) }
+	var in map[string]json.RawMessage
+	if err := json.Unmarshal(body, &in); err != nil {
+		return nil, bad("The request couldn't be read.")
+	}
+	for k := range in {
+		if !allowedFields[k] {
+			return nil, bad(k + " isn't allowed.")
+		}
+	}
+	var model string
+	var most int
+	var stream bool
+	json.Unmarshal(in["model"], &model)
+	json.Unmarshal(in["max_tokens"], &most)
+	json.Unmarshal(in["stream"], &stream)
+	if !slices.Contains(s.cfg.Claude.Models, model) {
+		return nil, bad("That model isn't available. Update the app.")
+	}
+	if most < 1 || most > mostTokens || !stream {
+		return nil, bad("Replies must be streamed, and at most 32,000 tokens.")
+	}
+	if f, ok := in["fallbacks"]; ok && string(bytes.TrimSpace(f)) != `"default"` {
+		return nil, bad("Only the default fallbacks are allowed.")
+	}
+	var tools []struct {
+		Type    string `json:"type"`
+		MaxUses int    `json:"max_uses"`
+	}
+	if t, ok := in["tools"]; ok {
+		if json.Unmarshal(t, &tools) != nil {
+			return nil, bad("The tools couldn't be read.")
+		}
+	}
+	for _, t := range tools {
+		search := strings.HasPrefix(t.Type, "web_search_")
+		if (t.Type != "" && t.Type != "custom" && !search) || (search && (t.MaxUses < 1 || t.MaxUses > 10)) {
+			return nil, bad("That tool isn't allowed.")
+		}
+	}
+	// Lets Anthropic tell one misbehaving person from everyone else, without saying who they are.
+	in["metadata"] = json.RawMessage(`{"user_id":"` + hex.EncodeToString(s.cfg.keyed("anthropic", uid)[:16]) + `"}`)
+	var out bytes.Buffer
+	enc := json.NewEncoder(&out)
+	enc.SetEscapeHTML(false)
+	err := enc.Encode(in)
+	return out.Bytes(), err
+}
+
+// reserve makes sure there's budget left and sets some aside.
+func (s *Server) reserve(ctx context.Context, uid string) (hold string, trial bool, err error) {
+	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		var spentTrial int64
+		if err := tx.QueryRow(ctx, `select trial_micros from users where id = $1 for update`, uid).Scan(&spentTrial); err != nil {
+			return err
+		}
+		p, err := s.plan(ctx, tx, uid)
+		if err != nil {
+			return err
+		}
+		trial = p.Source == "trial"
+		spent := spentTrial
+		if !trial {
+			if err := tx.QueryRow(ctx, `select coalesce(sum(cost_micros), 0)::bigint from usage_months where user_id = $1 and month = $2`, uid, s.month()).Scan(&spent); err != nil {
+				return err
+			}
+		}
+		var held int64
+		var open int
+		if err := tx.QueryRow(ctx, `select coalesce(sum(micros), 0)::bigint, count(*) from usage_holds where user_id = $1 and expires_at > now()`, uid).Scan(&held, &open); err != nil {
+			return err
+		}
+		if spent >= s.budget(p) {
+			if trial {
+				return fail(402, "plan_needed", "That's the end of the free trial. Pick a plan to keep going.")
+			}
+			return fail(402, "budget_reached", "Your coach has done all it can this month. It's back on "+s.month().AddDate(0, 1, 0).Format("January 2")+".")
+		}
+		// The first reply always fits. More at once only while there's room for them.
+		if open >= mostAtOnce || (open > 0 && spent+held+holdMicros > s.budget(p)) {
+			return &apiError{Status: 429, Type: "rate_limit_error", Message: "Your coach is already busy. Try again in a moment.", RetryAfter: 5 * time.Second}
+		}
+		return tx.QueryRow(ctx, `insert into usage_holds (user_id, micros, expires_at) values ($1, $2, $3) returning id`, uid, holdMicros, s.now().Add(longestReply+time.Minute)).Scan(&hold)
+	})
+	return hold, trial, err
+}
+
+// settle swaps what was set aside for what it really cost.
+func (s *Server) settle(uid, hold string, trial bool, t tokens, model string) (int64, error) {
+	// The person may have hung up by now. It still has to be counted.
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	cost := t.micros(model)
+	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `delete from usage_holds where id = $1`, hold); err != nil {
+			return err
+		}
+		if cost == 0 {
+			return nil
+		}
+		var found int
+		err := tx.QueryRow(ctx, `update users set trial_micros = trial_micros + $2 where id = $1 returning 1`, uid, map[bool]int64{true: cost}[trial]).Scan(&found)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil // deleted meanwhile
+		}
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `insert into usage_months as m (user_id, month, cost_micros, requests, input_tokens, cache_read_tokens, cache_write_tokens, output_tokens, searches)
+			values ($1, $2, $3, 1, $4, $5, $6, $7, $8)
+			on conflict (user_id, month) do update set cost_micros = m.cost_micros + excluded.cost_micros, requests = m.requests + 1,
+				input_tokens = m.input_tokens + excluded.input_tokens, cache_read_tokens = m.cache_read_tokens + excluded.cache_read_tokens,
+				cache_write_tokens = m.cache_write_tokens + excluded.cache_write_tokens, output_tokens = m.output_tokens + excluded.output_tokens, searches = m.searches + excluded.searches`,
+			uid, s.month(), trialFree(cost, trial), t.Input, t.CacheRead, t.CacheWrite, t.Output, t.Server.Searches)
+		return err
+	})
+	s.m.claudeCost.Add(float64(cost) / 1e6)
+	for kind, n := range map[string]int64{"input": t.Input, "cache_read": t.CacheRead, "cache_write": t.CacheWrite, "output": t.Output, "search": t.Server.Searches} {
+		s.m.claudeTokens.WithLabelValues(kind).Add(float64(n))
+	}
+	return cost, err
+}
+
+// trialFree keeps what the trial used out of the first paid month.
+func trialFree(cost int64, trial bool) int64 {
+	if trial {
+		return 0
+	}
+	return cost
+}
+
+func (s *Server) messages(w http.ResponseWriter, r *http.Request, u user) error {
+	if u.consent < consentVersion {
+		s.m.turnedAway.WithLabelValues("consent").Inc()
+		return errConsent
+	}
+	rc := http.NewResponseController(w)
+	rc.SetReadDeadline(time.Now().Add(3 * time.Minute)) // photos over a slow connection
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, mostRequest))
+	if err != nil {
+		var big *http.MaxBytesError
+		if errors.As(err, &big) {
+			return fail(413, "request_too_large", "That's too much for one message. Try fewer photos.")
+		}
+		return &apiError{Status: 400, Type: "invalid_request_error", Message: "The request broke off.", cause: err}
+	}
+	rc.SetReadDeadline(time.Time{})
+	if body, err = s.prepare(r, body, u.id); err != nil {
+		s.m.turnedAway.WithLabelValues("invalid").Inc()
+		return err
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), longestReply)
+	defer cancel()
+	hold, trial, err := s.reserve(ctx, u.id)
+	if err != nil {
+		var e *apiError
+		if errors.As(err, &e) {
+			s.m.turnedAway.WithLabelValues(e.Type).Inc()
+		}
+		return err
+	}
+	var m meter
+	defer func() {
+		cost, err := s.settle(u.id, hold, trial, m.total(), m.model)
+		note(r.Context(), "cost_micros", cost)
+		if err != nil {
+			// Money spent and not counted. Loud, because it should never happen.
+			s.log.Error("usage not saved", "user", u.id, "cost_micros", cost, "error", err.Error())
+		}
+	}()
+
+	req, err := http.NewRequestWithContext(ctx, "POST", s.cfg.Claude.BaseURL+"/v1/messages", bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("content-type", "application/json")
+	req.Header.Set("x-api-key", s.cfg.Claude.Key)
+	// The app reads the reply, so it says which version it knows.
+	if req.Header.Set("anthropic-version", r.Header.Get("anthropic-version")); len(r.Header.Get("anthropic-version")) != 10 {
+		return fail(400, "invalid_request_error", "Send anthropic-version.")
+	}
+	for _, b := range strings.Split(r.Header.Get("anthropic-beta"), ",") {
+		if b = strings.TrimSpace(b); allowedBetas[b] {
+			req.Header.Add("anthropic-beta", b)
+		}
+	}
+	start := time.Now()
+	s.m.inFlight.Inc()
+	defer s.m.inFlight.Dec()
+	res, err := s.claude.Do(req)
+	if err != nil {
+		if r.Context().Err() != nil {
+			s.m.claude.WithLabelValues("hung_up").Inc()
+			return err
+		}
+		s.m.claude.WithLabelValues("unreachable").Inc()
+		return &apiError{Status: 502, Type: "coach_unavailable", Message: "Couldn't reach your coach. Try again in a minute.", cause: err}
+	}
+	defer res.Body.Close()
+	s.m.firstByte.Observe(time.Since(start).Seconds())
+	note(r.Context(), "claude_request", res.Header.Get("request-id"))
+	if res.StatusCode != 200 {
+		return s.claudeRefusal(res)
+	}
+
+	w.Header().Set("content-type", "text/event-stream")
+	w.Header().Set("cache-control", "no-store")
+	w.Header().Set("x-accel-buffering", "no")
+	w.WriteHeader(200)
+	rc.Flush()
+	lines := bufio.NewReaderSize(res.Body, 64<<10)
+	for {
+		line, err := lines.ReadBytes('\n')
+		m.read(line)
+		if len(line) > 0 {
+			rc.SetWriteDeadline(time.Now().Add(30 * time.Second))
+			if _, werr := w.Write(line); werr != nil {
+				s.m.claude.WithLabelValues("hung_up").Inc()
+				return nil
+			}
+			// A blank line ends an event.
+			if len(line) <= 2 {
+				rc.Flush()
+			}
+		}
+		if err != nil {
+			rc.Flush()
+			switch {
+			case m.done:
+				s.m.claude.WithLabelValues("ok").Inc()
+			case r.Context().Err() != nil:
+				s.m.claude.WithLabelValues("hung_up").Inc()
+			default:
+				s.m.claude.WithLabelValues("broke_off").Inc()
+				note(r.Context(), "broke_off", err.Error())
+			}
+			return nil
+		}
+	}
+}
+
+// claudeRefusal passes on what the app can act on, and hides what's ours to fix.
+func (s *Server) claudeRefusal(res *http.Response) error {
+	b, _ := io.ReadAll(io.LimitReader(res.Body, 64<<10))
+	var e struct {
+		Error struct{ Type, Message string }
+	}
+	json.Unmarshal(b, &e)
+	s.m.claude.WithLabelValues(fmt.Sprintf("status_%d", res.StatusCode)).Inc()
+	cause := fmt.Errorf("claude said %d %s", res.StatusCode, e.Error.Type)
+	switch {
+	case res.StatusCode == 401, res.StatusCode == 402, res.StatusCode == 403, res.StatusCode == 404, strings.Contains(e.Error.Message, "credit balance"):
+		s.m.claude.WithLabelValues("our_account").Inc()
+		return &apiError{Status: 503, Type: "coach_unavailable", Message: "Your coach is out for a moment. We're on it.", cause: cause}
+	case res.StatusCode == 429, res.StatusCode >= 500:
+		return &apiError{Status: 529, Type: "overloaded_error", Message: "Your coach is swamped right now. Try again in a minute.", RetryAfter: 10 * time.Second, cause: cause}
+	}
+	// The app starts a fresh thread on some of these, so it needs the words.
+	return &apiError{Status: res.StatusCode, Type: e.Error.Type, Message: e.Error.Message, cause: cause}
+}

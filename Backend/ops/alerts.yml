@@ -1,0 +1,46 @@
+# "page" means wake someone. "look" means today.
+groups:
+  - name: nines
+    rules:
+      - alert: ServerDown
+        expr: absent(up{job="nines"} == 1)
+        for: 2m
+        labels: { severity: page }
+        annotations: { summary: No server is answering., do: "Check the host's status page and the last deploy. Roll back if the deploy is new." }
+      # The goal is 99.9% of requests without a server error. This fires when a month's allowance would be gone in two days.
+      - alert: TooManyErrors
+        expr: |
+          sum(rate(nines_http_requests_total{status=~"5..",status!="529"}[1h])) / sum(rate(nines_http_requests_total[1h])) > 0.0144
+          and sum(rate(nines_http_requests_total{status=~"5..",status!="529"}[5m])) / sum(rate(nines_http_requests_total[5m])) > 0.0144
+        labels: { severity: page }
+        annotations: { summary: More than 1.4% of requests are failing., do: Search the logs for level ERROR. }
+      - alert: ClaudeRefusesOurAccount
+        expr: increase(nines_claude_requests_total{outcome="our_account"}[5m]) > 0
+        labels: { severity: page }
+        annotations: { summary: Claude refuses the server's key or it's out of credit. Nobody has a coach., do: Check the key and the balance in the Claude Console. }
+      - alert: CoachBreaking
+        expr: sum(rate(nines_claude_requests_total{outcome!~"ok|hung_up"}[10m])) / sum(rate(nines_claude_requests_total[10m])) > 0.1
+        for: 10m
+        labels: { severity: page }
+        annotations: { summary: More than 1 in 10 coach replies fail., do: Check status.claude.com and the rate limits in the Claude Console. }
+      - alert: SpendingFast
+        expr: sum(increase(nines_claude_cost_usd_total[1h])) > 25
+        labels: { severity: look }
+        annotations: { summary: Claude cost more than $25 in an hour., do: Compare with sign-ups. Raise this number as the app grows. }
+      - alert: BillingNewsFailing
+        expr: sum by (provider) (increase(nines_webhooks_total{outcome!="ok"}[30m])) > 5
+        labels: { severity: look }
+        annotations: { summary: "News from {{ $labels.provider }} isn't getting through.", do: Check the webhook secret and the logs. Stripe and Apple try again for days and the server looks again by itself. }
+      - alert: JobsStuck
+        expr: max(nines_jobs_oldest_seconds) > 86400
+        labels: { severity: look }
+        annotations: { summary: "Apple or Stripe hasn't been told about a deleted account for a day.", do: See last_error in the jobs table. }
+      - alert: DatabaseBusy
+        expr: nines_db_connections_used / nines_db_connections_max > 0.9
+        for: 5m
+        labels: { severity: look }
+        annotations: { summary: Nearly all database connections are in use., do: Look for slow queries. }
+      - alert: AppCrashing
+        expr: sum by (app_version) (increase(nines_app_crashes_total[1d])) > 20
+        labels: { severity: look }
+        annotations: { summary: "Version {{ $labels.app_version }} crashes a lot.", do: Read crash_reports for that version. }

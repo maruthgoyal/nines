@@ -1,0 +1,68 @@
+package nines
+
+import (
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/collectors"
+)
+
+type metrics struct {
+	reg          *prometheus.Registry
+	requests     *prometheus.CounterVec
+	seconds      *prometheus.HistogramVec
+	inFlight     prometheus.Gauge
+	signIns      *prometheus.CounterVec
+	claude       *prometheus.CounterVec
+	firstByte    prometheus.Histogram
+	claudeTokens *prometheus.CounterVec
+	claudeCost   prometheus.Counter
+	turnedAway   *prometheus.CounterVec
+	webhooks     *prometheus.CounterVec
+	jobs         *prometheus.CounterVec
+	crashes      *prometheus.CounterVec
+	jobsWaiting  prometheus.Gauge
+	oldestJob    prometheus.Gauge
+	subscribers  *prometheus.GaugeVec
+}
+
+func newMetrics(db *pgxpool.Pool) *metrics {
+	reg := prometheus.NewRegistry()
+	count := func(name, help string, labels ...string) *prometheus.CounterVec {
+		c := prometheus.NewCounterVec(prometheus.CounterOpts{Name: "nines_" + name, Help: help}, labels)
+		reg.MustRegister(c)
+		return c
+	}
+	gauge := func(name, help string, labels ...string) *prometheus.GaugeVec {
+		g := prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: "nines_" + name, Help: help}, labels)
+		reg.MustRegister(g)
+		return g
+	}
+	m := &metrics{
+		reg:          reg,
+		requests:     count("http_requests_total", "Requests answered.", "route", "status"),
+		signIns:      count("sign_ins_total", "Sign-ins by outcome.", "outcome"),
+		claude:       count("claude_requests_total", "Coach replies by outcome.", "outcome"),
+		claudeTokens: count("claude_tokens_total", "Tokens by kind.", "kind"),
+		claudeCost:   count("claude_cost_usd_total", "What Claude costs, by list price.").WithLabelValues(),
+		turnedAway:   count("coach_refusals_total", "Coach requests turned away before Claude.", "reason"),
+		webhooks:     count("webhooks_total", "Billing news received.", "provider", "outcome"),
+		jobs:         count("jobs_total", "Background jobs by outcome.", "kind", "outcome"),
+		crashes:      count("app_crashes_total", "Crash reports from phones.", "app_version"),
+		inFlight:     gauge("claude_in_flight", "Replies being written now.").WithLabelValues(),
+		jobsWaiting:  gauge("jobs_waiting", "Jobs not done yet.").WithLabelValues(),
+		oldestJob:    gauge("jobs_oldest_seconds", "Age of the oldest job not done yet.").WithLabelValues(),
+		subscribers:  gauge("subscribers", "People with a working plan.", "provider"),
+		seconds: prometheus.NewHistogramVec(prometheus.HistogramOpts{Name: "nines_http_seconds", Help: "Time to answer, except coach replies.",
+			Buckets: []float64{.005, .01, .025, .05, .1, .25, .5, 1, 2.5, 5, 10}}, []string{"route"}),
+		firstByte: prometheus.NewHistogram(prometheus.HistogramOpts{Name: "nines_claude_first_byte_seconds", Help: "Time until Claude starts answering.",
+			Buckets: []float64{.25, .5, 1, 2, 4, 8, 15, 30, 60}}),
+	}
+	reg.MustRegister(m.seconds, m.firstByte, collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
+	pool := func(name, help string, read func(*pgxpool.Stat) float64) {
+		reg.MustRegister(prometheus.NewGaugeFunc(prometheus.GaugeOpts{Name: "nines_db_" + name, Help: help}, func() float64 { return read(db.Stat()) }))
+	}
+	pool("connections_used", "Database connections in use.", func(s *pgxpool.Stat) float64 { return float64(s.AcquiredConns()) })
+	pool("connections_max", "Most connections allowed.", func(s *pgxpool.Stat) float64 { return float64(s.MaxConns()) })
+	pool("waits", "Times a request had to wait for a connection.", func(s *pgxpool.Stat) float64 { return float64(s.EmptyAcquireCount()) })
+	return m
+}
