@@ -44,6 +44,8 @@ final class AppModel {
     @ObservationIgnored var prepChat = false
     /// A recipe brings its own buttons, where the tabs would be.
     var onRecipe = false
+    /// Since when this phone keeps quiet. Kept outside the saved records.
+    private(set) var remindersOff = RemindersOff.since
 
     init(handsFree: HandsFree? = nil) {
         self.handsFree = handsFree ?? .make()
@@ -55,6 +57,7 @@ final class AppModel {
         drills = DrillMaker(store: store, client: nil)
         storageProblem = problem
         mode = saved
+        MoveOut.delete()
         connect()
     }
 
@@ -141,6 +144,8 @@ final class AppModel {
         store.onCheckIns = { [weak self] c in self?.reminders.sync(c) }
         reminders.onOpen = { [weak self] in self?.tab = .coach }
         reminders.prefs = { [weak self] in self?.store.prefs ?? Prefs() }
+        reminders.isOff = { [weak self] in self?.remindersOff != nil }
+        mac.isOff = { [weak self] in self?.remindersOff != nil }
         reminders.onArrival = { [weak self] in
             guard let self, mode != nil else { return }
             deliver()
@@ -227,6 +232,21 @@ final class AppModel {
         Task { await mac.send(); end() }
     }
 
+    /// For whoever has moved to the new app. Nothing is deleted, so turning them on again puts every one back.
+    func stopReminders(_ off: Bool) {
+        guard off != (remindersOff != nil) else { return }
+        remindersOff = off ? .now : nil
+        RemindersOff.since = remindersOff
+        deliver(quietly: true)
+        reminders.sync(store.checkIns)
+        if !store.isDemo { Task { await mac.send() } }
+    }
+    /// It would text first, and hasn't answered since it was asked not to.
+    var macMayStillText: Bool {
+        guard let off = remindersOff, CoachServer.host != nil, store.prefs.proactive, store.prefs.notifications else { return false }
+        return (mac.reach?.at ?? .distantPast) < off
+    }
+
     /// Stops using the Mac, and erases what it has.
     func leaveMac() { mac.forget(); CoachServer.host = nil }
 
@@ -258,6 +278,7 @@ final class AppModel {
 
     /// Puts due check-ins in the chat. Quietly when their notification already made its sound.
     private func deliver(quietly: Bool = false) {
+        guard remindersOff == nil else { return }
         let due = store.deliverCheckIns()
         if !due.isEmpty, !quietly { chime() }
         for c in due {
@@ -507,7 +528,7 @@ final class AppModel {
         if !store.isDemo { if background { await mac.send(within: 6) } else { Task { await mac.send() } } }
         // The Mac looks in at better moments than iOS allows here.
         if background, mac.isLookingAfterThem { return }
-        guard !store.isDemo, store.profile.onboarded, store.prefs.proactive, store.activeSession == nil, !coach.isWorking, Keychain.claudeKey != nil || CoachServer.host != nil else { return }
+        guard remindersOff == nil, !store.isDemo, store.profile.onboarded, store.prefs.proactive, store.activeSession == nil, !coach.isWorking, Keychain.claudeKey != nil || CoachServer.host != nil else { return }
         let last = store.prefs.lastHeartbeat ?? .distantPast
         guard Day(containing: last) != .today, !background || Calendar.current.component(.hour, from: .now) >= 7 else { return }
         store.updatePrefs { $0.lastHeartbeat = .now }

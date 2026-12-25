@@ -120,6 +120,9 @@ final class RecordStore {
         save()
     }
 
+    /// For when nothing may be missing: says so if it can't.
+    func saveAll() throws { if context.hasChanges { try context.save(); lastError = nil } }
+
     private func save() {
         guard !holding else { return }
         do { try context.save(); if lastError != nil { lastError = nil } } catch { lastError = "Couldn't save: \(error.localizedDescription)" }

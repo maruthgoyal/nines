@@ -45,6 +45,11 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         ITSAppUsesNonExemptEncryption: false
         NSSupportsLiveActivities: true
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: com.maruthgoyal.nines.move
+            UTTypeDescription: Everything from Nines
+            UTTypeConformsTo: [public.data]
+            UTTypeTagSpecification: { public.filename-extension: [ninesmove] }
         UIBackgroundModes: [fetch, processing, audio, remote-notification]
         BGTaskSchedulerPermittedIdentifiers: [com.maruthgoyal.coach.checkin]
         NSHealthShareUsageDescription: Your coach reads steps, sleep, heart rate, distance, body and workout data to shape your plan and check off things you've done.

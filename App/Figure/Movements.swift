@@ -565,7 +565,7 @@ enum MovementLibrary {
                              p.pelvis = V3(0, 0.115, 0); p.pitch = -90; p.neck = -8
                              let a = deg * .pi / 180
                              p.feet { s in Limb(at: V3(0.06 * s, 0.115 + sin(a) * 0.848, 0.04 + cos(a) * 0.848), bend: V3(0, cos(a), -sin(a)), pitch: -90 - deg + 130) }
-                             p.hands { p, s in Limb(at: V3(0.27 * s, 0.05, 0.1), bend: V3(1 * s, 0, 0)) }
+                             p.hands { p, s in Limb(at: V3(0.27 * s, 0.05, 0.1), bend: V3(1 * s, -0.15, 0)) }
                          }
                      }
                      // On the arc a straight leg makes. In a straight line from end to end the knees would bend.
