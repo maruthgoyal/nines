@@ -86,8 +86,11 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
         playing = true; speed = 1; onPosition = nil; told = 0; last = nil
         camera.camera?.fieldOfView = Self.angle
         aim(CGSize(width: 1, height: 1))
+        for s in screens { s.hidFrom = nil }
         seek(0)
     }
+    /// Which of the walls and backs around the body are only an outline now.
+    var outlined: [Bool] { screens.map { $0.hidFrom != nil } }
 
     func seek(_ t: Double) { clock = t; apply(movement.pose(at: t)); look(from: camera) }
 
@@ -528,6 +531,8 @@ extension FigureScene {
 private final class Backdrop {
     private let node: SCNNode, fill = SCNNode(), size: V3, full: CGFloat, legsOnly: Bool, edges: SCNNode, bars: [(SCNNode, Float)]
     private var shown: Double = 1
+    /// Where it was looked at from when it last hid them.
+    var hidFrom: V3?
 
     init(_ node: SCNNode, _ size: V3, _ look: FigureLook, full: CGFloat = 1, legsOnly: Bool = false) {
         self.node = node; self.size = size; self.full = full; self.legsOnly = legsOnly
@@ -574,7 +579,9 @@ private final class Backdrop {
         let legs: [Bone] = [.shinL, .shinR, .footL, .footR], all = legsOnly ? legs : legs + [.pelvis, .chest, .head]
         let turned = node.simdWorldTransform.inverse, from = turned * SIMD4(eye, 1), a = V3(from.x, from.y, from.z)
         let hidden = all.contains { bone in let q = turned * SIMD4(s[bone].origin, 1); return crosses(a, V3(q.x, q.y, q.z)) }
-        let step = seconds / 0.2, want: Double = hidden ? 0 : 1
+        // A body moving in and out from behind it would make it blink with every repetition, so it only comes back once it's looked at from elsewhere.
+        if hidden { hidFrom = eye } else if let h = hidFrom, simd_distance(h, eye) > 0.02 { hidFrom = nil }
+        let step = seconds / 0.2, want: Double = hidFrom == nil ? 1 : 0
         shown = want > shown ? min(want, shown + step) : max(want, shown - step)
         fill.opacity = 0.08 + (full - 0.08) * CGFloat(shown)
         edges.opacity = CGFloat(1 - shown)
