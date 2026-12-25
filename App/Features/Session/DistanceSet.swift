@@ -76,7 +76,13 @@ struct CountUpView: View {
             }
             .frame(maxWidth: 330).frame(maxWidth: .infinity)
             Spacer(minLength: Space.m)
-            if hint { Text("Lock your phone if you like. It keeps counting.").font(.ui(.subheadline)).multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.bottom, Space.l) }
+            // All of it or none of it: with the largest text and a long name there's no room.
+            if hint {
+                ViewThatFits(in: .vertical) {
+                    Text("Lock your phone if you like. It keeps counting.").font(.ui(.subheadline)).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity).padding(.bottom, Space.l)
+                    Color.clear.frame(height: 0)
+                }
+            }
             HStack(spacing: Space.m) {
                 Button { try? app.store.updateSession { timer.isPaused ? $0.resumeTimer() : $0.pauseTimer() }; Haptics.tap() } label: { Image(systemName: timer.isPaused ? "play.fill" : "pause.fill") }
                     .buttonStyle(AdmitButton(ink: ink)).containerRelativeFrame(.horizontal) { w, _ in w * 0.29 }.accessibilityLabel(timer.isPaused ? "Resume" : "Pause")

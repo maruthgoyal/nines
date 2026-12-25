@@ -9,6 +9,15 @@ final class MealTests: XCTestCase {
 
     // MARK: Allergies
 
+    /// With the largest text all the days are under each other, and the page opens at the one that counts now.
+    @MainActor func testMealsOpensAtToday() {
+        let r = Recipe(title: "Chili"), p = plan([r], [-2, -1, 1, 3].map { PlannedMeal(day: Day.today.adding($0), recipeID: r.id) })
+        XCTAssertEqual(MealsScreen.opensAt(p), Day.today.adding(1), "nothing is planned today, so the next day")
+        XCTAssertEqual(MealsScreen.opensAt(p, today: Day.today.adding(-1)), Day.today.adding(-1))
+        XCTAssertEqual(MealsScreen.opensAt(p, today: Day.today.adding(9)), Day.today.adding(3), "all over: the last")
+        XCTAssertNil(MealsScreen.opensAt(plan([r], [])))
+    }
+
     func testAllergiesAreFoundByWhatFoodsAre() {
         for (a, i) in [("nuts", "Toasted almonds"), ("tree nuts", "walnut halves"), ("nuts", "peanuts"), ("Peanuts", "peanut butter"), ("peanut allergy", "Satay sauce"), ("dairy", "Greek yogurt"), ("lactose", "grated Parmesan"), ("milk", "Crème fraîche"),
                        ("gluten", "panko breadcrumbs"), ("wheat", "flour tortillas"), ("eggs", "2 large eggs"), ("egg", "mayo"), ("shellfish", "king prawns"), ("seafood", "anchovies"), ("seafood", "crab"), ("fish", "Worcestershire sauce"),

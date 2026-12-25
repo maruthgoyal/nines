@@ -26,7 +26,13 @@ struct MealsScreen: View {
             .padding(.top, big ? 0 : Space.s).padding(.bottom, Space.xxl)
         }
         // Every day is on the page then, and the ones that are over come first.
-        .onAppear { if big, !opened, let p = plan { opened = true; if let d = Self.opensAt(p), d != p.days.first(where: { !p.meals(on: $0).isEmpty }) { scroll.scrollTo(d, anchor: .top) } } }
+        .task {
+            guard big, !opened, let p = plan else { return }
+            opened = true
+            // The page has no height yet while it's being pushed, and a scroll then goes nowhere.
+            try? await Task.sleep(for: .milliseconds(50))
+            if let d = Self.opensAt(p), d != p.days.first(where: { !p.meals(on: $0).isEmpty }) { scroll.scrollTo(d, anchor: .top) }
+        }
         }
         .onCanvas().toolbarVisibility(.hidden, for: .navigationBar)
         .safeAreaInset(edge: .top, spacing: 0) { if big { leave.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Space.page).padding(.top, inSheet ? Space.l : 0).background(Color.canvas) } }
