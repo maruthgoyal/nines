@@ -1,5 +1,6 @@
 import StoreKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The account part of Settings: the plan, how much of it is used, the backup, and the ways out.
 struct AccountSettings: View {
@@ -10,6 +11,7 @@ struct AccountSettings: View {
     @State private var busy = false
     @State private var problem: String?
     @State private var export: URL?
+    @State private var picking = false
 
     var body: some View {
         if let me = app.cloud.me {
@@ -27,6 +29,10 @@ struct AccountSettings: View {
                     } else {
                         Button { run { export = try await app.cloud.export() } } label: { row("Get a copy of your data", "arrow.down.doc") }.buttonStyle(.plain).disabled(busy)
                     }
+                    Button { picking = true } label: { row("Bring in your other Nines", "square.and.arrow.down") }.buttonStyle(.plain).disabled(busy)
+                        .fileImporter(isPresented: $picking, allowedContentTypes: [UTType(exportedAs: "com.maruthgoyal.nines.move")]) { r in
+                            run { app.incoming = try await Self.copy(try r.get()) }
+                        }
                     Button { run { await app.backup?.send(); leaving = true } } label: { row("Sign out", me.email) }.buttonStyle(.plain).disabled(busy)
                         .confirmationDialog("Sign out?", isPresented: $leaving, titleVisibility: .visible) {
                             Button("Sign out") { app.signOut() }
@@ -91,6 +97,15 @@ struct AccountSettings: View {
     }
     private func small(_ title: String, _ run: @escaping () -> Void) -> some View {
         Button(action: run) { Text(title).font(.ui(.subheadline, .semibold)).foregroundStyle(.ink).padding(.horizontal, Space.m).frame(minHeight: 40).background(Color.raised, in: .corner(.button)).frame(minHeight: 44).contentShape(.rect) }.buttonStyle(.plain).disabled(busy)
+    }
+
+    /// Their file stays where it is. Whatever comes in is deleted once it's read.
+    nonisolated private static func copy(_ file: URL) async throws -> URL {
+        let mine = file.startAccessingSecurityScopedResource()
+        defer { if mine { file.stopAccessingSecurityScopedResource() } }
+        let copy = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).ninesmove")
+        try FileManager.default.copyItem(at: file, to: copy)
+        return copy
     }
 
     // MARK: Words
