@@ -406,7 +406,7 @@ final class AppModel {
             if let m = store.sewMilestones().last {
                 coach.notify("They just finished a milestone quilt: \(m.title), \(Fmt.percent(m.rate)) kept over \(m.kind.days) days.\(m.wins.isEmpty ? "" : " The app shows them: \(m.wins.map(\.spoken).joined(separator: "; ")).") The app is celebrating it on screen. One short text that's personal to how they got here, or [quiet].")
             }
-            if isInFront { milestone = store.milestones.last { !$0.seen } }
+            if isInFront, let m = store.milestones.last(where: { !$0.seen }) { milestone = m }
         }
     }
     func endMilestone() { store.sawMilestones(); milestone = nil }

@@ -91,7 +91,7 @@ struct QuiltDesign: Equatable {
         func radius(_ k: Int) -> Double { 0.07 * pow(0.47 / 0.07, Double(k) / 10) }
         var out = QuiltDesign(name: "Dahlia", pieces: (0..<180).map { n in
             let k = n / 20, a = Double(n % 20) * 2 * half + (k % 2 == 1 ? half : 0)
-            return Piece(points: [polar(radius(k), a), polar(radius(k + 1), a + half), polar(radius(k + 2), a), polar(radius(k + 1), a - half)], group: k)
+            return Piece(points: [polar(radius(k), a), polar(radius(k + 1), a - half), polar(radius(k + 2), a), polar(radius(k + 1), a + half)], group: k)
         }, isFine: true)
         out.trim = [.init(points: (0..<20).flatMap { [polar(radius(0), Double($0) * 2 * half), polar(radius(1), Double($0) * 2 * half + half)] }, tone: .first)]
         return out

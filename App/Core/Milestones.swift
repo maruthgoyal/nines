@@ -253,7 +253,11 @@ extension Store {
         let workouts = max(trained, done.count)
         if workouts > 0 { out.append(.init(label: "Workouts done", to: "\(workouts)")) }
         let unit = profile.weightUnit
-        let moved = done.flatMap(\.steps).map(\.set).filter { $0.status == .done && ($0.weightUnit ?? unit) == unit }.reduce(0.0) { $0 + ($1.actualWeight ?? $1.weight ?? 0) * Double($1.actualReps ?? $1.reps ?? 0) }
+        let sets = done.flatMap(\.steps).map(\.set).filter { $0.status == .done && ($0.weightUnit ?? unit) == unit }
+        let moved = sets.reduce(0.0) { sum, s in
+            let weight: Double = s.actualWeight ?? s.weight ?? 0, reps: Int = s.actualReps ?? s.reps ?? 0
+            return sum + weight * Double(reps)
+        }
         if moved >= 100 { out.append(.init(label: "Weight moved", to: Fmt.amount(moved.rounded(), unit))) }
         return Array(out.prefix(4))
     }
