@@ -20,6 +20,8 @@ final class Store {
     var mealPlans: [MealPlan] = []
     private(set) var measurements: [Measurement] = []
     private(set) var checkIns: [CheckIn] = []
+    /// Quilts they've finished, oldest first.
+    var milestones: [Milestone] = []
     private(set) var chat: [ChatMessage] = []
     /// Latest numbers from Apple Health, by metric. Read again each time, so never saved.
     private(set) var readings: [String: [Day: Double]] = [:]
@@ -30,6 +32,7 @@ final class Store {
     /// Things that happen outside the store when data changes (Live Activity, Health, notifications).
     @ObservationIgnored var onSession: ((Session?) -> Void)?
     @ObservationIgnored var onSessionFinished: ((Session) -> Void)?
+    @ObservationIgnored var onLog: (() -> Void)?
     @ObservationIgnored var onFood: ((FoodEntry) -> Void)?
     @ObservationIgnored var onMeals: (() -> Void)?
     @ObservationIgnored var onPlan: (() -> Void)?
@@ -68,6 +71,7 @@ final class Store {
         measurements = records.all(.measurement, as: Measurement.self)
         checkIns = records.all(.checkIn, as: CheckIn.self)
         chat = records.all(.chat, as: ChatMessage.self)
+        milestones = records.all(.milestone, as: Milestone.self)
         drills = [:]; drawn = [:]
         for d in records.all(.drill, as: Drill.self) { take(d) }
     }
@@ -204,6 +208,7 @@ final class Store {
         entries[e.id] = e
         records.put(.entry, key: e.id, order: e.day.date.timeIntervalSince1970, e)
         if source != "honest" { forget(commitmentID, on: day) }
+        onLog?()
     }
     func clearLog(_ commitmentID: String, on day: Day) {
         let id = "\(commitmentID)@\(day.key)"

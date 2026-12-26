@@ -32,6 +32,8 @@ final class AppModel {
     /// The day opened in the quilt.
     var quiltDay: Day?
     var showSession = false
+    /// A finished quilt to show, as soon as nothing else is in front.
+    var milestone: Milestone?
     /// The day the practice run is showing.
     var tour: Day?
     /// Text waiting in the composer, set by "ask about this" buttons.
@@ -185,7 +187,7 @@ final class AppModel {
         reminders.sync([])
         activity.sync(nil)
         prepActivity.sync(nil, in: nil)
-        openPrep = nil; replacing = nil
+        openPrep = nil; replacing = nil; milestone = nil
         Sandbox.mode = nil
         store = Store(records: try! RecordStore(name: nil))
         mode = nil
@@ -238,6 +240,7 @@ final class AppModel {
             if !store.isDemo, store.prefs.saveWorkoutsToHealth, store.prefs.healthConnected { Task { try? await health.save(s) } }
             coach.notify("They just finished \(s.title): \(s.doneCount) of \(s.totalCount) sets done, \(s.missedCount) missed\(s.note.map { ". Their note: \($0)" } ?? "")\(s.saidFelt.isEmpty ? "" : ". How it felt: \(s.saidFelt.joined(separator: "; "))"). Look at how it went, adjust next time if needed, then one short text.")
         }
+        store.onLog = { [weak self] in self?.lookForMilestone(after: 1.8) }
         store.onFood = { [weak self] f in
             guard let self, !store.isDemo, store.prefs.healthConnected else { return }
             Task { try? await health.save(f) }
@@ -386,6 +389,33 @@ final class AppModel {
             if store.prefs.sounds { Sound.timer.play() }
         }
     }
+
+    // MARK: Milestones
+
+    @ObservationIgnored private var looking: Task<Void, Never>?
+    /// Tests that aren't about it shouldn't have a celebration in the way.
+    private static var celebrates: Bool {
+        #if DEBUG
+        Sandbox.name == nil || UserDefaults.standard.bool(forKey: "celebrate")
+        #else
+        true
+        #endif
+    }
+
+    /// The piece lands first, and one taken straight back finishes nothing.
+    private func lookForMilestone(after seconds: Double) {
+        guard Self.celebrates, mode != nil, store.profile.committed else { return }
+        looking?.cancel()
+        looking = Task {
+            try? await Task.sleep(for: .seconds(seconds))
+            guard !Task.isCancelled else { return }
+            if let m = store.sewMilestones().last {
+                coach.notify("They just finished a milestone quilt: \(m.title), \(Fmt.percent(m.rate)) kept over \(m.kind.days) days.\(m.wins.isEmpty ? "" : " The app shows them: \(m.wins.map(\.spoken).joined(separator: "; ")).") The app is celebrating it on screen. One short text that's personal to how they got here, or [quiet].")
+            }
+            if isInFront, let m = store.milestones.last(where: { !$0.seen }) { milestone = m }
+        }
+    }
+    func endMilestone() { store.sawMilestones(); milestone = nil }
 
     // MARK: The practice run
 
@@ -655,6 +685,7 @@ final class AppModel {
             if allowed, !cloud.isExpired { UIApplication.shared.registerForRemoteNotifications() }
         }
         await syncHealth()
+        if !background { lookForMilestone(after: 0.6) }
         deliver(quietly: true)
         // The demo coach shares this app's alerts, and iOS can drop them. Book them again.
         reminders.sync(store.checkIns)

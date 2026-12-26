@@ -13,6 +13,7 @@ struct ProgressScreen: View {
                     VStack(alignment: .leading, spacing: Space.xxl) {
                         if let rate = r.rate { hero(rate) } else { empty }
                         QuiltGrid().padding(.top, -Space.l).id("quilt")
+                        MilestoneShelf()
                         if r.rate != nil {
                             VStack(alignment: .leading, spacing: Space.xl) {
                                 insight(e)

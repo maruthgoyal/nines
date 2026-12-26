@@ -130,6 +130,8 @@ enum DemoData {
         }
         store.saveMeasurement(Measurement(name: "body fat", value: 21.8, unit: "%", at: today.adding(-50).date, source: "Demo"))
         store.saveMeasurement(Measurement(name: "body fat", value: 20.9, unit: "%", at: today.adding(-4).date, source: "Demo"))
+        store.sewMilestones(today: today)
+        store.sawMilestones()
     }
 
     /// Twelve weeks of training days from today, each with the next workout in turn.

@@ -64,6 +64,7 @@ targets:
         NSMicrophoneUsageDescription: Talk to your coach hands-free, and record audio with form check videos.
         NSSpeechRecognitionUsageDescription: Turns what you say into a message to your coach, or a logged set or finished step when you train or cook hands-free.
         NSCalendarsFullAccessUsageDescription: Lets your coach plan training around your day.
+        NSPhotoLibraryAddUsageDescription: Saves a picture of your milestone quilt when you ask for it.
   CoachWidgets:
     type: app-extension
     platform: iOS

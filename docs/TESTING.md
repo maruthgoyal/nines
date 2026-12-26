@@ -94,6 +94,14 @@ In a debug build, `-evening 1` shows what waits for five in the afternoon, and `
 `Tools/figure.sh corners 375 194 28 Tests/Fixtures/drills.json` draws every exercise at the size of a set on the smallest phone, all through its movement, and measures how close it comes to the buttons in the corners. 12 pt is the least. A cable may run past them.
 In a debug build, `-net script -filled 1 -exercise "Landmine press"` starts a workout of that one exercise, and `DRAWN` in the environment holds the replies that draw it.
 
+## Milestone quilts
+
+A sandbox never celebrates by itself, so other tests aren't interrupted. `-celebrate 1` turns that on, and then:
+
+- `-almost 1` leaves one piece of the first week's quilt to sew: today's walk.
+- `-milestone month:4` opens the celebration of the fourth month. The others are `week:1`, `twoWeeks:1`, `quarter:1`, `half:1` and `year:1`.
+- `-at 1.5` holds that celebration at that second, and `-card 1` shows the picture they'd share.
+
 ## Checking an update against older saved data
 
 `Tests/Fixtures` holds stores that older versions really wrote, with made-up data only. `UpdateTests` opens each one, and fails if a field an older version saved is no longer understood.
@@ -102,6 +110,6 @@ New fields in saved models have to be optional. One that isn't makes every older
 
 ## Running the tests
 
-`Tools/test.sh`, or see `docs/RELEASING.md`. With `TEST_RUNNER_SHOTS=<folder>` set it also saves pictures there, and runs the two tests that only make pictures and notes to read: `testAudits` and `testLargestText`.
+`Tools/test.sh`, or see `docs/RELEASING.md`. With `TEST_RUNNER_SHOTS=<folder>` set it also saves pictures there, and runs the three tests that only make pictures and notes to read: `testAudits`, `testLargestText` and `testMilestonePictures`.
 
 To keep them quick, wait with `see`, `wait` and `appears`, which look at once. XCTest's own waits take at least a second each, and `sleep` always takes all of its time. Most tests run with `-motionless 1`, which turns animations off. A test about movement leaves it out.

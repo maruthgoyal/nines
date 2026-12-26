@@ -7,7 +7,7 @@ struct Snapshot {
     var today: Day = .today
     var now = Date.now
 
-    static let sections = ["profile", "plan", "today", "calendar", "live_workout", "reliability", "promise_log", "workout_history", "food", "meals", "measurements", "check_ins", "plan_versions", "settings"]
+    static let sections = ["profile", "plan", "today", "calendar", "live_workout", "reliability", "milestones", "promise_log", "workout_history", "food", "meals", "measurements", "check_ins", "plan_versions", "settings"]
 
     static func session(_ s: Session) -> JSON {
         .obj(["id": .string(s.id), "workout_id": s.workoutID.map(JSON.string), "title": .string(s.title), "day": .string(s.day.key),
@@ -158,6 +158,10 @@ struct Snapshot {
                      "bounced_back_after_miss": ["times": .num(b.bounced), "of": .num(b.misses)],
                      "by_promise": .array(store.commitments.map { ["id": .string($0.id), "title": .string($0.title), "active": .bool($0.isActive(on: today)), "last_28_days": Self.reliability(engine.reliability(of: $0))] }),
                      "weekly_trend": .array(engine.trend().map { ["to": .string($0.day.key), "rate": .num($0.value.rate ?? 0)] })]
+            case "milestones":
+                v = .obj(["finished": .array(store.milestones.map { m in
+                    .obj(["title": .string(m.title), "quilt": .string(m.design.name), "day": .string(m.day.key), "rate": .num(m.rate), "results": .array(m.wins.map { .string($0.spoken) })])
+                }), "next": store.quiltInProgress(today: today).map { .obj(["title": .string($0.title), "quilt": .string($0.design.name), "days_to_go": .num($0.wait), "rate_so_far": $0.rate.map { .num($0) }, "rate_needed": .num($0.target)]) }])
             case "promise_log":
                 let titles = Dictionary(store.commitments.map { ($0.id, $0.title) }, uniquingKeysWith: { a, _ in a })
                 v = .array(engine.occurrences(in: from...today).map { o in
