@@ -118,7 +118,8 @@ struct MilestoneRules {
     }
     func sum(_ n: Int, endingAt i: Int) -> Reliability {
         var out = Reliability()
-        guard i >= 0 else { return out }
+        // On the day a quilt is finished, the next one has no days yet.
+        guard i >= 0, n > 0 else { return out }
         for r in days[max(0, i + 1 - n)...i] { out.due += r.due; out.kept += r.kept }
         return out
     }

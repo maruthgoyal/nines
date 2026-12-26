@@ -137,7 +137,7 @@ final class Away {
         saved.set(looks(now) + [now], forKey: Key.looks.name)
         guard let reply = try? await client.send(Self.request(store, used: date(.used) ?? now, now: now, closing: closing), onUpdate: { _ in }) else {
             // iOS ran out of patience, or there's no connection. The next time the app is put away there's another.
-            if closing { saved.set(looks(now).dropLast(), forKey: Key.looks.name) }
+            if closing { saved.set(Array(looks(now).dropLast()), forKey: Key.looks.name) }
             return
         }
         guard reply.stopReason == "end_turn",

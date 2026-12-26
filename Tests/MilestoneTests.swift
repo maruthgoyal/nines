@@ -136,6 +136,15 @@ final class MilestoneTests: XCTestCase {
         XCTAssertEqual(s.quiltInProgress(today: day)?.patches.count, 10)
     }
 
+    /// The next quilt has no days yet, and the app closed on it, here and in what the coach reads.
+    @MainActor func testTheDayAMonthsQuiltIsFinished() throws {
+        let (s, day) = try store(days: 30)
+        XCTAssertEqual(s.sewMilestones(today: day).last?.kind, .month)
+        let q = try XCTUnwrap(s.quiltInProgress(today: day))
+        XCTAssertEqual(q.wait, 30); XCTAssertEqual(q.patches, []); XCTAssertNil(q.rate)
+        XCTAssertEqual(s.quiltInProgress(today: day.adding(1))?.patches, [], "the day after, until something's kept")
+    }
+
     @MainActor func testResults() throws {
         let (s, day) = try store(days: 30)
         func train(_ i: Int, _ weight: Double) {
