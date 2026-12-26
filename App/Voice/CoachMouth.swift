@@ -10,7 +10,7 @@ import CryptoKit
     private static let rate = 24_000.0
     /// A new version of the app starts over, in case the voice changed.
     nonisolated private static let folder = URL.cachesDirectory.appending(path: "voice-\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0")")
-    private let spare = PhoneMouth()
+    private let spare: Mouth
     private let engine = AVAudioEngine(), player = AVAudioPlayerNode()
     private let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 1)!
     private var job: Task<Bool, Never>?
@@ -20,7 +20,8 @@ import CryptoKit
     /// The server may still be asleep before the first line.
     private var isAwake = false
 
-    init() {
+    init(spare: Mouth? = nil) {
+        self.spare = spare ?? PhoneMouth()
         engine.attach(player)
         engine.connect(player, to: engine.mainMixerNode, format: format)
     }
@@ -73,7 +74,7 @@ import CryptoKit
             }
         }
         let patience = Task { try? await Task.sleep(for: .seconds(isAwake ? 1.5 : 3)); if !Task.isCancelled, !started { late = true; get.cancel() } }
-        let whole = await withTaskCancellationHandler { try? await get.value } onCancel: { get.cancel() }
+        let whole: Void? = await withTaskCancellationHandler { try? await get.value } onCancel: { get.cancel() }
         patience.cancel()
         if Task.isCancelled { return true }
         if whole != nil { isAwake = true } else { offUntil = .now.addingTimeInterval(late ? 20 : 120) }
