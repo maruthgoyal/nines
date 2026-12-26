@@ -1502,7 +1502,7 @@ final class FlowTests: XCTestCase {
     func testTheLastPieceOfAWeekFinishesAQuilt() {
         launch("today", ["-celebrate", "1", "-almost", "1"])
         see(button("piece-walk")).tap()
-        see(text("1 week")); snap("milestone-live")
+        see(text("1 week")); snap("milestone-live", after: 1)
         see(button("share-milestone")); button("close-milestone").tap()
         see(button("tab-progress")).tap()
         see(button("quilt-week-1")).tap(); see(text("1 week")); button("Close").tap()
