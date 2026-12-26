@@ -8,6 +8,7 @@ SIMULATORS = int(os.environ.get("SIMULATORS", 6))   # the most for one run
 IN_ALL = 7                                          # one more, so a few tests can run next to a full run
 SHARED = Path.home() / "Library/Caches/nines-tests"   # every checkout on this Mac takes turns on the same simulators
 RESULT = re.compile(r"Test Case '-\[(\w+)\.(\w+) (\w+)\]' (passed|failed|skipped) \(([\d.]+) seconds\)")
+STARTED = re.compile(r"Test Case '-\[(\w+)\.(\w+) (\w+)\]' started")
 # These run only when asked for: three make pictures for a person to look at, one needs a file on the simulator, and one asks the real coach.
 MAY_SKIP = {"testAudits", "testMilestonePictures", "testLargestText", "testTheSampleComesInFromSettings", "testFreshThreadRemembers"}
 began = time.time()
@@ -141,6 +142,9 @@ def run(simulator, tests, xctestrun, name, folder):
         done = {"/".join(m[:3]): (m[3], float(m[4])) for m in RESULT.findall(text)}
         results.update(done)
         left = [t for t in left if not any(d == t or d.startswith(t + "/") for d in done)]
+        if not stuck:
+            # A test that takes the app down with it never gets a result of its own.
+            for m in STARTED.findall(text): results.setdefault("/".join(m), ("failed", 0.0))
         if not stuck or not left: break
         cut = re.findall(r"Test Case '-\[\w+\.\w+ (\w+)\]' started", text)[-1]
         restarted.append(cut)
