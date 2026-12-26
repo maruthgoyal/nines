@@ -65,6 +65,7 @@ Apple's audit still gives contrast warnings for them, and for text that is part-
 - How the taps and buzzes feel
 - How fast the Lock Screen buttons react. The simulator took about 5 seconds, nearly all of it iOS starting its own process
 - Real Health data, including from a watch
+- The Lock Screen moving on when a rest ends. It needs Health to allow saving workouts, because a workout session is what keeps the app awake. Without that, iOS is a minute or two late
 - Talking to the coach by voice
 - Hands-free for real: how well it hears over a gym, whether the mic starts again after it speaks with the phone locked, calls and headphones coming and going, music getting quieter, and how the voice sounds
 - VoiceOver by ear

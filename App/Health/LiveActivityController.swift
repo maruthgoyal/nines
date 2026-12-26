@@ -13,7 +13,7 @@ final class LiveActivityController {
         guard let session, session.isActive else { return end() }
         var state = Self.state(session, profile: profile)
         state.micOn = micOn ? true : nil
-        // The app is usually asleep when a timer runs out, so going stale is what moves the Lock Screen on.
+        // When the app may not stay awake, going stale is what moves the Lock Screen on, a minute or two late.
         let content = ActivityContent(state: state, staleDate: state.isTiming ? state.timerEnd : .now.addingTimeInterval(3600))
         if activity == nil { activity = Activity<SessionActivityAttributes>.activities.first { !ending.contains($0.id) } }
         if let activity, activity.activityState == .active || activity.activityState == .stale {

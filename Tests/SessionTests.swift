@@ -31,6 +31,16 @@ final class SessionTests: XCTestCase {
         XCTAssertEqual(s.volume, 600)
     }
 
+    /// The app wakes when a rest or hold runs out, and not for one that's paused.
+    @MainActor func testWakesWhenTheRestEnds() {
+        var s = session()
+        XCTAssertNil(Awake.end(of: s))
+        s.mark(s.steps[0].id, .done, now: t0); s.mark(s.current!.id, .done, now: t0)
+        XCTAssertEqual(Awake.end(of: s), t0.addingTimeInterval(90))
+        s.pauseTimer(now: t0.addingTimeInterval(20))
+        XCTAssertNil(Awake.end(of: s))
+    }
+
     func testMissedSkipsTheRest() {
         var s = session()
         s.mark(s.steps[0].id, .done, now: t0)

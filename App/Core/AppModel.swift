@@ -43,6 +43,7 @@ final class AppModel {
     @ObservationIgnored let calendar = CalendarService()
     @ObservationIgnored let reminders: Reminders
     @ObservationIgnored let activity = LiveActivityController()
+    @ObservationIgnored private lazy var awake = Awake(health.hk)
     @ObservationIgnored let prepActivity = PrepActivityController()
     let handsFree: HandsFree
     /// The prep session on screen, and one to open over everything.
@@ -166,6 +167,7 @@ final class AppModel {
     func start(_ m: Mode, _ opened: (RecordStore, String?)? = nil) {
         coach.stop()
         if store.activeSession != nil { activity.sync(nil) }
+        awake.sync(nil, allowed: false)
         prepActivity.sync(nil, in: nil)
         Sandbox.mode = m.rawValue
         let (records, problem) = opened ?? Self.open(m, cloud.me)
@@ -186,6 +188,7 @@ final class AppModel {
         // Nor the ones that were still to come, on a phone that nobody is signed in on.
         reminders.sync([])
         activity.sync(nil)
+        awake.sync(nil, allowed: false)
         prepActivity.sync(nil, in: nil)
         openPrep = nil; replacing = nil; milestone = nil
         Sandbox.mode = nil
@@ -285,6 +288,7 @@ final class AppModel {
         SessionActions.skipRest = { [weak self] in try? self?.store.updateSession { $0.timer = nil }; await self?.settleLockScreen() }
         SessionActions.startHold = { [weak self] id in try? self?.store.updateSession { if $0.current?.id == id { $0.startTimer() } }; await self?.settleLockScreen() }
         SessionActions.pause = { [weak self] in try? self?.store.updateSession { if $0.timer?.isPaused == true { $0.resumeTimer() } else { $0.pauseTimer() } }; await self?.settleLockScreen() }
+        awake.onTime = { [weak self] in self?.tick() }
         handsFree.app = self
         handsFree.onMic = { [weak self] in if let s = self?.store.activeSession { self?.syncActivity(s) } }
         syncActivity(store.activeSession)
@@ -316,7 +320,10 @@ final class AppModel {
         await settleLockScreen()
     }
 
-    private func syncActivity(_ s: Session?) { activity.sync(s, profile: store.profile, micOn: handsFree.micOn) }
+    private func syncActivity(_ s: Session?) {
+        activity.sync(s, profile: store.profile, micOn: handsFree.micOn)
+        awake.sync(s, allowed: !store.isDemo && store.prefs.healthConnected && health.canSaveWorkouts)
+    }
 
     /// Puts due check-ins in the chat. Quietly when their notification already made its sound.
     private func deliver(quietly: Bool = false) {
@@ -387,7 +394,8 @@ final class AppModel {
         if !isInFront { reminders.timerRang() }
         if (try? store.updateSession({ $0.settle() })) ?? nil != nil, !late {
             Haptics.success()
-            if store.prefs.sounds { Sound.timer.play() }
+            // Out of sight, the notification already made its sound.
+            if store.prefs.sounds, isInFront || !store.prefs.notifications { Sound.timer.play() }
         }
     }
 
