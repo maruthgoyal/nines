@@ -73,7 +73,8 @@ final class Voice {
     private let engine = AVAudioEngine()
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var task: SFSpeechRecognitionTask?
-    private var isTapped = false, hasSound = false { didSet { Self.isOpen = hasSound } }
+    private var isTapped = false
+    private var hasSound = false { didSet { Self.isOpen = hasSound } }
     /// Something else that plays keeps its hands off the sound meanwhile.
     private(set) static var isOpen = false
 
