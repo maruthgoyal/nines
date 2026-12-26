@@ -38,13 +38,21 @@ type record struct {
 	Rev     int64           `json:"rev,omitempty"`
 }
 
+// dataKey only opens for the Apple ID the account was made with, so changing that in the database doesn't open someone's backup.
 func (s *Server) dataKey(ctx context.Context, uid string) ([]byte, error) {
 	var box []byte
-	if err := s.db.QueryRow(ctx, `select data_key from users where id = $1`, uid).Scan(&box); err != nil {
+	var sub string
+	if err := s.db.QueryRow(ctx, `select data_key, coalesce(apple_sub, '') from users where id = $1`, uid).Scan(&box, &sub); err != nil {
 		return nil, err
 	}
-	return s.cfg.unwrap(box, "data:"+uid)
+	key, err := s.cfg.unwrap(box, aboutKey(uid, sub))
+	if err != nil {
+		return s.cfg.unwrap(box, "data:"+uid) // until bind has been everywhere
+	}
+	return key, nil
 }
+
+func aboutKey(uid, sub string) string { return "data:" + uid + ":" + sub }
 
 func about(uid, kind, key string) string { return "record:" + uid + ":" + kind + ":" + key }
 

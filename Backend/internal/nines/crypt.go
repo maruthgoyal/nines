@@ -69,4 +69,9 @@ func (c Config) keyed(purpose, s string) []byte {
 	return m.Sum(nil)
 }
 
+// owner ties a sign-in to an account.
+func (c Config) owner(session []byte, uid string) []byte {
+	return c.keyed("owner", string(session)+uid)
+}
+
 func randomBytes(n int) []byte { b := make([]byte, n); rand.Read(b); return b }

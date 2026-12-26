@@ -131,7 +131,7 @@ func (s *Server) finishSignIn(w http.ResponseWriter, r *http.Request, sub, email
 			_, err = tx.Exec(ctx, `with was as (delete from spent_trials where sub_hash = $5 returning micros, banned_at, expires_at), before as (select * from was where expires_at > now())
 				insert into users (id, apple_sub, email, data_key, network, anthropic_id, trial_micros, banned_at, ban_reason) values ($1, $2, nullif($3, ''), $4, $6, $8,
 				coalesce((select micros from before), $7), (select banned_at from before), (select 'Closed earlier, then deleted and made again' from before where banned_at is not null))`,
-				uid, sub, email, s.cfg.wrap(randomBytes(32), "data:"+uid), s.cfg.keyed("trial", sub), s.network(s.ip(r)), map[bool]int64{true: s.cfg.Claude.TrialMicros}[hadTrial], s.anthropicID(uid))
+				uid, sub, email, s.cfg.wrap(randomBytes(32), aboutKey(uid, sub)), s.cfg.keyed("trial", sub), s.network(s.ip(r)), map[bool]int64{true: s.cfg.Claude.TrialMicros}[hadTrial], s.anthropicID(uid))
 			if err == nil && month != nil && used > 0 {
 				_, err = tx.Exec(ctx, `insert into usage_months (user_id, month, cost_micros) values ($1, $2, $3)`, uid, month, used)
 			}
@@ -147,7 +147,8 @@ func (s *Server) finishSignIn(w http.ResponseWriter, r *http.Request, sub, email
 		if len(device) > 60 {
 			device = device[:60]
 		}
-		_, err = tx.Exec(ctx, `insert into sessions (token_hash, user_id, device, expires_at) values ($1, $2, $3, $4)`, s.cfg.keyed("session", token), uid, []byte(strings.ToValidUTF8(device, "")), s.now().Add(sessionLife))
+		h := s.cfg.keyed("session", token)
+		_, err = tx.Exec(ctx, `insert into sessions (token_hash, user_id, device, expires_at, owner) values ($1, $2, $3, $4, $5)`, h, uid, []byte(strings.ToValidUTF8(device, "")), s.now().Add(sessionLife), s.cfg.owner(h, uid))
 		return err
 	})
 	if err != nil {

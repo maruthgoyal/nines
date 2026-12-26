@@ -237,6 +237,7 @@ recovery code loses the backup, and nobody can help. Turn on two-step login for 
 - The server and the admin page run as different Google accounts. Only the server's can reach the keys.
 - Each signs in to the database with a login of its own (`grants.sql`). The server's can change what's in the tables but not the tables themselves. The admin page's
   can't see backups, keys, Apple IDs or sign-in tokens. Only the two jobs that update the database and change passwords are its owner.
+- An account's key only opens for its own Apple ID, and a sign-in only works for the account it was made for. So changing either in the database opens nobody's backup.
 - Those passwords change every Monday. Each service has two logins and moves to the other one, so nothing is cut off.
 - The database has to prove its name before the server sends it anything, even if its address only says `sslmode=require`.
 - Each account's backup stops at 50 MB and all crash reports together at 20 MB. The chores raise an alert when the database passes `DATABASE_ALERT_MB`.

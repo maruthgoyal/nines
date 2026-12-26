@@ -2,6 +2,7 @@ package nines
 
 import (
 	"context"
+	"crypto/hmac"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -316,13 +317,18 @@ func (s *Server) signedIn(h userHandler) handler {
 		}
 		u := user{token: s.cfg.keyed("session", token)}
 		var used time.Time
-		err := s.db.QueryRow(r.Context(), `select s.user_id, s.last_used_at, u.consent_version, u.banned_at is not null from sessions s join users u on u.id = s.user_id
-			where s.token_hash = $1 and s.expires_at > now()`, u.token).Scan(&u.id, &used, &u.consent, &u.banned)
+		var owner []byte
+		err := s.db.QueryRow(r.Context(), `select s.user_id, s.owner, s.last_used_at, u.consent_version, u.banned_at is not null from sessions s join users u on u.id = s.user_id
+			where s.token_hash = $1 and s.expires_at > now()`, u.token).Scan(&u.id, &owner, &used, &u.consent, &u.banned)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errSignedOut
 		}
 		if err != nil {
 			return err
+		}
+		if owner != nil && !hmac.Equal(owner, s.cfg.owner(u.token, u.id)) { // none until bind has been everywhere
+			s.log.Error("a sign-in was changed in the database", "user", u.id)
+			return errSignedOut
 		}
 		note(r.Context(), "user", u.id)
 		if wait := s.byUser.take(u.id); wait > 0 {

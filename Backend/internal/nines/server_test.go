@@ -646,6 +646,26 @@ func TestAppStoreGracePeriodKeepsTheCoach(t *testing.T) {
 	want(t, "source", p.account().Plan.Source, "trial")
 }
 
+func TestWritingToTheDatabaseDoesntOpenSomeonesBackup(t *testing.T) {
+	w := newWorld(t)
+	ana, eve := w.person("ana"), w.person("eve")
+	want(t, "saved", w.send("POST", "/v1/sync/push", ana.token, `{"changes":[{"kind":"food","key":"1","payload":{"a":1}}]}`, nil).status, 200)
+
+	w.sql(`update sessions set user_id = $1 where user_id = $2`, ana.id, eve.id)
+	want(t, "her own sign-in, pointed at someone else", w.send("GET", "/v1/account", eve.token, nil, nil).status, 401)
+
+	w.sql(`update users set apple_sub = 'ana2' where id = $1`, ana.id)
+	w.sql(`update users set apple_sub = 'ana' where id = $1`, eve.id)
+	w.sql(`update users set apple_sub = 'eve' where id = $1`, ana.id)
+	in := w.person("eve")
+	want(t, "signed in as the other account", in.id, ana.id)
+	for _, path := range []string{"/v1/sync/pull?since=0", "/v1/account/export"} {
+		if a := w.send("GET", path, in.token, nil, nil); a.status != 500 || strings.Contains(a.body, `"a"`) {
+			t.Errorf("%s: %d %s", path, a.status, a.body)
+		}
+	}
+}
+
 func TestForgedReceiptsAreRefused(t *testing.T) {
 	w := newWorld(t)
 	p := w.person("ana")
