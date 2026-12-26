@@ -11,14 +11,16 @@ typealias SceneColor = UIColor
 
 /// Builds and animates one exercise. Everything is generated: no downloaded models.
 final class FigureScene: NSObject, SCNSceneRendererDelegate {
-    let scene = SCNScene()
+    let scene: SCNScene
+    /// Everything this figure is made of.
+    let root: SCNNode
     let camera = SCNNode()
     let movement: Movement
-    private let shot: Shot
+    private let shot: Shot, detail: Detail
     /// Where the camera should look: the middle of everything the movement passes through.
     var focus: V3 { framing.focus }
     /// What it looks at and turns around.
-    var target: V3 { framing.camera(CGSize(width: 1, height: 1)).target }
+    let target: V3
     private var radius: Float { framing.radius }
     var isInWater: Bool { framing.water != nil }
     private let framing: Framing
@@ -47,21 +49,27 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
         return Skin(data: d)
     }()
 
-    init(movement: Movement, look style: FigureLook, skin: Skin, shot: Shot = .orbit, detail: Detail = .full) {
+    /// In a scene of its own, which takes 200 KB. Those that are never drawn at the same time can be in one together, hidden until it's their turn.
+    init(movement: Movement, look style: FigureLook, skin: Skin, shot: Shot = .orbit, detail: Detail = .full, in shared: SCNScene? = nil) {
+        scene = shared ?? SCNScene()
+        root = shared == nil ? scene.rootNode : SCNNode()
         self.movement = movement
         self.shot = shot
+        self.detail = detail
         framing = Framing(movement, shot)
+        target = framing.camera(CGSize(width: 1, height: 1)).target
         super.init()
         scene.background.contents = SceneColor.clear
+        if shared != nil { root.isHidden = true; scene.rootNode.addChildNode(root) }
         addBody(skin, style)
         // Under a silhouette a mat would only be a line, a wall would swallow the person, and lane lines would strike them through.
         for p in movement.props where detail == .full || framing.water == nil && !p.isPlace { add(p, style) }
-        addLights(style)
         if detail == .full {
+            addLights(style)
             if let y = framing.water { addWater(y, style) } else if shot == .orbit { addFloor(style) }
-            joints = Joints(movement: movement, scale: radius, middle: target, stage: shot == .stage, in: scene.rootNode)
+            joints = Joints(movement: movement, scale: radius, middle: target, stage: shot == .stage, in: root)
         } else {
-            scene.rootNode.enumerateHierarchy { n, _ in n.geometry?.materials = [Self.flat(.white)] }
+            root.enumerateHierarchy { n, _ in if let g = n.geometry, g.firstMaterial !== Self.white { g.materials = [Self.white] } }
         }
         addCamera()
         apply(movement.pose(at: 0))
@@ -124,8 +132,9 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
 
     // MARK: Body
 
-    /// The body's shape is the same in every scene, so they share it.
-    private struct Shape { var size: Int, positions, normals, weights, joints: SCNGeometrySource, element: SCNGeometryElement }
+    /// The body's shape is the same in every scene, so they share it. That goes for how it hangs on its bones too: a skinner made
+    /// from scratch takes its own copy of that, 400 KB, while a copy of a skinner shares it and only needs bones of its own.
+    private struct Shape { var size: Int, positions, normals: SCNGeometrySource, element: SCNGeometryElement, skinner: SCNSkinner, bones: SCNNode }
     nonisolated(unsafe) private static var shape: Shape?
     private static let shapeLock = NSLock()
 
@@ -135,31 +144,34 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
         func source<T>(_ a: [T], _ semantic: SCNGeometrySource.Semantic, _ n: Int, _ stride: Int, float: Bool = true, bytes: Int = 4) -> SCNGeometrySource {
             SCNGeometrySource(data: a.withUnsafeBytes { Data($0) }, semantic: semantic, vectorCount: a.count, usesFloatComponents: float, componentsPerVector: n, bytesPerComponent: bytes, dataOffset: 0, dataStride: stride)
         }
-        let made = Shape(size: skin.positions.count, positions: source(skin.positions, .vertex, 3, 16), normals: source(skin.normals, .normal, 3, 16),
-                         weights: source(skin.weights, .boneWeights, 4, 16), joints: source(skin.joints, .boneIndices, 4, 4, float: false, bytes: 1),
-                         element: SCNGeometryElement(indices: skin.indices, primitiveType: .triangles))
+        let positions = source(skin.positions, .vertex, 3, 16), normals = source(skin.normals, .normal, 3, 16), element = SCNGeometryElement(indices: skin.indices, primitiveType: .triangles)
+        let root = SCNNode(), inverse = Pose.bind.solve().bones.map { NSValue(scnMatrix4: SCNMatrix4($0.matrix.inverse)) }
+        let skinner = SCNSkinner(baseGeometry: SCNGeometry(sources: [positions, normals], elements: [element]), bones: bones(in: root), boneInverseBindTransforms: inverse,
+                                 boneWeights: source(skin.weights, .boneWeights, 4, 16), boneIndices: source(skin.joints, .boneIndices, 4, 4, float: false, bytes: 1))
+        skinner.skeleton = root
+        let made = Shape(size: skin.positions.count, positions: positions, normals: normals, element: element, skinner: skinner, bones: root)
         shape = made
         return made
     }
 
+    /// Named, so that a copied skinner finds its own.
+    private static func bones(in root: SCNNode) -> [SCNNode] {
+        Bone.allCases.map { b in let n = SCNNode(); n.name = "\(b)"; root.addChildNode(n); return n }
+    }
+
     private func addBody(_ skin: Skin, _ look: FigureLook) {
-        let bind = Pose.bind.solve(), shape = Self.shape(skin)
+        let shape = Self.shape(skin)
         let g = SCNGeometry(sources: [shape.positions, shape.normals], elements: [shape.element])
         let m = material(look.body, rough: Double(look.roughness))
         g.materials = [m]
 
-        boneNodes = Bone.allCases.map { _ in SCNNode() }
-        boneNodes.forEach(scene.rootNode.addChildNode)
-        let inverse = bind.bones.map { NSValue(scnMatrix4: SCNMatrix4($0.matrix.inverse)) }
-        let skinner = SCNSkinner(baseGeometry: g, bones: boneNodes, boneInverseBindTransforms: inverse,
-                                 boneWeights: shape.weights,
-                                 boneIndices: shape.joints)
-        let body = SCNNode(geometry: g)
+        boneNodes = Self.bones(in: root)
+        let skinner = shape.skinner.copy() as! SCNSkinner, body = SCNNode(geometry: g)
+        skinner.skeleton = root
         body.skinner = skinner
-        skinner.skeleton = scene.rootNode
         // Skinned bounds don't follow the pose; without this the body can vanish when zoomed in.
         body.boundingBox = (SCNVector3(-3, -3, -3), SCNVector3(3, 3, 3))
-        scene.rootNode.addChildNode(body)
+        root.addChildNode(body)
     }
 
     // MARK: Equipment
@@ -180,8 +192,12 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
         return n
     }
     private func rod(_ r: CGFloat, _ h: CGFloat) -> SCNCylinder { let c = SCNCylinder(radius: r, height: h); c.radialSegmentCount = 36; return c }
-    private func disc(_ r: CGFloat, _ h: CGFloat) -> SCNGeometry {
-        // A turned profile with soft edges.
+    /// A plate: a turned profile with soft edges. Its shape takes 250 KB once it's drawn and there are four on every barbell, so all of
+    /// the same size and colour are one, with its material. Nobody may change it, as others may be drawing it.
+    private func disc(_ r: CGFloat, _ look: FigureLook) -> SCNNode {
+        Self.shapeLock.lock(); defer { Self.shapeLock.unlock() }
+        let kind = Disc(radius: r, color: detail == .full ? look.rubber : nil)
+        if let d = Self.discs[kind] { return SCNNode(geometry: d) }
         let path = CGMutablePath()
         path.addEllipse(in: CGRect(x: -r, y: -r, width: r * 2, height: r * 2))
         #if os(macOS)
@@ -190,20 +206,27 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
         let bezier = UIBezierPath(cgPath: path)
         #endif
         bezier.flatness = 0.002
-        let s = SCNShape(path: bezier, extrusionDepth: h)
-        s.chamferRadius = h * 0.22
-        return s
+        let s = SCNShape(path: bezier, extrusionDepth: 0.036)
+        s.chamferRadius = 0.036 * 0.22
+        s.materials = [detail == .full ? material(look.rubber, rough: 0.7) : Self.white]
+        Self.discs[kind] = s
+        return SCNNode(geometry: s)
     }
+    private struct Disc: Hashable { var radius: CGFloat, color: SIMD3<Float>? }
+    nonisolated(unsafe) private static var discs: [Disc: SCNShape] = [:]
+    /// What outlines are drawn in.
+    nonisolated(unsafe) private static let white = flat(.white)
 
     private func barbell(_ look: FigureLook, plates: Bool) -> SCNNode {
         let n = SCNNode(), x = V3(1, 0, 0)
-        let steel = material(look.metal, rough: 0.3, metal: 0.75), rubber = material(look.rubber, rough: 0.7)
+        let steel = material(look.metal, rough: 0.3, metal: 0.75)
         n.addChildNode(node(rod(0.0135, plates ? 1.5 : 0.95), steel, along: x))
         guard plates else { return n }
         for s: Float in [1, -1] {
             n.addChildNode(node(rod(0.024, 0.24), steel, at: V3(0.68 * s, 0, 0), along: x))
             for (off, r) in [(Float(0.60), CGFloat(0.21)), (0.645, 0.165)] {
-                let d = node(disc(r, 0.036), rubber, at: V3(off * s, 0, 0))
+                let d = disc(r, look)
+                d.simdPosition = V3(off * s, 0, 0)
                 d.simdOrientation = simd_quatf(angle: .pi / 2, axis: V3(0, 1, 0))
                 n.addChildNode(d)
             }
@@ -249,7 +272,7 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
     private func band(_ b: Band, _ look: FigureLook) {
         let m = material(look.band, rough: 0.8), rest = movement.keys.map { b.length($0.pose) }.min() ?? 1, first = movement.keys[0].pose, flat = b.run(first, first.solve()).across != nil
         let parts = zip(b.run(first, first.solve()).points, b.run(first, first.solve()).points.dropFirst()).map { _ in node(flat ? SCNBox(width: 0.045, height: 1, length: 0.005, chamferRadius: 0.002) : rod(0.012, 1), m) }
-        parts.forEach(scene.rootNode.addChildNode)
+        parts.forEach(root.addChildNode)
         pulled.append { p, s in
             let r = b.run(p, s), long = zip(r.points, r.points.dropFirst()).reduce(Float(0)) { $0 + simd_distance($1.0, $1.1) }, thin = simd_clamp((rest / max(long, 1e-3)).squareRoot(), 0.8, 1)
             for (n, (x, y)) in zip(parts, zip(r.points, r.points.dropFirst())) {
@@ -263,7 +286,7 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
                 n.simdScale = V3(flat ? 1 : thin, l * (flat ? 1.05 : 1), flat ? 1 : thin)
             }
         }
-        for at in b.path where at.part == nil { scene.rootNode.addChildNode(node(rod(0.03, 0.03), material(look.metal, rough: 0.3, metal: 0.75), at: at.at, along: V3(1, 0, 0))) }
+        for at in b.path where at.part == nil { root.addChildNode(node(rod(0.03, 0.03), material(look.metal, rough: 0.3, metal: 0.75), at: at.at, along: V3(1, 0, 0))) }
     }
 
     /// A block this high is a counter or a wall.
@@ -271,10 +294,10 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
 
     private func add(_ p: Prop, _ look: FigureLook) {
         func follow(_ n: SCNNode, _ at: Spot, _ turn: simd_quatf = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)) {
-            scene.rootNode.addChildNode(n)
+            root.addChildNode(n)
             pulled.append { p, s in n.simdPosition = at.point(p, s); n.simdOrientation = turn }
         }
-        func track(_ n: SCNNode, _ f: @escaping (Pose) -> Frame) { scene.rootNode.addChildNode(n); moving.append((n, f)) }
+        func track(_ n: SCNNode, _ f: @escaping (Pose) -> Frame) { root.addChildNode(n); moving.append((n, f)) }
         func middle(_ p: Pose) -> V3 { (p.handL.at + p.handR.at) / 2 }
         let level = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)
         switch p {
@@ -298,11 +321,11 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
             if isPad {
                 let n = pad(V3(size.x, 0.075, size.z), look)
                 n.simdPosition = V3(at.x, size.y - 0.0375, at.z)
-                scene.rootNode.addChildNode(n)
-                for x: Float in [-1, 1] { for z: Float in [-1, 1] { scene.rootNode.addChildNode(leg(look, V3(at.x + x * max(0.03, size.x / 2 - 0.06), 0, at.z + z * max(0.03, size.z / 2 - 0.1)), max(0.02, size.y - 0.075))) } }
+                root.addChildNode(n)
+                for x: Float in [-1, 1] { for z: Float in [-1, 1] { root.addChildNode(leg(look, V3(at.x + x * max(0.03, size.x / 2 - 0.06), 0, at.z + z * max(0.03, size.z / 2 - 0.1)), max(0.02, size.y - 0.075))) } }
             } else {
                 let n = node(SCNBox(width: CGFloat(size.x), height: CGFloat(size.y), length: CGFloat(size.z), chamferRadius: 0.012), material(size.y >= Self.counter ? look.wall : look.pad, rough: 0.8), at: V3(at.x, size.y / 2, at.z))
-                scene.rootNode.addChildNode(n)
+                root.addChildNode(n)
                 if size.y >= Self.counter { screens.append(Backdrop(n, size, look)) }
             }
         case .kettlebell:
@@ -315,13 +338,13 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
         case .bench(let from, let to, let top):
             let n = pad(V3(0.29, 0.075, to - from), look)
             n.simdPosition = V3(0, top - 0.0375, (from + to) / 2)
-            scene.rootNode.addChildNode(n)
-            for z in [from + 0.12, to - 0.12] { for x: Float in [-0.1, 0.1] { scene.rootNode.addChildNode(leg(look, V3(x, 0, z), top - 0.075)) } }
+            root.addChildNode(n)
+            for z in [from + 0.12, to - 0.12] { for x: Float in [-0.1, 0.1] { root.addChildNode(leg(look, V3(x, 0, z), top - 0.075)) } }
         case .benchAcross(let z, let top):
             let n = pad(V3(0.95, 0.075, 0.29), look)
             n.simdPosition = V3(0, top - 0.0375, z)
-            scene.rootNode.addChildNode(n)
-            for x: Float in [-0.36, 0.36] { for d: Float in [-0.1, 0.1] { scene.rootNode.addChildNode(leg(look, V3(x, 0, z + d), top - 0.075)) } }
+            root.addChildNode(n)
+            for x: Float in [-0.36, 0.36] { for d: Float in [-0.1, 0.1] { root.addChildNode(leg(look, V3(x, 0, z + d), top - 0.075)) } }
         case .incline(let hinge, let angle):
             let seat = pad(V3(0.29, 0.075, 0.3), look)
             seat.simdPosition = hinge + V3(0, -0.0375, 0.13)
@@ -331,19 +354,20 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
             let b = pad(V3(0.29, 0.075, 0.82), look)
             b.simdPosition = V3(0, 0, -0.4)
             back.addChildNode(b)
-            scene.rootNode.addChildNode(seat)
-            scene.rootNode.addChildNode(back)
-            for (z, h) in [(hinge.z + 0.2, hinge.y - 0.075), (hinge.z - 0.42, hinge.y + 0.2)] { for x: Float in [-0.1, 0.1] { scene.rootNode.addChildNode(leg(look, V3(x, 0, z), h)) } }
+            root.addChildNode(seat)
+            root.addChildNode(back)
+            for (z, h) in [(hinge.z + 0.2, hinge.y - 0.075), (hinge.z - 0.42, hinge.y + 0.2)] { for x: Float in [-0.1, 0.1] { root.addChildNode(leg(look, V3(x, 0, z), h)) } }
         case .overheadBar(let y, let z):
             let steel = material(look.metal, rough: 0.3, metal: 0.75)
-            scene.rootNode.addChildNode(node(rod(0.0155, 1.3), steel, at: V3(0, y, z), along: V3(1, 0, 0)))
-            for x: Float in [-0.65, 0.65] { scene.rootNode.addChildNode(node(rod(0.02, CGFloat(y)), steel, at: V3(x, y / 2, z))) }
+            root.addChildNode(node(rod(0.0155, 1.3), steel, at: V3(0, y, z), along: V3(1, 0, 0)))
+            for x: Float in [-0.65, 0.65] { root.addChildNode(node(rod(0.02, CGFloat(y)), steel, at: V3(x, y / 2, z))) }
         case .landmine(let from, let hand):
             let n = SCNNode(), steel = material(look.metal, rough: 0.3, metal: 0.75)
             n.addChildNode(node(rod(0.0135, 1.8), steel, at: V3(0, 0.9, 0)))
             n.addChildNode(node(rod(0.024, 0.42), steel, at: V3(0, 1.97, 0)))
             for (y, r) in [(Float(1.79), CGFloat(0.21)), (1.835, 0.165)] {
-                let d = node(disc(r, 0.036), material(look.rubber, rough: 0.7), at: V3(0, y, 0))
+                let d = disc(r, look)
+                d.simdPosition = V3(0, y, 0)
                 d.simdOrientation = simd_quatf(angle: .pi / 2, axis: V3(1, 0, 0))
                 n.addChildNode(d)
             }
@@ -354,33 +378,33 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
         case .cable(let from):
             let steel = material(look.metal, rough: 0.3, metal: 0.75)
             let line = node(rod(0.0045, 1), steel)
-            scene.rootNode.addChildNode(line)
+            root.addChildNode(line)
             cable = (line, from, middle)
-            scene.rootNode.addChildNode(node(rod(0.045, 0.03), steel, at: from, along: V3(1, 0, 0)))
+            root.addChildNode(node(rod(0.045, 0.03), steel, at: from, along: V3(1, 0, 0)))
             // A low pulley sits on a post. A high one is out of the picture.
-            if from.y < 1 { scene.rootNode.addChildNode(leg(look, V3(from.x, 0, from.z + 0.07), from.y + 0.06)) }
+            if from.y < 1 { root.addChildNode(leg(look, V3(from.x, 0, from.z + 0.07), from.y + 0.06)) }
         case .footplate(let ankle, let pitch):
             // Against the soles, on two struts and a rail back to the seat.
             let turn = simd_quatf(angle: pitch * .pi / 180, axis: V3(1, 0, 0)), at = ankle + turn.act(V3(0, -Body.ankle - 0.012, 0.05))
             let n = node(SCNBox(width: 0.46, height: 0.024, length: 0.32, chamferRadius: 0.01), material(look.pad, rough: 0.8), at: at)
             n.simdOrientation = turn
-            scene.rootNode.addChildNode(n)
-            for x: Float in [-0.15, 0.15] { let p = at + turn.act(V3(0, -0.02, 0)); scene.rootNode.addChildNode(leg(look, V3(x, 0, p.z + 0.02), p.y)) }
-            scene.rootNode.addChildNode(node(SCNBox(width: 0.06, height: 0.04, length: CGFloat(at.z + 0.6), chamferRadius: 0.01), material(look.metal, rough: 0.35, metal: 0.6), at: V3(0, 0.02, (at.z + 0.6) / 2 - 0.13)))
+            root.addChildNode(n)
+            for x: Float in [-0.15, 0.15] { let p = at + turn.act(V3(0, -0.02, 0)); root.addChildNode(leg(look, V3(x, 0, p.z + 0.02), p.y)) }
+            root.addChildNode(node(SCNBox(width: 0.06, height: 0.04, length: CGFloat(at.z + 0.6), chamferRadius: 0.01), material(look.metal, rough: 0.35, metal: 0.6), at: V3(0, 0.02, (at.z + 0.6) / 2 - 0.13)))
         case .wall(let z):
             // The hands on one in front of the body show through.
             let size = V3(1.7, 1.75, 0.05), n = node(SCNBox(width: 1.7, height: 1.75, length: 0.05, chamferRadius: 0.02), material(look.wall, rough: 0.9), at: V3(0, 0.875, z + (z > 0 ? 0.025 : -0.025)))
             if z > 0 { n.castsShadow = false }
-            scene.rootNode.addChildNode(n)
+            root.addChildNode(n)
             screens.append(Backdrop(n, size, look, full: z > 0 ? 0.7 : 1))
         case .step(let z, let h):
             let n = pad(V3(0.6, h, 0.24), look)
             n.simdPosition = V3(0, h / 2, z + 0.1)
-            scene.rootNode.addChildNode(n)
+            root.addChildNode(n)
         case .mat:
             let n = node(SCNBox(width: 0.75, height: 0.012, length: 2.1, chamferRadius: 0.006), material(look.pad, rough: 0.95), at: V3(0, 0.0, 0))
             if movement.liesSideways { n.simdOrientation = simd_quatf(angle: .pi / 2, axis: V3(0, 1, 0)) }
-            scene.rootNode.addChildNode(n)
+            root.addChildNode(n)
         case .chair(let at, let turn, let seat, let arms):
             let n = SCNNode()
             for x in Prop.Chair.parts(seat: seat, arms: arms) {
@@ -390,11 +414,11 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
             }
             n.simdPosition = at
             n.simdOrientation = simd_quatf(angle: turn * .pi / 180, axis: V3(0, 1, 0))
-            scene.rootNode.addChildNode(n)
+            root.addChildNode(n)
         case .band(let b): band(b, look)
         case .rod(let from, let to, let r):
             let n = node(rod(CGFloat(r), 1), material(look.metal, rough: 0.3, metal: 0.75))
-            scene.rootNode.addChildNode(n)
+            root.addChildNode(n)
             func lay(_ a: V3, _ b: V3) { let d = b - a, l = max(simd_length(d), 1e-4); n.simdPosition = a + d / 2; n.simdOrientation = simd_quatf(from: V3(0, 1, 0), to: d / l); n.simdScale = V3(1, l, 1) }
             // One that stands in the room only has to be put there once.
             if from.part == nil, to.part == nil { lay(from.at, to.at) } else { pulled.append { p, s in lay(from.point(p, s), to.point(p, s)) } }
@@ -405,7 +429,7 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
             b.segmentCount = r < 0.05 ? 12 : 48
             let n = node(b, material(look.metal, rough: 0.8))
             guard let to else { return follow(n, at) }
-            scene.rootNode.addChildNode(n)
+            root.addChildNode(n)
             pulled.append { p, s in
                 // Between the skin on either side. What it loses in width it gains all round.
                 let a = at.point(p, s), b = to.point(p, s), d = b - a, long = max(simd_length(d), 1e-4)
@@ -443,7 +467,7 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
             n.light!.intensity = CGFloat(intensity)
             n.simdPosition = focus + from
             n.simdLook(at: focus)
-            scene.rootNode.addChildNode(n)
+            root.addChildNode(n)
             return n
         }
         let key = light(.directional, look.key, from: V3(-2.2, 4.2, 2.2)).light!
@@ -468,12 +492,12 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
         rug.radialSegmentCount = 120
         let n = node(rug, Self.flat(c), at: V3(focus.x, floor - 0.004, focus.z))
         n.castsShadow = false
-        scene.rootNode.addChildNode(n)
+        root.addChildNode(n)
         let m = SCNMaterial()
         m.lightingModel = .shadowOnly
         let shade = node(rod(CGFloat(radius * 1.25), 0.001), m, at: V3(focus.x, floor, focus.z))
         shade.castsShadow = false
-        scene.rootNode.addChildNode(shade)
+        root.addChildNode(shade)
     }
 
     /// A see-through sheet that starts a little behind the swimmer and comes all the way to the camera, so from any side it fills
@@ -488,7 +512,7 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
         sheet.castsShadow = false
         sheet.renderingOrder = 10
         n.addChildNode(sheet)
-        scene.rootNode.addChildNode(n)
+        root.addChildNode(n)
         water = n
     }
 
@@ -501,7 +525,7 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
         c.zFar = 40
         c.wantsHDR = false
         camera.camera = c
-        scene.rootNode.addChildNode(camera)
+        root.addChildNode(camera)
         aim(CGSize(width: 1, height: 1))
     }
 

@@ -146,7 +146,7 @@ struct FigureStage: View {
 /// Keeps every figure that was made, and shows it again instead of making another.
 /// When a node goes away, SceneKit tells every renderer in the app at once, on whichever thread that happened to be, without
 /// waiting for one that's in the middle of drawing. The app crashed there: a view let go of an old figure while an outline was
-/// being drawn. So no figure ever goes away. They share the body's shape, which leaves little to keep.
+/// being drawn. So no figure ever goes away. They share the body, plates and more, and all outlines are in one scene, which leaves little to keep.
 enum Figures {
     nonisolated(unsafe) private static var idle: [String: [FigureScene]] = [:]
     private static let lock = NSLock()
@@ -192,6 +192,9 @@ enum Pictures {
     /// One for all of them, and only for the queue: it never goes away either.
     static let renderer = MTLCreateSystemDefaultDevice().map { SCNRenderer(device: $0) }
 
+    /// Where all the outlines are, for the queue as well.
+    static let scene = SCNScene()
+
     @discardableResult static func setUp() -> Bool { isSetUp }
     /// Ahead of time, so the first figure on screen doesn't have to wait. Only with the app in front: drawing isn't allowed behind.
     static func setUpEarly() { queue.async { setUp() } }
@@ -233,8 +236,9 @@ struct FigureSilhouette: View {
 
     private nonisolated static func draw(_ m: Movement) -> UIImage? {
         guard let skin = FigureScene.skin, let r = Pictures.renderer else { return nil }
-        let name = "\(m.id)-shape", s = Figures.take(m, name) { FigureScene(movement: m, look: FigureLook(stage: .zero), skin: skin, shot: .stage, detail: .shape) }
-        defer { Figures.giveBack(s, name) }
+        let name = "\(m.id)-shape", s = Figures.take(m, name) { FigureScene(movement: m, look: FigureLook(stage: .zero), skin: skin, shot: .stage, detail: .shape, in: Pictures.scene) }
+        s.root.isHidden = false
+        defer { s.root.isHidden = true; Figures.giveBack(s, name) }
         s.seek(Double(m.duration) * m.hardest)
         r.scene = s.scene
         r.pointOfView = s.camera

@@ -121,21 +121,57 @@ final class PictureTests: XCTestCase {
         XCTAssertFalse(Figures.take(other, "test") { FigureScene(movement: other, look: FigureLook(.teal, dark: false), skin: skin) } === b)
     }
 
-    /// Keeping every figure has to stay cheap: this is each exercise once on screen and once as an outline.
-    func testKeptFiguresAreSmall() async throws {
+    /// Keeping every figure has to stay cheap: this is each exercise once on screen and once as an outline, made the way the app does.
+    func testKeptFiguresAreSmall() throws {
         let skin = try XCTUnwrap(FigureScene.skin)
-        func memory() -> Int { var i = task_vm_info_data_t(), n = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / 4); _ = withUnsafeMutablePointer(to: &i) { $0.withMemoryRebound(to: integer_t.self, capacity: Int(n)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &n) } }; return Int(i.phys_footprint) }
-        // It's the whole app's memory, so what the tests before this one set going has to be done first.
-        func settled() async throws -> Int {
-            var last = memory(), still = 0
-            for _ in 0..<100 where still < 5 { try await Task.sleep(for: .milliseconds(100)); let m = memory(); still = abs(m - last) < 200_000 ? still + 1 : 0; last = m }
-            return last
+        // What's asked for and not given back. The memory the whole app takes up says little: new figures often fit where something else was before.
+        func inUse() -> Int {
+            var zones: UnsafeMutablePointer<vm_address_t>?, n: UInt32 = 0, all = 0
+            malloc_get_all_zones(mach_task_self_, nil, &zones, &n)
+            for i in 0..<Int(n) { if let z = zones.flatMap({ UnsafeMutablePointer<malloc_zone_t>(bitPattern: $0[i]) }) { var s = malloc_statistics_t(); malloc_zone_statistics(z, &s); all += s.size_in_use } }
+            return all
         }
-        let before = try await settled()
-        var kept: [FigureScene] = []
-        for m in MovementLibrary.all { autoreleasepool { kept.append(FigureScene(movement: m, look: FigureLook(.teal, dark: false), skin: skin)) } }
-        let each = (try await settled() - before) / kept.count
-        print("KEPT \(each / 1024) KB each")
-        XCTAssertLessThan(each, 300 * 1024)
+        // The middle one of five, as other tests may still be tidying up.
+        let shared = SCNScene(), look = FigureLook(.teal, dark: false)
+        let each = (0..<5).map { _ in
+            let before = inUse()
+            var kept: [FigureScene] = []
+            for m in MovementLibrary.all { autoreleasepool {
+                kept.append(FigureScene(movement: m, look: look, skin: skin))
+                kept.append(FigureScene(movement: m, look: look, skin: skin, shot: .stage, detail: .shape, in: shared))
+            } }
+            return (inUse() - before) / kept.count
+        }.sorted()
+        print("KEPT \(each.map { $0 / 1024 }) KB each")
+        XCTAssertLessThan(each[2], 300 * 1024)
+    }
+
+    /// They share how the body hangs on its bones, but not the bones.
+    func testEachFigureMovesByItself() async throws {
+        let skin = try XCTUnwrap(FigureScene.skin), m = try XCTUnwrap(MovementLibrary.movement("bodyweight-squat")), low = Double(m.duration) * m.hardest
+        let made = await Pictures.draw { () -> [Data?] in
+            let a = FigureScene(movement: m, look: FigureLook(.teal, dark: false), skin: skin, shot: .stage), b = FigureScene(movement: m, look: FigureLook(.teal, dark: false), skin: skin, shot: .stage)
+            func picture(_ s: FigureScene) -> Data? { Pictures.renderer?.scene = s.scene; Pictures.renderer?.pointOfView = s.camera; return Pictures.renderer?.snapshot(atTime: 0, with: CGSize(width: 120, height: 120), antialiasingMode: .none).pngData() }
+            a.seek(0); b.seek(low)
+            let up = picture(a), down = picture(b)
+            a.seek(low)
+            return [up, down, picture(a), picture(b)]
+        }
+        XCTAssertNotNil(made[0]); XCTAssertNotEqual(made[0], made[1]); XCTAssertEqual(made[2], made[1]); XCTAssertEqual(made[3], made[1])
+    }
+
+    /// Every barbell has the same plates. They're big once drawn, and they were gone from the picture once without a test to notice.
+    func testPlatesAreSharedAndSeen() async throws {
+        let skin = try XCTUnwrap(FigureScene.skin), m = try XCTUnwrap(MovementLibrary.movement("deadlift")), n = try XCTUnwrap(MovementLibrary.movement("bench-press"))
+        func plates(_ s: FigureScene) -> [SCNGeometry] { var g: [SCNGeometry] = []; s.root.enumerateHierarchy { n, _ in if let x = n.geometry as? SCNShape { g.append(x) } }; return g }
+        let look = FigureLook(.teal, dark: false), a = plates(FigureScene(movement: m, look: look, skin: skin)), b = plates(FigureScene(movement: n, look: look, skin: skin))
+        XCTAssertEqual(a.count, 4); XCTAssertEqual(Set(a.map(ObjectIdentifier.init)).count, 2); XCTAssertEqual(Set(a.map(ObjectIdentifier.init)), Set(b.map(ObjectIdentifier.init)))
+        // An outline's are white, and that leaves the others alone.
+        let c = plates(FigureScene(movement: m, look: look, skin: skin, shot: .stage, detail: .shape))
+        XCTAssertEqual(c.count, 4); XCTAssertTrue(Set(c.map(ObjectIdentifier.init)).isDisjoint(with: a.map(ObjectIdentifier.init))); XCTAssertEqual(a[0].firstMaterial?.lightingModel, .physicallyBased)
+        func width(_ m: Movement) async throws -> Int { let i = await FigureSilhouette.picture(m); return try XCTUnwrap(i?.cgImage).width }
+        let bare = Movement(id: "bare-deadlift", name: m.name, aliases: [], primary: [], secondary: [], steps: [], props: [.barbell(plates: false)], keys: m.keys, view: m.view)
+        let with = try await width(m), without = try await width(bare)
+        XCTAssertGreaterThan(with, without + 20)
     }
 }

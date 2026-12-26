@@ -23,11 +23,8 @@ struct Framing {
         for c in water == nil ? m.props.flatMap(\.corners) : [] { low = simd_min(low, c - 0.03); high = simd_max(high, c + 0.03) }
         if water == nil { low.y = 0 }
         // Plates are bigger than the hands that hold them.
-        let all = bulk()
-        for (at, r) in all { high.y = max(high.y, at.y + r) }
-        round = all
+        for (at, r) in bulk() { high.y = max(high.y, at.y + r) }
     }
-    private var round: [(V3, Float)] = []
     /// How high the water is, when there is any.
     var water: Float? { movement.props.lazy.compactMap { if case .water(let y) = $0 { y } else { nil } }.first }
 
@@ -67,7 +64,7 @@ struct Framing {
         d = max(d, 2)
         // The box is only around the joints. Heads, plates and reaching limbs are rounder than that.
         let c = shot == .orbit ? focus - V3(0, radius * 0.12, 0) : focus, x = right, y = simd_cross(back, right)
-        for (at, r) in round {
+        for (at, r) in bulk() {
             let v = at - c, k = r * 1.04
             if shot == .orbit { d = max(d, (simd_length(v) + k) / sin(atan(t * min(aspect, 1)))) }
             else { d = max(d, (abs(simd_dot(v, x)) + k) / (t * aspect) + simd_dot(v, back), (abs(simd_dot(v, y)) + k) / t + simd_dot(v, back)) }
@@ -84,7 +81,7 @@ struct Framing {
         let t = tan(Float(14) * .pi / 180), wide = t * Float(size.width / size.height) * 0.84
         let target = V3(focus.x, water - 0.06, focus.z)
         var d: Float = 2
-        for (at, r) in round { let v = at - target; d = max(d, (abs(simd_dot(v, x)) + r) / wide + simd_dot(v, back), (abs(simd_dot(v, y)) + r) / t * 1.04 + simd_dot(v, back)) }
+        for (at, r) in bulk() { let v = at - target; d = max(d, (abs(simd_dot(v, x)) + r) / wide + simd_dot(v, back), (abs(simd_dot(v, y)) + r) / t * 1.04 + simd_dot(v, back)) }
         return Camera(at: target + back * d, target: target, tan: t, distance: d, size: size)
     }
 
@@ -125,7 +122,7 @@ struct Framing {
 
     /// How far down the view starts, and how far in from the sides, for the biggest figure that keeps 12 pt from the buttons in the corners.
     static func room(for m: Movement, in stage: CGSize, from top: CGFloat, corners: [CGRect]) -> (top: CGFloat, sides: CGFloat) {
-        let framing = Framing(m, .stage), bulk = framing.round, kept = corners.map { $0.insetBy(dx: -12, dy: -12) }
+        let framing = Framing(m, .stage), bulk = framing.bulk(), kept = corners.map { $0.insetBy(dx: -12, dy: -12) }
         let lowest = max(top, min((kept.map(\.maxY).max() ?? top), stage.height - 80))
         var best: (top: CGFloat, sides: CGFloat)?, scale = Float.infinity
         for sides: CGFloat in [0, 20, 40, 60, 80] {
