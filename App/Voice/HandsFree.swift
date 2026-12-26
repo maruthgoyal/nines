@@ -55,6 +55,8 @@ final class HandsFree {
 
     static func make() -> HandsFree {
         #if DEBUG
+        // `-ears phone`: the real microphone and what iOS asks about it, without a sound.
+        if UserDefaults.standard.string(forKey: "ears") == "phone" { return HandsFree(ears: PhoneEars(), mouth: SilentMouth()) }
         if let kind = UserDefaults.standard.string(forKey: "ears") { return HandsFree(ears: ScriptedEars(kind), mouth: SilentMouth()) }
         // Tests stay silent, and never open the Mac's microphone.
         if Sound.isQuiet || Sandbox.name == "unit" { return HandsFree(ears: ScriptedEars("script"), mouth: SilentMouth()) }

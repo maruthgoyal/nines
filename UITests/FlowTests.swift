@@ -300,6 +300,32 @@ final class FlowTests: XCTestCase {
         see(button("set-done")).tap(); see(button("Skip rest"))
     }
 
+    // MARK: What the phone may share
+
+    private func openSettings(_ extra: [String]) {
+        app = XCUIApplication()
+        app.launchArguments = ["-store", "uiallow", "-fakekey", "1", "-mode", "live", "-net", "script", "-still", "1", "-quiet", "1"] + extra
+        app.launch(); see(button("Coach")).tap(); see(button("Settings")).tap()
+    }
+    /// iOS asks once. After a no the app says where to change it, and after a later change it notices by itself.
+    func testTheCalendarCanBeRefusedAndSwitchedOffLater() {
+        let phone = XCUIApplication(bundleIdentifier: "com.apple.springboard"), row = { self.button("Connect Calendar") }
+        XCUIApplication().resetAuthorizationStatus(for: .calendar)
+        openSettings(["-filled", "1"])
+        scroll(to: row()); row().tap()
+        see(phone.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Don'")).firstMatch, 30).tap()
+        see(text("Calendar access is off")); XCTAssertTrue(row().exists); snap("calendar-refused")
+        app.terminate(); app.resetAuthorizationStatus(for: .calendar)
+        openSettings([])
+        scroll(to: row()); row().tap()
+        see(phone.buttons["Allow Full Access"].firstMatch, 30).tap()
+        XCTAssertTrue(row().goesAway(within: 15), "Allowed, and still not connected")
+        // The same as switching it off in iPhone Settings.
+        app.terminate(); app.resetAuthorizationStatus(for: .calendar)
+        openSettings([])
+        scroll(to: row()); XCTAssertTrue(row().exists, "Switched off, and there's no way to connect it again"); snap("calendar-off-later")
+    }
+
     // MARK: Hands-free
 
     /// The microphone is a made-up one that hears `phrases`, one each time it's on for a moment. "" is silence.
@@ -1003,6 +1029,33 @@ final class FlowTests: XCTestCase {
     }
 
     /// Nobody has the code any more. A new backup starts, and the old one is only given up after a second yes.
+    /// Backups made before they were locked still open, and are locked from then on.
+    func testABackupFromBeforeTheLockOpens() {
+        launch(demo: nil, ["-mode", "none", "-cloud", "unlocked", "-devlogin", "Sam", "-net", "script"], store: "uitest-\(Int(Date.now.timeIntervalSince1970))")
+        see(button("Meet your coach")).tap(); see(button("Makes sense")).tap(); see(button("Sign in for testing")).tap()
+        see(text("Everything's here"), 20); XCTAssertFalse(text("Your backup is locked").exists); button("Later").tap()
+        see(button("Coach")).tap(); see(text("Good session today")); snap("unlocked-restored")
+        see(button("Settings")).tap(); scroll(to: button("Recovery code")); see(text("Up to date"), 20); button("Recovery code").tap(); see(app.descendants(matching: .any)["recovery-code"].firstMatch)
+    }
+
+    /// The coach drops out, or its time runs out, halfway through a set. The workout goes on, and so does what they wrote.
+    func testTheCoachDropsOutMidWorkout() {
+        for (way, says) in [("break", "The connection dropped"), ("offline", "You're offline"), ("monthover", "It's back on January 1")] {
+            launch(demo: nil, ["-mode", "live", "-filled", "1", "-net", "script", "-fail", "\(way)@1", "-exercise", "Goblet squat"], store: "uitest-filled")
+            see(button("set-done")).tap(); see(button("Skip rest"))
+            see(button("Coach")).tap(); let box = see(app.descendants(matching: .any)["composer"].firstMatch)
+            box.tap(); box.typeText("My shoulder hurts"); send()
+            see(text(says), 40); see(button("Try again")); snap("mid-workout-\(way)")
+            app.swipeDown(velocity: .fast); if !button("all-exercises").isHittable { app.swipeDown(velocity: .fast) }
+            for _ in 0..<2 { if button("Skip rest").appears(within: 1) { button("Skip rest").tap() }; see(button("set-done")).tap(); sleep(1) }
+            see(button("finish-workout")).tap(); see(button("sew-in")).tap()
+            see(button("Today")); sleep(2); see(button("Coach")).tap(); see(text("You: My shoulder hurts")); sleep(3); snap("after-\(way)")
+            // Still there, once, and it can still be sent.
+            XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label == 'You: My shoulder hurts'")).count, 1, way)
+            see(text(says)); see(button("Try again")).tap(); XCTAssertTrue(text(says).goesAway(within: 20), way); XCTAssertTrue(button("Try again").goesAway(within: 5), way)
+        }
+    }
+
     func testALostRecoveryCodeStartsANewBackup() {
         launch(demo: nil, ["-mode", "none", "-cloud", "locked", "-devlogin", "Sam", "-net", "script"], store: "uitest-\(Int(Date.now.timeIntervalSince1970))")
         see(button("Meet your coach")).tap(); see(button("Makes sense")).tap(); see(button("Sign in for testing")).tap()

@@ -243,8 +243,10 @@ final class CalendarService: @unchecked Sendable {
         return dayOnly ? day : day + String(format: "T%02d:%02d", c.hour!, c.minute!)
     }
 
+    var isAllowed: Bool { EKEventStore.authorizationStatus(for: .event) == .fullAccess }
+
     func busy(days: Int) throws -> JSON {
-        guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else { throw StoreError("The calendar isn't connected. Offer the connect_calendar card.") }
+        guard isAllowed else { throw StoreError("The calendar isn't connected. Offer the connect_calendar card.") }
         let p = events.predicateForEvents(withStart: .now, end: .now.addingTimeInterval(Double(days) * 86400), calendars: nil)
         return .array(events.events(matching: p).filter { $0.availability != .free }.prefix(150).map { e in
             // In the phone's own time, like every other time the coach sees.

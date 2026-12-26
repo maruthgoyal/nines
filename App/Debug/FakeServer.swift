@@ -3,7 +3,7 @@ import Foundation
 
 /// Nines' server, made up, for tests that tap through the app. `Tests/Fixtures/contract.json` holds both to the same shapes.
 ///
-/// `-cloud new|newout|trial|low|out|given|apple|free|locked|expired|broken` is how the account stands. Leave it out for a trial that's just begun.
+/// `-cloud new|newout|trial|low|out|given|apple|free|locked|unlocked|expired|broken` is how the account stands. Leave it out for a trial that's just begun.
 /// `given` is a used-up trial the first time the app asks, and a free plan after that.
 /// The coach's own replies come from `BadNetwork`.
 final class FakeServer: URLProtocol {
@@ -20,6 +20,8 @@ final class FakeServer: URLProtocol {
             me.usage = .init(used: 0.35, resets_at: .now.addingTimeInterval(9 * 86400))
         case "free": give(&me)
         // Locked by a phone that's gone. The code is 0000-0000-0000-0000-0000-0000-00VM.
+        // From before backups were locked.
+        case "unlocked": me.rev = 3
         case "locked": me.lock = Lock(secret: Data(count: 16)).id; me.rev = 3
         default: break
         }
@@ -46,6 +48,7 @@ final class FakeServer: URLProtocol {
         func box(_ kind: RecordStore.Kind, _ key: String, _ d: Data?) -> JSON? {
             guard let d else { return nil }
             let c = RecordStore.Change(kind: kind, key: key, order: 0, payload: d, stamp: 0)
+            if state == "unlocked" { return ["kind": .string(kind.rawValue), "key": .string(key), "order": 0, "payload": (try? JSON(parsing: d)) ?? .null] }
             return (try? l.seal(c)).map { ["kind": .string(Lock.kind), "key": .string(l.name(c)), "order": 0, "payload": .string($0.base64EncodedString())] }
         }
         return [box(.profile, "me", try? JSON.encoder.encode(them)), box(.prefs, "me", try? JSON.encoder.encode(wants)),
@@ -84,6 +87,7 @@ final class FakeServer: URLProtocol {
             return account()
         case ("POST", "/v1/sync/push"): me.rev += body["changes"]?.array?.count ?? 0; me.lock = me.lock ?? body["lock"]?.string; return (200, JSON.obj(["rev": .num(me.rev)]).data)
         case ("GET", "/v1/sync/pull") where state == "locked" && me.lock == Lock(secret: Data(count: 16)).id: return (200, JSON.obj(["changes": .array(Self.kept), "rev": .num(me.rev), "more": false]).data)
+        case ("GET", "/v1/sync/pull") where state == "unlocked" && me.lock == nil && me.rev == 3: return (200, JSON.obj(["changes": .array(Self.kept), "rev": .num(me.rev), "more": false]).data)
         case ("GET", "/v1/sync/pull"): return (200, JSON.obj(["changes": [], "rev": .num(me.rev), "more": false]).data)
         case ("DELETE", "/v1/sync"): me.lock = nil; me.rev = 0; return account()
         case ("PUT", "/v1/nudge"): return (200, JSON.obj(["push": true]).data)

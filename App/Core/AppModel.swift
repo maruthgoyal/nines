@@ -589,6 +589,12 @@ final class AppModel {
         return ok
     }
 
+    /// Whatever was switched off in iPhone Settings since isn't connected any more. Until the app knows, there's no way to connect it again.
+    private func noticeWhatIsOff() async {
+        if store.prefs.calendarConnected, !calendar.isAllowed { store.updatePrefs { $0.calendarConnected = false } }
+        if store.prefs.healthConnected, await health.sharesNothing() { store.updatePrefs { $0.healthConnected = false } }
+    }
+
     /// Whoever connected Health before it could share distance and heart rate gets one card about it, once there's a sport in the plan.
     private func offerSport() async {
         guard store.prefs.healthConnected, store.prefs.askedForSport == nil, !store.isDemo, store.hasSport, await health.hasMoreToAsk(), store.prefs.askedForSport == nil else { return }
@@ -677,6 +683,7 @@ final class AppModel {
         store.settleChecks()
         if !store.isDemo {
             if !background {
+                await noticeWhatIsOff()
                 away.used()
                 if let n = away.takeNote() { coach.notify("You looked in while the app was closed, and left yourself this note: \(n)\nSee if it still makes sense. If you change something, say so in one short text.") }
                 // Getting a pass takes a moment, so it's here before the first message is.
