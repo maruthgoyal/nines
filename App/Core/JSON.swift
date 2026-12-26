@@ -295,6 +295,9 @@ extension JSON: Codable {
 enum Dates {
     static func iso(_ d: Date) -> String { d.formatted(.iso8601.year().month().day().timeZone(separator: .colon).time(includingFractionalSeconds: true)) }
 
+    /// A moment written for the coach: 24 hours, like the times it answers with, whatever the phone's own way. An American phone once had 20:27 come out as 08:27.
+    static func forCoach(_ d: Date, _ day: Date.FormatStyle) -> String { d.formatted(day.hour().minute().locale(Locale(identifier: "en_GB"))) }
+
     /// Accepts full ISO 8601, or a local "2026-01-31T07:30" the coach might write.
     static func parse(_ s: String) -> Date? {
         if let d = try? Date(s, strategy: .iso8601.year().month().day().timeZone(separator: .colon).time(includingFractionalSeconds: true)) { return d }

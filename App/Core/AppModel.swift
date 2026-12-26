@@ -662,12 +662,14 @@ final class AppModel {
         away.used()
         var id = UIBackgroundTaskIdentifier.invalid
         func end() { if id != .invalid { UIApplication.shared.endBackgroundTask(id); id = .invalid } }
-        id = UIApplication.shared.beginBackgroundTask { MainActor.assumeIsolated(end) }
-        Task {
+        // What has to get out goes first. The coach may still be answering the last thing they said, and iOS only gives this half a minute.
+        let work = Task {
             await backup.send(); await away.send()
-            await away.look(closing: true); await reminders.settle(); await away.send()
+            await coach.settle()
+            if !Task.isCancelled { await away.look(closing: true); await reminders.settle(); await away.send() }
             end()
         }
+        id = UIApplication.shared.beginBackgroundTask { MainActor.assumeIsolated { work.cancel(); end() } }
     }
 
     /// They have a plan now, or a fresh sign-in, so the coach picks up where it stopped.

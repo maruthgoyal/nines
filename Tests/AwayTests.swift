@@ -6,10 +6,11 @@ import XCTest
 final class AwayTests: XCTestCase {
     private final class Ear { var asked: [(method: String, body: JSON?)] = []; var isDown = false }
     private final class Mind: ModelClient, @unchecked Sendable {
-        var heard: [JSON] = [], answer = #"{"text":"Shoes on?","look_again_at":"","note_for_the_app":""}"#, during: (@MainActor () -> Void)?
+        var heard: [JSON] = [], answer = #"{"text":"Shoes on?","look_again_at":"","note_for_the_app":""}"#, during: (@MainActor () -> Void)?, isDown = false
         func send(_ request: JSON, onUpdate: @escaping @Sendable (StreamUpdate) -> Void) async throws -> ModelReply {
             heard.append(request)
             await during?()
+            if isDown { throw URLError(.cancelled) }
             return ModelReply(content: [["type": "text", "text": .string(answer)]], stopReason: "end_turn")
         }
     }
@@ -103,6 +104,7 @@ final class AwayTests: XCTestCase {
         XCTAssertEqual(mind.heard.count, 2); XCTAssertEqual(shown.count, 1, "Nothing to say is fine")
         let again = try XCTUnwrap(mind.heard.last?["messages"]?.array?.first?["content"]?.string)
         XCTAssertTrue(again.contains("Walk before it rains? Ten minutes counts.")); XCTAssertTrue(again.contains("at most 2 more today"))
+        XCTAssertTrue(again.contains(" 14:00, their time"), "The time, whatever the phone's own way of writing it")
     }
 
     func testWhenItDoesntLook() async throws {
@@ -167,6 +169,19 @@ final class AwayTests: XCTestCase {
         mind.answer = answer([(four, "Rest well.", "")])
         await a.look(now: noon + 1200, closing: true)
         XCTAssertEqual(mind.heard.count, 2); XCTAssertEqual(store.checkIns.map(\.message), ["Rest well."])
+        // Even while there can't be a look, nothing from before they said it still shows.
+        store.appendChat(ChatMessage(role: .user, text: "Better now", at: noon + 1300)); a.mayThink = { false }
+        await a.look(now: noon + 1400, closing: true)
+        XCTAssertEqual(mind.heard.count, 2); XCTAssertTrue(store.checkIns.isEmpty)
+        a.mayThink = { true }
+        await a.look(now: noon + 1500, closing: true)
+        XCTAssertEqual(store.checkIns.map(\.message), ["Rest well."])
+
+        // iOS cut the last one short, so the next time the app is put away there's another, however soon.
+        store.appendChat(ChatMessage(role: .user, text: "Tired", at: noon + 1600))
+        mind.isDown = true; await a.look(now: noon + 1700, closing: true); XCTAssertTrue(store.checkIns.isEmpty)
+        mind.isDown = false; await a.look(now: noon + 1800, closing: true)
+        XCTAssertEqual(store.checkIns.map(\.message), ["Rest well."])
 
         // Once it has shown, it's a text like any other.
         a.tidy(four + 60)
@@ -198,6 +213,21 @@ final class AwayTests: XCTestCase {
         store.saveCheckIn(CheckIn(id: Away.ahead + "2", at: at, message: "Ready?"))
         store.updatePrefs { $0.proactive = false }
         a.tidy(); XCTAssertTrue(store.checkIns.isEmpty, "They don't want texts any more")
+    }
+
+    /// Test phones are American. Told 08:27 for 20:27, the coach booked its texts for hours that had passed.
+    func testEveryTimeTheCoachReadsIsIn24Hours() async throws {
+        let store = try someone(), mind = Mind(), at = noon + 8 * 3600 + 27 * 60
+        XCTAssertTrue(at.formatted(.dateTime.hour().minute()).contains("PM"), "This proves nothing on a phone with a 24-hour clock")
+        for role in [ChatMessage.Role.user, .coach] { store.appendChat(ChatMessage(role: role, text: "Hi", at: at - 86400, fromMac: role == .coach)) }
+        store.saveCheckIn(CheckIn(at: at + 2 * 86400, message: "Shoes on"))
+        store.saveCheckIn(CheckIn(id: Away.ahead + "1", at: at + 86400, message: "Early night?"))
+        let away = Away.request(store, used: at - 86400, now: at)["messages"]?.array?.first?["content"]?.string ?? ""
+        let brief = Snapshot(store: store, now: at).brief
+        for (text, times) in [(away, 8), (brief, 2)] {
+            XCTAssertGreaterThanOrEqual(text.matches(of: /20:27/).count, times, text)
+            XCTAssertNil(text.firstMatch(of: /08:27|8:27|\d\s?[AP]M\b/), text)
+        }
     }
 
     func testWhenItLooksAgain() {

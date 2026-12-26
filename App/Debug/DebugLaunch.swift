@@ -45,6 +45,11 @@ enum DebugLaunch {
             _ = await Toolbox(store: app.store, services: ToolServices(open: { _ in })).call("set_plan", DemoData.plan)
             app.store.saveCheckIn(CheckIn(at: .now.addingTimeInterval(86400), message: "Made up"))
             for i in 0..<UserDefaults.standard.integer(forKey: "chatfill") { app.store.appendChat(ChatMessage(role: i % 3 == 0 ? .user : .coach, text: i % 3 == 0 ? "Old question \(i)" : "Old answer \(i), long enough that it wraps onto a second line")) }
+            // `-ahead 1`: they want texts, and one the coach left with iOS shows after the next full minute.
+            if UserDefaults.standard.bool(forKey: "ahead") {
+                app.store.updatePrefs { $0.proactive = true }
+                app.store.saveCheckIn(CheckIn(id: Away.ahead + "1", at: Date(timeIntervalSinceReferenceDate: ((Date.now.timeIntervalSinceReferenceDate + 90) / 60).rounded(.up) * 60), message: "Shoes by the door?"))
+            }
             // `-exercise name`: a workout of just that one, for what happens while its animation is made.
             if let name = arg("exercise") { app.start(Workout(id: "one", title: "One exercise", blocks: [Block(title: "Main", role: "main", exercises: [Exercise(name: name, sets: (0..<3).map { _ in WorkSet(reps: 8, rest: 90) })])])) }
             // `-movein 1`: a file from the personal app is opened, from someone called Robin with one message.

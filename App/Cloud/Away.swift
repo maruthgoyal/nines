@@ -41,12 +41,20 @@ final class Away {
     /// Texts waiting with iOS. They're check-ins, which already show with the app closed and end up in the chat.
     private static func waiting(_ store: Store) -> [CheckIn] { store.checkIns.filter { $0.id.hasPrefix(ahead) && !$0.delivered } }
 
-    /// Moves the ones that have shown into the chat, and takes back those about a promise that's settled by now.
+    /// They said something since the last look, which can change what's worth saying.
+    private func hasNews(_ store: Store) -> Bool {
+        let last = (saved.array(forKey: Key.looks.name) as? [Date])?.last ?? .distantPast
+        return store.chat.last { $0.role == .user }.map { $0.at > last } ?? false
+    }
+
+    /// Moves the ones that have shown into the chat, and takes back those that are out of date: about a promise that's settled by
+    /// now, or from before the last thing they said.
     func tidy(_ now: Date = .now) {
         guard let store = store() else { return }
+        let stale = hasNews(store)
         for c in Self.waiting(store) {
             if c.at <= now { store.insertChat(ChatMessage(role: .coach, text: c.message, at: c.at, fromMac: true)) }
-            else if isWanted, !store.due(on: Day(containing: c.at), today: Day(containing: now)).contains(where: { $0.commitment.title == c.about && $0.outcome != .pending }) { continue }
+            else if isWanted, !stale, !store.due(on: Day(containing: c.at), today: Day(containing: now)).contains(where: { $0.commitment.title == c.about && $0.outcome != .pending }) { continue }
             store.deleteCheckIn(c.id)
         }
     }
@@ -104,13 +112,11 @@ final class Away {
         guard looks.count < (quiet > 2 * 86400 ? 1 : Self.looksADay), now.timeIntervalSince(looks.last ?? .distantPast) > Self.betweenLooks else { return false }
         return texts.count < Self.textsADay && now.timeIntervalSince(Self.texts(store).last?.at ?? .distantPast) > Self.betweenTexts
     }
-    /// They're putting the app away. What they said since the last look can change what's waiting, so then there's always a new one.
+    /// They're putting the app away. After something they said there's always a new look, since that took back what was waiting.
     private func isDueAtClose(_ now: Date) -> Bool {
         guard isWanted, mayThink(), !isOpen(), !isLooking, let store = store(), store.activeSession == nil, store.activePrep == nil else { return false }
-        let looks = self.looks(now), last = looks.last ?? .distantPast
-        let talked = store.chat.last { $0.role == .user }.map { $0.at > last } ?? false
-        if talked { Self.waiting(store).forEach { store.deleteCheckIn($0.id) } }
-        return looks.count < Self.looksADay && (talked || now.timeIntervalSince(last) > Self.betweenLooks)
+        let looks = self.looks(now)
+        return looks.count < Self.looksADay && (hasNews(store) || now.timeIntervalSince(looks.last ?? .distantPast) > Self.betweenLooks)
     }
     private func looks(_ now: Date) -> [Date] { (saved.array(forKey: Key.looks.name) as? [Date] ?? []).filter { Calendar.current.isDate($0, inSameDayAs: now) } }
 
@@ -129,7 +135,12 @@ final class Away {
         isLooking = true
         defer { isLooking = false }
         saved.set(looks(now) + [now], forKey: Key.looks.name)
-        guard let reply = try? await client.send(Self.request(store, used: date(.used) ?? now, now: now, closing: closing), onUpdate: { _ in }), reply.stopReason == "end_turn",
+        guard let reply = try? await client.send(Self.request(store, used: date(.used) ?? now, now: now, closing: closing), onUpdate: { _ in }) else {
+            // iOS ran out of patience, or there's no connection. The next time the app is put away there's another.
+            if closing { saved.set(looks(now).dropLast(), forKey: Key.looks.name) }
+            return
+        }
+        guard reply.stopReason == "end_turn",
               let j = try? JSON(parsing: StreamAccumulator.text(of: reply.content)) else { return }
         // Turned off or signed out in the meantime, or they have the app in their hands by now.
         guard isWanted, self.store() === store else { return }
@@ -179,8 +190,8 @@ final class Away {
     }
 
     static func request(_ store: Store, used: Date, now: Date, closing: Bool = false) -> JSON {
-        let clock = Date.FormatStyle.dateTime.weekday(.wide).day().month(.wide).year().hour(.twoDigits(amPM: .omitted)).minute()
-        let short = Date.FormatStyle.dateTime.weekday(.abbreviated).hour(.twoDigits(amPM: .omitted)).minute()
+        let clock = Date.FormatStyle.dateTime.weekday(.wide).day().month(.wide).year()
+        let short = Date.FormatStyle.dateTime.weekday(.abbreviated)
         let recent = texts(store).filter { now.timeIntervalSince($0.at) < 72 * 3600 }, left = textsADay - recent.count { Calendar.current.isDate($0.at, inSameDayAs: now) }
         let waiting = Self.waiting(store)
         let event = """
@@ -189,10 +200,10 @@ final class Away {
         </app_snapshot>
         <app_event>
         \(closing ? "They just put the app away. Leave text empty: this is only for texts_ahead and look_again_at." : "The app is closed and you're looking in.")
-        Now: \(now.formatted(clock)), their time.
-        They last had the app open \(used.formatted(clock)). Things may be done that they haven't told you about. Never say or hint that they missed something they may have done.
-        \(recent.isEmpty ? "You haven't texted them this way lately." : "Texts you sent this way lately:\n" + recent.map { "- \($0.at.formatted(short)): \($0.text.replacing("\n", with: " "))" }.joined(separator: "\n"))
-        \(waiting.isEmpty ? "No texts are waiting to show." : "Texts waiting to show, which your texts_ahead replaces. Repeat the ones that should stay:\n" + waiting.map { "- \($0.at.formatted(short)): \($0.message)" }.joined(separator: "\n"))
+        Now: \(Dates.forCoach(now, clock)), their time.
+        They last had the app open \(Dates.forCoach(used, clock)). Things may be done that they haven't told you about. Never say or hint that they missed something they may have done.
+        \(recent.isEmpty ? "You haven't texted them this way lately." : "Texts you sent this way lately:\n" + recent.map { "- \(Dates.forCoach($0.at, short)): \($0.text.replacing("\n", with: " "))" }.joined(separator: "\n"))
+        \(waiting.isEmpty ? "No texts are waiting to show." : "Texts waiting to show, which your texts_ahead replaces. Repeat the ones that should stay:\n" + waiting.map { "- \(Dates.forCoach($0.at, short)): \($0.message)" }.joined(separator: "\n"))
         You can send at most \(left) more today.
         </app_event>
         """
@@ -217,7 +228,7 @@ final class Away {
     Text when this moment is a good one and it helps them keep a promise or feel seen: before something they tend to skip, late enough that an open promise needs a push but early enough to still do it, the morning after a miss, a streak worth a word. Most looks end without a text. Don't repeat a check-in that's already set, something you said lately, or what they already told you.
     Answer with these fields:
     - text: the text, or empty to stay quiet. One or two short sentences in your usual voice, clear without opening the app. It can show on a locked phone that others see, so leave out weight, medical and other private things.
-    - texts_ahead: texts the phone shows by itself at a set time. The phone often wakes you late or not at all, so when you want to be sure to reach them at a moment in the next day or so, put it here: usually one or two, none if nothing's worth it. Times are like look_again_at, at least 45 minutes from now and 90 minutes from any other text. You won't know by then what they've done, so write what's true and kind either way, and never ask why something isn't done. In promise, put the exact title of the promise it's about, and it won't show once that's settled. Leave it empty if it's about none.
+    - texts_ahead: texts the phone shows by itself at a set time. The phone often wakes you late or not at all, so when you want to be sure to reach them at a moment in the next day or so, put it here: usually one or two, none if nothing's worth it. Times are like look_again_at, between 7:00 and 21:55, at least 45 minutes from now and 90 minutes from any other text. You won't know by then what they've done, so write what's true and kind either way, and never ask why something isn't done. In promise, put the exact title of the promise it's about, and it won't show once that's settled. Leave it empty if it's about none.
     - look_again_at: when to look in again, in their time, like 2026-01-31T17:30. Pick a moment that matters for today's or tomorrow's promises. Looks happen between 7:00 and 22:00, and there may be only two or three in a day, so spend them well.
     - note_for_the_app: empty, or something you'd want to change or check with your tools once they open the app, such as making a promise easier. Only when it's really worth it.
     """
@@ -258,5 +269,5 @@ extension Snapshot {
     }
 
     private static func weekday(_ d: Day) -> String { d.date.formatted(.dateTime.weekday(.abbreviated)) }
-    private static func time(_ d: Date) -> String { d.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).hour(.twoDigits(amPM: .omitted)).minute()) }
+    private static func time(_ d: Date) -> String { Dates.forCoach(d, .dateTime.weekday(.abbreviated).day().month(.abbreviated)) }
 }

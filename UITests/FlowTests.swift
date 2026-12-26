@@ -1555,6 +1555,30 @@ final class FlowTests: XCTestCase {
         XCTAssertTrue(home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS \"Time's up\"")).firstMatch.goesAway(within: 15), "an alert is left over")
     }
 
+    /// The coach left a text with iOS. It shows though the app is gone, and is in the chat afterwards, once.
+    func testATextLeftForLaterShowsWithTheAppClosed() {
+        turnOnNotifications()
+        let live = ["-mode", "live", "-net", "script", "-reopen", "1", "-screen", "coach"]
+        launch(demo: nil, live + ["-filled", "1", "-ahead", "1"], store: "uitest-ahead")
+        see(button("Settings")); XCTAssertFalse(text("Shoes by the door?").exists)
+        XCUIDevice.shared.press(.home); sleep(3); app.terminate()
+        pullDownLockScreen()
+        see(home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Shoes by the door?'")).firstMatch, 160); snap("lock-text-ahead", after: 1)
+        launch(demo: nil, live, store: "uitest-ahead")
+        see(button("Coach")).tap(); see(text("Shoes by the door?")); snap("text-ahead-in-chat", after: 1)
+        XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Shoes by the door?'")).count, 1)
+    }
+
+    /// The app is put away while the coach answers, and the answer never comes. iOS closes an app that doesn't end in time by itself.
+    func testClosingWhileTheCoachIsStuckEndsInTime() {
+        launch(demo: nil, ["-mode", "live", "-net", "hang", "-filled", "1", "-ahead", "1", "-screen", "coach"], store: "uitest-ahead")
+        let box = see(app.descendants(matching: .any)["composer"].firstMatch)
+        box.tap(); box.typeText("I'm sick"); send(); see(text("I'm sick"))
+        XCUIDevice.shared.press(.home); sleep(40)
+        XCTAssertNotEqual(app.state, .notRunning, "iOS closed it")
+        back(); see(text("I'm sick"))
+    }
+
     /// Both rang while the phone lay there. Neither hides under the other once they look.
     func testTimersThatRangEarlierAreBothInSight() {
         turnOnNotifications()

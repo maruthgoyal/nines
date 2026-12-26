@@ -101,7 +101,7 @@ struct Snapshot {
 
     /// Sent with every message, so keep it lean.
     var brief: String {
-        var lines = ["Now: \(now.formatted(.dateTime.weekday(.wide).day().month(.wide).year().hour().minute())) (app day \(today.key))"]
+        var lines = ["Now: \(Dates.forCoach(now, .dateTime.weekday(.wide).day().month(.wide).year())) (app day \(today.key))"]
         let p = store.profile
         lines.append("Person: \(p.name.isEmpty ? "name unknown" : p.name), uses \(p.weightUnit) and \(p.distance.rawValue). Onboarded: \(p.onboarded ? "yes" : "no").")
         if !p.goals.isEmpty { lines.append("Goals: " + p.goals.map { $0.title + ($0.why.map { " (why: \($0))" } ?? "") + ($0.by.map { " by \($0.key)" } ?? "") }.joined(separator: "; ")) }
@@ -131,7 +131,7 @@ struct Snapshot {
         if !unknown.isEmpty { lines.append("Loading not known (tell the app with set_bars, no need to mention it): \(unknown.prefix(20).joined(separator: ", "))") }
         if let r = p.racks?[p.weightUnit] { lines.append("Their bar: \(PlateStack.weight(r.bar)) \(p.weightUnit). Plates: \(r.plates.map { PlateStack.weight($0.weight) + ($0.pairs.map { " (\($0) pairs)" } ?? "") }.joined(separator: ", ")).") }
         let sent = store.chat.filter { $0.fromMac == true && now.timeIntervalSince($0.at) < 2 * 86400 }
-        if !sent.isEmpty { lines.append("Texts you sent them while the app was closed: " + sent.map { "\($0.at.formatted(.dateTime.weekday(.abbreviated).hour().minute())) \"\($0.text)\"" }.joined(separator: " | ")) }
+        if !sent.isEmpty { lines.append("Texts you sent them while the app was closed: " + sent.map { "\(Dates.forCoach($0.at, .dateTime.weekday(.abbreviated))) \"\($0.text)\"" }.joined(separator: " | ")) }
         if let s = store.activeSession { lines.append("LIVE WORKOUT: " + Self.session(s).text) }
         lines.append("Connected: Apple Health \(store.prefs.healthConnected ? "yes" : "no"), notifications \(store.prefs.notifications ? "yes" : "no (check-ins can't reach them, they only show in the chat)"), calendar \(store.prefs.calendarConnected ? "yes" : "no").")
         return lines.joined(separator: "\n")
