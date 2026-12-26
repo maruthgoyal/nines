@@ -271,7 +271,7 @@ struct QuiltDesign: Equatable {
         var at = from
         return shares.map { s in
             let start = at
-            at += s / all * (to - from)
+            at = min(at + s / all * (to - from), to)   // Rounding mustn't go past the edge.
             return (start, at)
         }
     }

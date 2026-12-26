@@ -145,7 +145,7 @@ private struct HungQuilt: View {
     var body: some View {
         let edge = time.map { min(max(($0 - QuiltPicture.sewn(milestone.design.pieces.count)) / QuiltPicture.edge, 0), 1) } ?? 1
         QuiltPicture(design: milestone.design, patches: milestone.patches, time: time)
-            .padding(5).background(.batting)
+            .padding(5).background(Color.batting)
             .overlay { Rectangle().inset(by: 2.5).trim(from: 0, to: edge).stroke(Cloth.navy.color, lineWidth: 5) }
             .environment(\.colorScheme, .light)
     }
