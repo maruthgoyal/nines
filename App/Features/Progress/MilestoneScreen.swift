@@ -83,6 +83,8 @@ struct QuiltPicture: View {
                 case .rest: draw(corners, .color((lastKept(days, i) ?? palette.first ?? .teal).open))
                 case .missed:
                     draw(corners, .color(.plainCloth))
+                    // Small ones would pass for holes.
+                    if design.isFine { draw(corners, .color(.missStitch.opacity(0.18))) }
                     let shape = PieceOutline(points: corners).inset(seam + (n > 100 ? 0.5 : 2))
                     g.stroke(shape.path, with: .color(.missStitch.opacity(0.7)), style: .init(lineWidth: 1.2, lineCap: .round, dash: n > 100 ? [2.5, 2.5] : [4, 3.5]))
                 // Silence is a hole here too.
@@ -217,7 +219,7 @@ struct MilestoneScreen: View {
         // Daylight cloths, with a white clock over the wall.
         .environment(\.colorScheme, .light).preferredColorScheme(.dark)
         .task { await play() }
-        .task(id: hidden) { draw() }
+        .task(id: hidden) { if done { draw() } }
         #if DEBUG
         .overlay { if Sandbox.name != nil, UserDefaults.standard.bool(forKey: "card"), let picture { picture.resizable().scaledToFit().ignoresSafeArea().frame(maxWidth: .infinity, maxHeight: .infinity).background(.black).accessibilityElement().accessibilityAddTraits(.isImage).accessibilityIdentifier("shared-picture") } }
         #endif
@@ -242,10 +244,9 @@ struct MilestoneScreen: View {
 
     private var buttons: some View {
         Pair {
-            if let picture {
-                ShareLink(item: picture, preview: SharePreview("\(milestone.title) of keeping it up", image: picture)) { Label("Share", systemImage: "square.and.arrow.up") }
-                    .buttonStyle(OnWall(filled: true)).accessibilityIdentifier("share-milestone")
-            }
+            let picture = picture ?? Image(uiImage: UIImage())
+            ShareLink(item: picture, preview: SharePreview("\(milestone.title) of keeping it up", image: picture)) { Label("Share", systemImage: "square.and.arrow.up") }
+                .buttonStyle(OnWall(filled: true)).disabled(self.picture == nil).accessibilityIdentifier("share-milestone")
             Button("Keep going") { dismiss() }.buttonStyle(OnWall(filled: false)).accessibilityIdentifier("close-milestone")
         }
         .padding(.horizontal, Space.page).padding(.vertical, Space.s).background { milestone.wall.color.ignoresSafeArea(edges: .bottom) }
@@ -268,6 +269,8 @@ struct MilestoneScreen: View {
         guard !done else { return }
         done = true
         Haptics.success()
+        // Not sooner: a year takes long enough to draw that the sewing would stutter.
+        draw()
     }
 
     private func draw() {
