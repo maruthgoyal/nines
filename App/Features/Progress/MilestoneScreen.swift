@@ -283,9 +283,10 @@ struct MilestoneScreen: View {
 
 private struct OnWall: ButtonStyle {
     let filled: Bool
+    @Environment(\.isEnabled) private var isEnabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.display(19, .bold).foregroundStyle(filled ? Cloth.pink.ink : .white).lineLimit(1).minimumScaleFactor(0.5)
-            .frame(maxWidth: .infinity, minHeight: 60).background(filled ? .white : .white.opacity(0.18), in: .corner(.button)).opacity(configuration.isPressed ? 0.8 : 1)
+            .frame(maxWidth: .infinity, minHeight: 60).background(filled ? .white : .white.opacity(0.18), in: .corner(.button)).opacity(!isEnabled ? 0.45 : configuration.isPressed ? 0.8 : 1)
     }
 }
 
