@@ -307,18 +307,26 @@ final class FlowTests: XCTestCase {
         app.launchArguments = ["-store", "uiallow", "-fakekey", "1", "-mode", "live", "-net", "script", "-still", "1", "-quiet", "1"] + extra
         app.launch(); see(button("Coach")).tap(); see(button("Settings")).tap()
     }
+    /// iOS's question grows as it comes in, and a tap on a button that's still moving misses. So it's tapped once it has stood still.
+    private func answer(_ choice: XCUIElement) {
+        see(choice, 30)
+        var last = CGRect.null
+        for _ in 0..<20 where choice.frame != last { last = choice.frame; Thread.sleep(forTimeInterval: 0.3) }
+        choice.tap()
+        XCTAssertTrue(choice.goesAway(within: 10), "iOS is still asking")
+    }
     /// iOS asks once. After a no the app says where to change it, and after a later change it notices by itself.
     func testTheCalendarCanBeRefusedAndSwitchedOffLater() {
         let phone = XCUIApplication(bundleIdentifier: "com.apple.springboard"), row = { self.button("Connect Calendar") }
         XCUIApplication().resetAuthorizationStatus(for: .calendar)
         openSettings(["-filled", "1"])
         scroll(to: row()); row().tap()
-        see(phone.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Don'")).firstMatch, 30).tap()
+        answer(phone.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Don'")).firstMatch)
         XCTAssertTrue(see(text("Calendar access is off")).isHittable, "Said where nobody sees it"); XCTAssertTrue(row().exists); snap("calendar-refused")
         app.terminate(); app.resetAuthorizationStatus(for: .calendar)
         openSettings([])
         scroll(to: row()); row().tap()
-        see(phone.buttons["Allow Full Access"].firstMatch, 30).tap()
+        answer(phone.buttons["Allow Full Access"].firstMatch)
         XCTAssertTrue(row().goesAway(within: 15), "Allowed, and still not connected")
         // The same as switching it off in iPhone Settings.
         app.terminate(); app.resetAuthorizationStatus(for: .calendar)
