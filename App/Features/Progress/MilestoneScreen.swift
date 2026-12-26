@@ -139,12 +139,13 @@ struct QuiltPicture: View {
 
 /// The quilt with its binding on, as it hangs in the celebration and on the shared picture. Always in its daylight colors.
 private struct HungQuilt: View {
-    let milestone: Milestone
+    let design: QuiltDesign, patches: [String]
     var time: Double?
+    var unfinished = false
 
     var body: some View {
-        let edge = time.map { min(max(($0 - QuiltPicture.sewn(milestone.design.pieces.count)) / QuiltPicture.edge, 0), 1) } ?? 1
-        QuiltPicture(design: milestone.design, patches: milestone.patches, time: time)
+        let edge = unfinished ? 0 : time.map { min(max(($0 - QuiltPicture.sewn(design.pieces.count)) / QuiltPicture.edge, 0), 1) } ?? 1
+        QuiltPicture(design: design, patches: patches, time: time, unfinished: unfinished)
             .padding(5).background(Color.batting)
             .overlay { Rectangle().inset(by: 2.5).trim(from: 0, to: edge).stroke(Cloth.navy.color, lineWidth: 5) }
             .environment(\.colorScheme, .light)
@@ -154,7 +155,7 @@ private struct HungQuilt: View {
 /// Dark, the way museums photograph quilts, so nothing competes with the cloth.
 private let wall = Hue(0x140E12, 0x140E12).color
 
-/// "1 month" and "95% kept", and whose quilt it's after.
+/// "1 month" and "95% kept", and what the quilt is.
 private struct Caption: View {
     let milestone: Milestone, size: CGFloat
     var body: some View {
@@ -163,11 +164,54 @@ private struct Caption: View {
                 HStack(alignment: .firstTextBaseline, spacing: Space.m) { title.fixedSize(); Spacer(minLength: 0); kept }
                 VStack(alignment: .leading, spacing: 0) { title; kept }
             }
-            Text("\(milestone.design.name). \(milestone.design.after).").font(.ui(.footnote)).opacity(0.75).fixedSize(horizontal: false, vertical: true)
+            Text("\(milestone.design.name). \(milestone.design.story.lead)").font(.ui(.footnote)).opacity(0.85).fixedSize(horizontal: false, vertical: true)
         }
     }
     private var title: some View { Text(milestone.title).display(size, .black, most: 76).lineLimit(1).minimumScaleFactor(0.5).accessibilityAddTraits(.isHeader) }
     private var kept: some View { Text("\(Fmt.percent(milestone.rate)) kept").display(20, .bold).lineLimit(1) }
+}
+
+// MARK: - The story behind it
+
+/// Like the label beside a quilt in a museum: whose it is, a few lines about it, what to look for, and where to see a real one.
+struct QuiltLabel: View {
+    let design: QuiltDesign, patches: [String]
+    var unfinished = false
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let story = design.story
+        ScrollView {
+            VStack(alignment: .leading, spacing: Space.l) {
+                HungQuilt(design: design, patches: patches, unfinished: unfinished).frame(maxWidth: 420).frame(maxWidth: .infinity).padding(.top, 60)
+                VStack(alignment: .leading, spacing: Space.xs) {
+                    Text(design.name).display(40, .black, most: 60).accessibilityAddTraits(.isHeader)
+                    Text(design.after).font(.ui(.subheadline)).opacity(0.8)
+                }
+                Text(story.text).font(.ui(.body)).lineSpacing(3)
+                VStack(alignment: .leading, spacing: Space.xs) {
+                    Text("Look closer").font(.ui(.footnote, .semibold)).opacity(0.8)
+                    Text(story.look).font(.ui(.body))
+                }
+                Link(destination: story.link) {
+                    Label("See one at \(story.place)", systemImage: "arrow.up.right").font(.ui(.body, .semibold)).multilineTextAlignment(.leading).frame(minHeight: 44).contentShape(.rect)
+                }
+                .accessibilityIdentifier("see-a-real-one")
+            }
+            .fixedSize(horizontal: false, vertical: true).padding(.horizontal, Space.page).padding(.bottom, Space.l)
+        }
+        .overlay(alignment: .topTrailing) { CloseOnWall { dismiss() }.accessibilityIdentifier("close-story") }
+        .foregroundStyle(.white).tint(.white).background { wall.ignoresSafeArea() }
+        .environment(\.colorScheme, .light).presentationBackground(wall)
+    }
+}
+
+private struct CloseOnWall: View {
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) { Image(systemName: "xmark").font(.icon(19, .bold)).frame(width: 44, height: 44).contentShape(.rect) }
+            .buttonStyle(.plain).padding(.trailing, Space.m).padding(.top, Space.s).accessibilityLabel("Close")
+    }
 }
 
 // MARK: - The celebration
@@ -181,6 +225,7 @@ struct MilestoneScreen: View {
     /// Results they don't want in the picture.
     @State private var left: Set<String>?
     @State private var picture: Image?
+    @State private var story = false
     /// How tall the words are, so the quilt can take the rest of the screen.
     @State private var words = 340.0
 
@@ -216,8 +261,12 @@ struct MilestoneScreen: View {
                         .accessibilityElement().accessibilityLabel("Your quilt: \(milestone.design.name)").accessibilityValue("One piece for each of \(milestone.kind.days) days")
                     VStack(alignment: .leading, spacing: 0) {
                         Caption(milestone: milestone, size: 56).padding(.top, Space.m)
+                        Button { story = true } label: {
+                            HStack(spacing: Space.xs) { Text("The story behind it").font(.ui(.footnote, .semibold)); Image(systemName: "chevron.right").font(.icon(11, .heavy)) }.frame(minHeight: 44).contentShape(.rect)
+                        }
+                        .buttonStyle(.plain).accessibilityIdentifier("quilt-story")
                         if !milestone.wins.isEmpty {
-                            VStack(spacing: 0) { ForEach(milestone.wins) { row($0) } }.padding(.top, Space.s)
+                            VStack(spacing: 0) { ForEach(milestone.wins) { row($0) } }
                             Text("Tap a line to leave it out of what you share.").font(.ui(.footnote)).opacity(0.8).padding(.top, Space.s)
                         }
                     }
@@ -233,6 +282,7 @@ struct MilestoneScreen: View {
         .contentShape(.rect).simultaneousGesture(TapGesture().onEnded { if !done { finish() } })
         // Daylight cloths, with a white clock over the dark wall.
         .environment(\.colorScheme, .light).preferredColorScheme(.dark)
+        .sheet(isPresented: $story) { QuiltLabel(design: milestone.design, patches: milestone.patches) }
         .task { await play() }
         .task(id: hidden) { if done { draw() } }
         #if DEBUG
@@ -241,7 +291,7 @@ struct MilestoneScreen: View {
     }
 
     private var quilt: some View {
-        TimelineView(.animation(paused: done || held != nil)) { t in HungQuilt(milestone: milestone, time: held ?? (done ? nil : t.date.timeIntervalSince(began))) }
+        TimelineView(.animation(paused: done || held != nil)) { t in HungQuilt(design: milestone.design, patches: milestone.patches, time: held ?? (done ? nil : t.date.timeIntervalSince(began))) }
     }
 
     private func row(_ w: Milestone.Win) -> some View {
@@ -334,8 +384,8 @@ struct MilestoneCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             // Edge to edge when there's little to say under it.
-            if wins.count <= 2 { HungQuilt(milestone: milestone).padding(.horizontal, -24) }
-            else { HungQuilt(milestone: milestone).frame(width: wins.count == 3 ? 312 : 270).frame(maxWidth: .infinity).padding(.top, 24) }
+            if wins.count <= 2 { HungQuilt(design: milestone.design, patches: milestone.patches).padding(.horizontal, -24) }
+            else { HungQuilt(design: milestone.design, patches: milestone.patches).frame(width: wins.count == 3 ? 312 : 270).frame(maxWidth: .infinity).padding(.top, 24) }
             Caption(milestone: milestone, size: 52).padding(.top, 12)
             if !wins.isEmpty {
                 VStack(spacing: 0) {
@@ -358,12 +408,13 @@ struct MilestoneCard: View {
 struct MilestoneShelf: View {
     @Environment(AppModel.self) private var app
     @State private var open: Milestone?
+    @State private var label = false
 
     var body: some View {
         let finished = Array(app.store.milestones.reversed())
         if let q = app.store.quiltInProgress() {
             VStack(alignment: .leading, spacing: Space.l) {
-                Patched(spacing: Space.l) {
+                Button { label = true } label: { Patched(spacing: Space.l) {
                     QuiltPicture(design: q.design, patches: q.patches, unfinished: true).frame(width: 104, height: 104)
                 } words: {
                     VStack(alignment: .leading, spacing: Space.xs) {
@@ -371,8 +422,11 @@ struct MilestoneShelf: View {
                         Text(q.title).display(24)
                         Text(q.line.tied).font(.ui(.subheadline)).foregroundStyle(.inkSoft).fixedSize(horizontal: false, vertical: true)
                     }
+                    .multilineTextAlignment(.leading)
                 }
-                .card().accessibilityElement(children: .combine).accessibilityIdentifier("next-quilt").padding(.horizontal, Space.page)
+                .card().contentShape(.rect) }
+                .buttonStyle(.plain).sheet(isPresented: $label) { QuiltLabel(design: q.design, patches: q.patches, unfinished: true) }
+                .accessibilityHint("Shows the story behind it").accessibilityElement(children: .combine).accessibilityIdentifier("next-quilt").padding(.horizontal, Space.page)
                 if !finished.isEmpty {
                     VStack(alignment: .leading, spacing: Space.m) {
                         SectionTitle("Finished quilts", detail: "\(finished.count)").padding(.horizontal, Space.page)

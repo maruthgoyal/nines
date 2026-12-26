@@ -18,6 +18,7 @@ struct QuiltDesign: Equatable {
     var name: String
     /// Whose it's after.
     var after: String
+    var story: QuiltStory { .all[name]! }
     /// In the order they're sewn.
     var pieces: [Piece] = []
     /// Drawn under the pieces.
@@ -29,7 +30,7 @@ struct QuiltDesign: Equatable {
     /// Patches laid over each other and held with rows of running stitch.
     var isMended = false
 
-    private static let lancaster = "After an Amish quilt from Lancaster County", bend = "After the quilters of Gee's Bend, Alabama", tradition = "A traditional quilt pattern"
+    private static let lancaster = "After Amish quilts from Lancaster County, Pennsylvania", bend = "After the quilters of Gee's Bend, Alabama", tradition = "A traditional quilt pattern"
 
     // MARK: The first weeks
 
@@ -194,7 +195,7 @@ struct QuiltDesign: Equatable {
     /// Eighteen blocks on point, five days in each, held by crimson strips.
     static let ninePatch: QuiltDesign = {
         let b = 0.125, gap = 0.02, u = 0.035
-        var out = QuiltDesign(name: "Nine patch", after: "After Rebecca Davis's quilt, about 1846", isFine: true)
+        var out = QuiltDesign(name: "Nine patch", after: "After a quilt by Rebecca Davis, about 1846", isFine: true)
         func bit(_ p: [CGPoint], _ c: Cloth?) { out.trim.append(.init(points: p, cloth: c)) }
         bit(rect(0, b, 1, 1 - b), .crimson)
         for y in [0, 1 - b] {
@@ -230,7 +231,7 @@ struct QuiltDesign: Equatable {
     /// Nine blocks of twenty strips. Dark cloths on two sides of each and light ones on the others, turned about from block to block.
     static let logCabin: QuiltDesign = {
         let side = 1.0 / 3, gap = 0.0025
-        var out = QuiltDesign(name: "Log cabin", after: "After a Pennsylvania quilt, about 1865", isFine: true)
+        var out = QuiltDesign(name: "Log cabin", after: "After an American quilt, about 1865", isFine: true)
         for r in (0..<3).reversed() {
             for c in 0..<3 {
                 let x = Double(c) * side, y = Double(r) * side

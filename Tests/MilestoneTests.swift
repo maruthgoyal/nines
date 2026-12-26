@@ -21,6 +21,18 @@ final class MilestoneTests: XCTestCase {
         XCTAssertEqual(Set(QuiltDesign.months.map(\.name)).count, 9, "nine months of the year have a quilt of their own")
     }
 
+    func testEveryQuiltHasAShortStory() {
+        let designs = Milestone.Kind.allCases.filter { $0 != .month }.map { Milestone.design($0, 0) } + QuiltDesign.months
+        XCTAssertEqual(Set(designs.map(\.name)), Set(QuiltStory.all.keys))
+        for d in designs {
+            guard let s = QuiltStory.all[d.name] else { continue }
+            XCTAssertLessThanOrEqual(s.lead.count, 75, d.name)
+            XCTAssertLessThanOrEqual(s.text.count, 260, "\(d.name): a label, not an essay")
+            XCTAssertLessThanOrEqual(s.look.count, 85, d.name)
+            XCTAssertEqual(s.link.scheme, "https")
+        }
+    }
+
     func testPatchesComeBackAsTheyWere() {
         for p in [Patch.kept([.teal, .lilac]), .missed, .blank, .rest] { XCTAssertEqual(Patch(code: p.code), p) }
         XCTAssertEqual(Patch([(.teal, .honestMiss), (.sky, .kept(0.5))]), .kept([.sky]))
