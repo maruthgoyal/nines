@@ -136,7 +136,7 @@ day, like `"2027-03-31"`, and deploy. Then whoever picks a plan in TestFlight ha
 Without it, a test purchase only gets as much coach as the free trial.
 
 - Each friend can cost up to `MONTHLY_BUDGET_USD` a month in Claude, and nothing comes back. That goes for both ways.
-- While `FRIENDS_UNTIL` is on, App Store reviewers get a full plan too. Don't put out a public TestFlight link then: anyone could join.
+- While `FRIENDS_UNTIL` is on, App Store reviewers get a full plan too. So keep the TestFlight link to friends, with a limit on how many can join.
 - Friends outside your App Store Connect team are external testers, so Apple looks at the first build before they get it.
   The texts for that are in [FRIENDS.md](FRIENDS.md).
 
