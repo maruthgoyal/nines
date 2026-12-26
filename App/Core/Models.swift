@@ -479,6 +479,12 @@ struct WorkSet: Codable, Equatable, Identifiable {
         return last
     }
 
+    /// The same work, already done. A heavier set, a back-off or one the coach changed starts from its own plan.
+    func isPlanned(like next: WorkSet) -> Bool {
+        guard status == .done, reps == next.reps, repsMax == next.repsMax, isOpenEnded == next.isOpenEnded else { return false }
+        return weight == next.weight && load == next.load && seconds == next.seconds && meters == next.meters
+    }
+
     /// "aim for 8 to 10", when there's more to say than one number.
     var aim: String? {
         guard let low = reps else { return nil }

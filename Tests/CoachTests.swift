@@ -52,6 +52,20 @@ final class ToolTests: XCTestCase {
         XCTAssertTrue(store.entries.isEmpty)
     }
 
+    func testCoachSetsWhereTheNextSetStarts() async throws {
+        await ok("set_plan", DemoData.plan)
+        await ok("start_workout", ["workout_id": "full-a"])
+        let squat = store.activeSession!.blocks[1].exercises[0], first = squat.sets[0].id, second = squat.sets[1].id
+        await ok("mark_set", ["set_id": .string(first), "status": "done", "reps": 9])
+        try store.updateSession { $0.startRest(seconds: 90) }
+        XCTAssertEqual(store.activeSession.flatMap { s in s.step(second).map { s.shown($0).actualReps } }, 9)
+        await ok("mark_set", ["set_id": .string(second), "status": "pending", "reps": 7])
+        XCTAssertEqual(store.activeSession.flatMap { s in s.step(second).map { s.shown($0).actualReps } }, 7)
+        XCTAssertEqual(store.activeSession?.step(second)?.set.status, .pending); XCTAssertEqual(store.activeSession?.timer?.kind, .rest, "the rest keeps running")
+        await ok("mark_set", ["set_id": .string(first), "status": "pending", "reps": 8])
+        XCTAssertEqual(store.activeSession?.step(first)?.set.status, .pending); XCTAssertEqual(store.activeSession?.step(first)?.set.actualReps, 8)
+    }
+
     func testMidWorkoutSwap() async throws {
         await ok("set_plan", DemoData.plan)
         await ok("start_workout", ["workout_id": "full-a"])

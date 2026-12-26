@@ -15,6 +15,7 @@ struct Snapshot {
               "minutes_in": .num(((s.stoppedAt ?? .now).timeIntervalSince(s.startedAt) / 60).rounded()),
               "sets_done": .num(s.doneCount), "sets_missed": .num(s.missedCount), "sets_total": .num(s.totalCount),
               "current_set_id": s.isActive ? s.current.map { .string($0.id) } : nil,
+              "current_set_starts_at_reps": s.isActive ? s.current.flatMap { s.shown($0).actualReps }.map { .num($0) } : nil,
               "timer": s.timer.map { $0.kind == .count ? ["kind": "count_up", "seconds_so_far": .num($0.elapsed(at: .now).rounded())] : ["kind": .string($0.kind.rawValue), "seconds_left": .num($0.remaining(at: .now).rounded())] },
               "note": s.note.map(JSON.string), "felt": s.felt.map(JSON.encoding), "blocks": .encoding(s.blocks.map(slim))])
     }

@@ -646,15 +646,21 @@ struct Toolbox {
                 m.link = .swap(.init(exerciseID: old.id, old: old.name, oldMovement: old.movement, new: i.exercise))
                 return .init("Shown. They haven't chosen yet; the next snapshot tells you which way they went.", message: m)
             },
-            CoachTool("mark_set", "Mark a set in the live session, or fix one. Leave set_id out for the current set.", S.object([
+            CoachTool("mark_set", "Mark a set in the live session, or fix one. Leave set_id out for the current set. A set that's still to do starts at the reps they just did: give it other reps or weight with status pending when you have a reason to, and the rest keeps running.", S.object([
                 "set_id": S.string(), "status": S.string("pending un-does it.", oneOf: ["done", "missed", "pending"]),
                 "reps": S.integer(min: 0), "weight": S.number(min: 0), "seconds": S.integer(min: 0), "meters": S.number("The real distance, in meters.", min: 0), "distance_unknown": S.bool("They did it but don't know how far. It still counts in full."),
             ], required: ["status"])) { (i: Mark) in
                 try store.updateSession { s in
                     guard let id = i.set_id ?? s.current?.id else { throw StoreError("Every set is already finished.") }
+                    if i.status == .pending, i.reps != nil || i.weight != nil {
+                        guard let step = s.step(id) else { throw StoreError("No set with id \(id).") }
+                        if step.set.status != .pending { s.mark(id, .pending) }
+                        s.adjust(id, reps: i.reps, weight: i.weight)
+                        return
+                    }
                     guard s.mark(id, i.status, reps: i.reps, weight: i.weight, seconds: i.seconds, meters: i.meters, distanceUnknown: i.distance_unknown == true) else { throw StoreError("No set with id \(id).") }
                 }
-                return .init(live(), activity: ("checkmark", "Marked a set \(i.status.rawValue)"))
+                return .init(live(), activity: i.status == .pending && (i.reps != nil || i.weight != nil) ? ("slider.horizontal.3", "Changed a set") : ("checkmark", "Marked a set \(i.status.rawValue)"))
             },
             CoachTool("jump_to_set", "Move the live session to a different set.", S.object(["set_id": S.string()], required: ["set_id"])) { (i: Focus) in
                 try store.updateSession { s in

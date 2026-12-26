@@ -207,6 +207,34 @@ final class SessionTests: XCTestCase {
         XCTAssertEqual(s.shown(s.steps[0]).actualReps, 9, "Undone, it starts over")
     }
 
+    func testTheNextSetStartsAtTheRepsJustDone() {
+        func session(_ sets: [WorkSet]) -> Session { Session(workout: Workout(title: "T", blocks: [Block(title: "B", role: "main", exercises: [Exercise(name: "Row", sets: sets), Exercise(name: "Press", sets: [WorkSet(reps: 8, repsMax: 10)])])])) }
+        func starts(_ s: Session, _ i: Int) -> Int? { s.shown(s.steps[i]).actualReps }
+        let range = WorkSet(reps: 8, repsMax: 10, weight: 40)
+
+        var s = session([range, range, range])
+        s.recall { _ in [9, 9, 9].map { n in var w = range; w.actualReps = n; return w } }
+        s.mark(s.steps[0].id, .done, reps: 10, now: t0)
+        XCTAssertEqual(starts(s, 1), 10, "Over last time's"); XCTAssertEqual(starts(s, 2), 10); XCTAssertEqual(starts(s, 3), 9, "Another exercise starts where it always did")
+        s.adjust(s.steps[2].id, reps: 9)
+        s.mark(s.steps[1].id, .done, reps: 6, now: t0 + 60)
+        XCTAssertEqual(starts(s, 2), 9, "Set by hand, it stays")
+        s.undo(); XCTAssertEqual(starts(s, 1), 10)
+        s.mark(s.steps[1].id, .missed, now: t0 + 90)
+        XCTAssertEqual(starts(s, 1), nil)
+
+        s = session([range, range])
+        s.mark(s.steps[0].id, .done, reps: 6, now: t0); XCTAssertEqual(starts(s, 1), 6, "Below the range too")
+        s.mark(s.steps[0].id, .done, reps: 7, now: t0); XCTAssertEqual(starts(s, 1), 7, "Fixing the last set moves the next")
+        s.mark(s.steps[1].id, .done, now: t0 + 60); XCTAssertEqual(s.steps[1].set.actualReps, 7, "Done logs what was on screen")
+
+        // Different work starts from its own plan.
+        for other in [WorkSet(reps: 8, repsMax: 10, weight: 50), WorkSet(reps: 5, weight: 40), WorkSet(reps: 8, repsMax: 10, weight: 40, label: "AMRAP")] {
+            s = session([range, other]); s.mark(s.steps[0].id, .done, reps: 10, now: t0)
+            XCTAssertEqual(starts(s, 1), other.reps)
+        }
+    }
+
     private enum LiveNumbers { static func target(_ s: Session) -> String { s.shown(s.current!).summary } }
 
     func testLiveActivityState() async {

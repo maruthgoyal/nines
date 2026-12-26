@@ -147,8 +147,13 @@ struct Session: Codable, Equatable, Identifiable {
     func shown(_ step: Step) -> WorkSet {
         var s = step.set
         if s.status == .pending, s.actualReps == nil {
-            let last = lastReps?[step.exercise.name.lowercased()] ?? []
-            s.actualReps = s.startingReps(last: last.isEmpty ? nil : last[min(step.number - 1, last.count - 1)])
+            if let done = step.exercise.sets.filter({ $0.isPlanned(like: s) && ($0.actualReps ?? 0) > 0 }).max(by: { ($0.finishedAt ?? .distantPast) < ($1.finishedAt ?? .distantPast) }) {
+                // What they just managed says more than the plan or last time.
+                s.actualReps = done.actualReps
+            } else {
+                let last = lastReps?[step.exercise.name.lowercased()] ?? []
+                s.actualReps = s.startingReps(last: last.isEmpty ? nil : last[min(step.number - 1, last.count - 1)])
+            }
         }
         return s
     }
