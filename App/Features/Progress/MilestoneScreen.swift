@@ -62,7 +62,7 @@ struct QuiltPicture: View {
             // Hundreds of patches are poured together, one path for each cloth, or the sewing would stutter. Only the flying ones are drawn alone.
             let many = n > 30
             let ringsRest = design.isShaded && palette.count == 1
-            var seams = Path(), cloths: [Color: Path] = [:], misses = Path(), washed = Path(), flying: [(corners: [CGPoint], color: Color, isWashed: Bool)] = []
+            var seams = Path(), cloths: [Color: Path] = [:], misses = Path(), washed: [Double: Path] = [:], flying: [(corners: [CGPoint], color: Color, wash: Double)] = []
             func pour(_ corners: [CGPoint], _ color: Color) { cloths[color, default: Path()].addPath(PieceOutline(points: corners).inset(seam / 2).path) }
             for i in design.pieces.indices {
                 let p = design.pieces[i]
@@ -96,13 +96,16 @@ struct QuiltPicture: View {
                     case .missed: Self.muslin
                     case .blank: nil
                     }
-                    var isWashed = ringsRest && days[i] == .rest && p.group % 2 == 1
-                    if case .kept = days[i], palette.count == 1, p.group % 2 == 1 { isWashed = true }
-                    if raw > 0, raw < 1 { flying.append((corners, color ?? .batting, isWashed)); continue }
+                    let pale: Double = switch days[i] {
+                    case .kept: wash(p, palette)
+                    case .rest where ringsRest: wash(p, palette)
+                    default: 0
+                    }
+                    if raw > 0, raw < 1 { flying.append((corners, color ?? .batting, pale)); continue }
                     seams.addPath(PieceOutline(points: corners).path)
                     guard let color else { continue }
                     pour(corners, color)
-                    if isWashed { washed.addPath(PieceOutline(points: corners).inset(seam / 2).path) }
+                    if pale > 0 { washed[pale, default: Path()].addPath(PieceOutline(points: corners).inset(seam / 2).path) }
                     if days[i] == .missed { misses.addPath(PieceOutline(points: corners).inset(seam + (n > 100 ? 0.5 : 2)).path) }
                     continue
                 }
@@ -110,8 +113,7 @@ struct QuiltPicture: View {
                 case .kept(let mine):
                     let c = cloth(p, i, mine, palette)
                     draw(corners, .color(Self.tone(c)))
-                    // With one promise there's one cloth, so half of it is washed out.
-                    if palette.count == 1, p.group % 2 == 1 { draw(corners, .color(.white.opacity(0.24))) }
+                    if wash(p, palette) > 0 { draw(corners, .color(.white.opacity(wash(p, palette)))) }
                     // Prints and stitches wait until it's flat.
                     if side > 150, raw >= 1 { finish(g, corners, c, seam) }
                 case .rest: draw(corners, .color((lastKept(days, i) ?? palette.first ?? .teal).open))
@@ -126,8 +128,7 @@ struct QuiltPicture: View {
             guard many else { return }
             g.fill(seams, with: .color(.batting))
             for (color, path) in cloths { g.fill(path, with: .color(color)) }
-            // With one promise there's one cloth, so half of it is washed out.
-            g.fill(washed, with: .color(.white.opacity(0.24)))
+            for (pale, path) in washed { g.fill(path, with: .color(.white.opacity(pale))) }
             g.stroke(misses, with: .color(Self.muslinStitch), style: .init(lineWidth: n > 100 ? 0.8 : 1.2, lineCap: .round, dash: n > 100 ? [2, 2.5] : [4, 3.5]))
             // Prints wait until everything is down, then fade in. In the biggest the patches are too small for them.
             if side > 150, n <= 180, t >= Self.sewn(n) {
@@ -139,12 +140,17 @@ struct QuiltPicture: View {
             }
             for f in flying {
                 draw(f.corners, .color(f.color))
-                if f.isWashed { draw(f.corners, .color(.white.opacity(0.24))) }
+                if f.wash > 0 { draw(f.corners, .color(.white.opacity(f.wash))) }
             }
         }
         .aspectRatio(1, contentMode: .fit).accessibilityHidden(true)
     }
 
+    /// With one promise there's one cloth, so half of it is washed out. Rings go from dark to light and back, as every other one would only make a checkerboard.
+    private func wash(_ p: QuiltDesign.Piece, _ palette: [Cloth]) -> Double {
+        guard palette.count == 1 else { return 0 }
+        return design.isShaded ? [0, 0.18, 0.36, 0.54, 0.36, 0.18][p.group % 6] : p.group % 2 == 1 ? 0.24 : 0
+    }
     private func cloth(_ p: QuiltDesign.Piece, _ i: Int, _ mine: [Cloth], _ palette: [Cloth]) -> Cloth {
         guard palette.count > 1 else { return mine[0] }
         if design.isShaded {
