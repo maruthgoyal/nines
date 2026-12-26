@@ -78,9 +78,6 @@ func (s *Server) Chores(ctx context.Context) error {
 	if err := s.runJobs(ctx); err != nil {
 		return err
 	}
-	if err := s.bind(ctx); err != nil {
-		return err
-	}
 	s.housekeeping(ctx)
 	var waiting, subscribers int64
 	var oldest, cost float64

@@ -45,11 +45,7 @@ func (s *Server) dataKey(ctx context.Context, uid string) ([]byte, error) {
 	if err := s.db.QueryRow(ctx, `select data_key, coalesce(apple_sub, '') from users where id = $1`, uid).Scan(&box, &sub); err != nil {
 		return nil, err
 	}
-	key, err := s.cfg.unwrap(box, aboutKey(uid, sub))
-	if err != nil {
-		return s.cfg.unwrap(box, "data:"+uid) // until bind has been everywhere
-	}
-	return key, nil
+	return s.cfg.unwrap(box, aboutKey(uid, sub))
 }
 
 func aboutKey(uid, sub string) string { return "data:" + uid + ":" + sub }

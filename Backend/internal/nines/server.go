@@ -326,7 +326,7 @@ func (s *Server) signedIn(h userHandler) handler {
 		if err != nil {
 			return err
 		}
-		if owner != nil && !hmac.Equal(owner, s.cfg.owner(u.token, u.id)) { // none until bind has been everywhere
+		if !hmac.Equal(owner, s.cfg.owner(u.token, u.id)) {
 			s.log.Error("a sign-in was changed in the database", "user", u.id)
 			return errSignedOut
 		}
