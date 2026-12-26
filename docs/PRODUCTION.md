@@ -101,7 +101,7 @@ The admin page is on :8081. Then run the app in the simulator with `-server http
 4. **Neon**: a Postgres 18 project in AWS Oregon, growing to at most 1 CU. Copy the direct address, the one without
    `-pooler`: the server sets time limits that a pooled connection would pass on to others.
 5. **Google Cloud**: a project with billing on. Fill in `Backend/cloudrun/env.yaml`, then run
-   `Tools/deploy-server.sh setup`. It asks for the five secrets and does the rest, with a budget that emails at $25 a month.
+   `Tools/deploy-server.sh setup`. It asks for the five secrets (for `DATABASE_URL`, the owner's address of the database) and does the rest, with a budget that emails at $25 a month.
    Google can't stop spending at a limit, so the server never runs on more than two machines. Both
    busy every second of the month would be about $140.
    Without a Google Workspace, the admin page's sign-in client has to be made once by hand; the script prints the link.
@@ -158,7 +158,8 @@ Without it, a test purchase only gets as much coach as the free trial.
 | Change a secret | `gcloud secrets versions add <NAME> --data-file -`, then deploy |
 | Change the master key | Put the new one first: `MASTER_KEYS=2:new,1:old`. Keep the old one: older backups still need it |
 | Stop spending | Lower the limit in the Claude Console. The app then says the coach is out for a moment, and logging still works |
-| Restore the database | Restore to a new one, point `DATABASE_URL` at it. Phones notice that it's behind and send everything again |
+| New passwords for the database | Every Monday by itself (`nines rotate`). At once: `gcloud run jobs execute nines-rotate --region us-west1 --wait`, twice to shut out both logins of a service. If it says that the owner's password is wrong, reset it in Neon and save the new address as `DATABASE_URL` |
+| Restore the database | Restore to a new one, save its owner's address as a new version of `DATABASE_URL`, then run `nines-migrate` and `nines-rotate` and deploy. Phones notice that it's behind and send everything again |
 | Look at who's misusing it | The admin page: `gcloud run services describe nines-admin --region us-west1 --format 'value(status.url)'` |
 | Practise a restore | Before launch, then every few months |
 
@@ -234,6 +235,9 @@ recovery code loses the backup, and nobody can help. Turn on two-step login for 
 
 - Backups from before the lock (25 December 2026) can be opened with `MASTER_KEYS`. The app sends everything again, locked, as new rows. The old rows stay until someone clears them by hand.
 - The server and the admin page run as different Google accounts. Only the server's can reach the keys.
+- Each signs in to the database with a login of its own (`grants.sql`). The server's can change what's in the tables but not the tables themselves. The admin page's
+  can't see backups, keys, Apple IDs or sign-in tokens. Only the two jobs that update the database and change passwords are its owner.
+- Those passwords change every Monday. Each service has two logins and moves to the other one, so nothing is cut off.
 - The database has to prove its name before the server sends it anything, even if its address only says `sslmode=require`.
 - Each account's backup stops at 50 MB and all crash reports together at 20 MB. The chores raise an alert when the database passes `DATABASE_ALERT_MB`.
 - Big requests wait their turn, so a few people can't fill the server's memory.
@@ -254,7 +258,7 @@ Do this once Claude takes Opus 5.6 from App Attest. No new version of the app is
 
 - Paying on the web. It was built with Stripe and taken out again; commit `34b81f6` still has it.
 - Photos in the backup.
-- A database login for the admin page that can only do what the page does, and checking the signature on Google's login.
+- Checking the signature on Google's login to the admin page.
 - Limits on slow uploads and on requests from people who aren't signed in. Enough of them could keep others waiting, but reach nothing.
 - Limits on rapid tries that hold across machines. Each counts its own, and at most two run.
 - Two phones used at the same moment: the last change wins.

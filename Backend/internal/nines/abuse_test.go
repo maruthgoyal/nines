@@ -23,7 +23,11 @@ type admin struct {
 }
 
 func (w *world) admin() admin {
-	s := httptest.NewServer(w.s.Admin())
+	cfg := w.s.cfg
+	cfg.MasterKeys = nil
+	page := New(cfg, w.as("nines_admin"), w.s.log)
+	page.now = func() time.Time { return w.s.now() }
+	s := httptest.NewServer(page.Admin())
 	w.t.Cleanup(s.Close)
 	return admin{w, s.URL}
 }
@@ -73,7 +77,7 @@ func (w *world) why(p phone) string {
 
 func (w *world) sql(q string, args ...any) {
 	w.t.Helper()
-	_, err := w.s.db.Exec(context.Background(), q, args...)
+	_, err := w.owner.Exec(context.Background(), q, args...)
 	must(w.t, err)
 }
 

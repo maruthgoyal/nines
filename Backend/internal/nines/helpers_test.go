@@ -28,6 +28,7 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // world is the server with a real database, and stand-ins for Apple and Claude.
@@ -36,6 +37,9 @@ type world struct {
 	s    *Server
 	url  string
 	logs *syncBuffer
+	// Signed in as the owner of the database. The server gets the same few rights as the real one.
+	owner *pgxpool.Pool
+	as    func(role string) *pgxpool.Pool
 
 	mu        sync.Mutex
 	appleKey  *rsa.PrivateKey
@@ -77,11 +81,17 @@ func newWorld(t *testing.T, change ...func(*Config)) *world {
 	must(t, err)
 	cc, err := pgx.ParseConfig(base)
 	must(t, err)
-	db, err := Connect(ctx, fmt.Sprintf("host=%s port=%d user=%s password='%s' dbname=%s pool_max_conns=8", cc.Host, cc.Port, cc.User, cc.Password, name), false)
-	must(t, err)
-	must(t, Migrate(ctx, db))
+	as := func(role string) *pgxpool.Pool {
+		db, err := Connect(ctx, fmt.Sprintf("host=%s port=%d user=%s password='%s' dbname=%s role=%s pool_max_conns=8", cc.Host, cc.Port, cc.User, cc.Password, name, role), "", false)
+		must(t, err)
+		t.Cleanup(db.Close)
+		return db
+	}
+	owner := as("none")
+	must(t, Migrate(ctx, owner))
+	db := as("nines_server")
 
-	w := &world{t: t, marked: map[string]bool{}, logs: &syncBuffer{}, store: newStoreSigner(t, true)}
+	w := &world{t: t, owner: owner, as: as, marked: map[string]bool{}, logs: &syncBuffer{}, store: newStoreSigner(t, true)}
 	w.appleKey, err = rsa.GenerateKey(rand.Reader, 2048)
 	must(t, err)
 	apple, claude := httptest.NewServer(http.HandlerFunc(w.apple)), httptest.NewServer(http.HandlerFunc(w.anthropic))
@@ -109,7 +119,6 @@ func newWorld(t *testing.T, change ...func(*Config)) *world {
 		front.Close()
 		claude.Close()
 		apple.Close()
-		db.Close()
 		admin.Exec(ctx, "drop database "+name+" with (force)")
 		admin.Close(ctx)
 		if t.Failed() {
@@ -352,7 +361,7 @@ func (p phone) ask(change map[string]any) answer {
 func (w *world) one(sql string, args ...any) int64 {
 	w.t.Helper()
 	var n int64
-	must(w.t, w.s.db.QueryRow(context.Background(), sql, args...).Scan(&n))
+	must(w.t, w.owner.QueryRow(context.Background(), sql, args...).Scan(&n))
 	return n
 }
 

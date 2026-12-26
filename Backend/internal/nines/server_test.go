@@ -229,14 +229,14 @@ func TestNothingSaidIsKept(t *testing.T) {
 		marks = append(marks, hex.EncodeToString([]byte(m)), base64.RawStdEncoding.EncodeToString([]byte(m))[:12])
 	}
 	everything := func() map[string]string {
-		rows, err := w.s.db.Query(context.Background(), `select table_name from information_schema.tables where table_schema = 'public'`)
+		rows, err := w.owner.Query(context.Background(), `select table_name from information_schema.tables where table_schema = 'public'`)
 		must(t, err)
 		names, err := pgx.CollectRows(rows, pgx.RowTo[string])
 		must(t, err)
 		all := map[string]string{}
 		for _, n := range names {
 			var v string
-			must(t, w.s.db.QueryRow(context.Background(), `select coalesce(string_agg(x::text, E'\n' order by x::text), '') from `+pgx.Identifier{n}.Sanitize()+` x`).Scan(&v))
+			must(t, w.owner.QueryRow(context.Background(), `select coalesce(string_agg(x::text, E'\n' order by x::text), '') from `+pgx.Identifier{n}.Sanitize()+` x`).Scan(&v))
 			all[n] = v
 		}
 		return all
@@ -935,7 +935,7 @@ func TestConfigRefusesAHalfSetUpServer(t *testing.T) {
 
 func TestSomeCommandsNeverSeeTheKeys(t *testing.T) {
 	env := map[string]string{"PUBLIC_URL": "https://nines.test", "DATABASE_URL": "x", "SUPPORT_EMAIL": "x", "LEGAL_NAME": "x"}
-	for _, command := range []string{"admin", "migrate"} {
+	for _, command := range []string{"admin", "migrate", "rotate"} {
 		_, err := LoadConfig(command, func(k string) string { return env[k] })
 		must(t, err)
 	}
@@ -948,7 +948,7 @@ func TestSomeCommandsNeverSeeTheKeys(t *testing.T) {
 
 func TestTheDatabaseHasToProveItsName(t *testing.T) {
 	for address, checks := range map[string]bool{"postgres://a:b@db.test/x?sslmode=require&channel_binding=require": true, "postgres://a:b@db.test/x": true, "postgres://a:b@db.test/x?sslmode=disable": false} {
-		db, err := Connect(context.Background(), address, true)
+		db, err := Connect(context.Background(), address, "", true)
 		must(t, err)
 		c := db.Config().ConnConfig
 		want(t, address, c.TLSConfig != nil && !c.TLSConfig.InsecureSkipVerify && c.TLSConfig.ServerName == "db.test", checks)
@@ -962,7 +962,7 @@ func TestMigratingTwiceIsFine(t *testing.T) {
 	var wg sync.WaitGroup
 	for range 4 {
 		wg.Go(func() {
-			if err := Migrate(context.Background(), w.s.db); err != nil {
+			if err := Migrate(context.Background(), w.owner); err != nil {
 				t.Error(err)
 			}
 		})

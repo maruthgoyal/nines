@@ -1,6 +1,6 @@
 #!/bin/bash
 # Puts the server (Backend/) on Google Cloud Run, in whichever project gcloud is set to. This costs money.
-#   Tools/deploy-server.sh setup   once: turns on what's needed, asks for each secret, and sets up chores and alerts.
+#   Tools/deploy-server.sh setup   once: turns on what's needed, asks for each secret, and sets up chores, new passwords and alerts.
 #                                  Safe to run again if it stops halfway. SECRETS_DIR=<folder> reads each secret from a file there instead of asking.
 #   Tools/deploy-server.sh         every release: builds, updates the database, tries the new version before anyone gets it,
 #                                  switches over, and switches back by itself if it then goes wrong
@@ -14,8 +14,11 @@ project=$(gcloud config get-value project 2> /dev/null)
 [ -n "$project" ] || { echo "Pick a project first: gcloud config set project <id>"; exit 1; }
 runner="nines-server@$project.iam.gserviceaccount.com"
 keyless="nines-admin@$project.iam.gserviceaccount.com"
+keeper="nines-keeper@$project.iam.gserviceaccount.com"
 starter="nines-scheduler@$project.iam.gserviceaccount.com"
-secrets=(DATABASE_URL MASTER_KEYS ANTHROPIC_API_KEY APPLE_SIGNIN_KEY APPLE_STORE_KEY)
+secrets=(MASTER_KEYS ANTHROPIC_API_KEY APPLE_SIGNIN_KEY APPLE_STORE_KEY)
+# The owner's address of the database, and those of the two services, which `nines rotate` fills in.
+addresses=(DATABASE_URL SERVER_DATABASE_URL ADMIN_DATABASE_URL)
 
 # Turns names into what --set-secrets wants.
 from() { local s out=; for s in "$@"; do out+="$s=$s:latest,"; done; echo "${out%,}"; }
@@ -53,16 +56,24 @@ back() {
 
 deploy() {
   if grep -q 'example\.com\|Your name' cloudrun/env.yaml; then echo "Fill in Backend/cloudrun/env.yaml first."; exit 1; fi
-  local version image common full bare
+  local version image common full bare owner
   version=$(git rev-parse --short=12 HEAD)
   image="$region-docker.pkg.dev/$project/nines/server:$version"
   common=(--region "$region" --image "$image" --env-vars-file cloudrun/env.yaml --quiet)
-  full=(--service-account "$runner" --set-secrets "$(from "${secrets[@]}")")
-  # The admin page and the database update run as someone who can only reach the database, never the keys to what's in it.
-  bare=(--service-account "$keyless" --set-secrets "$(from DATABASE_URL)")
+  # Everyone gets their own login to the database, which can do no more than they need. It's a file, because Google reads
+  # that again each time, so a new password arrives without a new version.
+  full=(--service-account "$runner" --set-secrets "$(from "${secrets[@]}"),/database/url=SERVER_DATABASE_URL:latest")
+  # The admin page can't reach the keys to what's in the database.
+  bare=(--service-account "$keyless" --set-secrets "/database/url=ADMIN_DATABASE_URL:latest")
+  # Only these two jobs are the owner.
+  owner=(--service-account "$keeper" --set-secrets "$(from DATABASE_URL)")
 
   gcloud builds submit --region "$region" --tag "$image" .
-  gcloud run jobs deploy nines-migrate "${common[@]}" "${bare[@]}" --args migrate --max-retries 0 --execute-now --wait
+  gcloud run jobs deploy nines-migrate "${common[@]}" "${owner[@]}" --args migrate --max-retries 0 --execute-now --wait
+  gcloud run jobs deploy nines-rotate "${common[@]}" "${owner[@]}" --args rotate --max-retries 0 --task-timeout 10m
+  # The first time, the services have no logins yet.
+  { has gcloud secrets versions describe latest --secret SERVER_DATABASE_URL && has gcloud secrets versions describe latest --secret ADMIN_DATABASE_URL; } ||
+    gcloud run jobs execute nines-rotate --region "$region" --wait
   # A coach reply may take 15 minutes. Google has no spending limit, so the most machines is what caps the bill:
   # two can write 160 replies at once. Raise it when more people come. Each also takes a few of the smallest Neon's 105 connections.
   # The probes don't ask the database: starting again wouldn't fix that.
@@ -132,7 +143,16 @@ setup() {
   has gcloud iam service-accounts describe "$runner" || gcloud iam service-accounts create nines-server
   has gcloud iam service-accounts describe "$keyless" || gcloud iam service-accounts create nines-admin
   has gcloud iam service-accounts describe "$starter" || gcloud iam service-accounts create nines-scheduler
-  for s in "${secrets[@]}"; do
+  has gcloud iam service-accounts describe "$keeper" || gcloud iam service-accounts create nines-keeper
+  for s in "${addresses[@]}"; do
+    has gcloud secrets describe "$s" || gcloud secrets create "$s" --replication-policy automatic
+    for role in secretAccessor secretVersionManager; do
+      gcloud secrets add-iam-policy-binding "$s" --member "serviceAccount:$keeper" --role "roles/secretmanager.$role" > /dev/null
+    done
+  done
+  gcloud secrets add-iam-policy-binding SERVER_DATABASE_URL --member "serviceAccount:$runner" --role roles/secretmanager.secretAccessor > /dev/null
+  gcloud secrets add-iam-policy-binding ADMIN_DATABASE_URL --member "serviceAccount:$keyless" --role roles/secretmanager.secretAccessor > /dev/null
+  for s in DATABASE_URL "${secrets[@]}"; do
     has gcloud secrets describe "$s" || gcloud secrets create "$s" --replication-policy automatic
     if ! has gcloud secrets versions describe latest --secret "$s"; then
       if [ -n "${SECRETS_DIR:-}" ]; then
@@ -142,14 +162,15 @@ setup() {
         gcloud secrets versions add "$s" --data-file -
       fi
     fi
-    gcloud secrets add-iam-policy-binding "$s" --member "serviceAccount:$runner" --role roles/secretmanager.secretAccessor > /dev/null
+    [ "$s" = DATABASE_URL ] || gcloud secrets add-iam-policy-binding "$s" --member "serviceAccount:$runner" --role roles/secretmanager.secretAccessor > /dev/null
   done
-  gcloud secrets add-iam-policy-binding DATABASE_URL --member "serviceAccount:$keyless" --role roles/secretmanager.secretAccessor > /dev/null
   deploy
   # Four times a day. Plans are looked at again six hours before they lapse, so none is missed.
   every nines-chores "17 */6 * * *"
   # Twice an hour, for the coach to text first. Each run keeps Neon awake for five minutes, about 32 compute hours a month in all.
   every nines-look "*/30 * * * *"
+  # New passwords for the database, every Monday. Nobody has to start again for them.
+  every nines-rotate "40 11 * * 1"
   local me number billing
   me=$(gcloud config get-value account 2> /dev/null)
   number=$(gcloud projects describe "$project" --format 'value(projectNumber)')

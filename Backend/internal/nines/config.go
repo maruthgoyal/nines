@@ -21,6 +21,8 @@ type Config struct {
 	MetricsAddr string
 	PublicURL   string
 	DatabaseURL string
+	// Where DatabaseURL came from, when it can change while the server runs.
+	DatabaseFile string
 	// When the chores say that the database is filling up, in bytes.
 	DatabaseAlert int64
 	MasterKeys    []MasterKey // the first encrypts, all decrypt
@@ -128,9 +130,9 @@ func (e *env) key(name string) *ecdsa.PrivateKey {
 }
 
 // LoadConfig reads the environment and refuses to start on anything half set up.
-// The admin page and `migrate` do without the keys, so they never have to be given any.
+// The admin page, `migrate` and `rotate` do without the keys, so they never have to be given any.
 func LoadConfig(command string, getenv func(string) string) (Config, error) {
-	keyless := command == "admin" || command == "migrate"
+	keyless := command == "admin" || command == "migrate" || command == "rotate"
 	if getenv == nil {
 		getenv = os.Getenv
 	}
@@ -141,7 +143,7 @@ func LoadConfig(command string, getenv func(string) string) (Config, error) {
 		Addr:         e.str("ADDR", ":"+e.str("PORT", "8080")),
 		MetricsAddr:  e.str("METRICS_ADDR", ":9091"),
 		PublicURL:    strings.TrimRight(e.must("PUBLIC_URL"), "/"),
-		DatabaseURL:  e.must("DATABASE_URL"),
+		DatabaseURL:  e.str("DATABASE_URL", ""),
 		IPHeader:     e.str("CLIENT_IP_HEADER", ""),
 		AdminHeader:  e.str("ADMIN_USER_HEADER", "X-Goog-Authenticated-User-Email"),
 		Serverless:   e.str("K_SERVICE", "") != "",
@@ -179,6 +181,15 @@ func LoadConfig(command string, getenv func(string) string) (Config, error) {
 			MonthlyMicros:  e.dollars("MONTHLY_BUDGET_USD", "12"),
 			TrialDayMicros: e.dollars("TRIAL_DAILY_USD", "5"),
 		},
+	}
+	if c.DatabaseURL == "" {
+		c.DatabaseFile = e.str("DATABASE_URL_FILE", "")
+		b, err := os.ReadFile(c.DatabaseFile)
+		if c.DatabaseURL = strings.TrimSpace(string(b)); c.DatabaseFile != "" && err != nil {
+			e.errs = append(e.errs, fmt.Errorf("DATABASE_URL_FILE: %w", err))
+		} else if c.DatabaseURL == "" {
+			e.missing = append(e.missing, "DATABASE_URL or DATABASE_URL_FILE")
+		}
 	}
 	// One key from Apple can do all of it.
 	if c.Apple.PushKey == nil && c.Apple.PushKeyID == c.Apple.SignInKeyID {
