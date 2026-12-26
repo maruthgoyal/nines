@@ -73,6 +73,7 @@ extension View {
     /// The status bar is clear of it too.
     func underBar() -> some View { clearTop().modifier(UnderBar()) }
     /// On every page that scrolls up to the clock: solid behind the status bar, then a short fade, so nothing shows through it.
+    /// VoiceOver passes over plain colours by itself. Hiding them with `accessibilityHidden` makes it stop there, at something without a name.
     func clearTop() -> some View { modifier(ClearTop()) }
 }
 
@@ -87,7 +88,7 @@ private struct ClearTop: ViewModifier {
                     Color.canvas.frame(height: 1).background(Color.canvas, ignoresSafeAreaEdges: .top).padding(.top, -1)
                     LinearGradient(colors: [.canvas, .canvas.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: 12)
                 }
-                .opacity(scrolled ? 1 : 0).allowsHitTesting(false).accessibilityHidden(true)
+                .opacity(scrolled ? 1 : 0).allowsHitTesting(false)
             }
     }
 }
@@ -99,7 +100,7 @@ struct UnderBar: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: max(0, bar - given)).allowsHitTesting(false).accessibilityHidden(true) }
+            .safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: max(0, bar - given)).allowsHitTesting(false) }
             .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { given = $0 }
     }
 }
@@ -116,7 +117,7 @@ struct FadesBelow: ViewModifier {
             .onScrollGeometryChange(for: Bool.self) { Self.isMore(content: $0.contentSize.height, offset: $0.contentOffset.y, height: $0.containerSize.height, inset: $0.contentInsets.bottom) } action: { more = $1 }
             .overlay(alignment: .bottom) {
                 LinearGradient(colors: [.canvas.opacity(0), .canvas], startPoint: .top, endPoint: .bottom).frame(height: height)
-                    .opacity(on && more ? 1 : 0).animation(.quick, value: more).allowsHitTesting(false).accessibilityHidden(true)
+                    .opacity(on && more ? 1 : 0).animation(.quick, value: more).allowsHitTesting(false)
             }
     }
 }

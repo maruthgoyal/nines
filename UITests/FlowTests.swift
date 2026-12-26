@@ -1631,6 +1631,20 @@ final class FlowTests: XCTestCase {
         }
     }
 
+    /// VoiceOver would stop there and say nothing. At the top of the page and scrolled, as the fade behind the clock comes with scrolling.
+    func testNothingIsWithoutAName() throws {
+        for screen in ["today", "coach"] {
+            launch(screen); see(button("tab-coach"))
+            for scrolled in [false, true] {
+                if scrolled { app.swipeUp() }
+                try app.performAccessibilityAudit(for: .sufficientElementDescription) { issue in
+                    XCTFail("\(screen)\(scrolled ? ", scrolled" : ""): \(issue.compactDescription) at \(issue.element.map { "\($0.frame)" } ?? "an unknown place")")
+                    return true
+                }
+            }
+        }
+    }
+
     // MARK: Milestone quilts
 
     /// The week's last piece finishes the quilt, and it is on the Quilt page after.
