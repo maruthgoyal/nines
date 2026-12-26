@@ -14,6 +14,8 @@ struct QuiltDesign: Equatable {
     struct Trim: Equatable {
         /// Nil is plain light cotton.
         var points: [CGPoint], cloth: Cloth?
+        /// Pieces lie over it, so only bits of it show.
+        var isUnder = false
     }
     var name: String
     /// Whose it's after.
@@ -61,10 +63,14 @@ struct QuiltDesign: Equatable {
         let columns: [[Double]] = [[1.3, 0.9, 1.2, 0.7, 1], [1, 1.5, 0.8, 1.3], [0.7, 1, 0.8, 1.2, 0.7, 0.9], [1.2, 0.7, 1, 1.3, 0.8], [0.8, 0.7, 1.3, 0.6, 1, 0.8], [0.6, 1.4, 1, 1.3]]
         let groups = [[0, 2, 1, 0, 4], [2, 0, 2, 3], [0, 1, 2, 0, 3, 2], [1, 0, 4, 2, 1], [3, 2, 0, 1, 2, 0], [0, 3, 2, 0]]
         var out = QuiltDesign(name: "My way", after: bend)
+        // Each line between two columns leans as one, so the columns meet all the way down.
+        let lean = [0, 0.012, -0.014, 0.016, -0.01, 0.013, 0], tilt = [0.016, -0.02, 0.014, -0.012, 0.02, -0.015]
         for (c, x) in cuts([1.1, 0.85, 1.05, 0.8, 1, 1.15], from: 0, to: 1).enumerated() {
-            for (y, g) in zip(cuts(columns[c], from: 0, to: 1), groups[c]) { out.add(rect(x.0, y.0, x.1, y.1), g) }
+            for (k, y) in cuts(columns[c], from: 0, to: 1).enumerated() {
+                out.add(leaning(x, (lean[c], lean[c + 1]), y, (k == 0 ? 0 : tilt[(c + k) % 6], k == columns[c].count - 1 ? 0 : tilt[(c + k + 1) % 6])), groups[c][k])
+            }
         }
-        return out.cut(0.014)
+        return out
     }()
 
     /// Dark steps above and below, light ones on either side.
@@ -151,12 +157,15 @@ struct QuiltDesign: Equatable {
     private static let coins: QuiltDesign = {
         let strip = 0.055, w = (1 - 4 * strip) / 3
         var out = QuiltDesign(name: "Coins", after: tradition)
-        for i in 0..<4 { let x = Double(i) * (w + strip); out.trim.append(.init(points: rect(x, 0, x + strip, 1), cloth: .plum)) }
+        let lean = [0, 0.006, -0.007, 0.008, -0.006, 0.007, -0.008, 0], tilt = [0.009, -0.007, 0.004, -0.01, 0.006]
+        for i in 0..<4 { let x = Double(i) * (w + strip); out.trim.append(.init(points: leaning((x, x + strip), (lean[2 * i], lean[2 * i + 1]), (0, 1), (0, 0)), cloth: .plum)) }
         for c in 0..<3 {
             let x = strip + Double(c) * (w + strip), stack = cuts((0..<10).map { 0.7 + Double(($0 * 7 + c * 5) % 9) / 10 }, from: 0, to: 1)
-            for (i, y) in stack.enumerated().reversed() { out.add(rect(x, y.0, x + w, y.1), [0, 3, 2, 1, 4, 5, 0, 1, 2, 3][(i + c * 3) % 10]) }
+            for (i, y) in stack.enumerated().reversed() {
+                out.add(leaning((x, x + w), (lean[2 * c + 1], lean[2 * c + 2]), y, (i == 0 ? 0 : tilt[(c + i) % 5], i == 9 ? 0 : tilt[(c + i + 1) % 5])), [0, 3, 2, 1, 4, 5, 0, 1, 2, 3][(i + c * 3) % 10])
+            }
         }
-        return out.cut(0.009)
+        return out
     }()
 
     /// Grows out of one corner.
@@ -197,7 +206,7 @@ struct QuiltDesign: Equatable {
         let b = 0.125, gap = 0.02, u = 0.035
         var out = QuiltDesign(name: "Nine patch", after: "After a quilt by Rebecca Davis, about 1846", isFine: true)
         func bit(_ p: [CGPoint], _ c: Cloth?) { out.trim.append(.init(points: p, cloth: c)) }
-        bit(rect(0, b, 1, 1 - b), .crimson)
+        out.trim.append(.init(points: rect(0, b, 1, 1 - b), cloth: .crimson, isUnder: true))
         for y in [0, 1 - b] {
             bit(rect(b, y, 1 - b, y + b), .plum)
             for x in [0, 1 - b] { bit(rect(x, y, x + b, y + b), .teal) }
@@ -246,7 +255,7 @@ struct QuiltDesign: Equatable {
     /// One patch in the middle and thirteen rings around it, which comes to exactly 365.
     static let sunshine: QuiltDesign = {
         let b = 0.1, q = (1 - 2 * b) / 28
-        var out = QuiltDesign(name: "Sunshine and shadow", after: lancaster, trim: border(b, .teal, corners: .crimson) + [.init(points: rect(b, b, 1 - b, 1 - b), cloth: .plum)], isFine: true, isShaded: true)
+        var out = QuiltDesign(name: "Sunshine and shadow", after: lancaster, trim: border(b, .teal, corners: .crimson) + [.init(points: rect(b, b, 1 - b, 1 - b), cloth: .plum, isUnder: true)], isFine: true, isShaded: true)
         for k in 0...13 {
             var ring: [(x: Int, y: Int)] = (-k...k).flatMap { x -> [(x: Int, y: Int)] in k == abs(x) ? [(x: x, y: 0)] : [(x: x, y: k - abs(x)), (x: x, y: abs(x) - k)] }
             ring.sort { atan2(Double($0.x), Double(-$0.y)) < atan2(Double($1.x), Double(-$1.y)) }
@@ -261,6 +270,11 @@ struct QuiltDesign: Equatable {
 
     private static func rect(_ x0: Double, _ y0: Double, _ x1: Double, _ y1: Double) -> [CGPoint] {
         [CGPoint(x: x0, y: y0), CGPoint(x: x1, y: y0), CGPoint(x: x1, y: y1), CGPoint(x: x0, y: y1)]
+    }
+    /// A piece between two lines that lean from one end of the quilt to the other, its own top and bottom a little aslant.
+    private static func leaning(_ x: (Double, Double), _ lean: (Double, Double), _ y: (Double, Double), _ tilt: (Double, Double)) -> [CGPoint] {
+        func at(_ x: Double, _ lean: Double, _ y: Double) -> CGPoint { CGPoint(x: min(max(x + lean * (2 * y - 1), 0), 1), y: y) }
+        return [at(x.0, lean.0, y.0 - tilt.0 / 2), at(x.1, lean.1, y.0 + tilt.0 / 2), at(x.1, lean.1, y.1 + tilt.1 / 2), at(x.0, lean.0, y.1 - tilt.1 / 2)]
     }
     private static func triangle(_ a: CGPoint, _ b: CGPoint, _ c: CGPoint) -> [CGPoint] { [a, b, c, c] }
     private static func diamond(_ x: Double, _ y: Double, _ r: Double) -> [CGPoint] {

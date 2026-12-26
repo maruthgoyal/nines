@@ -9,6 +9,13 @@ struct QuiltPicture: View {
     var time: Double?
     /// Pieces still to come are only outlined.
     var unfinished = false
+    /// On a light card, where a dark square would weigh too much: what's still to come is left open.
+    var onCard = false
+
+    /// Old washed cotton. White would outshine everything they kept.
+    private static let muslin = Hue(0xC9B8A6, 0xC9B8A6).color, muslinStitch = Hue(0x1D1519, 0x1D1519).color.opacity(0.7)
+    /// Plum is nearly as dark as the wall, so it's a shade lighter here.
+    private static func tone(_ c: Cloth) -> Color { c == .plum ? Hue(0x6C3058, 0x7A3A65).color : c.color }
 
     /// When the first piece leaves the calendar, how long they take to leave, and how long each is on its way.
     static let leave = 1.0, flight = 0.75
@@ -31,7 +38,7 @@ struct QuiltPicture: View {
         Canvas { g, size in
             let side = min(size.width, size.height), n = design.pieces.count
             g.translateBy(x: (size.width - side) / 2, y: (size.height - side) / 2)
-            g.fill(Path(CGRect(x: 0, y: 0, width: side, height: side)), with: .color(.batting))
+            if !onCard { g.fill(Path(CGRect(x: 0, y: 0, width: side, height: side)), with: .color(.batting)) }
             let t = time ?? .infinity, seam = max(0.6, side * (n > 100 ? 0.003 : n > 30 ? 0.004 : 0.007))
             func at(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x * side, y: p.y * side) }
             func draw(_ points: [CGPoint], _ fill: GraphicsContext.Shading) {
@@ -45,18 +52,21 @@ struct QuiltPicture: View {
                 g.opacity = around
                 for x in design.trim {
                     let corners = x.points.map(at), shape = PieceOutline(points: corners)
-                    draw(corners, .color(x.cloth?.color ?? .raised))
-                    if side > 200, let c = x.cloth, x.points[2] != x.points[3], min(shape.bounds.width, shape.bounds.height) > side * 0.05 { stitch(g, shape, c) }
+                    draw(corners, .color(x.cloth.map(Self.tone) ?? .raised))
+                    if side > 150, !x.isUnder, let c = x.cloth, x.points[2] != x.points[3], min(shape.bounds.width, shape.bounds.height) > side * 0.05 { stitch(g, shape, c) }
                 }
                 g.opacity = 1
             }
             let columns = n <= 31 ? 7 : n <= 90 ? 10 : n <= 180 ? 15 : 20, rows = (n + columns - 1) / columns
             let cell = 0.88 / Double(max(columns, rows)), left = 0.5 - Double(columns) * cell / 2, top = 0.5 - Double(rows) * cell / 2
-            // The last to leave are drawn first, so what's flying is on top.
+            // Hundreds of patches are poured together, one path for each cloth, or the sewing would stutter. Only the flying ones are drawn alone.
+            let many = n > 30
+            var seams = Path(), cloths: [Color: Path] = [:], misses = Path(), washed = Path(), flying: [([CGPoint], Color)] = []
+            func pour(_ corners: [CGPoint], _ color: Color) { cloths[color, default: Path()].addPath(PieceOutline(points: corners).inset(seam / 2).path) }
             for i in design.pieces.indices {
                 let p = design.pieces[i]
                 guard i < days.count else {
-                    if unfinished { g.stroke(PieceOutline(points: p.points.map(at)).inset(1).path, with: .color(.white.opacity(design.isFine ? 0.2 : 0.35)), style: .init(lineWidth: 0.8, dash: [2, 2])) }
+                    if unfinished { g.stroke(PieceOutline(points: p.points.map(at)).inset(1).path, with: .color(onCard ? .inkSoft.opacity(design.isFine ? 0.4 : 0.6) : .white.opacity(design.isFine ? 0.2 : 0.35)), style: .init(lineWidth: 0.8, dash: [2, 2])) }
                     continue
                 }
                 let share = Double(i) / Double(max(n - 1, 1)), appears = share * 0.5
@@ -77,24 +87,51 @@ struct QuiltPicture: View {
                     }
                 }
                 let corners = points.map(at)
+                if many {
+                    let color: Color? = switch days[i] {
+                    case .kept(let mine): Self.tone(cloth(p, i, mine, palette))
+                    case .rest: (lastKept(days, i) ?? palette.first ?? .teal).open
+                    case .missed: Self.muslin
+                    case .blank: nil
+                    }
+                    if raw > 0, raw < 1 { flying.append((corners, color ?? .batting)); continue }
+                    seams.addPath(PieceOutline(points: corners).path)
+                    guard let color else { continue }
+                    pour(corners, color)
+                    if case .kept = days[i], palette.count == 1, p.group % 2 == 1 { washed.addPath(PieceOutline(points: corners).inset(seam / 2).path) }
+                    if days[i] == .missed { misses.addPath(PieceOutline(points: corners).inset(seam + (n > 100 ? 0.5 : 2)).path) }
+                    continue
+                }
                 switch days[i] {
                 case .kept(let mine):
                     let c = cloth(p, i, mine, palette)
-                    draw(corners, .color(c.color))
+                    draw(corners, .color(Self.tone(c)))
                     // With one promise there's one cloth, so half of it is washed out.
                     if palette.count == 1, p.group % 2 == 1 { draw(corners, .color(.white.opacity(0.24))) }
-                    // Prints and stitches wait until it's flat, and in the big ones until everything is.
-                    if side > 200, raw >= 1, n <= 30 || (n <= 180 && t >= Self.sewn(n)) { finish(g, corners, c, seam) }
+                    // Prints and stitches wait until it's flat.
+                    if side > 150, raw >= 1 { finish(g, corners, c, seam) }
                 case .rest: draw(corners, .color((lastKept(days, i) ?? palette.first ?? .teal).open))
                 case .missed:
-                    draw(corners, .color(.plainCloth))
-                    let shape = PieceOutline(points: corners).inset(seam + (n > 100 ? 0.5 : 2))
-                    g.stroke(shape.path, with: .color(.missStitch.opacity(0.7)), style: .init(lineWidth: n > 100 ? 0.8 : 1.2, lineCap: .round, dash: n > 100 ? [2, 2.5] : [4, 3.5]))
-                    if design.isMended, side > 200, raw >= 1 { mend(g, corners, .missStitch.opacity(0.7)) }
+                    draw(corners, .color(Self.muslin))
+                    g.stroke(PieceOutline(points: corners).inset(seam + 2).path, with: .color(Self.muslinStitch), style: .init(lineWidth: 1.2, lineCap: .round, dash: [4, 3.5]))
+                    if design.isMended, side > 150, raw >= 1 { mend(g, corners, Self.muslinStitch) }
                 // Silence is a hole here too.
                 case .blank: draw(corners, .color(.batting))
                 }
             }
+            guard many else { return }
+            g.fill(seams, with: .color(.batting))
+            for (color, path) in cloths { g.fill(path, with: .color(color)) }
+            // With one promise there's one cloth, so half of it is washed out.
+            g.fill(washed, with: .color(.white.opacity(0.24)))
+            g.stroke(misses, with: .color(Self.muslinStitch), style: .init(lineWidth: n > 100 ? 0.8 : 1.2, lineCap: .round, dash: n > 100 ? [2, 2.5] : [4, 3.5]))
+            // Prints wait until everything is down, and in the biggest the patches are too small for them.
+            if side > 150, n <= 180, t >= Self.sewn(n) {
+                for i in design.pieces.indices where i < days.count {
+                    if case .kept(let mine) = days[i] { finish(g, design.pieces[i].points.map(at), cloth(design.pieces[i], i, mine, palette), seam) }
+                }
+            }
+            for (corners, color) in flying { draw(corners, .color(color)) }
         }
         .aspectRatio(1, contentMode: .fit).accessibilityHidden(true)
     }
@@ -415,7 +452,7 @@ struct MilestoneShelf: View {
         if let q = app.store.quiltInProgress() {
             VStack(alignment: .leading, spacing: Space.l) {
                 Button { label = true } label: { Patched(spacing: Space.l) {
-                    QuiltPicture(design: q.design, patches: q.patches, unfinished: true).frame(width: 104, height: 104)
+                    QuiltPicture(design: q.design, patches: q.patches, unfinished: true, onCard: true).frame(width: 104, height: 104)
                 } words: {
                     VStack(alignment: .leading, spacing: Space.xs) {
                         Text("Next quilt").font(.ui(.footnote, .semibold)).foregroundStyle(.inkSoft)

@@ -227,7 +227,9 @@ extension Milestone {
     /// Made up, with the demo's own cloths and results.
     @MainActor static func sample(_ kind: Kind, _ number: Int, _ store: Store) -> Milestone {
         var r = DemoData.Seeded(state: 7)
-        let mine = store.commitments.map { $0.cloth ?? .teal }, today = Day.today
+        // `-cloths sky,mustard,pink`: someone else's cloths.
+        let asked = (UserDefaults.standard.string(forKey: "cloths") ?? "").split(separator: ",").compactMap { Cloth(rawValue: String($0)) }
+        let mine = asked.isEmpty ? store.commitments.map { $0.cloth ?? .teal } : asked, today = Day.today
         let patches = (0..<kind.days).map { i -> String in
             if kind.days > 7, Int.random(in: 0..<30, using: &r) == 0 { return Patch.missed.code }
             return Patch.kept(mine.enumerated().filter { n, _ in n > 0 || i % 2 == 0 }.map(\.element).filter { _ in Double.random(in: 0...1, using: &r) < 0.96 }).code

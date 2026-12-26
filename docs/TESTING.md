@@ -101,6 +101,7 @@ A sandbox never celebrates by itself, so other tests aren't interrupted. `-celeb
 - `-almost 1` leaves one piece of the first week's quilt to sew: today's walk.
 - `-milestone month:4` opens the celebration of the fourth month. The others are `week:1`, `twoWeeks:1`, `quarter:1`, `half:1` and `year:1`.
 - `-at 1.5` holds that celebration at that second, and `-card 1` shows the picture they'd share.
+- `-cloths sky,mustard,pink` sews it from those cloths, not the plan's own.
 
 ## Checking an update against older saved data
 
