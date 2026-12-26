@@ -118,6 +118,10 @@ final class ReminderTests: XCTestCase {
         s.startRest(seconds: 90); reminders.syncTimer(s); s.timer = nil; reminders.syncTimer(s); await reminders.settle()
         XCTAssertNil(center.booked["timer"])
         reminders.syncTimer(s); s.startRest(seconds: 90); reminders.syncTimer(s); await reminders.settle()
-        XCTAssertNotNil(center.booked["timer"])
+        XCTAssertNotNil(center.booked["timer"]); XCTAssertNotNil(center.booked["timer"]?.content.sound)
+        reminders.syncTimer(s, silently: true); await reminders.settle()
+        XCTAssertNotNil(center.booked["timer"]); XCTAssertNil(center.booked["timer"]?.content.sound, "The app rings over their music")
+        s.extendTimer(by: 15); reminders.syncTimer(s); await reminders.settle()
+        XCTAssertNotNil(center.booked["timer"]?.content.sound, "A longer rest rings by itself again")
     }
 }

@@ -26,7 +26,7 @@ All food, body scans, photos, videos, Health readings and calendar events used i
 | Today's cooked | Covers every open promise and says how many; Undo for all or one at a time; a workout under way is left out; the same for the gaps of a day that's over; by chat too | Tap-through, live, logic |
 | Practice run | After setup, from the one-time card for people who had the app before, and from Settings. Saves nothing and tells the coach nothing. Leaves out steps when there are only one or two promises | Tap-through, logic, seen |
 | Plates | Which plates go on for kg and lb, limited pairs, one-ended lifts, weights that can't be made. The app asks before it changes a weight | Logic, tap-through, seen |
-| Sounds | Message and timer sounds play only when their own switch is on, and follow silent mode | Logic, seen |
+| Sounds | Message and timer sounds play only when their own switch is on, and follow silent mode. With music on, a rest or hold rings over it at the music's own volume, silent mode or not, and never twice | Logic, seen |
 | Language | No swearing in the app's text, and the coach stays clean even when asked to swear | Logic, live |
 | Food | From a photo, from words, same again, remove | Live, tap-through |
 | PDFs and web | A made-up body scan report, web search | Live |
@@ -65,6 +65,7 @@ Apple's audit still gives contrast warnings for them, and for text that is part-
 - How the taps and buzzes feel
 - How fast the Lock Screen buttons react. The simulator took about 5 seconds, nearly all of it iOS starting its own process
 - Real Health data, including from a watch
+- The end of a rest over music from another app, phone locked and in headphones: music goes down, not off, and it rings once
 - The Lock Screen moving on when a rest ends. It needs Health to allow saving workouts, because a workout session is what keeps the app awake. Without that, iOS is a minute or two late
 - Talking to the coach by voice
 - Hands-free for real: how well it hears over a gym, whether the mic starts again after it speaks with the phone locked, calls and headphones coming and going, music getting quieter, and how the voice sounds

@@ -11,7 +11,7 @@ final class SoundTests: XCTestCase {
         for s in Sound.allCases {
             let f = try AVAudioFile(forReading: s.url)
             let seconds = Double(f.length) / f.processingFormat.sampleRate
-            XCTAssertGreaterThan(seconds, 0.3); XCTAssertLessThan(seconds, 2, "iOS drops alert sounds over 30 seconds, and nobody wants a long one")
+            XCTAssertGreaterThan(seconds, 0.3); XCTAssertLessThan(seconds, 3, "iOS drops alert sounds over 30 seconds, and nobody wants a long one")
         }
     }
 

@@ -152,7 +152,8 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
     func timerRang() { rang = true }
 
     /// Buzzes when a rest or hold ends while the phone is locked.
-    func syncTimer(_ s: Session?) {
+    /// `silently` when the app rings for it, over their music.
+    func syncTimer(_ s: Session?, silently: Bool = false) {
         let rang = rang && s != nil
         self.rang = false
         inOrder(.timer) { [self] in
@@ -166,7 +167,7 @@ final class Reminders: NSObject, UNUserNotificationCenterDelegate {
             let c = UNMutableNotificationContent()
             c.title = t.kind == .rest ? "Rest's up" : "Time! Nice hold"
             c.body = (t.kind == .rest ? s.current : s.next).map { $0.set.named($0.exercise.name.label()) } ?? "That's the last one."
-            c.sound = timerSound
+            c.sound = silently ? nil : timerSound
             c.interruptionLevel = .timeSensitive
             // Takes the place of the one before it.
             await book("timer", c, in: t.endsAt.timeIntervalSinceNow)

@@ -7,6 +7,10 @@ import HealthKit
 @MainActor
 final class Awake: NSObject, HKWorkoutSessionDelegate {
     private let hk: HKHealthStore
+    /// A timer is about to run out: true when the app will ring for it.
+    var onSoon: (() async -> Bool)?
+    /// It ran out this moment, after a yes to `onSoon`.
+    var onEnd: (() -> Void)?
     /// A timer has run out.
     var onTime: (() -> Void)?
     private var run: HKWorkoutSession?
@@ -27,6 +31,13 @@ final class Awake: NSObject, HKWorkoutSessionDelegate {
         clock = Task { [weak self] in
             // Half a second behind iOS's own alert, which a timer that follows would take the place of.
             if let end = Self.end(of: s) {
+                if end.timeIntervalSinceNow > 1.5 {
+                    try? await Task.sleep(for: .seconds(max(0, end.timeIntervalSinceNow - 2)))
+                    if !Task.isCancelled, await self?.onSoon?() == true {
+                        try? await Task.sleep(for: .seconds(max(0, end.timeIntervalSinceNow)))
+                        if !Task.isCancelled { self?.onEnd?() }
+                    }
+                }
                 try? await Task.sleep(for: .seconds(max(0, end.timeIntervalSinceNow) + 0.5))
                 if !Task.isCancelled { self?.onTime?() }
             }

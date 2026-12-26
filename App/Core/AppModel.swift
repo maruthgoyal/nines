@@ -44,6 +44,7 @@ final class AppModel {
     @ObservationIgnored let reminders: Reminders
     @ObservationIgnored let activity = LiveActivityController()
     @ObservationIgnored private lazy var awake = Awake(health.hk)
+    @ObservationIgnored private let ring = Ring()
     @ObservationIgnored let prepActivity = PrepActivityController()
     let handsFree: HandsFree
     /// The prep session on screen, and one to open over everything.
@@ -289,6 +290,14 @@ final class AppModel {
         SessionActions.startHold = { [weak self] id in try? self?.store.updateSession { if $0.current?.id == id { $0.startTimer() } }; await self?.settleLockScreen() }
         SessionActions.pause = { [weak self] in try? self?.store.updateSession { if $0.timer?.isPaused == true { $0.resumeTimer() } else { $0.pauseTimer() } }; await self?.settleLockScreen() }
         awake.onTime = { [weak self] in self?.tick() }
+        awake.onEnd = { [weak self] in self?.ring.play() }
+        awake.onSoon = { [weak self] in
+            guard let self, canRing, ring.prepare() else { return false }
+            // Only now, with the app surely awake: if it had been closed, the alert would still ring.
+            reminders.syncTimer(store.activeSession, silently: true)
+            await reminders.settle()
+            return true
+        }
         handsFree.app = self
         handsFree.onMic = { [weak self] in if let s = self?.store.activeSession { self?.syncActivity(s) } }
         syncActivity(store.activeSession)
@@ -320,7 +329,11 @@ final class AppModel {
         await settleLockScreen()
     }
 
+    /// Hands-free says it out loud instead.
+    private var canRing: Bool { store.prefs.sounds && !handsFree.isOn }
+
     private func syncActivity(_ s: Session?) {
+        ring.cancel()
         activity.sync(s, profile: store.profile, micOn: handsFree.micOn)
         awake.sync(s, allowed: !store.isDemo && store.prefs.healthConnected && health.canSaveWorkouts)
     }
@@ -392,10 +405,14 @@ final class AppModel {
         guard let t = store.activeSession?.timer, t.kind != .count, t.pausedRemaining == nil, t.endsAt <= .now else { return }
         let late = Date.now.timeIntervalSince(t.endsAt) > 2
         if !isInFront { reminders.timerRang() }
+        let rang = ring.isReady && !late
+        if rang { ring.play() }
         if (try? store.updateSession({ $0.settle() })) ?? nil != nil, !late {
             Haptics.success()
-            // Out of sight, the notification already made its sound.
-            if store.prefs.sounds, isInFront || !store.prefs.notifications { Sound.timer.play() }
+            // Out of sight, the notification or the ring already made its sound.
+            if !rang, !ring.isRinging, store.prefs.sounds, isInFront || !store.prefs.notifications {
+                if canRing, ring.prepare() { ring.play() } else { Sound.timer.play() }
+            }
         }
     }
 

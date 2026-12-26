@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Makes the app's two sounds from scratch: plucked wood, no samples. Run from the project folder.
-message: two notes up. timer: three, a little longer, so it carries across a room."""
+message: two notes up. timer: three, twice over and pushed louder, so it carries over a gym's music."""
 import math, random, struct, subprocess, tempfile, wave, os
 RATE = 44100
 
@@ -18,7 +18,7 @@ def pluck(out, at, freq, loud, length):
         s += tap * math.exp(-t * 120)
         out[start + i] += s * rise * loud
 
-def make(name, seconds, notes):
+def make(name, seconds, notes, push=1.0):
     out = [0.0] * int(seconds * RATE)
     for n in notes: pluck(out, *n)
     # A small room: two quiet reflections.
@@ -28,6 +28,8 @@ def make(name, seconds, notes):
     fade = int(0.08 * RATE)
     for i in range(fade): out[-1 - i] *= i / fade
     top = max(map(abs, out))
+    # Pushed past full and rounded off: louder all the way through, not only at the first knock.
+    if push > 1: out = [math.tanh(s / top * push) for s in out]; top = max(map(abs, out)) * 0.7 / 0.97
     with tempfile.TemporaryDirectory() as d:
         p = os.path.join(d, "s.wav")
         with wave.open(p, "wb") as w:
@@ -37,4 +39,5 @@ def make(name, seconds, notes):
 
 E5, B5, FS5, CS6 = 659.26, 987.77, 739.99, 1108.73
 make("message", 0.75, [(0.0, E5, 0.8, 0.7), (0.11, B5, 1.0, 0.64)])
-make("timer", 1.5, [(0.0, FS5, 0.9, 0.6), (0.16, B5, 0.9, 0.6), (0.32, CS6, 1.0, 1.1)])
+TIMER = [(0.0, FS5, 0.9, 0.6), (0.16, B5, 0.9, 0.6), (0.32, CS6, 1.0, 1.1)]
+make("timer", 2.4, TIMER + [(at + 0.85, *n) for at, *n in TIMER], push=2.5)
