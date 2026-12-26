@@ -76,7 +76,8 @@ private struct BarEnd: View {
     var body: some View {
         GeometryReader { g in
             let start: CGFloat = stack.sides == 1 ? 141 : 70, collar: CGFloat = stack.sides == 1 ? 127 : 56
-            let end = g.size.width - 22, middle = g.size.height / 2, metal = ink.opacity(0.5)
+            // Before it has been given a place there is no width at all, and a bar can't be shorter than nothing.
+            let end = max(collar + 9, g.size.width - 22), middle = g.size.height / 2, metal = ink.opacity(0.5)
             let blocks = Self.blocks(stack.plates, unit: unit, room: end - start)
             ZStack(alignment: .topLeading) {
                 Rectangle().fill(metal).frame(width: collar - (stack.sides == 1 ? 26 : 0), height: 7).offset(x: stack.sides == 1 ? 26 : 0, y: middle - 3.5)
