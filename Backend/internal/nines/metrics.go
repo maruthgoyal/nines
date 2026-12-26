@@ -26,6 +26,9 @@ type metrics struct {
 	trialCost    prometheus.Counter
 	signals      *prometheus.CounterVec
 	suspects     prometheus.Gauge
+	voice        *prometheus.CounterVec
+	voiceCost    prometheus.Counter
+	voiceFirst   prometheus.Histogram
 }
 
 func newMetrics(db *pgxpool.Pool) *metrics {
@@ -52,6 +55,8 @@ func newMetrics(db *pgxpool.Pool) *metrics {
 		jobs:         count("jobs_total", "Background jobs by outcome.", "kind", "outcome"),
 		crashes:      count("app_crashes_total", "Crash reports from phones.", "app_version"),
 		trialCost:    count("trial_cost_usd_total", "What free trials cost, by list price.").WithLabelValues(),
+		voice:        count("voice_lines_total", "Lines said out loud, by outcome.", "outcome"),
+		voiceCost:    count("voice_cost_usd_total", "What ElevenLabs costs, by list price.").WithLabelValues(),
 		signals:      count("signals_total", "Things that may point to abuse.", "kind"),
 		suspects:     gauge("suspects", "People worth a look that nobody has looked at.").WithLabelValues(),
 		inFlight:     gauge("claude_in_flight", "Replies being written now.").WithLabelValues(),
@@ -63,7 +68,9 @@ func newMetrics(db *pgxpool.Pool) *metrics {
 		firstByte: prometheus.NewHistogram(prometheus.HistogramOpts{Name: "nines_claude_first_byte_seconds", Help: "Time until Claude starts answering.",
 			Buckets: []float64{.25, .5, 1, 2, 4, 8, 15, 30, 60}}),
 	}
-	reg.MustRegister(m.seconds, m.firstByte, collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
+	m.voiceFirst = prometheus.NewHistogram(prometheus.HistogramOpts{Name: "nines_voice_first_sound_seconds", Help: "Time until ElevenLabs sends the first sound.",
+		Buckets: []float64{.1, .2, .3, .5, .75, 1, 1.5, 3, 10}})
+	reg.MustRegister(m.seconds, m.firstByte, m.voiceFirst, collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
 	pool := func(name, help string, read func(*pgxpool.Stat) float64) {
 		reg.MustRegister(prometheus.NewGaugeFunc(prometheus.GaugeOpts{Name: "nines_db_" + name, Help: help}, func() float64 { return read(db.Stat()) }))
 	}

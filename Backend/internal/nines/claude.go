@@ -359,17 +359,22 @@ func (s *Server) settleOnce(ctx context.Context, uid, hold string, trial bool, t
 		if err != nil {
 			return err
 		}
+		// A line said out loud costs money too, but isn't a reply.
+		replies := 1
+		if t.Output == 0 && t.Input == 0 {
+			replies = 0
+		}
 		_, err = tx.Exec(ctx, `insert into usage_months as m (user_id, month, cost_micros, requests, input_tokens, cache_read_tokens, cache_write_tokens, output_tokens, searches)
-			values ($1, $2, $3, 1, $4, $5, $6, $7, $8)
-			on conflict (user_id, month) do update set cost_micros = m.cost_micros + excluded.cost_micros, requests = m.requests + 1,
+			values ($1, $2, $3, $9, $4, $5, $6, $7, $8)
+			on conflict (user_id, month) do update set cost_micros = m.cost_micros + excluded.cost_micros, requests = m.requests + excluded.requests,
 				input_tokens = m.input_tokens + excluded.input_tokens, cache_read_tokens = m.cache_read_tokens + excluded.cache_read_tokens,
 				cache_write_tokens = m.cache_write_tokens + excluded.cache_write_tokens, output_tokens = m.output_tokens + excluded.output_tokens, searches = m.searches + excluded.searches`,
-			uid, s.month(), trialFree(cost, trial), t.Input, t.CacheRead, t.CacheWrite, t.Output, t.Server.Searches)
+			uid, s.month(), trialFree(cost, trial), t.Input, t.CacheRead, t.CacheWrite, t.Output, t.Server.Searches, replies)
 		if err != nil {
 			return err
 		}
-		if _, err = tx.Exec(ctx, `insert into usage_days as d (user_id, day, cost_micros, requests) values ($1, $2, $3, 1)
-			on conflict (user_id, day) do update set cost_micros = d.cost_micros + excluded.cost_micros, requests = d.requests + 1`, uid, s.today(), cost); err != nil || !trial {
+		if _, err = tx.Exec(ctx, `insert into usage_days as d (user_id, day, cost_micros, requests) values ($1, $2, $3, $4)
+			on conflict (user_id, day) do update set cost_micros = d.cost_micros + excluded.cost_micros, requests = d.requests + excluded.requests`, uid, s.today(), cost, replies); err != nil || !trial {
 			return err
 		}
 		return s.addTrialDay(ctx, tx, cost)

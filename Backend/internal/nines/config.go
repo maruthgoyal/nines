@@ -34,6 +34,7 @@ type Config struct {
 	BundleID string
 	Apple    AppleConfig
 	Claude   ClaudeConfig
+	Voice    VoiceConfig
 
 	SupportEmail string
 	LegalName    string
@@ -181,6 +182,10 @@ func LoadConfig(command string, getenv func(string) string) (Config, error) {
 			MonthlyMicros:  e.dollars("MONTHLY_BUDGET_USD", "12"),
 			TrialDayMicros: e.dollars("TRIAL_DAILY_USD", "5"),
 		},
+	}
+	c.Voice = VoiceConfig{Key: e.str("ELEVENLABS_API_KEY", ""), ID: e.str("VOICE_ID", ""), Model: e.str("VOICE_MODEL", "eleven_v4_turbo"), BaseURL: e.str("ELEVENLABS_BASE_URL", "wss://api.elevenlabs.io")}
+	if c.Voice.Key != "" && c.Voice.ID == "" {
+		e.missing = append(e.missing, "VOICE_ID")
 	}
 	if c.DatabaseURL == "" {
 		c.DatabaseFile = e.str("DATABASE_URL_FILE", "")
