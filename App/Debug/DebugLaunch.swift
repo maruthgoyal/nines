@@ -148,6 +148,7 @@ enum DebugLaunch {
             for m in app.store.measurements where Day(containing: m.at) < first { app.store.deleteMeasurement(m.id) }
             for f in app.store.foods where f.day < first { app.store.deleteFood(f.id) }
             for m in app.store.chat where Day(containing: m.at) < first { app.store.removeChat(m.id) }
+            sewAgain(app.store)
         }
         // `-quilt 1`: the first promise came due ten days ago. Weekends are off, and one day was missed.
         if UserDefaults.standard.bool(forKey: "quilt") {
@@ -181,14 +182,13 @@ enum DebugLaunch {
         // `-almost 1`: they began six days ago and kept everything. Only today's walk is still open.
         if UserDefaults.standard.bool(forKey: "almost") {
             let first = Day.today.adding(-6)
-            for m in app.store.milestones { app.store.records.delete(.milestone, key: m.id) }
-            app.store.milestones = []
             app.store.changePlan(reason: "Almost", versioned: false) { p in
                 p.sessions = nil
                 for i in p.commitments.indices { p.commitments[i].plannedFrom = nil; p.commitments[i].check = nil; p.commitments[i].phases = [.init(from: first, schedule: .weekdays(Set(1...7)))] }
             }
             for c in app.store.commitments { for n in 0..<90 { app.store.clearLog(c.id, on: Day.today.adding(-n)) } }
             for c in app.store.commitments { for n in 0...6 where n > 0 || c.id != "walk" { app.store.log(c.id, on: Day.today.adding(-n), .kept) } }
+            sewAgain(app.store)
         }
         // `-milestone month:4`: the celebration of the fourth month. `-at 1.5` holds it at that second, `-card 1` shows what they'd share.
         if let m = arg("milestone")?.split(separator: ":").map(String.init), let kind = m.first.flatMap(Milestone.Kind.init) {
@@ -210,6 +210,16 @@ enum DebugLaunch {
         } else if s.hasPrefix("movement:") { app.sheet = .movement(String(s.dropFirst(9))) }
         else if let screen = Screen(rawValue: s) { app.open(screen) }
         if let t = arg("say") { try? await Task.sleep(for: .seconds(1)); app.coach.send(t) }
+    }
+}
+
+extension DebugLaunch {
+    /// Milestone quilts from the history as it is now, all of them seen.
+    @MainActor private static func sewAgain(_ store: Store) {
+        for m in store.milestones { store.records.delete(.milestone, key: m.id) }
+        store.milestones = []
+        store.sewMilestones()
+        store.sawMilestones()
     }
 }
 

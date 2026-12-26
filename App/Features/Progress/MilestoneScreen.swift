@@ -84,7 +84,7 @@ struct QuiltPicture: View {
                 case .missed:
                     draw(corners, .color(.plainCloth))
                     let shape = PieceOutline(points: corners).inset(seam + (n > 100 ? 0.5 : 2))
-                    g.stroke(shape.path, with: .color(.missStitch.opacity(0.7)), style: .init(lineWidth: n > 100 ? 0.7 : 1.2, lineCap: .round, dash: n > 100 ? [2, 2] : [4, 3.5]))
+                    g.stroke(shape.path, with: .color(.missStitch.opacity(0.7)), style: .init(lineWidth: 1.2, lineCap: .round, dash: n > 100 ? [2.5, 2.5] : [4, 3.5]))
                 // Silence is a hole here too.
                 case .blank: outline(g, corners, side)
                 }
@@ -160,6 +160,14 @@ struct MilestoneScreen: View {
     /// Results they don't want in the picture.
     @State private var left: Set<String>?
     @State private var picture: Image?
+    /// How tall the words are, so the quilt can take the rest of the screen.
+    @State private var words = 340.0
+
+    /// Below the close button when there's room, or smaller and beside it.
+    private func side(in s: CGSize) -> (side: CGFloat, top: CGFloat) {
+        let rest = s.height - words, below = min(s.width - 2 * Space.page, rest - 52), beside = min(s.width - 124, rest - Space.s)
+        return below >= beside ? (max(below, 180), 52) : (max(beside, 180), Space.s)
+    }
 
     private var hidden: Set<String> { left ?? Set(milestone.wins.filter(\.isBody).map(\.id)) }
     private var sewn: Double { QuiltPicture.sewn(milestone.design.pieces.count) }
@@ -180,21 +188,25 @@ struct MilestoneScreen: View {
 
     var body: some View {
         GeometryReader { g in
+            let fit = side(in: g.size)
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    quilt.frame(maxWidth: min(g.size.width - 2 * Space.page, g.size.height * 0.5)).frame(maxWidth: .infinity)
+                    quilt.frame(width: fit.side, height: fit.side).frame(maxWidth: .infinity).padding(.top, fit.top)
                         .accessibilityElement().accessibilityLabel("Your quilt: \(milestone.design.name)").accessibilityValue("One piece for each of \(milestone.kind.days) days")
-                    VStack(alignment: .leading, spacing: Space.xs) {
-                        Text(milestone.title).display(60, .black, most: 76).lineLimit(1).minimumScaleFactor(0.5).accessibilityAddTraits(.isHeader)
-                        Text(milestone.line).font(.ui(.title3, .medium)).opacity(0.9).fixedSize(horizontal: false, vertical: true)
+                    VStack(alignment: .leading, spacing: 0) {
+                        VStack(alignment: .leading, spacing: Space.xs) {
+                            Text(milestone.title).display(60, .black, most: 76).lineLimit(1).minimumScaleFactor(0.5).accessibilityAddTraits(.isHeader)
+                            Text(milestone.line).font(.ui(.title3, .medium)).opacity(0.9).fixedSize(horizontal: false, vertical: true)
+                        }
+                        .padding(.top, Space.l)
+                        if !milestone.wins.isEmpty {
+                            VStack(spacing: 0) { ForEach(milestone.wins) { row($0) } }.padding(.top, Space.m)
+                            Text("Tap a line to leave it out of what you share.").font(.ui(.footnote)).opacity(0.8).padding(.top, Space.s)
+                        }
                     }
-                    .padding(.top, Space.l)
-                    if !milestone.wins.isEmpty {
-                        VStack(spacing: 0) { ForEach(milestone.wins) { row($0) } }.padding(.top, Space.m)
-                        Text("Tap a line to leave it out of the picture you share, or put it back.").font(.ui(.footnote)).opacity(0.8).padding(.top, Space.s)
-                    }
+                    .padding(.bottom, Space.m).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { words = $0 }
                 }
-                .padding(.horizontal, Space.page).padding(.top, 52).padding(.bottom, Space.l)
+                .padding(.horizontal, Space.page)
             }
             .scrollBounceBehavior(.basedOnSize)
         }
@@ -202,7 +214,8 @@ struct MilestoneScreen: View {
         .overlay(alignment: .topTrailing) { Button { dismiss() } label: { Image(systemName: "xmark").font(.icon(19, .bold)).frame(width: 44, height: 44).contentShape(.rect) }.buttonStyle(.plain).padding(.trailing, Space.m).accessibilityLabel("Close") }
         .foregroundStyle(.white).background { milestone.wall.color.ignoresSafeArea() }
         .contentShape(.rect).simultaneousGesture(TapGesture().onEnded { if !done { finish() } })
-        .environment(\.colorScheme, .light)
+        // Daylight cloths, with a white clock over the wall.
+        .environment(\.colorScheme, .light).preferredColorScheme(.dark)
         .task { await play() }
         .task(id: hidden) { draw() }
         #if DEBUG

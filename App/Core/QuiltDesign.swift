@@ -54,24 +54,24 @@ struct QuiltDesign: Equatable {
 
     /// A new one each month, thirty pieces each.
     static let months: [QuiltDesign] = [
-        picture("House", ["...db...", "..d##b..", ".d####b.", ".######.", ".#.##.#.", ".##..##.", ".##..##."],
-                         ["...00...", "..0000..", ".000000.", ".111111.", ".1.11.1.", ".11..11.", ".11..11."]),
+        picture("House", ["..db..", ".d##b.", "d####b", "######", "#o##o#", "##xx##", "##xx##"],
+                       ["..00..", ".0000.", "000000", "111111", "1.11.1", "11..11", "11..11"]),
         picture("Heart", ["d#bd#b", "######", "######", "p####q", ".p##q.", "..pq.."],
                          ["000111", "000111", "222111", "222333", ".2233.", "..23.."]),
         picture("Sailboat", ["....xb..", "...dx#..", "...#x#b.", "..d#x##.", ".d##x##b", "p######q", ".p####q."],
                             [".....1..", "...0.1..", "...0.11.", "..00.11.", ".000.111", "22222222", ".333333."]),
-        picture("Butterfly", ["#b.....d#", "##b.x.d##", "p###x###q", ".d##x##b.", "d#q.x.p#b"],
-                             ["00.....00", "000...000", "1111.1111", ".222.222.", "333...333"]),
+        picture("Butterfly", ["#b.....d#", "###b.d###", "p###x###q", ".d##x##b.", ".pq.x.pq."],
+                           ["00.....00", "0000.0000", "1111.1111", ".222.222.", ".22...22."]),
         picture("Dumbbell", [".#.....#.", "##.....##", "#########", "#########", "##.....##", ".#.....#."],
                             [".0.....0.", "10.....01", "102222201", "102222201", "10.....01", ".0.....0."]),
         picture("Tulip", [".b.#.d.", ".#####.", ".#####.", ".p###q.", "...x...", "b..x..d", "#b.x.d#", "p##x##q"],
                          [".0.1.0.", ".00100.", ".00100.", ".01110.", ".......", "2.....2", "22...22", "222.222"]),
         picture("Fish", [".d##b...", "d####b.d", "########", "p####q.p", ".p##q..."],
                         [".0123...", "001230.1", "00123011", "001230.1", ".0123..."]),
-        picture("Mountains", ["d.b...db", "......pq", "..db....", ".d##b.db", "d####b##", "########"],
-                             ["2.2...33", "......33", "..00....", ".0000.11", "00000011", "22222222"]),
-        picture("Crown", ["...db...", "b.d##b.d", "########", "########", ".######."],
-                         ["...00...", "1.0000.1", "11000011", "22222222", ".333333."]),
+        picture("Mountains", ["........db", "...db...pq", "..d##bdb..", ".d######b.", "d########b"],
+                           ["........22", "...22...22", "..000022..", ".00000111.", "0000001111"]),
+        picture("Crown", ["...db...", "b..##..d", "#bd##bd#", "########", "########"],
+                       ["...00...", "1..00..1", "11100111", "22222222", "33333333"]),
     ]
 
     /// Eighty-four leaves and a trunk of six.
@@ -114,7 +114,7 @@ struct QuiltDesign: Equatable {
 
     private static func polar(_ r: Double, _ a: Double) -> CGPoint { CGPoint(x: 0.5 + r * sin(a), y: 0.5 - r * cos(a)) }
 
-    /// `#` is a whole piece, `x` is trim, and b, d, p and q are triangles with their square corner where the letter has its stem.
+    /// `#` is a whole piece, `x` is dark trim, `o` is light, and b, d, p and q are triangles with their square corner where the letter has its stem.
     /// The same rows in digits say which pieces go together. Sewn from the bottom up.
     private static func picture(_ name: String, _ rows: [String], _ groups: [String]) -> QuiltDesign {
         let rows = rows.map(Array.init), groups = groups.map(Array.init), w = rows[0].count, h = rows.count
@@ -124,7 +124,7 @@ struct QuiltDesign: Equatable {
             for x in rows[y].indices {
                 let corners: [(Double, Double)]
                 switch rows[y][x] {
-                case "#", "x": corners = [(0, 0), (1, 0), (1, 1), (0, 1)]
+                case "#", "x", "o": corners = [(0, 0), (1, 0), (1, 1), (0, 1)]
                 case "q": corners = [(0, 0), (1, 0), (0, 1), (0, 1)]
                 case "p": corners = [(0, 0), (1, 0), (1, 1), (1, 1)]
                 case "b": corners = [(0, 0), (1, 1), (0, 1), (0, 1)]
@@ -132,7 +132,7 @@ struct QuiltDesign: Equatable {
                 default: continue
                 }
                 let points = corners.map { CGPoint(x: left + (Double(x) + $0.0) * s, y: top + (Double(y) + $0.1) * s) }
-                if rows[y][x] == "x" { out.trim.append(.init(points: points, tone: .dark)) }
+                if "xo".contains(rows[y][x]) { out.trim.append(.init(points: points, tone: rows[y][x] == "x" ? .dark : .light)) }
                 else { out.pieces.append(.init(points: points, group: groups[y][x].wholeNumberValue ?? 0)) }
             }
         }

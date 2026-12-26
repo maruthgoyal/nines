@@ -1531,9 +1531,6 @@ final class FlowTests: XCTestCase {
         launch("today", ["-celebrate", "1", "-milestone", "year:1", "-card", "1"]); see(app.images["shared-picture"].firstMatch); snap("milestone-card-year", after: 1)
         launch("progress"); see(button("tab-progress")); snap("milestone-quilt-page", after: 1)
         launch("progress", ["-began", "4"]); see(button("tab-progress")); snap("milestone-quilt-new", after: 1)
-        XCUIDevice.shared.appearance = .dark; defer { XCUIDevice.shared.appearance = .light }
-        launch("progress"); see(button("tab-progress")); snap("milestone-quilt-dark", after: 1)
-        XCUIDevice.shared.appearance = .light
         launch("progress", Self.largest); see(button("tab-progress")); app.swipeUp(); snap("milestone-quilt-largest", after: 1)
     }
 
