@@ -1625,7 +1625,7 @@ final class FlowTests: XCTestCase {
 
     // MARK: Milestone quilts
 
-    /// The week's last piece finishes the star, and the star is on the Quilt page after.
+    /// The week's last piece finishes the quilt, and it is on the Quilt page after.
     func testTheLastPieceOfAWeekFinishesAQuilt() {
         launch("today", ["-celebrate", "1", "-almost", "1"])
         see(button("piece-walk")).tap()
@@ -1635,6 +1635,15 @@ final class FlowTests: XCTestCase {
         see(button("quilt-week-1")).tap(); see(text("1 week")); button("Close").tap()
         see(app.descendants(matching: .any)["next-quilt"].firstMatch); snap("milestone-shelf")
         XCTAssertTrue(app.descendants(matching: .any)["next-quilt"].firstMatch.label.contains("2 weeks"))
+        app.descendants(matching: .any)["next-quilt"].firstMatch.tap(); see(text("Housetop")); snap("milestone-next-story")
+    }
+
+    func testAQuiltTellsItsStory() {
+        launch("today", ["-celebrate", "1", "-milestone", "quarter:1"])
+        see(button("quilt-story")).tap()
+        see(text("Nine patch")); see(app.descendants(matching: .any)["see-a-real-one"].firstMatch)
+        button("close-story").tap(); see(button("share-milestone")).tap()
+        XCTAssertTrue(app.otherElements["ActivityListView"].appears(within: 12))
     }
 
     func testAResultCanBeLeftOutOfThePicture() {
@@ -1651,6 +1660,10 @@ final class FlowTests: XCTestCase {
         try XCTSkipIf(Self.shots == nil, "Only for the pictures")
         for m in ["week:1", "twoWeeks:1", "quarter:1", "half:1", "year:1"] + (1...9).map({ "month:\($0)" }) {
             launch("today", ["-celebrate", "1", "-milestone", m]); see(button("close-milestone")); snap("milestone-\(m.replacingOccurrences(of: ":", with: "-"))", after: 1)
+        }
+        for m in ["week:1", "month:4", "quarter:1", "year:1"] { launch("today", ["-celebrate", "1", "-milestone", m]); see(button("quilt-story")).tap(); see(app.descendants(matching: .any)["see-a-real-one"].firstMatch); snap("milestone-story-\(m.replacingOccurrences(of: ":", with: "-"))", after: 1) }
+        for (name, cloths) in [("light", "sky,mustard,pink,lilac"), ("mixed", "teal,crimson,sky,mustard,pink"), ("one", "teal")] {
+            for m in ["twoWeeks:1", "month:1", "month:4", "month:7", "quarter:1", "half:1", "year:1"] { launch("today", ["-celebrate", "1", "-milestone", m, "-cloths", cloths]); see(button("close-milestone")); snap("milestone-\(name)-\(m.replacingOccurrences(of: ":", with: "-"))", after: 1) }
         }
         for t in ["0.4", "1.5", "2.2", "3.0", "3.6", "4.2"] { launch("today", ["-celebrate", "1", "-milestone", "month:2", "-at", t]); see(button("close-milestone")); snap("milestone-sewing-\(t)", after: 1) }
         launch("today", ["-celebrate", "1", "-milestone", "month:1"] + Self.largest); see(button("close-milestone")); snap("milestone-largest", after: 1)

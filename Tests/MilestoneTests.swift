@@ -18,7 +18,19 @@ final class MilestoneTests: XCTestCase {
                 XCTAssertTrue(d.pieces.allSatisfy { $0.points.count == 4 }, d.name)
             }
         }
-        XCTAssertEqual(Set(QuiltDesign.months.map(\.name)).count, 9, "nine months of the year have a picture of their own")
+        XCTAssertEqual(Set(QuiltDesign.months.map(\.name)).count, 9, "nine months of the year have a quilt of their own")
+    }
+
+    func testEveryQuiltHasAShortStory() {
+        let designs = Milestone.Kind.allCases.filter { $0 != .month }.map { Milestone.design($0, 0) } + QuiltDesign.months
+        XCTAssertEqual(Set(designs.map(\.name)), Set(QuiltStory.all.keys))
+        for d in designs {
+            guard let s = QuiltStory.all[d.name] else { continue }
+            XCTAssertLessThanOrEqual(s.lead.count, 75, d.name)
+            XCTAssertLessThanOrEqual(s.text.count, 260, "\(d.name): a label, not an essay")
+            XCTAssertLessThanOrEqual(s.look.count, 85, d.name)
+            XCTAssertEqual(s.link.scheme, "https")
+        }
     }
 
     func testPatchesComeBackAsTheyWere() {
@@ -120,7 +132,7 @@ final class MilestoneTests: XCTestCase {
         XCTAssertEqual(new.map(\.seen), [true, true, false])
         XCTAssertEqual(new.last?.day, start.adding(29))
         XCTAssertEqual(s.quiltInProgress(today: day)?.wait, 20)
-        XCTAssertEqual(s.quiltInProgress(today: day)?.design.name, "Heart")
+        XCTAssertEqual(s.quiltInProgress(today: day)?.design.name, "Bricklayer")
         XCTAssertEqual(s.quiltInProgress(today: day)?.patches.count, 10)
     }
 
