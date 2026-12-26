@@ -19,6 +19,8 @@ final class Awake: NSObject, HKWorkoutSessionDelegate {
     /// The workout it was refused for, or that another app's took over from. It isn't tried again.
     private var refused: String?
     private var wanted: Session?
+    /// Only the first time: later on, the only one to find is the last workout's, which takes a moment to end.
+    private var mayRecover = true
 
     init(_ hk: HKHealthStore) { self.hk = hk }
 
@@ -51,7 +53,8 @@ final class Awake: NSObject, HKWorkoutSessionDelegate {
 
     private func open(_ id: String) async {
         // What was running when the app closed goes on.
-        let before = try? await hk.recoverActiveWorkoutSession()
+        let before = mayRecover ? try? await hk.recoverActiveWorkoutSession() : nil
+        mayRecover = false
         guard wanted?.id == id else { before?.end(); return }
         if let before { before.delegate = self; run = before; return }
         let c = HKWorkoutConfiguration()
