@@ -2,6 +2,8 @@ import Foundation
 
 /// The coach texting first while the app is closed. All of it happens on this phone: a few times a day our server wakes the app
 /// with an empty nudge (`Backend/internal/nines/away.go`), the coach looks at how things stand, and texts if there's a reason to.
+/// iOS hands nudges over when it likes, an hour late or never. So each look also leaves texts with iOS that show by themselves at
+/// their time, unless a later look takes them back. There's a look when the app is put away too, so some are always waiting.
 /// The server only knows where to knock and when. With texts or notifications off, it doesn't even know that.
 @MainActor
 final class Away {
@@ -35,6 +37,20 @@ final class Away {
     /// The server said lately that it wakes this phone.
     var isLookingAfterThem: Bool { (date(.heard) ?? .distantPast).timeIntervalSinceNow > -86400 }
 
+    static let ahead = "ahead-"
+    /// Texts waiting with iOS. They're check-ins, which already show with the app closed and end up in the chat.
+    private static func waiting(_ store: Store) -> [CheckIn] { store.checkIns.filter { $0.id.hasPrefix(ahead) && !$0.delivered } }
+
+    /// Moves the ones that have shown into the chat, and takes back those about a promise that's settled by now.
+    func tidy(_ now: Date = .now) {
+        guard let store = store() else { return }
+        for c in Self.waiting(store) {
+            if c.at <= now { store.insertChat(ChatMessage(role: .coach, text: c.message, at: c.at, fromMac: true)) }
+            else if isWanted, !store.due(on: Day(containing: c.at), today: Day(containing: now)).contains(where: { $0.commitment.title == c.about && $0.outcome != .pending }) { continue }
+            store.deleteCheckIn(c.id)
+        }
+    }
+
     func used() { saved.set(Date.now, forKey: Key.used.name) }
 
     /// Signed out. Whoever comes next starts clean.
@@ -57,6 +73,7 @@ final class Away {
     }
 
     private func sendOnce() async {
+        tidy()
         guard let store = store(), !store.isDemo, store.profile.onboarded else { return }
         guard isWanted, let pushToken else {
             guard date(.heard) != nil, (try? await call("DELETE", "/v1/nudge", nil)) != nil else { return }
@@ -73,7 +90,7 @@ final class Away {
 
     // MARK: Looking in
 
-    static let textsADay = 3, looksADay = 6
+    static let textsADay = 3, looksADay = 8
     static let betweenTexts = 90 * 60.0, betweenLooks = 45 * 60.0, afterUse = 20 * 60.0, givesUpAfter = 14 * 86400.0
 
     /// Whether this is a moment to spend a look on. Costs nothing, so it's asked first.
@@ -87,6 +104,14 @@ final class Away {
         guard looks.count < (quiet > 2 * 86400 ? 1 : Self.looksADay), now.timeIntervalSince(looks.last ?? .distantPast) > Self.betweenLooks else { return false }
         return texts.count < Self.textsADay && now.timeIntervalSince(Self.texts(store).last?.at ?? .distantPast) > Self.betweenTexts
     }
+    /// They're putting the app away. What they said since the last look can change what's waiting, so then there's always a new one.
+    private func isDueAtClose(_ now: Date) -> Bool {
+        guard isWanted, mayThink(), !isOpen(), !isLooking, let store = store(), store.activeSession == nil, store.activePrep == nil else { return false }
+        let looks = self.looks(now), last = looks.last ?? .distantPast
+        let talked = store.chat.last { $0.role == .user }.map { $0.at > last } ?? false
+        if talked { Self.waiting(store).forEach { store.deleteCheckIn($0.id) } }
+        return looks.count < Self.looksADay && (talked || now.timeIntervalSince(last) > Self.betweenLooks)
+    }
     private func looks(_ now: Date) -> [Date] { (saved.array(forKey: Key.looks.name) as? [Date] ?? []).filter { Calendar.current.isDate($0, inSameDayAs: now) } }
 
     /// What the coach sent this way. A long one is several bubbles, all from the same moment.
@@ -96,19 +121,27 @@ final class Away {
         }
     }
 
-    /// The coach looks at how things stand, and may text. iOS gives this half a minute.
-    func look(now: Date = .now) async {
-        guard isDue(now), let store = store(), let client else { return }
+    /// The coach looks at how things stand, and may text. iOS gives this half a minute. When the app was just put away, it only
+    /// leaves texts for later.
+    func look(now: Date = .now, closing: Bool = false) async {
+        tidy(now)
+        guard closing ? isDueAtClose(now) : isDue(now), let store = store(), let client else { return }
         isLooking = true
         defer { isLooking = false }
         saved.set(looks(now) + [now], forKey: Key.looks.name)
-        guard let reply = try? await client.send(Self.request(store, used: date(.used) ?? now, now: now), onUpdate: { _ in }), reply.stopReason == "end_turn",
+        guard let reply = try? await client.send(Self.request(store, used: date(.used) ?? now, now: now, closing: closing), onUpdate: { _ in }), reply.stopReason == "end_turn",
               let j = try? JSON(parsing: StreamAccumulator.text(of: reply.content)) else { return }
-        saved.set(Self.next(j["look_again_at"]?.string, now: now), forKey: Key.next.name)
         // Turned off or signed out in the meantime, or they have the app in their hands by now.
         guard isWanted, self.store() === store else { return }
+        let text = closing || isOpen() ? "" : j["text"]?.string.map(Self.clean) ?? ""
+        let ahead = Self.booked(j["texts_ahead"]?.array ?? [], sent: Self.texts(store).map(\.at) + (text.isEmpty ? [] : [now]), now: now)
+        Self.waiting(store).forEach { store.deleteCheckIn($0.id) }
+        for c in ahead { store.saveCheckIn(c) }
+        // A little before the first of them, so a look can still find something better to say.
+        let next = Self.next(j["look_again_at"]?.string, now: now)
+        saved.set(ahead.first.map { max(now + Self.betweenLooks, min(next, $0.at - 1800)) } ?? next, forKey: Key.next.name)
         if let n = j["note_for_the_app"]?.string.map(Self.clean), !n.isEmpty { saved.set(n, forKey: Key.note.name) }
-        guard !isOpen(), let text = j["text"]?.string.map(Self.clean), !text.isEmpty else { return }
+        guard !text.isEmpty else { return }
         for (i, b) in CoachEngine.bubbles(text).enumerated() { store.insertChat(ChatMessage(role: .coach, text: b, at: now.addingTimeInterval(Double(i) / 1000), fromMac: true)) }
         post(text)
     }
@@ -121,26 +154,45 @@ final class Away {
 
     private static func clean(_ s: String) -> String { s.replacing("[quiet]", with: "").replacing("**", with: "").trimmingCharacters(in: .whitespacesAndNewlines) }
 
-    static func next(_ said: String?, now: Date) -> Date {
+    private static func time(_ said: String?) -> Date? {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd'T'HH:mm"
-        let t = said.flatMap { f.date(from: String($0.prefix(16))) } ?? now + 3 * 3600
+        return said.flatMap { f.date(from: String($0.prefix(16))) }
+    }
+
+    /// The texts to leave with iOS, within the same limits as the ones sent right away.
+    private static func booked(_ said: [JSON], sent: [Date], now: Date) -> [CheckIn] {
+        var all: [CheckIn] = []
+        for j in said.sorted(by: { ($0["at"]?.string ?? "") < ($1["at"]?.string ?? "") }) {
+            guard let at = time(j["at"]?.string), let text = j["text"]?.string.map(clean), !text.isEmpty else { continue }
+            guard at > now + betweenLooks, at < now + 36 * 3600, (7..<22).contains(Calendar.current.component(.hour, from: at)) else { continue }
+            let others = sent + all.map(\.at)
+            guard others.allSatisfy({ abs(at.timeIntervalSince($0)) > betweenTexts }), others.count(where: { Calendar.current.isDate($0, inSameDayAs: at) }) < textsADay else { continue }
+            all.append(CheckIn(id: Self.ahead + newID(), at: at, message: text, about: j["promise"]?.string))
+        }
+        return all
+    }
+
+    static func next(_ said: String?, now: Date) -> Date {
+        let t = time(said) ?? now + 3 * 3600
         return min(max(t, now + betweenLooks), now + 86400)
     }
 
-    static func request(_ store: Store, used: Date, now: Date) -> JSON {
+    static func request(_ store: Store, used: Date, now: Date, closing: Bool = false) -> JSON {
         let clock = Date.FormatStyle.dateTime.weekday(.wide).day().month(.wide).year().hour(.twoDigits(amPM: .omitted)).minute()
         let short = Date.FormatStyle.dateTime.weekday(.abbreviated).hour(.twoDigits(amPM: .omitted)).minute()
         let recent = texts(store).filter { now.timeIntervalSince($0.at) < 72 * 3600 }, left = textsADay - recent.count { Calendar.current.isDate($0.at, inSameDayAs: now) }
+        let waiting = Self.waiting(store)
         let event = """
         <app_snapshot>
         \(Snapshot(store: store).away)
         </app_snapshot>
         <app_event>
-        The app is closed and you're looking in.
+        \(closing ? "They just put the app away. Leave text empty: this is only for texts_ahead and look_again_at." : "The app is closed and you're looking in.")
         Now: \(now.formatted(clock)), their time.
         They last had the app open \(used.formatted(clock)). Things may be done that they haven't told you about. Never say or hint that they missed something they may have done.
         \(recent.isEmpty ? "You haven't texted them this way lately." : "Texts you sent this way lately:\n" + recent.map { "- \($0.at.formatted(short)): \($0.text.replacing("\n", with: " "))" }.joined(separator: "\n"))
+        \(waiting.isEmpty ? "No texts are waiting to show." : "Texts waiting to show, which your texts_ahead replaces. Repeat the ones that should stay:\n" + waiting.map { "- \($0.at.formatted(short)): \($0.message)" }.joined(separator: "\n"))
         You can send at most \(left) more today.
         </app_event>
         """
@@ -150,8 +202,10 @@ final class Away {
             "system": [["type": "text", "text": .string(Prompt.system + "\n\n" + role)]],
             // Half a minute isn't enough for long thoughts.
             "output_config": .obj(["effort": store.prefs.effort == "low" ? "low" : "medium", "format": ["type": "json_schema", "schema": [
-                "type": "object", "additionalProperties": false, "required": ["text", "look_again_at", "note_for_the_app"],
-                "properties": ["text": text, "look_again_at": text, "note_for_the_app": text],
+                "type": "object", "additionalProperties": false, "required": ["text", "texts_ahead", "look_again_at", "note_for_the_app"],
+                "properties": ["text": text, "texts_ahead": ["type": "array", "items": [
+                    "type": "object", "additionalProperties": false, "required": ["at", "text", "promise"], "properties": ["at": text, "text": text, "promise": text],
+                ]], "look_again_at": text, "note_for_the_app": text],
             ]]]),
             "messages": [["role": "user", "content": .string(event)]],
         ])
@@ -163,6 +217,7 @@ final class Away {
     Text when this moment is a good one and it helps them keep a promise or feel seen: before something they tend to skip, late enough that an open promise needs a push but early enough to still do it, the morning after a miss, a streak worth a word. Most looks end without a text. Don't repeat a check-in that's already set, something you said lately, or what they already told you.
     Answer with these fields:
     - text: the text, or empty to stay quiet. One or two short sentences in your usual voice, clear without opening the app. It can show on a locked phone that others see, so leave out weight, medical and other private things.
+    - texts_ahead: texts the phone shows by itself at a set time. The phone often wakes you late or not at all, so when you want to be sure to reach them at a moment in the next day or so, put it here: usually one or two, none if nothing's worth it. Times are like look_again_at, at least 45 minutes from now and 90 minutes from any other text. You won't know by then what they've done, so write what's true and kind either way, and never ask why something isn't done. In promise, put the exact title of the promise it's about, and it won't show once that's settled. Leave it empty if it's about none.
     - look_again_at: when to look in again, in their time, like 2026-01-31T17:30. Pick a moment that matters for today's or tomorrow's promises. Looks happen between 7:00 and 22:00, and there may be only two or three in a day, so spend them well.
     - note_for_the_app: empty, or something you'd want to change or check with your tools once they open the app, such as making a promise easier. Only when it's really worth it.
     """
@@ -195,7 +250,7 @@ extension Snapshot {
                 if !due.isEmpty { lines.append("- \(Self.weekday(day)) \(day.key): " + due.map { d in "\(d.commitment.title) \(Self.word(d.outcome))" + (store.entry(d.commitment.id, on: day)?.note.map { " (\($0))" } ?? "") }.joined(separator: "; ")) }
             }
         }
-        let set = store.checkIns.filter { !$0.delivered }.sorted { $0.at < $1.at }.prefix(12)
+        let set = store.checkIns.filter { !$0.delivered && !$0.id.hasPrefix(Away.ahead) }.sorted { $0.at < $1.at }.prefix(12)
         if !set.isEmpty { lines.append("\nCheck-ins the phone will show by itself:\n" + set.map { "- \(Self.time($0.at)): \($0.message)" + ($0.repeatDays.map { " (every \($0) days)" } ?? "") }.joined(separator: "\n")) }
         let talk = store.chat.filter { $0.role == .user || $0.role == .coach }.suffix(30)
         if !talk.isEmpty { lines.append("\nThe latest in the chat, oldest first:\n" + talk.map { "- \(Self.time($0.at)) \($0.role == .user ? "Them" : "You"): \($0.text.isEmpty ? "(sent a file)" : String($0.text.prefix(600)))" }.joined(separator: "\n")) }

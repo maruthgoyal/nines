@@ -114,8 +114,8 @@ final class AwayTests: XCTestCase {
         let out = away(store); out.mayThink = { false }; XCTAssertFalse(out.isDue(noon))
         XCTAssertFalse(away(try someone(on: false)).isDue(noon))
 
-        // Six looks a day, or one once they've been gone two days.
-        for (used, most) in [(noon - 4 * 3600, 6), (noon - 3 * 86400, 1)] {
+        // Eight looks a day, or one once they've been gone two days.
+        for (used, most) in [(noon - 4 * 3600, 8), (noon - 3 * 86400, 1)] {
             let mind = Mind(), a = away(store, Ear(), mind, used: used)
             mind.answer = #"{"text":"","look_again_at":"","note_for_the_app":""}"#
             for n in 0..<9 { await a.look(now: noon + Double(n) * 3600) }
@@ -141,6 +141,63 @@ final class AwayTests: XCTestCase {
         mind.during = { b.store = { other } }
         await b.look(now: noon)
         XCTAssertTrue(store.chat.isEmpty); XCTAssertTrue(other.chat.isEmpty)
+    }
+
+    // MARK: Texts that wait with iOS
+
+    private func answer(_ ahead: [(Date, String, String)], text: String = "") -> String {
+        JSON.obj(["text": .string(text), "look_again_at": "", "note_for_the_app": "", "texts_ahead": .array(ahead.map { at, text, promise in
+            .obj(["at": .string(at.formatted(Date.ISO8601FormatStyle(timeZone: .current))), "text": .string(text), "promise": .string(promise)])
+        })]).text
+    }
+
+    func testClosingTheAppLeavesTextsThatShowByThemselves() async throws {
+        let store = try someone(), ear = Ear(), mind = Mind(), a = away(store, ear, mind, used: noon)
+        a.post = { _ in XCTFail("They only just put it away") }
+        let four = noon + 4 * 3600
+        // The second is too close to the first, and the third is at night.
+        mind.answer = answer([(four, "Shoes **on**?", ""), (four + 1800, "Too soon", ""), (noon + 11 * 3600, "Night", "")], text: "Bye")
+        await a.look(now: noon, closing: true)
+        XCTAssertEqual(store.checkIns.map(\.message), ["Shoes on?"]); XCTAssertEqual(store.checkIns.map(\.at), [four]); XCTAssertTrue(store.chat.isEmpty)
+        XCTAssertTrue(try XCTUnwrap(mind.heard[0]["messages"]?.array?.first?["content"]?.string).contains("They just put the app away"))
+
+        // A quick visit changes nothing. Something they said does.
+        await a.look(now: noon + 600, closing: true); XCTAssertEqual(mind.heard.count, 1)
+        store.appendChat(ChatMessage(role: .user, text: "I'm sick", at: noon + 700))
+        mind.answer = answer([(four, "Rest well.", "")])
+        await a.look(now: noon + 1200, closing: true)
+        XCTAssertEqual(mind.heard.count, 2); XCTAssertEqual(store.checkIns.map(\.message), ["Rest well."])
+
+        // Once it has shown, it's a text like any other.
+        a.tidy(four + 60)
+        XCTAssertTrue(store.checkIns.isEmpty); XCTAssertEqual(store.chat.last?.text, "Rest well."); XCTAssertEqual(store.chat.last?.fromMac, true)
+    }
+
+    func testALookTakesBackWhatWasWaiting() async throws {
+        let store = try someone(), mind = Mind(), a = away(store, Ear(), mind)
+        store.saveCheckIn(CheckIn(id: "theirs", at: noon + 5 * 3600, message: "Set in the chat"))
+        mind.answer = answer([(noon + 6 * 3600, "Old", "")])
+        await a.look(now: noon)
+        mind.answer = "not an answer"
+        await a.look(now: noon + 3600); XCTAssertEqual(store.checkIns.map(\.message), ["Set in the chat", "Old"], "A failed look leaves it")
+        mind.answer = answer([])
+        await a.look(now: noon + 2 * 3600)
+        XCTAssertTrue(try XCTUnwrap(mind.heard.last?["messages"]?.array?.first?["content"]?.string).contains("Old"))
+        XCTAssertEqual(store.checkIns.map(\.message), ["Set in the chat"])
+    }
+
+    func testNoTextAboutAPromiseThatsSettled() async throws {
+        let store = try someone(), a = away(store)
+        _ = await Toolbox(store: store, services: ToolServices(open: { _ in })).call("set_plan", DemoData.plan)
+        let tomorrow = Day.today.adding(1), at = Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: tomorrow.date)!
+        let promise = try XCTUnwrap(store.due(on: tomorrow).first { $0.outcome == .pending }).commitment
+        store.saveCheckIn(CheckIn(id: Away.ahead + "1", at: at, message: "Ready?", about: promise.title))
+        a.tidy(); XCTAssertEqual(store.checkIns.count, 1)
+        store.log(promise.id, on: tomorrow, .excused, source: "user")
+        a.tidy(); XCTAssertTrue(store.checkIns.isEmpty)
+        store.saveCheckIn(CheckIn(id: Away.ahead + "2", at: at, message: "Ready?"))
+        store.updatePrefs { $0.proactive = false }
+        a.tidy(); XCTAssertTrue(store.checkIns.isEmpty, "They don't want texts any more")
     }
 
     func testWhenItLooksAgain() {

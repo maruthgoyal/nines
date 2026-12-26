@@ -320,6 +320,7 @@ final class AppModel {
 
     /// Puts due check-ins in the chat. Quietly when their notification already made its sound.
     private func deliver(quietly: Bool = false) {
+        away.tidy()
         let due = store.deliverCheckIns()
         if !due.isEmpty, !quietly { chime() }
         for c in due {
@@ -662,7 +663,11 @@ final class AppModel {
         var id = UIBackgroundTaskIdentifier.invalid
         func end() { if id != .invalid { UIApplication.shared.endBackgroundTask(id); id = .invalid } }
         id = UIApplication.shared.beginBackgroundTask { MainActor.assumeIsolated(end) }
-        Task { await backup.send(); await away.send(); end() }
+        Task {
+            await backup.send(); await away.send()
+            await away.look(closing: true); await reminders.settle(); await away.send()
+            end()
+        }
     }
 
     /// They have a plan now, or a fresh sign-in, so the coach picks up where it stopped.

@@ -34,7 +34,9 @@ App Store ── webhooks ─────────────────> �
   runs four times a day for the rest: trying again, checking plans that are about to lapse, and clearing out old rows.
 - **The coach texts first, from the phone** (`Away.swift`). `nines look` runs twice an hour and wakes phones that are due with an
   empty push. The phone then has half a minute to look at how things stand, ask Claude and show a text. Never at night on their
-  clock, at most three texts and six looks a day. iOS doesn't wake an app that was swiped away, or one in Low Power Mode.
+  clock, at most three texts and eight looks a day. iOS hands these pushes over late or not at all (76 minutes late on a real phone on
+  26 December), and never to an app that was swiped away. So each look, and closing the app, also leaves a text or two with iOS
+  that show by themselves, unless a later look or a settled promise takes them back.
 - **It isn't tied to Google.** The same container runs on any host, where it does its chores by itself
   and offers Prometheus metrics (`Backend/compose.yaml`).
 - `Tests/Fixtures/contract.json` holds the app and server to the same shapes; both test suites read it.

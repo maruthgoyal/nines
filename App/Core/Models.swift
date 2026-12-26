@@ -601,6 +601,8 @@ struct CheckIn: Codable, Equatable, Identifiable {
     var followUp: String?
     var repeatDays: Int?
     var delivered = false
+    /// The promise it's about, for texts the coach leaves while the app is closed (`Away`).
+    var about: String?
 }
 
 // MARK: - Chat
