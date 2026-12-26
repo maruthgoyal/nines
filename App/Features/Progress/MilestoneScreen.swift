@@ -61,7 +61,7 @@ struct QuiltPicture: View {
             let cell = 0.88 / Double(max(columns, rows)), left = 0.5 - Double(columns) * cell / 2, top = 0.5 - Double(rows) * cell / 2
             // Hundreds of patches are poured together, one path for each cloth, or the sewing would stutter. Only the flying ones are drawn alone.
             let many = n > 30
-            var seams = Path(), cloths: [Color: Path] = [:], misses = Path(), washed = Path(), flying: [([CGPoint], Color)] = []
+            var seams = Path(), cloths: [Color: Path] = [:], misses = Path(), washed = Path(), flying: [(corners: [CGPoint], color: Color, isWashed: Bool)] = []
             func pour(_ corners: [CGPoint], _ color: Color) { cloths[color, default: Path()].addPath(PieceOutline(points: corners).inset(seam / 2).path) }
             for i in design.pieces.indices {
                 let p = design.pieces[i]
@@ -94,11 +94,13 @@ struct QuiltPicture: View {
                     case .missed: Self.muslin
                     case .blank: nil
                     }
-                    if raw > 0, raw < 1 { flying.append((corners, color ?? .batting)); continue }
+                    var isWashed = false
+                    if case .kept = days[i], palette.count == 1, p.group % 2 == 1 { isWashed = true }
+                    if raw > 0, raw < 1 { flying.append((corners, color ?? .batting, isWashed)); continue }
                     seams.addPath(PieceOutline(points: corners).path)
                     guard let color else { continue }
                     pour(corners, color)
-                    if case .kept = days[i], palette.count == 1, p.group % 2 == 1 { washed.addPath(PieceOutline(points: corners).inset(seam / 2).path) }
+                    if isWashed { washed.addPath(PieceOutline(points: corners).inset(seam / 2).path) }
                     if days[i] == .missed { misses.addPath(PieceOutline(points: corners).inset(seam + (n > 100 ? 0.5 : 2)).path) }
                     continue
                 }
@@ -125,13 +127,18 @@ struct QuiltPicture: View {
             // With one promise there's one cloth, so half of it is washed out.
             g.fill(washed, with: .color(.white.opacity(0.24)))
             g.stroke(misses, with: .color(Self.muslinStitch), style: .init(lineWidth: n > 100 ? 0.8 : 1.2, lineCap: .round, dash: n > 100 ? [2, 2.5] : [4, 3.5]))
-            // Prints wait until everything is down, and in the biggest the patches are too small for them.
+            // Prints wait until everything is down, then fade in. In the biggest the patches are too small for them.
             if side > 150, n <= 180, t >= Self.sewn(n) {
+                g.opacity = min((t - Self.sewn(n)) / 0.5, 1)
                 for i in design.pieces.indices where i < days.count {
                     if case .kept(let mine) = days[i] { finish(g, design.pieces[i].points.map(at), cloth(design.pieces[i], i, mine, palette), seam) }
                 }
+                g.opacity = 1
             }
-            for (corners, color) in flying { draw(corners, .color(color)) }
+            for f in flying {
+                draw(f.corners, .color(f.color))
+                if f.isWashed { draw(f.corners, .color(.white.opacity(0.24))) }
+            }
         }
         .aspectRatio(1, contentMode: .fit).accessibilityHidden(true)
     }
