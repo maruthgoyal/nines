@@ -61,6 +61,7 @@ struct QuiltPicture: View {
             let cell = 0.88 / Double(max(columns, rows)), left = 0.5 - Double(columns) * cell / 2, top = 0.5 - Double(rows) * cell / 2
             // Hundreds of patches are poured together, one path for each cloth, or the sewing would stutter. Only the flying ones are drawn alone.
             let many = n > 30
+            let ringsRest = design.isShaded && palette.count == 1
             var seams = Path(), cloths: [Color: Path] = [:], misses = Path(), washed = Path(), flying: [(corners: [CGPoint], color: Color, isWashed: Bool)] = []
             func pour(_ corners: [CGPoint], _ color: Color) { cloths[color, default: Path()].addPath(PieceOutline(points: corners).inset(seam / 2).path) }
             for i in design.pieces.indices {
@@ -90,11 +91,12 @@ struct QuiltPicture: View {
                 if many {
                     let color: Color? = switch days[i] {
                     case .kept(let mine): Self.tone(cloth(p, i, mine, palette))
-                    case .rest: (lastKept(days, i) ?? palette.first ?? .teal).open
+                    // With one cloth, pale rest days would drown out the rings, so there they follow the rings too.
+                    case .rest: ringsRest ? Self.tone(palette[0]) : (lastKept(days, i) ?? palette.first ?? .teal).open
                     case .missed: Self.muslin
                     case .blank: nil
                     }
-                    var isWashed = false
+                    var isWashed = ringsRest && days[i] == .rest && p.group % 2 == 1
                     if case .kept = days[i], palette.count == 1, p.group % 2 == 1 { isWashed = true }
                     if raw > 0, raw < 1 { flying.append((corners, color ?? .batting, isWashed)); continue }
                     seams.addPath(PieceOutline(points: corners).path)

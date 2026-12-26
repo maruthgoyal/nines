@@ -120,7 +120,9 @@ struct QuiltDesign: Equatable {
             let x = (Double(n % 5) + 0.5) / 5 + (random() - 0.5) * 0.05, y = (Double(n / 5) + 0.5) / 6 + (random() - 0.5) * 0.05, w = 0.115 + random() * 0.055, h = 0.09 + random() * 0.05
             func corner(_ a: Double, _ b: Double) -> CGPoint {
                 let dx = (random() - 0.5) * 0.022, dy = (random() - 0.5) * 0.022
-                return CGPoint(x: min(max(x + a * w + dx, 0), 1), y: min(max(y + b * h + dy, 0), 1))
+                // The outer ones reach the edge, or the backing shows there.
+                func edge(_ v: Double) -> Double { v < 0.04 ? 0 : v > 0.96 ? 1 : v }
+                return CGPoint(x: edge(x + a * w + dx), y: edge(y + b * h + dy))
             }
             out.add([corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)], [0, 2, 0, 1, 2, 0, 4, 3][i % 8])
         }
