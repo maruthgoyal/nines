@@ -12,7 +12,7 @@ struct SettingsView: View {
     private struct Picking: Identifiable { let id: String }
 
     var body: some View {
-        ScrollView {
+        ScrollViewReader { reader in ScrollView {
             VStack(alignment: .leading, spacing: Space.xxl) {
                 ScreenTitle(title: "Settings", beside: true) { CloseButton() }
                 if app.store.isDemo { demo }
@@ -33,6 +33,9 @@ struct SettingsView: View {
             .padding(.horizontal, Space.page).padding(.top, Space.xl).padding(.bottom, Space.xxl)
         }
         .scrollDismissesKeyboard(.interactively)
+        // What went wrong is written under the list, which can be just out of sight.
+        .onChange(of: problem) { if problem != nil { withAnimation { reader.scrollTo("problem") } } }
+        }
         .onCanvas().toggleStyle(InkSwitch())
         .sheet(isPresented: $showLicence) {
             ScrollView {
@@ -148,8 +151,11 @@ struct SettingsView: View {
                 source("Notifications", nil, on: app.store.prefs.notifications, demo: nil) { if await !app.connectNotifications() { problem = Reminders.refused } }
             }
             if let problem, problem != Reminders.refused || !app.store.prefs.notifications {
-                Text(problem).font(.ui(.subheadline, .medium))
-                if problem == Reminders.refused { Link("Open iPhone Settings", destination: Reminders.settings).font(.ui(.subheadline, .semibold)).frame(minHeight: 44) }
+                VStack(alignment: .leading, spacing: Space.m) {
+                    Text(problem).font(.ui(.subheadline, .medium))
+                    if problem == Reminders.refused { Link("Open iPhone Settings", destination: Reminders.settings).font(.ui(.subheadline, .semibold)).frame(minHeight: 44) }
+                }
+                .id("problem")
             }
             Text("Whoop, Oura, Garmin, scales and most apps can sync into Apple Health, and your coach reads them there.").font(.ui(.footnote)).foregroundStyle(.inkSoft)
         }

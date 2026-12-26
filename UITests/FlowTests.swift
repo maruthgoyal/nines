@@ -314,7 +314,7 @@ final class FlowTests: XCTestCase {
         openSettings(["-filled", "1"])
         scroll(to: row()); row().tap()
         see(phone.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Don'")).firstMatch, 30).tap()
-        see(text("Calendar access is off")); XCTAssertTrue(row().exists); snap("calendar-refused")
+        XCTAssertTrue(see(text("Calendar access is off")).isHittable, "Said where nobody sees it"); XCTAssertTrue(row().exists); snap("calendar-refused")
         app.terminate(); app.resetAuthorizationStatus(for: .calendar)
         openSettings([])
         scroll(to: row()); row().tap()
