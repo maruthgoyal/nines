@@ -18,7 +18,7 @@ final class MilestoneTests: XCTestCase {
                 XCTAssertTrue(d.pieces.allSatisfy { $0.points.count == 4 }, d.name)
             }
         }
-        XCTAssertEqual(Set(QuiltDesign.months.map(\.name)).count, 9, "nine months of the year have a picture of their own")
+        XCTAssertEqual(Set(QuiltDesign.months.map(\.name)).count, 9, "nine months of the year have a quilt of their own")
     }
 
     func testPatchesComeBackAsTheyWere() {
@@ -120,7 +120,7 @@ final class MilestoneTests: XCTestCase {
         XCTAssertEqual(new.map(\.seen), [true, true, false])
         XCTAssertEqual(new.last?.day, start.adding(29))
         XCTAssertEqual(s.quiltInProgress(today: day)?.wait, 20)
-        XCTAssertEqual(s.quiltInProgress(today: day)?.design.name, "Heart")
+        XCTAssertEqual(s.quiltInProgress(today: day)?.design.name, "Bricklayer")
         XCTAssertEqual(s.quiltInProgress(today: day)?.patches.count, 10)
     }
 

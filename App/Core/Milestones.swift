@@ -43,12 +43,12 @@ struct Milestone: Codable, Equatable, Identifiable {
 
     static func design(_ kind: Kind, _ picture: Int) -> QuiltDesign {
         switch kind {
-        case .week: .star
-        case .twoWeeks: .geese
+        case .week: .bars
+        case .twoWeeks: .housetop
         case .month: QuiltDesign.months[picture % QuiltDesign.months.count]
-        case .quarter: .tree
-        case .half: .dahlia
-        case .year: .trip
+        case .quarter: .ninePatch
+        case .half: .logCabin
+        case .year: .sunshine
         }
     }
 

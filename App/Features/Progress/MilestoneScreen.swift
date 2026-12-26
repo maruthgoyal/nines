@@ -7,7 +7,6 @@ struct QuiltPicture: View {
     let design: QuiltDesign, patches: [String]
     /// Seconds into the sewing. Finished when there's none.
     var time: Double?
-    var ground = Color.canvas
     /// Pieces still to come are only outlined.
     var unfinished = false
 
@@ -24,26 +23,30 @@ struct QuiltPicture: View {
         for case .kept(let c) in days { for x in Set(c) { n[x, default: 0] += 1 } }
         return n.sorted { ($0.value, $1.key.rawValue) > ($1.value, $0.key.rawValue) }.map(\.key)
     }
+    /// From dark to light. The order they're in when a pattern needs dark against light, and someone has only deep cloths.
+    private static let shades: [Cloth] = [.plum, .teal, .navy, .crimson, .sky, .lilac, .mustard, .pink]
 
     var body: some View {
-        let days = patches.map(Patch.init(code:)), palette = Self.palette(days)
+        let days = patches.map(Patch.init(code:)), used = Self.palette(days), palette = Self.shades.filter(used.contains)
         Canvas { g, size in
             let side = min(size.width, size.height), n = design.pieces.count
             g.translateBy(x: (size.width - side) / 2, y: (size.height - side) / 2)
-            g.fill(Path(CGRect(x: 0, y: 0, width: side, height: side)), with: .color(ground))
-            let t = time ?? .infinity, seam = max(0.8, side * (n > 100 ? 0.0032 : 0.006))
+            g.fill(Path(CGRect(x: 0, y: 0, width: side, height: side)), with: .color(.batting))
+            let t = time ?? .infinity, seam = max(0.6, side * (n > 100 ? 0.003 : n > 30 ? 0.004 : 0.007))
             func at(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x * side, y: p.y * side) }
             func draw(_ points: [CGPoint], _ fill: GraphicsContext.Shading) {
                 let path = Path { $0.addLines(points); $0.closeSubpath() }
                 g.fill(path, with: fill)
-                g.stroke(path, with: .color(ground), style: .init(lineWidth: seam, lineJoin: .round))
+                g.stroke(path, with: .color(.batting), style: .init(lineWidth: seam, lineJoin: .round))
             }
-            // A mast or a stem fades in behind what's sewn around it.
-            let around = unfinished ? 0.35 : min(max((t - Self.leave - Self.spread(n) * 0.5) / 0.6, 0), 1)
+            // The border and the strips between fade in around what's being sewn.
+            let around = unfinished ? 0.35 : min(max((t - Self.leave - Self.spread(n) * 0.3) / 0.8, 0), 1)
             if around > 0 {
                 g.opacity = around
                 for x in design.trim {
-                    draw(x.points.map(at), .color(x.tone == .dark ? Cloth.plum.color : x.tone == .light ? .raised : palette.first?.color ?? .raised))
+                    let corners = x.points.map(at), shape = PieceOutline(points: corners)
+                    draw(corners, .color(x.cloth?.color ?? .raised))
+                    if side > 200, let c = x.cloth, x.points[2] != x.points[3], min(shape.bounds.width, shape.bounds.height) > side * 0.05 { stitch(g, shape, c) }
                 }
                 g.opacity = 1
             }
@@ -53,7 +56,7 @@ struct QuiltPicture: View {
             for i in design.pieces.indices {
                 let p = design.pieces[i]
                 guard i < days.count else {
-                    if unfinished { outline(g, p.points.map(at), side) }
+                    if unfinished { g.stroke(PieceOutline(points: p.points.map(at)).inset(1).path, with: .color(.white.opacity(design.isFine ? 0.2 : 0.35)), style: .init(lineWidth: 0.8, dash: [2, 2])) }
                     continue
                 }
                 let share = Double(i) / Double(max(n - 1, 1)), appears = share * 0.5
@@ -78,17 +81,18 @@ struct QuiltPicture: View {
                 case .kept(let mine):
                     let c = cloth(p, i, mine, palette)
                     draw(corners, .color(c.color))
-                    if design.isSplit { draw([corners[0], corners[2], corners[3]], .color((mine.first { $0 != c } ?? c).color)) }
-                    if raw >= 1 { finish(g, corners, c, side) }
+                    // With one promise there's one cloth, so half of it is washed out.
+                    if palette.count == 1, p.group % 2 == 1 { draw(corners, .color(.white.opacity(0.24))) }
+                    // Prints and stitches wait until it's flat, and in the big ones until everything is.
+                    if side > 200, raw >= 1, n <= 30 || (n <= 180 && t >= Self.sewn(n)) { finish(g, corners, c, seam) }
                 case .rest: draw(corners, .color((lastKept(days, i) ?? palette.first ?? .teal).open))
                 case .missed:
                     draw(corners, .color(.plainCloth))
-                    // Small ones would pass for holes.
-                    if design.isFine { draw(corners, .color(.missStitch.opacity(0.18))) }
                     let shape = PieceOutline(points: corners).inset(seam + (n > 100 ? 0.5 : 2))
-                    g.stroke(shape.path, with: .color(.missStitch.opacity(0.7)), style: .init(lineWidth: 1.2, lineCap: .round, dash: n > 100 ? [2.5, 2.5] : [4, 3.5]))
+                    g.stroke(shape.path, with: .color(.missStitch.opacity(0.7)), style: .init(lineWidth: n > 100 ? 0.8 : 1.2, lineCap: .round, dash: n > 100 ? [2, 2.5] : [4, 3.5]))
+                    if design.isMended, side > 200, raw >= 1 { mend(g, corners, .missStitch.opacity(0.7)) }
                 // Silence is a hole here too.
-                case .blank: outline(g, corners, side)
+                case .blank: draw(corners, .color(.batting))
                 }
             }
         }
@@ -96,34 +100,44 @@ struct QuiltPicture: View {
     }
 
     private func cloth(_ p: QuiltDesign.Piece, _ i: Int, _ mine: [Cloth], _ palette: [Cloth]) -> Cloth {
-        guard !palette.isEmpty else { return mine[0] }
-        let wanted = palette[p.group % palette.count]
-        return design.isFine || mine.contains(wanted) ? wanted : mine[i % mine.count]
+        guard palette.count > 1 else { return mine[0] }
+        if design.isShaded {
+            let there = palette.count - 1, k = p.group % (2 * there)
+            return palette[k <= there ? k : 2 * there - k]
+        }
+        let dark = palette.prefix((palette.count + 1) / 2), side = Array(p.group % 2 == 0 ? dark : palette.dropFirst(dark.count))
+        let wanted = side[p.group / 2 % side.count]
+        return design.isFine || mine.contains(wanted) ? wanted : mine.first(where: side.contains) ?? mine[i % mine.count]
     }
     private func lastKept(_ days: [Patch], _ i: Int) -> Cloth? {
         for d in days[..<i].reversed() { if case .kept(let c) = d { return c.first } }
         return nil
     }
-    private func outline(_ g: GraphicsContext, _ corners: [CGPoint], _ side: CGFloat) {
-        let big = side > 200
-        g.stroke(PieceOutline(points: corners).inset(big ? 2 : 1).path, with: .color(.inkSoft.opacity(design.isFine ? 0.25 : 0.45)), style: .init(lineWidth: big ? 1.2 : 0.8, dash: big ? [4, 4] : [2, 2]))
-    }
-    /// Prints and stitches, on pieces large enough for them.
-    private func finish(_ g: GraphicsContext, _ corners: [CGPoint], _ c: Cloth, _ side: CGFloat) {
-        guard !design.isFine, side > 200 else { return }
+    private func finish(_ g: GraphicsContext, _ corners: [CGPoint], _ c: Cloth, _ seam: CGFloat) {
         let shape = PieceOutline(points: corners)
-        if design.isSplit {
-            for half in [[corners[0], corners[1], corners[2]], [corners[0], corners[2], corners[3]]] { g.stroke(PieceOutline(points: half).inset(7).path, with: .color(.white.opacity(0.5)), style: Stroke.stitch(1.2)) }
-        } else if c.isDeep { g.stroke(shape.inset(5).path, with: .color(c.stitch), style: .init(lineWidth: 1.2, lineCap: .round, dash: [4, 3.5])) }
-        else {
+        if !c.isDeep {
             var inside = g
-            inside.clip(to: shape.inset(1).path)
+            inside.clip(to: shape.inset(seam / 2).path)
             for second in c == .lilac ? [false, true] : [false] { inside.fill(Print(cloth: c, second: second).path(in: shape.bounds), with: .color(.white.opacity(Print.strength(c)))) }
         }
+        if design.isMended { mend(g, corners, c.isDeep ? .white.opacity(0.7) : Cloth.pink.ink.opacity(0.5)) } else if !design.isFine { stitch(g, shape, c) }
+    }
+    private func stitch(_ g: GraphicsContext, _ shape: PieceOutline, _ c: Cloth) {
+        g.stroke(shape.inset(5).path, with: .color(c.stitch), style: .init(lineWidth: 1.2, lineCap: .round, dash: [4, 3.5]))
+    }
+    /// Rows of running stitch across a patch.
+    private func mend(_ g: GraphicsContext, _ corners: [CGPoint], _ thread: Color) {
+        let shape = PieceOutline(points: corners), box = shape.bounds, slope = corners[1].y - corners[0].y
+        var inside = g
+        inside.clip(to: shape.inset(3).path)
+        let rows = Path { p in
+            for y in stride(from: box.minY + 5, to: box.maxY, by: 6.5) { p.move(to: CGPoint(x: box.minX, y: y)); p.addLine(to: CGPoint(x: box.maxX, y: y + slope)) }
+        }
+        inside.stroke(rows, with: .color(thread), style: .init(lineWidth: 1.2, lineCap: .round, dash: [5, 3.5]))
     }
 }
 
-/// The quilt with its edge sewn on, as it hangs in the celebration and on the shared picture. Always in its daylight colors.
+/// The quilt with its binding on, as it hangs in the celebration and on the shared picture. Always in its daylight colors.
 private struct HungQuilt: View {
     let milestone: Milestone
     var time: Double?
@@ -131,24 +145,29 @@ private struct HungQuilt: View {
     var body: some View {
         let edge = time.map { min(max(($0 - QuiltPicture.sewn(milestone.design.pieces.count)) / QuiltPicture.edge, 0), 1) } ?? 1
         QuiltPicture(design: milestone.design, patches: milestone.patches, time: time)
-            .padding(11).background(milestone.binding.color)
-            .overlay { Rectangle().inset(by: 5.5).trim(from: 0, to: edge).stroke(milestone.binding.stitch, style: Stroke.stitch(1.8)) }
+            .padding(5).background(.batting)
+            .overlay { Rectangle().inset(by: 2.5).trim(from: 0, to: edge).stroke(Cloth.navy.color, lineWidth: 5) }
             .environment(\.colorScheme, .light)
     }
 }
 
-private extension Milestone {
-    /// The wall it hangs on.
-    var wall: Cloth {
-        switch kind {
-        case .week, .half: .crimson
-        case .twoWeeks, .year: .navy
-        case .quarter: .teal
-        case .month: [.teal, .navy, .plum, .crimson][picture % 4]
+/// Dark, the way museums photograph quilts, so nothing competes with the cloth.
+private let wall = Hue(0x140E12, 0x140E12).color
+
+/// "1 month" and "95% kept", and whose quilt it's after.
+private struct Caption: View {
+    let milestone: Milestone, size: CGFloat
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: Space.m) { title.fixedSize(); Spacer(minLength: 0); kept }
+                VStack(alignment: .leading, spacing: 0) { title; kept }
+            }
+            Text("\(milestone.design.name). \(milestone.design.after).").font(.ui(.footnote)).opacity(0.75).fixedSize(horizontal: false, vertical: true)
         }
     }
-    var binding: Cloth { QuiltPicture.palette(patches.map(Patch.init(code:))).first { !$0.isDeep } ?? .mustard }
-    var line: String { "\(design.name). \(kind.days) days, \(Fmt.percent(rate)) kept." }
+    private var title: some View { Text(milestone.title).display(size, .black, most: 76).lineLimit(1).minimumScaleFactor(0.5).accessibilityAddTraits(.isHeader) }
+    private var kept: some View { Text("\(Fmt.percent(milestone.rate)) kept").display(20, .bold).lineLimit(1) }
 }
 
 // MARK: - The celebration
@@ -196,13 +215,9 @@ struct MilestoneScreen: View {
                     quilt.frame(width: fit.side, height: fit.side).frame(maxWidth: .infinity).padding(.top, fit.top)
                         .accessibilityElement().accessibilityLabel("Your quilt: \(milestone.design.name)").accessibilityValue("One piece for each of \(milestone.kind.days) days")
                     VStack(alignment: .leading, spacing: 0) {
-                        VStack(alignment: .leading, spacing: Space.xs) {
-                            Text(milestone.title).display(60, .black, most: 76).lineLimit(1).minimumScaleFactor(0.5).accessibilityAddTraits(.isHeader)
-                            Text(milestone.line).font(.ui(.title3, .medium)).opacity(0.9).fixedSize(horizontal: false, vertical: true)
-                        }
-                        .padding(.top, Space.l)
+                        Caption(milestone: milestone, size: 56).padding(.top, Space.m)
                         if !milestone.wins.isEmpty {
-                            VStack(spacing: 0) { ForEach(milestone.wins) { row($0) } }.padding(.top, Space.m)
+                            VStack(spacing: 0) { ForEach(milestone.wins) { row($0) } }.padding(.top, Space.s)
                             Text("Tap a line to leave it out of what you share.").font(.ui(.footnote)).opacity(0.8).padding(.top, Space.s)
                         }
                     }
@@ -214,9 +229,9 @@ struct MilestoneScreen: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { buttons }
         .overlay(alignment: .topTrailing) { Button { dismiss() } label: { Image(systemName: "xmark").font(.icon(19, .bold)).frame(width: 44, height: 44).contentShape(.rect) }.buttonStyle(.plain).padding(.trailing, Space.m).accessibilityLabel("Close") }
-        .foregroundStyle(.white).background { milestone.wall.color.ignoresSafeArea() }
+        .foregroundStyle(.white).background { wall.ignoresSafeArea() }
         .contentShape(.rect).simultaneousGesture(TapGesture().onEnded { if !done { finish() } })
-        // Daylight cloths, with a white clock over the wall.
+        // Daylight cloths, with a white clock over the dark wall.
         .environment(\.colorScheme, .light).preferredColorScheme(.dark)
         .task { await play() }
         .task(id: hidden) { if done { draw() } }
@@ -236,7 +251,7 @@ struct MilestoneScreen: View {
                 Image(systemName: out ? "eye.slash" : "checkmark").font(.icon(14, .heavy)).frame(width: 20).opacity(out ? 0.7 : 1)
                 WinWords(win: w)
             }
-            .opacity(out ? 0.72 : 1).frame(minHeight: 46).contentShape(.rect)
+            .opacity(out ? 0.72 : 1).frame(minHeight: 44).contentShape(.rect)
         }
         .buttonStyle(.plain).overlay(alignment: .top) { Rectangle().fill(.white.opacity(0.25)).frame(height: 1) }
         .accessibilityLabel(w.spoken).accessibilityValue(out ? "Not in the picture" : "In the picture").accessibilityIdentifier("win-\(w.id)")
@@ -249,7 +264,7 @@ struct MilestoneScreen: View {
                 .buttonStyle(OnWall(filled: true)).disabled(self.picture == nil).accessibilityIdentifier("share-milestone")
             Button("Keep going") { dismiss() }.buttonStyle(OnWall(filled: false)).accessibilityIdentifier("close-milestone")
         }
-        .padding(.horizontal, Space.page).padding(.vertical, Space.s).background { milestone.wall.color.ignoresSafeArea(edges: .bottom) }
+        .padding(.horizontal, Space.page).padding(.vertical, Space.s).background { wall.ignoresSafeArea(edges: .bottom) }
     }
 
     private func play() async {
@@ -318,21 +333,21 @@ struct MilestoneCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Spacer(minLength: 0)
-            HungQuilt(milestone: milestone).frame(width: wins.count > 3 ? 292 : 312).frame(maxWidth: .infinity)
-            Text(milestone.title).display(58, .black).padding(.top, 14)
-            Text(milestone.line).font(.ui(.callout, .medium)).opacity(0.92)
+            // Edge to edge when there's little to say under it.
+            if wins.count <= 2 { HungQuilt(milestone: milestone).padding(.horizontal, -24) }
+            else { HungQuilt(milestone: milestone).frame(width: wins.count == 3 ? 312 : 270).frame(maxWidth: .infinity).padding(.top, 24) }
+            Caption(milestone: milestone, size: 52).padding(.top, 12)
             if !wins.isEmpty {
                 VStack(spacing: 0) {
                     ForEach(wins) { w in WinWords(win: w).frame(minHeight: 36).overlay(alignment: .top) { Rectangle().fill(.white.opacity(0.25)).frame(height: 1) } }
                 }
-                .padding(.top, 10)
+                .padding(.top, 8)
             }
             Spacer(minLength: 0)
             HStack(spacing: Space.s) { CoachMark(size: 26); Text("Nines").display(18, .bold); Spacer(); Text("One piece for every day").font(.ui(.footnote, .medium)).opacity(0.85) }.padding(.top, 10)
         }
-        .padding(.horizontal, 24).padding(.vertical, 26)
-        .frame(width: Self.size.width, height: Self.size.height).foregroundStyle(.white).background(milestone.wall.color)
+        .padding(.horizontal, 24).padding(.bottom, 22)
+        .frame(width: Self.size.width, height: Self.size.height).foregroundStyle(.white).background(wall)
         .environment(\.colorScheme, .light).dynamicTypeSize(.large)
     }
 }
@@ -349,7 +364,7 @@ struct MilestoneShelf: View {
         if let q = app.store.quiltInProgress() {
             VStack(alignment: .leading, spacing: Space.l) {
                 Patched(spacing: Space.l) {
-                    QuiltPicture(design: q.design, patches: q.patches, ground: .surface, unfinished: true).frame(width: 104, height: 104)
+                    QuiltPicture(design: q.design, patches: q.patches, unfinished: true).frame(width: 104, height: 104)
                 } words: {
                     VStack(alignment: .leading, spacing: Space.xs) {
                         Text("Next quilt").font(.ui(.footnote, .semibold)).foregroundStyle(.inkSoft)
@@ -366,7 +381,7 @@ struct MilestoneShelf: View {
                                 ForEach(finished) { m in
                                     Button { open = m } label: {
                                         VStack(alignment: .leading, spacing: Space.xs) {
-                                            QuiltPicture(design: m.design, patches: m.patches, ground: .surface).frame(width: 116, height: 116).padding(5).background(m.binding.color)
+                                            QuiltPicture(design: m.design, patches: m.patches).frame(width: 118, height: 118).padding(3).background(Cloth.navy.color)
                                             Text(m.title).display(17, .bold).padding(.top, Space.xs)
                                             Text(m.day.date.formatted(.dateTime.day().month())).font(.ui(.footnote)).foregroundStyle(.inkSoft)
                                         }
