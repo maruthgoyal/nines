@@ -116,10 +116,12 @@ watch() {
   done
 }
 
-# Starts a job on a schedule.
+# Starts a job on a schedule. Google sometimes can't start one, and tries again: twice at once does no harm, since each run takes only what's still due.
 every() {
   gcloud run jobs add-iam-policy-binding "$1" --region "$region" --member "serviceAccount:$starter" --role roles/run.invoker > /dev/null
-  has gcloud scheduler jobs describe "$1" --location "$region" || gcloud scheduler jobs create http "$1" --location "$region" --schedule "$2" --oauth-service-account-email "$starter" \
+  local do=create
+  if has gcloud scheduler jobs describe "$1" --location "$region"; then do=update; fi
+  gcloud scheduler jobs "$do" http "$1" --location "$region" --schedule "$2" --oauth-service-account-email "$starter" --max-retry-attempts 3 --min-backoff 30s \
     --uri "https://run.googleapis.com/v2/projects/$project/locations/$region/jobs/$1:run"
 }
 
