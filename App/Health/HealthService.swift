@@ -58,7 +58,12 @@ final class HealthService: Sendable {
     /// iOS never says that reading was refused. But when saving was refused too and there's nothing to read, it's a no.
     func sharesNothing() async -> Bool {
         guard Self.writes.allSatisfy({ hk.authorizationStatus(for: $0) != .sharingAuthorized }) else { return false }
-        for m in [HealthMetric.steps, .sleep_hours, .active_kcal, .body_weight_kg, .resting_heart_rate] { if let v = try? await daily(m, days: 30), !v.isEmpty { return false } }
+        for m in [HealthMetric.steps, .sleep_hours, .active_kcal, .body_weight_kg, .resting_heart_rate] {
+            do { if try await !daily(m, days: 30).isEmpty { return false } }
+            // Still locked away, right after the phone was. That says nothing about what's shared.
+            catch HKError.errorDatabaseInaccessible { return false }
+            catch {}
+        }
         let from = Day.today.adding(-90).start
         return ((try? await samples(.workoutType(), from: from)) ?? []).isEmpty
     }
