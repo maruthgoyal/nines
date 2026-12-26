@@ -106,7 +106,7 @@ private struct BarEnd: View {
             return Block(text: n == 1 ? PlateStack.weight(p) : "\(PlateStack.weight(p)) ×\(n)", look: look, width: n == 1 ? look.width : 120)
         }
         let gaps = 3 * CGFloat(max(out.count - 1, 0)), wide = out.reduce(0) { $0 + $1.width }
-        if wide + gaps > room, wide > 0 { let k = (room - gaps) / wide; for i in out.indices { out[i].width *= k } }
+        if wide + gaps > room, wide > 0 { let k = max(0, room - gaps) / wide; for i in out.indices { out[i].width *= k } }
         return out
     }
 }
