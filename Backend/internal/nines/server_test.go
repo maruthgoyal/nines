@@ -715,12 +715,18 @@ func TestFriendsHaveTheWholePlanBeforeLaunch(t *testing.T) {
 	want(t, "still going", ana.ask(nil).status, 200)
 
 	buy(ben, "2", time.Now().Add(-time.Hour), nil)
-	want(t, "a real plan still ends", ben.account().Plan.Source, "trial")
+	want(t, "a plan that ended", ben.account().Plan.Source, "free")
 	buy(cat, "3", time.Now().Add(time.Hour), jwt.MapClaims{"environment": "Sandbox", "revocationDate": time.Now().UnixMilli()})
-	want(t, "a refunded one too", cat.account().Plan.Source, "trial")
+	want(t, "a refunded one", cat.account().Plan.Source, "free")
+	dan := w.person("dan")
+	want(t, "without picking a plan", dan.account().Plan.Source, "free")
+	want(t, "until", dan.account().Plan.ValidUntil.Unix(), w.s.cfg.FriendsUntil.Unix())
+	want(t, "dan's coach", dan.ask(nil).status, 200)
+	want(t, "past the trial's worth", dan.ask(nil).status, 200)
 
 	w.s.cfg.FriendsUntil = time.Now().Add(-time.Second)
 	want(t, "ana afterwards", ana.account().Plan.Source, "trial")
+	want(t, "dan afterwards", dan.account().Plan.Source, "trial")
 }
 
 func TestAFreeCodeDoesntLookLikeItRenews(t *testing.T) {

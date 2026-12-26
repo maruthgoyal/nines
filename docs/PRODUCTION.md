@@ -132,8 +132,10 @@ Apple doesn't let an app unlock anything with codes of its own (3.1.1), so the c
 The same page makes codes for money off instead. Codes only work once the app is for sale, and can take an hour to start.
 
 **Before launch**, friends come in through TestFlight and need no code. Set `FRIENDS_UNTIL` in `Backend/cloudrun/env.yaml` to a
-day, like `"2027-03-31"`, and deploy. Then whoever picks a plan in TestFlight has all of it until that day, and Apple charges nothing.
-Without it, a test purchase only gets as much coach as the free trial.
+day, like `"2027-03-31"`, and deploy. Then everyone who signs in has the whole plan for free until that day, without picking one.
+Without it they get the free trial, and a test purchase adds nothing to it.
+
+**Empty `FRIENDS_UNTIL` and deploy before the app goes on sale.** Until then nobody would ever need to pay.
 
 - Each friend can cost up to `MONTHLY_BUDGET_USD` a month in Claude, and nothing comes back. That goes for both ways.
 - While `FRIENDS_UNTIL` is on, App Store reviewers get a full plan too. So keep the TestFlight link to friends, with a limit on how many can join.

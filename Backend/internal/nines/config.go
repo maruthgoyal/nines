@@ -38,7 +38,7 @@ type Config struct {
 	SupportEmail string
 	LegalName    string
 	DevLogin     bool
-	// Until then, test purchases count as the real thing, for friends on TestFlight.
+	// Until then everyone has the whole plan for free, for friends on TestFlight. Leave it empty once the app is for sale.
 	FriendsUntil time.Time
 }
 

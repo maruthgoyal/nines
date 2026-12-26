@@ -14,7 +14,7 @@ shares the link.
 **What to test**
 
 > Set up with the coach, then use it for a few days like you mean it: do a workout, log a meal with a photo, tell it when a day
-> goes wrong. Pick the plan if you run out of trial. Apple charges nothing in TestFlight.
+> goes wrong. It's free while we test.
 > Tell me where it was confusing, slow or wrong. A screenshot in TestFlight reaches me directly.
 
 **Feedback email:** maruthgoyal+nines@gmail.com
@@ -43,7 +43,7 @@ shares the link.
 ## On the day
 
 1. `COACH_DIRECT` stays out of `Backend/cloudrun/env.yaml`, so chats go through the server with the newest model.
-2. Set `FRIENDS_UNTIL` in the mini's `Backend/cloudrun/env.yaml` and deploy, so a plan picked in TestFlight is a full one.
+2. Set `FRIENDS_UNTIL` in the mini's `Backend/cloudrun/env.yaml` and deploy, so everyone who signs in has the whole plan for free.
 3. The Claude Console has a spend limit of $50 a month for everyone together. Each friend can cost up to `MONTHLY_BUDGET_USD`.
 4. TestFlight > external group "Friends" > add the build > submit it for beta review.
 5. Once approved, turn on the group's public link, for 10 people at most. Whoever has the link can join and gets a full plan,

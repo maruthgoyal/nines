@@ -233,6 +233,10 @@ func (s *Server) plan(ctx context.Context, db rower, uid string) (plan, error) {
 	if (none || p.sandbox) && free != nil && s.now().Before(*free) {
 		return plan{Source: "free", ValidUntil: free, limit: p.limit}, nil
 	}
+	if none && s.now().Before(friends) {
+		// Before launch only people on TestFlight can sign in.
+		return plan{Source: "free", ValidUntil: &friends, limit: p.limit}, nil
+	}
 	if none {
 		return plan{Source: "trial"}, nil
 	}
