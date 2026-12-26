@@ -115,6 +115,7 @@ struct MainView: View {
         .fullScreenCover(isPresented: $app.showSession) { SessionScreen() }
         .sheet(item: Binding(get: { app.showSession ? nil : app.sheet }, set: { app.sheet = $0 })) { SheetContent(sheet: $0) }
         .background { Color.clear.fullScreenCover(item: $app.openPrep.identified) { PrepScreen(prepID: $0.id) } }
+        .background { Color.clear.fullScreenCover(item: Binding(get: { app.showSession || app.sheet != nil || app.openPrep != nil ? nil : app.milestone }, set: { if $0 == nil, !app.showSession, app.sheet == nil, app.openPrep == nil { app.endMilestone() } })) { MilestoneScreen(milestone: $0) } }
         .onReceive(clock) { _ in app.tick() }
         .safeAreaInset(edge: .top, spacing: 0) {
             if let e = app.store.saveError { Text(e).font(.ui(.footnote)).padding(Space.s).frame(maxWidth: .infinity).background(Color.raised) }

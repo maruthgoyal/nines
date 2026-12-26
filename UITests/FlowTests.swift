@@ -1496,6 +1496,47 @@ final class FlowTests: XCTestCase {
         }
     }
 
+    // MARK: Milestone quilts
+
+    /// The week's last piece finishes the star, and the star is on the Quilt page after.
+    func testTheLastPieceOfAWeekFinishesAQuilt() {
+        launch("today", ["-celebrate", "1", "-almost", "1"])
+        see(button("piece-walk")).tap()
+        see(text("1 week")); snap("milestone-live")
+        see(button("share-milestone")); button("close-milestone").tap()
+        see(button("tab-progress")).tap()
+        see(button("quilt-week-1")).tap(); see(text("1 week")); button("Close").tap()
+        see(app.descendants(matching: .any)["next-quilt"].firstMatch); snap("milestone-shelf")
+        XCTAssertTrue(app.descendants(matching: .any)["next-quilt"].firstMatch.label.contains("2 weeks"))
+    }
+
+    func testAResultCanBeLeftOutOfThePicture() {
+        launch("today", ["-celebrate", "1", "-milestone", "month:1"])
+        let weight = see(button("win-Body weight"))
+        XCTAssertEqual(weight.value as? String, "Not in the picture", "their body is theirs to show")
+        weight.tap(); wait(weight, value: "In the picture")
+        button("share-milestone").tap()
+        XCTAssertTrue(app.otherElements["ActivityListView"].appears(within: 12))
+    }
+
+    /// Only makes pictures: every quilt, how one is sewn, the largest text, and what's shared.
+    func testMilestonePictures() throws {
+        try XCTSkipIf(Self.shots == nil, "Only for the pictures")
+        for m in ["week:1", "twoWeeks:1", "quarter:1", "half:1", "year:1"] + (1...9).map({ "month:\($0)" }) {
+            launch("today", ["-celebrate", "1", "-milestone", m]); see(button("close-milestone")); snap("milestone-\(m.replacingOccurrences(of: ":", with: "-"))", after: 1)
+        }
+        for t in ["0.4", "1.5", "2.2", "3.0", "3.6", "4.2"] { launch("today", ["-celebrate", "1", "-milestone", "month:2", "-at", t]); see(button("close-milestone")); snap("milestone-sewing-\(t)", after: 1) }
+        launch("today", ["-celebrate", "1", "-milestone", "month:1"] + Self.largest); see(button("close-milestone")); snap("milestone-largest", after: 1)
+        launch("today", ["-celebrate", "1", "-milestone", "month:1", "-card", "1"]); see(app.images["shared-picture"].firstMatch); snap("milestone-card", after: 1)
+        launch("today", ["-celebrate", "1", "-milestone", "year:1", "-card", "1"]); see(app.images["shared-picture"].firstMatch); snap("milestone-card-year", after: 1)
+        launch("progress"); see(button("tab-progress")); snap("milestone-quilt-page", after: 1)
+        launch("progress", ["-began", "4"]); see(button("tab-progress")); snap("milestone-quilt-new", after: 1)
+        XCUIDevice.shared.appearance = .dark; defer { XCUIDevice.shared.appearance = .light }
+        launch("progress"); see(button("tab-progress")); snap("milestone-quilt-dark", after: 1)
+        XCUIDevice.shared.appearance = .light
+        launch("progress", Self.largest); see(button("tab-progress")); app.swipeUp(); snap("milestone-quilt-largest", after: 1)
+    }
+
     private static let largest = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
 
     func testTheWorkoutStartsAtTheLargestText() {

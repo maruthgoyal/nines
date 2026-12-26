@@ -8,8 +8,8 @@ SIMULATORS = int(os.environ.get("SIMULATORS", 6))   # the most for one run
 IN_ALL = 7                                          # one more, so a few tests can run next to a full run
 SHARED = Path.home() / "Library/Caches/nines-tests"   # every checkout on this Mac takes turns on the same simulators
 RESULT = re.compile(r"Test Case '-\[(\w+)\.(\w+) (\w+)\]' (passed|failed|skipped) \(([\d.]+) seconds\)")
-# These run only when asked for: two make pictures for a person to look at, one needs a file on the simulator, and one asks the real coach.
-MAY_SKIP = {"testAudits", "testLargestText", "testTheSampleComesInFromSettings", "testFreshThreadRemembers"}
+# These run only when asked for: three make pictures for a person to look at, one needs a file on the simulator, and one asks the real coach.
+MAY_SKIP = {"testAudits", "testMilestonePictures", "testLargestText", "testTheSampleComesInFromSettings", "testFreshThreadRemembers"}
 began = time.time()
 
 

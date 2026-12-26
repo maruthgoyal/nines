@@ -14,7 +14,7 @@ The tests run on up to six simulators, from "Nines 1" to "Nines 7", with this Ma
 every checkout uses the same ones, and the app is removed from them before each run. Each takes the next batch of tests when
 it's free, and a simulator that comes free later joins in. A run that has none gets one from a run that has several, after
 that one's current batch. The app is built meanwhile. Up to five failures get one more go, alone, on a new simulator, and
-the run says which passed the second time. Skipped tests are named, and only the two that make pictures may skip themselves.
+the run says which passed the second time. Skipped tests are named, and only the three that make pictures may skip themselves.
 `Tools/test.sh` notes in `build/tested` what passed on which commit. For a release, the logic tests and the tap-through
 tests its changes touch are enough.
 A release is only made from the newest commit on GitHub, on the branch that's checked out, with nothing uncommitted. The build number is the date and time in UTC, so it always goes up, and each version sent

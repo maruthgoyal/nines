@@ -13,7 +13,7 @@ import (
 // What the app may back up. Its working notes with Claude stay on the phone.
 var syncedKinds = map[string]bool{
 	"profile": true, "prefs": true, "plan": true, "planVersion": true, "entry": true, "honestDay": true, "session": true,
-	"food": true, "measurement": true, "checkIn": true, "chat": true, "drill": true, "mealPlan": true,
+	"food": true, "measurement": true, "checkIn": true, "chat": true, "drill": true, "mealPlan": true, "milestone": true,
 }
 
 // A record that the phone locked with a key we don't have. Its key is a keyed hash, so not even that says what it is.
