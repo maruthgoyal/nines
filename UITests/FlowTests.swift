@@ -1643,6 +1643,13 @@ final class FlowTests: XCTestCase {
                 }
             }
         }
+        // The audit lets a mark in a chart pass when it has a value, though VoiceOver would read only a bare number.
+        launch("progress")
+        scroll(to: text("The dashes are your"))
+        let marks = app.otherElements.matching(NSPredicate(format: "value MATCHES '[0-9].*'"))
+        XCTAssertTrue(marks.matching(NSPredicate(format: "label CONTAINS ' to '")).firstMatch.appears(within: 12), "The chart's own points are read")
+        let unnamed = marks.matching(NSPredicate(format: "label == ''"))
+        XCTAssertEqual(unnamed.count, 0, "Without a name: \(unnamed.allElementsBoundByIndex.map { "\($0.value ?? "") at \($0.frame)" })")
     }
 
     // MARK: Milestone quilts

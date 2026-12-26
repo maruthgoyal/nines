@@ -275,11 +275,12 @@ private struct TrendChart: View {
                 Text("28 days to \(shown.day.date.formatted(.dateTime.day().month())). The dashes are your \(Fmt.percent(target)) target.").font(.ui(.footnote)).foregroundStyle(.inkSoft)
             }
             Chart {
-                RuleMark(y: .value("Target", target)).foregroundStyle(Color.hairline).lineStyle(.init(lineWidth: Stroke.fine, dash: [4, 4]))
+                // The words above say the target.
+                RuleMark(y: .value("Target", target)).foregroundStyle(Color.hairline).lineStyle(.init(lineWidth: Stroke.fine, dash: [4, 4])).accessibilityHidden(true)
                 ForEach(points, id: \.day) { p in
                     LineMark(x: .value("Day", p.day.date), y: .value("Reliability", p.value.rate ?? 0)).foregroundStyle(Color.ink).lineStyle(.init(lineWidth: Stroke.line, lineCap: .round, lineJoin: .round)).interpolationMethod(.monotone)
                 }
-                if near != nil { RuleMark(x: .value("Day", shown.day.date)).foregroundStyle(Color.hairline) }
+                if near != nil { RuleMark(x: .value("Day", shown.day.date)).foregroundStyle(Color.hairline).accessibilityHidden(true) }
                 PointMark(x: .value("Day", shown.day.date), y: .value("Reliability", shown.value.rate ?? 0)).foregroundStyle(Color.ink).symbolSize(90)
             }
             .chartYScale(domain: low...1.0)
