@@ -4,7 +4,7 @@ import XCTest
 /// The coach texting first while the app is closed: when the phone lets it look, what it's told, and what it does with the answer.
 @MainActor
 final class AwayTests: XCTestCase {
-    private final class Ear { var asked: [(method: String, body: JSON?)] = []; var isDown = false }
+    private final class Ear { var asked: [(method: String, body: JSON?)] = []; var isDown = false, isStuck = false }
     private final class Mind: ModelClient, @unchecked Sendable {
         var heard: [JSON] = [], answer = #"{"text":"Shoes on?","look_again_at":"","note_for_the_app":""}"#, during: (@MainActor () -> Void)?, isDown = false
         func send(_ request: JSON, onUpdate: @escaping @Sendable (StreamUpdate) -> Void) async throws -> ModelReply {
@@ -30,6 +30,7 @@ final class AwayTests: XCTestCase {
         let a = Away(saved: saved) { method, path, body in
             XCTAssertEqual(path, "/v1/nudge")
             ear.asked.append((method, body))
+            if ear.isStuck { try await Task.sleep(for: .seconds(60)) }
             if ear.isDown { throw URLError(.notConnectedToInternet) }
             return JSON.obj(["push": true]).data
         }
@@ -235,6 +236,58 @@ final class AwayTests: XCTestCase {
         XCTAssertEqual(Away.next(f.string(from: noon + 5 * 3600) + ":00Z", now: noon), noon + 5 * 3600)
         XCTAssertEqual(Away.next(f.string(from: noon + 60), now: noon), noon + 45 * 60); XCTAssertEqual(Away.next(f.string(from: noon + 9 * 86400), now: noon), noon + 86400)
         XCTAssertEqual(Away.next("later", now: noon), noon + 3 * 3600); XCTAssertEqual(Away.next(nil, now: noon), noon + 3 * 3600)
+    }
+
+    // MARK: The ways the app gets to look
+
+    /// The app put away on a phone where it's noon, whatever time the tests run.
+    private func atNoon(_ ear: Ear, _ mind: Mind, _ body: (AppModel) async throws -> Void) async throws {
+        let usual = NSTimeZone.default
+        let hour = Calendar(identifier: .gregorian).dateComponents(in: .gmt, from: .now).hour!
+        NSTimeZone.default = TimeZone(secondsFromGMT: (12 - hour) * 3600)!
+        defer { NSTimeZone.default = usual }
+        XCTAssertEqual(Calendar.current.component(.hour, from: .now), 12)
+        let store = try someone(), a = away(store, ear, mind, used: .now - 4 * 3600)
+        mind.answer = answer([])
+        let app = AppModel(reminders: Reminders(alerts: ReminderTests.Center()), away: a)
+        let records = try RecordStore(name: nil)
+        Store(records: records).updateProfile { $0.name = "Sam"; $0.onboarded = true }
+        app.start(.live, (records, nil))
+        defer { app.leave() }
+        a.store = { store }; a.client = mind; a.mayThink = { true }; a.isOpen = { false }
+        try await body(app)
+    }
+    private func nexts(_ ear: Ear) -> [Bool] { ear.asked.map { $0.body?["next"]?.string != nil } }
+
+    /// iOS woke the app by itself, and the server never heard when the coach wanted to look next.
+    func testTheServerHearsWhenToKnockAfterEveryLook() async throws {
+        let woken = Ear(), mind = Mind()
+        try await atNoon(woken, mind) { await $0.wake(background: true) }
+        XCTAssertEqual(mind.heard.count, 1)
+        XCTAssertEqual(nexts(woken), [false, true], "Once before the look, in case that's cut short, and once after")
+        let nudged = Ear()
+        try await atNoon(nudged, Mind()) { await $0.nudged() }
+        XCTAssertEqual(nexts(nudged), [true])
+        let closed = Ear()
+        try await atNoon(closed, Mind()) { await $0.away.send(); await $0.lookIn(closing: true) }
+        XCTAssertEqual(nexts(closed), [false, true])
+        XCTAssertNotNil(woken.asked.last?.body?["next"]?.string.flatMap(Dates.parse))
+    }
+
+    func testRunningOutOfTimeWhileTellingTheServerEndsCleanly() async throws {
+        let ear = Ear(), mind = Mind()
+        try await atNoon(ear, mind) { app in
+            mind.during = { ear.isStuck = true }
+            let work = Task { await app.wake(background: true) }
+            for _ in 0..<200 where ear.asked.count < 2 { try await Task.sleep(for: .milliseconds(20)) }
+            XCTAssertEqual(nexts(ear), [false, true])
+            let called = ContinuousClock.now
+            work.cancel(); await work.value
+            XCTAssertLessThan(called.duration(to: .now), .seconds(5))
+            // It didn't get through, so the next chance tells it again.
+            ear.isStuck = false; await app.away.send()
+            XCTAssertEqual(nexts(ear), [false, true, true])
+        }
     }
 
     func testATextGoesWhereItBelongsInTheChat() throws {

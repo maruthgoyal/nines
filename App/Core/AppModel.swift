@@ -56,13 +56,13 @@ final class AppModel {
     /// A file opened with this app, until it's been read.
     var incoming: URL?
 
-    init(handsFree: HandsFree? = nil, reminders: Reminders? = nil) {
+    init(handsFree: HandsFree? = nil, reminders: Reminders? = nil, away: Away? = nil) {
         self.handsFree = handsFree ?? .make()
         self.reminders = reminders ?? Reminders()
         let cloud = Cloud()
         self.cloud = cloud
         shop = Shop(cloud: cloud)
-        away = Away { [cloud] in try await cloud.call($0, $1, $2) }
+        self.away = away ?? Away { [cloud] in try await cloud.call($0, $1, $2) }
         // A phone restored from a backup has the data but not the sign-in, so they sign in again and it's all there.
         let saved = Sandbox.mode.flatMap(Mode.init).flatMap { $0 == .live && cloud.me == nil ? nil : $0 }
         let (records, problem) = Self.open(saved, cloud.me)
@@ -647,10 +647,13 @@ final class AppModel {
 
     private var isInFront: Bool { UIApplication.shared.applicationState == .active }
 
+    /// The coach looks in, its texts are with iOS, and the server hears when to knock next.
+    func lookIn(closing: Bool = false) async { await away.look(closing: closing); await reminders.settle(); await away.send() }
+
     /// The server nudged the app so the coach can look in. iOS gives half a minute, and closes apps that take longer.
     func nudged() async {
-        guard mode == .live, !isInFront else { return }
-        let look = Task { await syncHealth(); await away.look(); await reminders.settle(); await away.send(); await backup?.send() }
+        guard mode == .live, !away.isOpen() else { return }
+        let look = Task { await syncHealth(); await lookIn(); await backup?.send() }
         let limit = Task { try? await Task.sleep(for: .seconds(25)); if !Task.isCancelled { look.cancel() } }
         await look.value
         limit.cancel()
@@ -666,7 +669,7 @@ final class AppModel {
         let work = Task {
             await backup.send(); await away.send()
             await coach.settle()
-            if !Task.isCancelled { await away.look(closing: true); await reminders.settle(); await away.send() }
+            if !Task.isCancelled { await lookIn(closing: true) }
             end()
         }
         id = UIApplication.shared.beginBackgroundTask { MainActor.assumeIsolated { work.cancel(); end() } }
@@ -709,7 +712,7 @@ final class AppModel {
         // Opening the app never waits for this.
         if background { await away.send() } else { Task { await away.send() } }
         // The nudges come at better moments than iOS allows here. One of them may have got lost, though.
-        if background, away.isLookingAfterThem { await away.look(); return await reminders.settle() }
+        if background, away.isLookingAfterThem { return await lookIn() }
         guard !store.isDemo, store.profile.onboarded, store.prefs.proactive, store.activeSession == nil, !coach.isWorking, !cloud.isExpired, cloud.me?.isOut == false else { return }
         let last = store.prefs.lastHeartbeat ?? .distantPast
         guard Day(containing: last) != .today, !background || Calendar.current.component(.hour, from: .now) >= 7 else { return }

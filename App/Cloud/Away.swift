@@ -71,12 +71,12 @@ final class Away {
         return s.prefs.proactive && s.prefs.notifications
     }
 
-    /// Tells the server where and when to knock, or not to any more. Returns once it knows, or can't be reached.
+    /// Tells the server where and when to knock, or not to any more. Returns once it knows, can't be reached, or iOS calls time.
     func send() async {
         if let sending { await sending.value }
         let t = Task { await sendOnce() }
         sending = t
-        await t.value
+        await withTaskCancellationHandler { await t.value } onCancel: { t.cancel() }
         sending = nil
     }
 
