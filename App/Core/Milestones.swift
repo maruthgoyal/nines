@@ -213,7 +213,8 @@ extension Store {
         for i in stride(from: max(6, first), through: s.last, by: 1) {
             guard let r = s.rules.reached(at: i) else { continue }
             let n = r.kind.days, sum = s.rules.sum(n, endingAt: i), day = s.rules.start.adding(i)
-            let m = Milestone(kind: r.kind, number: r.number, picture: r.kind == .month ? s.rules.picture : 0, day: day, patches: s.patches[(i + 1 - n)...i].map(\.code), kept: sum.kept, due: sum.due, wins: wins(from: day.adding(1 - n), to: day), isMonth: r.isMonth)
+            // Two phones that finish the same quilt save it as one.
+            let m = Milestone(id: "\(r.kind.rawValue)-\(day.key)", kind: r.kind, number: r.number, picture: r.kind == .month ? s.rules.picture : 0, day: day, patches: s.patches[(i + 1 - n)...i].map(\.code), kept: sum.kept, due: sum.due, wins: wins(from: day.adding(1 - n), to: day), isMonth: r.isMonth)
             s.rules.done.append(m)
             new.append(m)
         }

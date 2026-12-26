@@ -51,6 +51,8 @@
 	<string>Finished workouts, how far you went and logged food can be saved to Apple Health.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Talk to your coach hands-free, and record audio with form check videos.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Saves a picture of your milestone quilt when you ask for it.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Turns what you say into a message to your coach, or a logged set or finished step when you train or cook hands-free.</string>
 	<key>NSSupportsLiveActivities</key>
