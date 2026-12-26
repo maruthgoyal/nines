@@ -217,14 +217,6 @@ Turn it off with `ONE_TRIAL_PER_PHONE: ""`. It only works in builds from TestFli
 
 **What gets past it**: a closed person can come back with another Apple Account, but only by paying, or with another phone.
 
-## The coach's voice
-
-`POST /v1/voice` passes one line to ElevenLabs (Eleven v4 Turbo, $40 for a million characters) and streams the sound back. It counts
-towards the person's month like a reply does. The phone keeps each line it has heard, and falls back to its own voice with no signal,
-no budget left, or no first sound within a second and a half. Without the secret `ELEVENLABS_API_KEY` the server answers 204 and every
-phone uses its own voice. `VOICE_ID` in `env.yaml` picks who it sounds like. In ElevenLabs, turn off "Improve the models for everyone"
-under Terms and privacy, and give the key only Text to Speech and a monthly credit limit.
-
 ## Who can read what
 
 Nobody but the person can open what's in their backup. Chats pass through the server in the open, because Claude has to read them,
@@ -236,7 +228,6 @@ and aren't kept. So say "we don't store your chats", never "we can't read them",
 | Us, if we changed the server to do it | Chats as they pass through |
 | Neon and Google | The same or less. Google runs the machine that chats pass through |
 | Apple | Payments, and when a phone was woken. The backup key passes through iCloud Keychain, which Apple can't open |
-| ElevenLabs | The lines the hands-free coach says, all from one account, with nothing about whose they are. It keeps them unless they're deleted there; only its enterprise plan can turn that off |
 | Anthropic | What people send their coach, normally deleted within 30 days. The Claude Console shows us costs, not the words |
 
 What people still trust us with: that a later version of the server or the app keeps doing this. Someone who loses every device and the

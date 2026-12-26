@@ -23,14 +23,7 @@ final class HandsFree {
 
     @ObservationIgnored private let ears: Ears
     @ObservationIgnored private let mouth: Mouth
-    @ObservationIgnored weak var app: AppModel? {
-        didSet {
-            (mouth as? CoachMouth)?.server = { [weak app] in
-                guard let app, !app.store.isDemo, app.cloud.me?.consented == true, !app.cloud.isExpired else { return nil }
-                return app.cloud.server
-            }
-        }
-    }
+    @ObservationIgnored weak var app: AppModel?
     @ObservationIgnored var onMic: () -> Void = {}
     @ObservationIgnored private var job: Task<Void, Never>?
     @ObservationIgnored private var watch: Task<Void, Never>?
@@ -68,7 +61,7 @@ final class HandsFree {
         // Tests stay silent, and never open the Mac's microphone.
         if Sound.isQuiet || Sandbox.name == "unit" { return HandsFree(ears: ScriptedEars("script"), mouth: SilentMouth()) }
         #endif
-        return HandsFree(ears: PhoneEars(), mouth: CoachMouth())
+        return HandsFree(ears: PhoneEars(), mouth: PhoneMouth())
     }
 
     private var session: Session? { app?.store.activeSession }
@@ -130,7 +123,6 @@ final class HandsFree {
         // Once per workout, so turning it off keeps it off.
         if started != s.id {
             started = s.id
-            if app?.store.prefs.hasVoice == true { mouth.prepare() }
             if !isOn, let p = app?.store.prefs, p.hasVoice, p.voiceAlways == true { return start() }
         }
         guard isOn else { return }

@@ -63,8 +63,6 @@ deploy() {
   # Everyone gets their own login to the database, which can do no more than they need. It's a file, because Google reads
   # that again each time, so a new password arrives without a new version.
   full=(--service-account "$runner" --set-secrets "$(from "${secrets[@]}"),/database/url=SERVER_DATABASE_URL:latest")
-  # The coach's voice is optional: without its key, phones use their own.
-  ! has gcloud secrets versions describe latest --secret ELEVENLABS_API_KEY || full[3]+=",ELEVENLABS_API_KEY=ELEVENLABS_API_KEY:latest"
   # The admin page can't reach the keys to what's in the database.
   bare=(--service-account "$keyless" --set-secrets "/database/url=ADMIN_DATABASE_URL:latest")
   # Only these two jobs are the owner.
@@ -166,9 +164,6 @@ setup() {
     fi
     [ "$s" = DATABASE_URL ] || gcloud secrets add-iam-policy-binding "$s" --member "serviceAccount:$runner" --role roles/secretmanager.secretAccessor > /dev/null
   done
-  # Paste a key at Google later, then deploy.
-  has gcloud secrets describe ELEVENLABS_API_KEY || gcloud secrets create ELEVENLABS_API_KEY --replication-policy automatic
-  gcloud secrets add-iam-policy-binding ELEVENLABS_API_KEY --member "serviceAccount:$runner" --role roles/secretmanager.secretAccessor > /dev/null
   deploy
   # Four times a day. Plans are looked at again six hours before they lapse, so none is missed.
   every nines-chores "17 */6 * * *"

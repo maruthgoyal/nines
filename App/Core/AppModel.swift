@@ -184,7 +184,6 @@ final class AppModel {
     func leave() {
         coach.stop()
         handsFree.stop()
-        CoachMouth.forget()
         if store.isDemo { store.wipe() }
         reminders.clear()
         // Nor the ones that were still to come, on a phone that nobody is signed in on.

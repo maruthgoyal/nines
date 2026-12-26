@@ -86,7 +86,6 @@ func (s *Server) Handler() http.Handler {
 	open("POST /webhooks/apple-account", s.appleAccountWebhook)
 
 	signedIn("POST /v1/messages", s.messages)
-	signedIn("POST /v1/voice", s.voice)
 	signedIn("POST /v1/sync/push", s.push)
 	signedIn("GET /v1/sync/pull", s.pull)
 	signedIn("DELETE /v1/sync", s.startOver)

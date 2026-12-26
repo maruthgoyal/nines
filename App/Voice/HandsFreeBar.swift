@@ -141,8 +141,6 @@ struct HandsFreeSettings: View {
             Text(canListen || Sound.isQuiet ? "The mic is only on while the bar at the bottom of the screen is solid. What you say stays on this iPhone and is never saved."
                  : "This iPhone can't understand speech by itself, and the app won't send your voice anywhere, so it only talks.")
                 .font(.ui(.footnote)).foregroundStyle(.inkSoft)
-            Text("ElevenLabs makes the coach's voice. It gets each line to say, never who you are. Without a signal, your iPhone's own voice steps in.")
-                .font(.ui(.footnote)).foregroundStyle(.inkSoft)
         }
     }
     private func row(_ title: String, _ detail: String, _ on: Binding<Bool>) -> some View {
