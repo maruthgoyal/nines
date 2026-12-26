@@ -146,12 +146,39 @@ func (s *Server) nudge(ctx context.Context, uid string, box []byte, sandbox bool
 	if err != nil {
 		return err
 	}
-	outcome, err := s.sendPush(ctx, string(token), sandbox, []byte(`{"aps":{"content-available":1},"look":true}`))
+	outcome, err := s.sendPush(ctx, string(token), sandbox, false, []byte(`{"aps":{"content-available":1},"look":true}`))
 	if outcome == "gone" {
 		// The app sends its new address when it opens.
 		_, err = s.db.Exec(ctx, `delete from nudges where user_id = $1`, uid)
 	}
 	s.log.Info("nudged", "user", uid, "outcome", outcome)
+	return err
+}
+
+// Hello shows one person a test notification right away, whatever the hour, and wakes the app behind it like a nudge does.
+// With the app open nothing shows, as for the coach's own texts.
+func (s *Server) Hello(ctx context.Context, uid string) error {
+	if !s.canNudge() {
+		return errors.New("waking phones isn't set up: APPLE_PUSH_KEY_ID is empty")
+	}
+	var box []byte
+	var sandbox bool
+	err := s.db.QueryRow(ctx, `select token, sandbox from nudges where user_id::text = $1`, uid).Scan(&box, &sandbox)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return errors.New("nobody by that id has a phone that wants to be woken")
+	}
+	if err != nil {
+		return err
+	}
+	token, err := s.cfg.unwrap(box, "push:"+uid)
+	if err != nil {
+		return err
+	}
+	outcome, err := s.sendPush(ctx, string(token), sandbox, true, []byte(`{"aps":{"alert":{"title":"Coach","body":"Test push. If you can read this, I can reach you."},"sound":"default","content-available":1},"look":true}`))
+	s.log.Info("said hello", "user", uid, "outcome", outcome)
+	if err == nil && outcome != "nudged" {
+		err = fmt.Errorf("Apple doesn't know that phone any more")
+	}
 	return err
 }
 
@@ -171,7 +198,7 @@ func (s *Server) pushPass() (string, error) {
 	return p, err
 }
 
-func (s *Server) sendPush(ctx context.Context, token string, sandbox bool, body []byte) (string, error) {
+func (s *Server) sendPush(ctx context.Context, token string, sandbox, shown bool, body []byte) (string, error) {
 	pass, err := s.pushPass()
 	if err != nil {
 		return "refused", err
@@ -186,8 +213,12 @@ func (s *Server) sendPush(ctx context.Context, token string, sandbox bool, body 
 	}
 	req.Header.Set("authorization", "bearer "+pass)
 	req.Header.Set("apns-topic", s.cfg.BundleID)
-	req.Header.Set("apns-push-type", "background")
-	req.Header.Set("apns-priority", "5")
+	kind, priority := "background", "5"
+	if shown {
+		kind, priority = "alert", "10"
+	}
+	req.Header.Set("apns-push-type", kind)
+	req.Header.Set("apns-priority", priority)
 	req.Header.Set("apns-expiration", fmt.Sprint(time.Now().Add(time.Hour).Unix()))
 	res, err := s.out.Do(req)
 	if err != nil {

@@ -221,3 +221,20 @@ func TestOnlyThePhoneCanReadALockedBackup(t *testing.T) {
 	want(t, "with a new key", push("fedcba9876543210", lockedKind).status, 200)
 	want(t, "numbers go on", p.account().Rev, rev+1)
 }
+
+func TestATestPushGoesToOnePhoneAtAnyHour(t *testing.T) {
+	a := newAway(t)
+	a.wants(nil)
+	a.at("23:30")
+	id, before := a.p.account().ID, a.next()
+	must(t, a.s.Hello(context.Background(), id))
+	want(t, "sent", len(a.apns.got), 1)
+	h := a.apns.asked[0].Header
+	want(t, "kind", h.Get("apns-push-type")+h.Get("apns-priority"), "alert10")
+	has(t, "words", fmt.Sprint(a.apns.got[0]), "Test push")
+	want(t, "the next nudge", a.next(), before)
+	want(t, "a stranger", a.s.Hello(context.Background(), "nobody") != nil, true)
+	want(t, "nothing more", len(a.apns.got), 1)
+	a.apns.status, a.apns.reason = 410, "Unregistered"
+	want(t, "a phone that's gone", a.s.Hello(context.Background(), id) != nil, true)
+}
