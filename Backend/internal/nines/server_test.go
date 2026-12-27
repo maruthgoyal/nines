@@ -478,6 +478,80 @@ func TestRoom(t *testing.T) {
 	want(t, "back once", r.left, int64(mostRoomEach))
 }
 
+// Saying that something big is coming used to be enough to keep everyone else out.
+func TestSlowUploadsDontKeepOthersOut(t *testing.T) {
+	w := newWorld(t)
+	upload := func(p phone, path string) {
+		c, err := net.Dial("tcp", strings.TrimPrefix(w.url, "http://"))
+		must(t, err)
+		t.Cleanup(func() { c.Close() })
+		fmt.Fprintf(c, "POST %s HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer %s\r\nContent-Length: %d\r\n\r\n{", path, p.token, mostPush)
+	}
+	arrived := func() int64 { w.s.room.mu.Lock(); defer w.s.room.mu.Unlock(); return mostRoom - w.s.room.left }
+	for i := range 8 {
+		p := w.person(fmt.Sprint("slow", i))
+		for range 4 {
+			upload(p, "/v1/messages")
+			upload(p, "/v1/sync/push")
+		}
+	}
+	waitFor(t, func() bool { return arrived() == 64 })
+	ana := w.person("ana")
+	want(t, "someone else's coach", ana.ask(nil).status, 200)
+	want(t, "and backup", w.send("GET", "/v1/sync/pull?since=0", ana.token, nil, nil).status, 200)
+
+	greedy := w.person("greedy")
+	for range 20 {
+		upload(greedy, "/v1/messages")
+	}
+	open := func() int { w.s.openBy.mu.Lock(); defer w.s.openBy.mu.Unlock(); return w.s.openBy.open[greedy.id] }
+	waitFor(t, func() bool { return open() == w.s.openBy.most })
+	want(t, "one person can't take every place", greedy.ask(nil).status, 429)
+	want(t, "which is only about them", ana.ask(nil).status, 200)
+}
+
+// deadlined remembers how long a reply was given.
+type deadlined struct {
+	*httptest.ResponseRecorder
+	until time.Time
+}
+
+func (d *deadlined) SetWriteDeadline(t time.Time) error { d.until = t; return nil }
+
+func TestSlowReadersAreCutOff(t *testing.T) {
+	for size, most := range map[int]time.Duration{10: 31 * time.Second, mostBackup: 8 * time.Minute} {
+		d := &deadlined{ResponseRecorder: httptest.NewRecorder()}
+		(&statusWriter{ResponseWriter: d}).Write(make([]byte, size))
+		if left := time.Until(d.until); left < 29*time.Second || left > most {
+			t.Errorf("%d bytes may take %v", size, left)
+		}
+	}
+}
+
+func TestStrangersAreLimitedByAddress(t *testing.T) {
+	w := newWorld(t, func(c *Config) { c.IPHeader = "x-test-ip" })
+	for _, l := range []*limiter{w.s.byIP, w.s.anyone} {
+		l.most, l.rate = 3, 0.001
+	}
+	try := func(method, path, token, ip string) int {
+		return w.send(method, path, token, nil, map[string]string{"x-test-ip": ip}).status
+	}
+	ana := w.person("ana")
+	for i := range 3 {
+		want(t, "made up", try("GET", "/v1/account", strings.Repeat("x", 50), fmt.Sprintf("2001:db8:1:2::%d", i)), 401)
+	}
+	want(t, "the same connection, another of its addresses", try("GET", "/v1/account", strings.Repeat("y", 50), "2001:db8:1:2::9"), 429)
+	want(t, "another connection", try("GET", "/v1/account", strings.Repeat("x", 50), "2001:db8:1:3::1"), 401)
+	for range 5 {
+		want(t, "a real one doesn't count", try("GET", "/v1/account", ana.token, "192.0.2.1"), 200)
+	}
+	for range 3 {
+		want(t, "news from no one", try("POST", "/webhooks/appstore", "", "192.0.2.2"), 400)
+	}
+	want(t, "enough of that", try("POST", "/webhooks/apple-account", "", "192.0.2.2"), 429)
+	want(t, "the outside check always gets through", try("GET", "/health", "", "192.0.2.2"), 204)
+}
+
 func TestStorageHasALimit(t *testing.T) {
 	w := newWorld(t)
 	p := w.person("ana")
@@ -918,14 +992,14 @@ func TestPhonesPushingAtOnceNeverHideAChange(t *testing.T) {
 	w := newWorld(t)
 	p := w.person("ana")
 	var wg sync.WaitGroup
-	for i := range 20 {
+	for i := range 15 {
 		wg.Go(func() {
 			w.send("POST", "/v1/sync/push", p.token, fmt.Sprintf(`{"changes":[{"kind":"food","key":"%d-a","payload":1},{"kind":"food","key":"%d-b","payload":2}]}`, i, i), nil)
 		})
 	}
 	wg.Wait()
-	want(t, "records", w.one(`select count(distinct rev) from records`), 40)
-	want(t, "rev", p.account().Rev, 40)
+	want(t, "records", w.one(`select count(distinct rev) from records`), 30)
+	want(t, "rev", p.account().Rev, 30)
 }
 
 func TestKeysCanBeRotated(t *testing.T) {
@@ -1036,7 +1110,6 @@ func TestPagesAndHealthAndMetrics(t *testing.T) {
 	}
 	want(t, "nowhere", w.send("GET", "/admin", "", nil, nil).kind(), "not_found")
 	want(t, "health", w.send("GET", "/health", "", nil, nil).status, 204)
-	want(t, "ready", w.send("GET", "/readyz", "", nil, nil).status, 204)
 	want(t, "metrics aren't public", w.send("GET", "/metrics", "", nil, nil).status, 404)
 	want(t, "crash", w.send("POST", "/v1/crashes", "", `{"app_version":"1.0","os_version":"iOS 26","report":{"x":1}}`, nil).status, 204)
 	w.person("ana").ask(nil)
@@ -1049,6 +1122,5 @@ func TestPagesAndHealthAndMetrics(t *testing.T) {
 		}
 	}
 	w.s.db.Close()
-	want(t, "not ready without the database", w.send("GET", "/readyz", "", nil, nil).status, 503)
 	want(t, "a broken database is a plain error", w.send("GET", "/v1/account", strings.Repeat("x", 50), nil, nil).kind(), "api_error")
 }

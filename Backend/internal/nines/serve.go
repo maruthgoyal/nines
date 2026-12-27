@@ -45,13 +45,16 @@ func (s *Server) Serve(stop context.Context) error {
 	return s.serve(stop, l, finish, count)
 }
 
+// smallRead is how long a request may take to arrive. Those that carry photos or a backup get longer, see room.read.
+const smallRead = 15 * time.Second
+
 func (s *Server) serve(stop context.Context, l net.Listener, finish, count time.Duration) error {
 	stop, cancel := context.WithCancel(stop)
 	defer cancel()
 	requests, cutOff := context.WithCancel(context.Background())
 	defer cutOff()
 	s.life = requests
-	api := &http.Server{Handler: s.Handler(), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 60 * time.Second, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 32 << 10,
+	api := &http.Server{Handler: s.Handler(), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: smallRead, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 32 << 10,
 		BaseContext: func(net.Listener) context.Context { return requests }}
 	failed := make(chan error, 2)
 	go func() { failed <- api.Serve(l) }()
