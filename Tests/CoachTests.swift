@@ -964,6 +964,25 @@ final class EngineTests: XCTestCase {
         XCTAssertTrue(read.requests.isEmpty, "only in a workout")
     }
 
+    /// Ten quiet minutes in a workout aren't a break, as long as Claude still has the thread.
+    func testAThreadThatWasKeptLoadedCarriesOn() async throws {
+        let usual = CoachEngine.keepEvery
+        CoachEngine.keepEvery = 0.2
+        defer { CoachEngine.keepEvery = usual }
+        for isTraining in [true, false] {
+            let script = Script([.success(.init(content: [text("Go.")], stopReason: "end_turn", inputTokens: CoachEngine.tokensAfterBreak + 1))]), read = Script([])
+            let coach = CoachEngine(store: Store(records: try RecordStore(name: nil)), client: Reader(script: script, read: read, times: 1000))
+            coach.isWorthKeeping = { isTraining }
+            coach.send("hey"); await coach.settle()
+            try await Task.sleep(for: .seconds(1))
+            XCTAssertEqual(read.requests.isEmpty, !isTraining)
+            coach.pretend(answered: .now - 600, asked: .now - (isTraining ? 60 : 600))
+            coach.send("done"); await coach.settle()
+            XCTAssertEqual(script.requests.last?["messages"]?.array?.count, isTraining ? 3 : 1)
+            coach.stop()
+        }
+    }
+
     /// The app closing is a new engine on the same store.
     private func reopen(_ store: Store, _ r: [Result<ModelReply, Error>] = []) -> (CoachEngine, Script) {
         let s = Script(r)

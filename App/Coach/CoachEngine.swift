@@ -252,6 +252,11 @@ final class CoachEngine {
     }
     private func saveThread() { store.records.put(.thread, key: "current", thread) }
 
+    #if DEBUG
+    /// For tests: when the coach last answered, and when Claude was last sent the thread.
+    func pretend(answered: Date, asked: Date) { thread.last = answered; self.asked = asked }
+    #endif
+
     /// Only their own words are worth keeping for later. An event would be stale by then.
     private func saveQueue() {
         let theirs = queue.filter { !$0.isEvent }
