@@ -194,7 +194,9 @@ func TestManyAccountsOrPhonesAreNoticed(t *testing.T) {
 
 	w.sql(`update users set reviewed_at = null; delete from sessions`)
 	w.sql(`insert into usage_days (user_id, day, cost_micros) values ($1, $2, 6000000)`, p.id, w.s.today())
-	want(t, "half a month in a day", w.why(p), "fast1")
+	want(t, "a busy day", w.why(p), "")
+	w.sql(`insert into signals (user_id, kind, day, n) values ($1, 'tampered', $2, 5)`, p.id, w.s.today())
+	want(t, "open", w.why(p), "tampered5")
 	w.sql(`update users set banned_at = now()`)
 	want(t, "already closed", w.why(p), "")
 }

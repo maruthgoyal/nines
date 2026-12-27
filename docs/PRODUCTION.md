@@ -193,7 +193,6 @@ Proxy) lets in only the people you name. It works on a phone. It shows:
 | Refunds from Apple | 2 in a year |
 | Phones used on one account | 6 in a week |
 | New accounts from the same network | 4 in a week |
-| Coaching used in one day | Half a month's |
 
 These are first guesses, in `abuse.go`. All of them have innocent causes, so nobody is closed automatically. You get
 one alert per person until you've looked, checked four times a day.

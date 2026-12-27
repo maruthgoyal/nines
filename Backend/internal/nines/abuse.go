@@ -9,7 +9,7 @@ import (
 )
 
 // What may point to abuse. None of it closes an account by itself, because each has innocent causes:
-// a person looks and decides. Budgets cap the damage until then.
+// a person looks and decides. Budgets cap the damage until then, so using a lot isn't one of them.
 const (
 	signalTampered = "tampered"       // asked for something the app never asks for, or sent a made-up receipt
 	signalRefused  = "refused"        // Claude's safety checks stopped the reply
@@ -39,8 +39,6 @@ func (r reason) String() string {
 		return "Phones used this week"
 	case "network":
 		return "New accounts from the same network in a week"
-	case "fast":
-		return "Days with half a month's coaching or more"
 	}
 	return r.Kind
 }
@@ -74,13 +72,9 @@ func (s *Server) suspects(ctx context.Context) ([]reason, error) {
 					select network, count(*) as n, max(created_at) as newest from users
 					where network is not null and created_at > now() - interval '7 days' group by 1 having count(*) >= 4
 				) g using (network) where u.created_at > now() - interval '7 days' and (u.reviewed_at is null or g.newest > u.reviewed_at)
-			union all
-			select g.user_id, 'fast', count(*) from usage_days g join users u on u.id = g.user_id
-				where g.day > $1::date - 30 and g.cost_micros * 2 >= coalesce(u.monthly_micros, $2) and (u.reviewed_at is null or g.day > (u.reviewed_at at time zone 'UTC')::date)
-				group by 1, 2
 		)
 		select why.user_id, coalesce(u.email, ''), why.kind, why.n from why join users u on u.id = why.user_id
-		where u.banned_at is null order by count(*) over (partition by why.user_id) desc, why.user_id, why.kind`, s.today(), s.cfg.Claude.MonthlyMicros)
+		where u.banned_at is null order by count(*) over (partition by why.user_id) desc, why.user_id, why.kind`, s.today())
 	if err != nil {
 		return nil, err
 	}
