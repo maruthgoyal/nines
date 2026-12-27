@@ -858,8 +858,9 @@ final class EngineTests: XCTestCase {
     }
 
     func testALongThreadStartsFreshAfterABreakAndKeepsWhatMatters() async throws {
+        let usual = CoachEngine.tokensAfterBreak
         CoachEngine.tokensAfterBreak = 50_000
-        defer { CoachEngine.tokensAfterBreak = CoachEngine.rolloverTokens }
+        defer { CoachEngine.tokensAfterBreak = usual }
         let now = Date.now, ago = { (m: Double) in now.addingTimeInterval(-m * 60) }
         XCTAssertFalse(CoachEngine.startsFresh(tokens: 60_000, last: ago(4), now: now), "still loaded")
         XCTAssertTrue(CoachEngine.startsFresh(tokens: 60_000, last: ago(6), now: now))

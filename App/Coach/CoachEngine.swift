@@ -32,9 +32,9 @@ final class CoachEngine {
 
     /// Past this many tokens the next turn starts a fresh thread, carried over by memory and a recap.
     static let rolloverTokens = 150_000
-    /// After a break Claude has to load the whole thread again at full price, so a long one could start fresh sooner.
-    /// 50,000 is the idea. It waits until RememberTests showed that the coach still knows what matters.
-    static var tokensAfterBreak = rolloverTokens
+    /// After a break Claude has to load the whole thread again at full price, so a long one starts fresh sooner.
+    /// About 56,000 of these are the prompt and tools, which any thread needs. RememberTests showed that the coach still knows what matters.
+    static var tokensAfterBreak = 85_000
     /// How long Claude keeps a thread loaded.
     static let breakLength: TimeInterval = 5 * 60
     /// In a workout, how long after the last request Claude reads the thread again so it stays loaded. That costs a 25th of loading it.
@@ -259,7 +259,8 @@ final class CoachEngine {
     }
 
     private func absorbQueue() throws {
-        if Self.startsFresh(tokens: thread.tokens, last: thread.last) { newThread() }
+        // A thread that was kept loaded had no break.
+        if Self.startsFresh(tokens: thread.tokens, last: max(asked, thread.last ?? .distantPast)) { newThread() }
         let turns = queue
         queue.removeAll()
         append(["role": "user", "content": .array(content(for: turns, recap: wire.isEmpty))])

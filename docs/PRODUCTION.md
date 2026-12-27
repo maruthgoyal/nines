@@ -215,6 +215,7 @@ Claude itself stops for everyone, the personal app too, at the spend limit set i
 every four minutes or so, without an answer (`CoachEngine.keepLoaded`), which costs a 25th of loading it. Those requests say `only_loads` in the log.
 After its first message, the coach also hears only what changed in the app (`Snapshot.changes`). On the numbers of 26 December 2026 an hour-long cache would
 have saved half as much, because every load costs 60% more.
+After a longer break, a chat of more than 85,000 tokens starts a fresh thread with what's saved about the person and the last 60 messages.
 
 **One trial per phone**: Apple remembers that a phone has had its trial, through DeviceCheck, even if the app is deleted or the
 phone erased. Another Apple Account on it needs a plan right away. If Apple can't be asked, the person gets a trial and the
