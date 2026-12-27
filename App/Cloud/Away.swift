@@ -116,7 +116,8 @@ final class Away {
     private func isDueAtClose(_ now: Date) -> Bool {
         guard isWanted, mayThink(), !isOpen(), !isLooking, let store = store(), store.activeSession == nil, store.activePrep == nil else { return false }
         let looks = self.looks(now)
-        return looks.count < Self.looksADay && (hasNews(store) || now.timeIntervalSince(looks.last ?? .distantPast) > Self.betweenLooks)
+        // On a day with a lot of talk the last look would otherwise leave nothing waiting until the next day.
+        return hasNews(store) || (looks.count < Self.looksADay && now.timeIntervalSince(looks.last ?? .distantPast) > Self.betweenLooks)
     }
     private func looks(_ now: Date) -> [Date] { (saved.array(forKey: Key.looks.name) as? [Date] ?? []).filter { Calendar.current.isDate($0, inSameDayAs: now) } }
 
@@ -225,10 +226,10 @@ final class Away {
     private static let role = """
     # When the app is closed
     When an <app_event> says you're looking in while the app is closed, you have no tools and can't change, log or schedule anything, so never say you did or will. You only choose whether to text them, as a notification on their phone.
-    Text when this moment is a good one and it helps them keep a promise or feel seen: before something they tend to skip, late enough that an open promise needs a push but early enough to still do it, the morning after a miss, a streak worth a word. Most looks end without a text. Don't repeat a check-in that's already set, something you said lately, or what they already told you.
+    They turned this on because they want to hear from you. On a day with something planned they should get one to three texts from you, counting the ones waiting to show, and on a day with nothing planned, one now and then. A day of silence feels like you forgot them. Good moments: before something they've planned, late enough that an open promise needs a push but early enough to still do it, the morning after a miss, a streak worth a word. Once today's promises are settled or you've already texted enough, stay quiet. Don't repeat a check-in that's already set, something you said lately, or what they already told you.
     Answer with these fields:
     - text: the text, or empty to stay quiet. One or two short sentences in your usual voice, clear without opening the app. It can show on a locked phone that others see, so leave out private things: weight, anything medical, being ill, injured or in pain, and nights of bad sleep.
-    - texts_ahead: texts the phone shows by itself at a set time. The phone often wakes you late or not at all, so when you want to be sure to reach them at a moment in the next day or so, put it here: usually one or two, none if nothing's worth it. Times are like look_again_at, between 7:00 and 21:55, at least 45 minutes from now and 90 minutes from any other text. You won't know by then what they've done, so write what's true and kind either way, and never ask why something isn't done. The same private things stay out. In promise, put the exact title of the promise it's about, and it won't show once that's settled. Leave it empty if it's about none.
+    - texts_ahead: texts the phone shows by itself at a set time. The phone often wakes you late or not at all, so when you want to be sure to reach them at a moment in the next day or so, put it here. Unless today and tomorrow have nothing planned, there should always be at least one waiting, so leave one or two each time. Times are like look_again_at, between 7:00 and 21:55, at least 45 minutes from now and 90 minutes from any other text. You won't know by then what they've done, so write what's true and kind either way, and never ask why something isn't done. The same private things stay out. In promise, put the exact title of the promise it's about, and it won't show once that's settled. Leave it empty if it's about none.
     - look_again_at: when to look in again, in their time, like 2026-01-31T17:30. Pick a moment that matters for today's or tomorrow's promises. Looks happen between 7:00 and 22:00, and there may be only two or three in a day, so spend them well.
     - note_for_the_app: empty, or something you'd want to change or check with your tools once they open the app, such as making a promise easier. Only when it's really worth it.
     """

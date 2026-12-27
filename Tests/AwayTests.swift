@@ -189,6 +189,19 @@ final class AwayTests: XCTestCase {
         XCTAssertTrue(store.checkIns.isEmpty); XCTAssertEqual(store.chat.last?.text, "Rest well."); XCTAssertEqual(store.chat.last?.fromMac, true)
     }
 
+    func testABusyDayOfTalkStillLeavesTextsWaiting() async throws {
+        let mind = Mind(), store = try someone(), a = away(store, Ear(), mind)
+        mind.answer = answer([(noon + 20 * 3600, "Morning. Shoes on?", "")])
+        for n in 0..<10 {
+            let now = noon + Double(n) * 300
+            store.appendChat(ChatMessage(role: .user, text: "And another thing", at: now - 60))
+            await a.look(now: now, closing: true)
+            XCTAssertEqual(store.checkIns.count, 1, "after look \(n + 1)")
+        }
+        // Without news it's still eight a day.
+        await a.look(now: noon + 3 * 3600, closing: true); XCTAssertEqual(mind.heard.count, 10)
+    }
+
     func testALookTakesBackWhatWasWaiting() async throws {
         let store = try someone(), mind = Mind(), a = away(store, Ear(), mind)
         store.saveCheckIn(CheckIn(id: "theirs", at: noon + 5 * 3600, message: "Set in the chat"))
