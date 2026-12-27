@@ -886,6 +886,83 @@ final class EngineTests: XCTestCase {
         for kept in ["my left knee is bad", "Allergic to peanuts", "Which day? [choices: Monday / Friday]", "the second one"] { XCTAssertTrue(sent[0].text.contains(kept), kept) }
     }
 
+    func testTheCoachHearsWhatChangedAndNotAllOfItAgain() async throws {
+        let (store, coach, script) = try make([])
+        _ = await Toolbox(store: store, services: ToolServices()).call("set_plan", DemoData.plan)
+        try store.startWorkout(try XCTUnwrap(store.plan?.workouts.first))
+        func heard() throws -> String { try XCTUnwrap(script.requests.last?["messages"]?.array?.last?["content"]?.array?.compactMap { $0["text"]?.string }.first { $0.hasPrefix("<app_snapshot>") }) }
+        coach.send("hey"); await coach.settle()
+        let all = try heard()
+        for b in store.activeSession!.blocks { for e in b.exercises { XCTAssertTrue(all.contains(e.name), e.name) } }
+
+        // One set done, and something new about them.
+        let done = try XCTUnwrap(store.activeSession?.current), other = try XCTUnwrap(store.activeSession?.blocks.flatMap(\.exercises).last)
+        XCTAssertNotEqual(done.exercise.id, other.id)
+        try store.updateSession { _ = $0.mark(done.id, .done) }
+        store.updateProfile { $0.facts = [.init(text: "Allergic to peanuts")] }
+        coach.send("done"); await coach.settle()
+        let news = try heard()
+        XCTAssertTrue(news.contains("Now: ")); XCTAssertTrue(news.contains("Allergic to peanuts")); XCTAssertTrue(news.contains(done.exercise.id)); XCTAssertFalse(news.contains(other.id))
+        XCTAssertFalse(news.contains("\nPlan: "), "the plan is as it was")
+        print("snapshot bytes: all \(all.utf8.count), after a set \(news.utf8.count)")
+
+        // Something that's gone is said, not left to be noticed.
+        store.updateProfile { $0.facts = [] }
+        _ = try store.finishSession()
+        coach.send("finished"); await coach.settle()
+        let after = try heard(), gone = try XCTUnwrap(after.split(separator: "\n").first { $0.hasPrefix("No longer so: ") })
+        XCTAssertTrue(gone.contains("Memory")); XCTAssertTrue(gone.contains("LIVE WORKOUT"))
+
+        // It goes on after the app was closed, and a fresh thread hears everything.
+        let (later, next) = reopen(store)
+        later.send("still there?"); await later.settle()
+        XCTAssertTrue(next.requests[0]["messages"]!.array!.last!.text.contains("The rest is as it was."))
+        later.startOver()
+        later.send("hello"); await later.settle()
+        XCTAssertFalse(next.requests.last!.text.contains("The rest is as it was.")); XCTAssertTrue(next.requests.last!.text.contains("Person: "))
+    }
+
+    /// What was turned down is taken back out, so what it said about the app has to be said again.
+    func testATurnThatIsTakenBackDoesntCountAsHeard() async throws {
+        let (store, coach, script) = try make([.success(.init(content: [text("Hi.")], stopReason: "end_turn")), .success(.init(content: [], stopReason: "refusal"))])
+        coach.send("hey"); await coach.settle()
+        store.updateProfile { $0.facts = [.init(text: "Allergic to peanuts")] }
+        coach.send("no"); await coach.settle()
+        coach.send("again"); await coach.settle()
+        XCTAssertTrue(script.requests.last!["messages"]!.array!.last!.text.contains("Allergic to peanuts"))
+    }
+
+    private struct Reader: ModelClient {
+        let script: Script, read: Script
+        /// How many times it's still loaded.
+        let times: Int
+        func send(_ request: JSON, onUpdate: @escaping @Sendable (StreamUpdate) -> Void) async throws -> ModelReply { try await script.next(request) }
+        func keepLoaded(_ request: JSON) async -> Bool { await MainActor.run { read.requests.append(request); return read.requests.count < times } }
+    }
+
+    /// A pause between sets is often longer than Claude keeps a thread.
+    func testAWorkoutKeepsTheThreadLoaded() async throws {
+        let usual = CoachEngine.keepEvery
+        CoachEngine.keepEvery = 0.05
+        defer { CoachEngine.keepEvery = usual }
+        func talk(_ isTraining: Bool, times: Int = 3) async throws -> (Script, Script) {
+            let script = Script([]), read = Script([]), coach = CoachEngine(store: Store(records: try RecordStore(name: nil)), client: Reader(script: script, read: read, times: times))
+            coach.isWorthKeeping = { isTraining }
+            coach.send("hey"); await coach.settle()
+            try await Task.sleep(for: .seconds(1))
+            coach.stop()
+            return (script, read)
+        }
+        var (script, read) = try await talk(true)
+        XCTAssertEqual(read.requests.count, 3, "it stops once Claude no longer had it")
+        XCTAssertEqual(script.requests.count, 1)
+        for r in read.requests { XCTAssertEqual(r, script.requests[0], "anything else would load it anew") }
+        (script, read) = try await talk(true, times: 1000)
+        XCTAssertEqual(read.requests.count, CoachEngine.mostKept)
+        (script, read) = try await talk(false)
+        XCTAssertTrue(read.requests.isEmpty, "only in a workout")
+    }
+
     /// The app closing is a new engine on the same store.
     private func reopen(_ store: Store, _ r: [Result<ModelReply, Error>] = []) -> (CoachEngine, Script) {
         let s = Script(r)

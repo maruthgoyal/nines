@@ -37,6 +37,15 @@ final class CoachEngine {
     static var tokensAfterBreak = rolloverTokens
     /// How long Claude keeps a thread loaded.
     static let breakLength: TimeInterval = 5 * 60
+    /// In a workout, how long after the last request Claude reads the thread again so it stays loaded. That costs a 25th of loading it.
+    static var keepEvery: TimeInterval = 4 * 60 + 15
+    /// Someone who put the phone down isn't coming back for this one.
+    static let mostKept = 12
+    /// Whether they're likely to be back soon: they're in a workout.
+    @ObservationIgnored var isWorthKeeping: () -> Bool = { false }
+    @ObservationIgnored private var keeping: Task<Void, Never>?
+    /// When Claude was last sent the thread.
+    @ObservationIgnored private var asked = Date.distantPast
     /// How many of the latest messages come along to a fresh thread.
     static let recapped = 60
 
@@ -52,6 +61,8 @@ final class CoachEngine {
         var tokens = 0
         /// When the coach last answered in it.
         var last: Date?
+        /// The app's state as the coach last heard it. After that it only hears what changed.
+        var told: String?
     }
     struct WireRow: Codable { var thread: String; var index: Int; var message: JSON }
 
@@ -135,6 +146,7 @@ final class CoachEngine {
     func stop() {
         task?.cancel()
         task = nil
+        keeping?.cancel()
         queue.removeAll()
         stopWriting()
         status = nil
@@ -153,6 +165,7 @@ final class CoachEngine {
 
     private func run() {
         isWorking = true
+        keeping?.cancel()
         task = Task {
             while true {
                 do {
@@ -177,6 +190,24 @@ final class CoachEngine {
             status = nil
             isWorking = false
             task = nil
+            if failure == nil { keepLoaded() }
+        }
+    }
+
+    /// Claude forgets a thread after five minutes, and loading a long one again costs more than anything it says.
+    private func keepLoaded() {
+        keeping = Task { [weak self] in
+            for _ in 0..<Self.mostKept {
+                guard let next = self?.asked.addingTimeInterval(Self.keepEvery) else { return }
+                try? await Task.sleep(for: .seconds(max(0, next.timeIntervalSinceNow)))
+                // After a sleep that lasted too long, this would load it again for nothing.
+                guard let self, !Task.isCancelled, !isWorking, isWorthKeeping(), Date.now.timeIntervalSince(asked) < Self.breakLength - 10,
+                      !Self.startsFresh(tokens: thread.tokens, last: .now), let last = wire.lastIndex(where: { $0["role"]?.string == "user" }) else { return }
+                // Exactly what Claude read last time, so without its answer.
+                let same = await self.request(Array(wire[...last]))
+                asked = .now
+                guard !Task.isCancelled, await client.keepLoaded(same) else { return }
+            }
         }
     }
 
@@ -208,6 +239,9 @@ final class CoachEngine {
             wire.removeLast()
             store.records.delete(.wire, key: "\(thread.id)-\(wire.count)")
         }
+        // What they were told may have gone with it.
+        thread.told = nil
+        saveThread()
     }
 
     private func newThread() {
@@ -237,7 +271,12 @@ final class CoachEngine {
         for t in turns {
             for a in t.attachments { blocks += Self.reference(a) }
         }
-        var preface = "<app_snapshot>\n\(Snapshot(store: store).brief)\n</app_snapshot>"
+        let state = Snapshot(store: store).brief
+        // The scripted coach only looks at the last message.
+        let news = client is DemoModel ? nil : recap ? nil : thread.told.flatMap { Snapshot.changes(from: $0, to: state) }
+        var preface = "<app_snapshot>\n\(news ?? state)\n</app_snapshot>"
+        thread.told = state
+        saveThread()
         if recap {
             // The current message is already in the chat, so leave it out of the recap.
             let said = store.chat.filter { $0.role == .user || $0.role == .coach }.dropLast(turns.filter { !$0.isEvent }.count).suffix(Self.recapped)
@@ -289,9 +328,9 @@ final class CoachEngine {
         return message
     }
 
-    private func request() async -> JSON {
+    private func request(_ messages: [JSON]) async -> JSON {
         let system = Prompt.system, tools = Self.toolDefinitions(toolbox), effort = store.prefs.effort
-        let messages = wire, container = thread.container
+        let container = thread.container
         return await Task.detached(priority: .userInitiated) {
             .obj([
                 "model": .string(ClaudeClient.model),
@@ -330,7 +369,9 @@ final class CoachEngine {
             let watching = Task { for await u in updates { if current == replies { show(u) } } }
             defer { feed.finish(); watching.cancel() }
             do {
-                reply = try await client.send(await request()) { feed.yield($0) }
+                let whole = await self.request(wire)
+                asked = .now
+                reply = try await client.send(whole) { feed.yield($0) }
             } catch let e as ClaudeError where Self.isAboutTheRequest(e) {
                 try Task.checkCancellation()
                 // Everything sent stays in the thread, so what's turned down now is turned down with every message after it.

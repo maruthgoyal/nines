@@ -215,7 +215,9 @@ func (s *Server) prepare(body []byte, uid string) ([]byte, int64, error) {
 	if !slices.Contains(s.cfg.Claude.Models, model) {
 		return nil, 0, bad("That model isn't available. Update the app.")
 	}
-	if most < 1 || most > mostTokens || !stream {
+	// With no room for a reply, Claude only loads the conversation. The app does that so a pause between sets doesn't cost a full load.
+	loads := string(bytes.TrimSpace(in["max_tokens"])) == "0" && !stream
+	if !loads && (most < 1 || most > mostTokens || !stream) {
 		return nil, 0, tampered("Replies must be streamed, and at most 32,000 tokens.")
 	}
 	if f, ok := in["fallbacks"]; ok && string(bytes.TrimSpace(f)) != `"default"` {
@@ -496,6 +498,9 @@ func (s *Server) messages(w http.ResponseWriter, r *http.Request, u user) error 
 		return s.claudeRefusal(res)
 	}
 
+	if strings.HasPrefix(res.Header.Get("content-type"), "application/json") {
+		return s.loaded(w, r, res, &m)
+	}
 	w.Header().Set("content-type", "text/event-stream")
 	w.Header().Set("cache-control", "no-store")
 	w.Header().Set("x-accel-buffering", "no")
@@ -529,6 +534,24 @@ func (s *Server) messages(w http.ResponseWriter, r *http.Request, u user) error 
 			return nil
 		}
 	}
+}
+
+// loaded answers a request that only keeps a conversation loaded: how much Claude read is all there is to say.
+func (s *Server) loaded(w http.ResponseWriter, r *http.Request, res *http.Response, m *meter) error {
+	var v struct {
+		Model string          `json:"model"`
+		Usage json.RawMessage `json:"usage"`
+	}
+	if err := json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&v); err != nil {
+		s.m.claude.WithLabelValues("broke_off").Inc()
+		return &apiError{Status: 502, Type: "coach_unavailable", Message: "Couldn't reach your coach. Try again in a minute.", cause: err}
+	}
+	m.started, m.done, m.model = true, true, v.Model
+	m.merge(v.Usage)
+	s.m.claude.WithLabelValues("ok").Inc()
+	note(r.Context(), "only_loads", true)
+	writeJSON(w, 200, map[string]any{"usage": m.t.split()})
+	return nil
 }
 
 // claudeRefusal passes on what the app can act on, and hides what's ours to fix.

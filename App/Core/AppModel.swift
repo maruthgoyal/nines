@@ -229,6 +229,7 @@ final class AppModel {
             })
         let claude = claude
         coach = CoachEngine(store: store, client: store.isDemo ? DemoModel() : claude, services: services)
+        coach.isWorthKeeping = { [weak self] in self?.store.activeSession != nil }
         drills.stop()
         drills = DrillMaker(store: store, client: store.isDemo || mode == nil ? nil : claude)
 

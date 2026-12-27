@@ -24,6 +24,11 @@ struct ModelReply: Sendable {
 /// Claude; demo mode and tests plug in here, so they exercise the same agent loop.
 protocol ModelClient: Sendable {
     func send(_ request: JSON, onUpdate: @escaping @Sendable (StreamUpdate) -> Void) async throws -> ModelReply
+    /// Has Claude read the same request again without answering, so it stays loaded. False when it no longer was, or it didn't work.
+    func keepLoaded(_ request: JSON) async -> Bool
+}
+extension ModelClient {
+    func keepLoaded(_ request: JSON) async -> Bool { false }
 }
 
 enum ClaudeError: LocalizedError, Equatable {
@@ -128,6 +133,16 @@ struct ClaudeClient: ModelClient {
             }
             try await Task.sleep(for: .seconds(pow(2, Double(attempt)) + .random(in: 0...0.5)))
         }
+    }
+
+    /// https://platform.claude.com/docs/en/build-with-claude/prompt-caching#pre-warming-the-cache, checked 2026-12-27.
+    func keepLoaded(_ request: JSON) async -> Bool {
+        guard !isDirect, let token = token(), !token.isEmpty else { return false }
+        var r = request
+        r["max_tokens"] = 0; r["stream"] = nil
+        guard let (d, response) = try? await session.data(for: Self.prepared(Server(token: token, session: server).request("POST", "/v1/messages", r.data))),
+              (response as? HTTPURLResponse)?.statusCode == 200, let u = try? JSON(parsing: d)["usage"] else { return false }
+        return (u["cache_read"]?.int ?? 0) > (u["cache_write"]?.int ?? 0)
     }
 
     private static func prepared(_ r: URLRequest) -> URLRequest {

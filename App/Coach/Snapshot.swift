@@ -138,6 +138,37 @@ struct Snapshot {
         return lines.joined(separator: "\n")
     }
 
+    private static let live = "LIVE WORKOUT: "
+    private static func label(_ line: Substring) -> String { line.firstRange(of: ": ").map { String(line[..<$0.lowerBound]) } ?? String(line) }
+
+    /// What's new in `brief` for someone who has seen an earlier one. Most of it stays the same from message to message, and a workout is long.
+    static func changes(from old: String, to new: String) -> String {
+        let before = old.split(separator: "\n"), after = new.split(separator: "\n"), known = Set(before), left = Set(after.map(label))
+        var out = after.filter { !known.contains($0) }.map { line in
+            guard line.hasPrefix(live), let was = before.first(where: { $0.hasPrefix(live) }), let small = changedWorkout(was.dropFirst(live.count), line.dropFirst(live.count)) else { return String(line) }
+            return "LIVE WORKOUT, exercises that changed: " + small
+        }
+        let gone = before.map(label).filter { !left.contains($0) }
+        if !gone.isEmpty { out.append("No longer so: " + gone.joined(separator: "; ")) }
+        out.append("The rest is as it was.")
+        return out.joined(separator: "\n")
+    }
+
+    /// The workout with only the exercises that changed. Nil when it's another workout, or exercises came, went or moved: then it's clearer whole.
+    private static func changedWorkout(_ old: Substring, _ new: Substring) -> String? {
+        guard let a = try? JSON(parsing: String(old)), var b = try? JSON(parsing: String(new)), a["id"] == b["id"], let was = a["blocks"]?.array, let now = b["blocks"]?.array else { return nil }
+        func exercises(_ j: JSON) -> [JSON] { j["exercises"]?.array ?? [] }
+        func shape(_ blocks: [JSON]) -> [[JSON?]] { blocks.map { b in [b["id"]] + exercises(b).map { $0["id"] } } }
+        guard shape(was) == shape(now) else { return nil }
+        b["blocks"] = .array(zip(was, now).compactMap { x, y in
+            guard x != y else { return nil }
+            var y = y
+            y["exercises"] = .array(zip(exercises(x), exercises(y)).compactMap { $0 == $1 ? nil : $1 })
+            return y
+        })
+        return b.text
+    }
+
     func read(_ sections: [String], days: Int) -> JSON {
         let from = today.adding(1 - days)
         let engine = store.engine(today: today)

@@ -208,6 +208,24 @@ func TestOnlyWhatTheAppNeedsGetsThrough(t *testing.T) {
 	want(t, "holds", w.one(`select count(*) from usage_holds`), 0)
 }
 
+// A pause between sets: Claude reads the conversation again and says nothing.
+func TestKeepingAConversationLoaded(t *testing.T) {
+	w := newWorld(t)
+	p := w.person("ana")
+	w.setClaude(func(rw http.ResponseWriter, r *http.Request) {
+		rw.Header().Set("content-type", "application/json")
+		io.WriteString(rw, `{"model":"claude-opus-5-6","content":[],"stop_reason":"max_tokens","usage":{"input_tokens":0,"cache_read_input_tokens":130000,"cache_creation_input_tokens":0,"output_tokens":0}}`)
+	})
+	a := p.ask(map[string]any{"max_tokens": 0, "stream": false})
+	want(t, "status", a.status, 200)
+	if !strings.Contains(string(a.body), `"cache_read":130000`) {
+		t.Errorf("the app should hear that it was still loaded: %s", a.body)
+	}
+	want(t, "what it cost", w.one(`select cost_micros from usage_days`), 26_000)
+	want(t, "holds", w.one(`select count(*) from usage_holds`), 0)
+	want(t, "suspicious", w.one(`select count(*) from signals`), 0)
+}
+
 func TestNothingIsSentWithoutConsent(t *testing.T) {
 	w := newWorld(t)
 	p := w.person("ana")
