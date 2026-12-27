@@ -144,7 +144,8 @@ struct Snapshot {
     /// What's new in `brief` for someone who has seen an earlier one. Most of it stays the same from message to message, and a workout is long.
     static func changes(from old: String, to new: String) -> String {
         let before = old.split(separator: "\n"), after = new.split(separator: "\n"), known = Set(before), left = Set(after.map(label))
-        var out = after.filter { !known.contains($0) }.map { line in
+        // The time always goes along, also when two messages come in the same minute.
+        var out = after.filter { !known.contains($0) || $0.hasPrefix("Now: ") }.map { line in
             guard line.hasPrefix(live), let was = before.first(where: { $0.hasPrefix(live) }), let small = changedWorkout(was.dropFirst(live.count), line.dropFirst(live.count)) else { return String(line) }
             return "LIVE WORKOUT, exercises that changed: " + small
         }
