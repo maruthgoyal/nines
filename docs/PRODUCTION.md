@@ -266,6 +266,6 @@ Do this once Claude takes Opus 5.6 from App Attest. No new version of the app is
 - Paying on the web. It was built with Stripe and taken out again; commit `34b81f6` still has it.
 - Photos in the backup.
 - Checking the signature on Google's login to the admin page.
-- Limits on slow uploads and on requests from people who aren't signed in. Enough of them could keep others waiting, but reach nothing.
+- Protection from a flood sent from many addresses at once. One address or account can't keep others waiting for long, but many together could. They'd reach nothing.
 - Limits on rapid tries that hold across machines. Each counts its own, and at most two run.
 - Two phones used at the same moment: the last change wins.
