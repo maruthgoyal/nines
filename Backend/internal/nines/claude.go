@@ -400,23 +400,20 @@ func (s *Server) messages(w http.ResponseWriter, r *http.Request, u user) error 
 		s.m.turnedAway.WithLabelValues("consent").Inc()
 		return errConsent
 	}
-	done, err := s.room.take(u.id, size(r, mostRequest))
+	body, done, err := s.room.read(w, r, u.id, mostRequest, 3*time.Minute) // photos over a slow connection
 	if err != nil {
-		s.m.turnedAway.WithLabelValues("no_room").Inc()
-		return err
-	}
-	defer done()
-	rc := http.NewResponseController(w)
-	rc.SetReadDeadline(time.Now().Add(3 * time.Minute)) // photos over a slow connection
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, mostRequest))
-	if err != nil {
+		var full *apiError
+		if errors.As(err, &full) {
+			s.m.turnedAway.WithLabelValues("no_room").Inc()
+			return err
+		}
 		var big *http.MaxBytesError
 		if errors.As(err, &big) {
 			return fail(413, "request_too_large", "That's too much for one message. Try fewer photos.")
 		}
 		return &apiError{Status: 400, Type: "invalid_request_error", Message: "The request broke off.", cause: err}
 	}
-	rc.SetReadDeadline(time.Time{})
+	defer done()
 	if tooManyValues(body) {
 		return fail(400, "invalid_request_error", "The request couldn't be read.")
 	}
@@ -505,13 +502,13 @@ func (s *Server) messages(w http.ResponseWriter, r *http.Request, u user) error 
 	w.Header().Set("cache-control", "no-store")
 	w.Header().Set("x-accel-buffering", "no")
 	w.WriteHeader(200)
+	rc := http.NewResponseController(w)
 	rc.Flush()
 	lines, gone := bufio.NewReaderSize(res.Body, 64<<10), false
 	for {
 		line, err := lines.ReadBytes('\n')
 		m.read(line)
 		if len(line) > 0 && !gone {
-			rc.SetWriteDeadline(time.Now().Add(30 * time.Second))
 			if _, werr := w.Write(line); werr != nil {
 				gone = true
 			}

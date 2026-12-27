@@ -36,12 +36,12 @@ for t in json.load(sys.stdin)["status"]["traffic"]:
 
 # Whether the server at an address works: it's up, its database answers, its pages show, and it turns away strangers.
 works() {
-  local path want got
+  # The server has to ask the database to know that this isn't anyone's sign-in.
+  local path want got nobody=nobody-nobody-nobody-nobody-nobody-nobody-nobody
   while read -r path want; do
-    got=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 --retry 3 --retry-delay 2 "$1$path" || true)
+    got=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 --retry 3 --retry-delay 2 -H "authorization: Bearer $nobody" "$1$path" || true)
     [ "$got" = "$want" ] || { echo "$path said $got, not $want."; return 1; }
   done <<< "/health 204
-/readyz 204
 /privacy 200
 /v1/account 401"
 }

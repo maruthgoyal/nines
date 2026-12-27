@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"regexp"
 	"strconv"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -60,9 +61,9 @@ func (s *Server) push(w http.ResponseWriter, r *http.Request, u user) error {
 	if u.consent < consentVersion {
 		return errConsent
 	}
-	done, err := s.room.take(u.id, size(r, mostPush))
+	b, done, err := s.room.read(w, r, u.id, mostPush, time.Minute)
 	if err != nil {
-		return err
+		return errBody(err)
 	}
 	defer done()
 	var in struct {
@@ -70,7 +71,7 @@ func (s *Server) push(w http.ResponseWriter, r *http.Request, u user) error {
 		Lock    string
 		Changes []record
 	}
-	if err := readJSON(w, r, mostPush, &in); err != nil {
+	if err := parseJSON(b, &in); err != nil {
 		return err
 	}
 	if len(in.Changes) > mostChanges {

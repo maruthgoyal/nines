@@ -110,7 +110,7 @@ The admin page is on :8081. Then run the app in the simulator with `-server http
    later doesn't change the address. The load balancer needs another `CLIENT_IP_HEADER`; see the note in `env.yaml`.
 7. Put the address in `Config/App.xcconfig` (`NINES_SERVER`) and `PUBLIC_URL`.
 8. **A lawyer's look** at `/privacy` and `/terms`. They're honest drafts, not legal advice.
-9. An outside uptime check at `/health`. Don't use `/readyz`, which would keep the database awake.
+9. An outside uptime check at `/health`. It leaves the database asleep.
 
 `MASTER_KEYS`: make it with `nines newkey` and keep a copy outside the host. It covers sign-in tokens and is a second lock on backups, so losing it still loses every backup.
 

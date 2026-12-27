@@ -29,32 +29,71 @@ func newRoom() *room { return &room{left: mostRoom, by: map[string]int64{}} }
 
 // take sets room aside. Call the function it returns when done; twice does no harm.
 func (r *room) take(who string, n int64) (func(), error) {
+	if err := r.add(who, n); err != nil {
+		return nil, err
+	}
+	return sync.OnceFunc(func() { r.give(who, n) }), nil
+}
+
+func (r *room) add(who string, n int64) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.by[who]+n > mostRoomEach {
-		return nil, &apiError{Status: 429, Type: "rate_limit_error", Message: "Too much at once. Give it a moment.", RetryAfter: 5 * time.Second}
+		return &apiError{Status: 429, Type: "rate_limit_error", Message: "Too much at once. Give it a moment.", RetryAfter: 5 * time.Second}
 	}
 	if n > r.left {
-		return nil, &apiError{Status: 529, Type: "overloaded_error", Message: "Nines is swamped right now. Try again in a minute.", RetryAfter: 10 * time.Second, cause: errors.New("no memory left for this request")}
+		return &apiError{Status: 529, Type: "overloaded_error", Message: "Nines is swamped right now. Try again in a minute.", RetryAfter: 10 * time.Second, cause: errors.New("no memory left for this request")}
 	}
 	r.left -= n
 	r.by[who] += n
-	return sync.OnceFunc(func() {
-		r.mu.Lock()
-		defer r.mu.Unlock()
-		r.left += n
-		if r.by[who] -= n; r.by[who] == 0 {
-			delete(r.by, who)
-		}
-	}), nil
+	return nil
 }
 
-// size is how big a request says it is, or the most it may be when it doesn't say.
-func size(r *http.Request, most int64) int64 {
-	if r.ContentLength < 0 {
-		return most
+func (r *room) give(who string, n int64) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.left += n
+	if r.by[who] -= n; r.by[who] <= 0 {
+		delete(r.by, who)
 	}
-	return min(r.ContentLength, most)
+}
+
+// read takes in a request's body, and room for each part as it arrives. Only saying that it'll be big takes none from anyone.
+// Call the function it returns when done with the body.
+func (r *room) read(w http.ResponseWriter, req *http.Request, who string, most int64, within time.Duration) ([]byte, func(), error) {
+	// What clearly won't fit is told so before it's sent.
+	fits, err := r.take(who, min(max(req.ContentLength, 0), most))
+	if err != nil {
+		return nil, nil, err
+	}
+	fits()
+	rc := http.NewResponseController(w)
+	rc.SetReadDeadline(time.Now().Add(within))
+	in := &arriving{from: http.MaxBytesReader(w, req.Body, most), room: r, who: who}
+	b, err := io.ReadAll(in)
+	done := sync.OnceFunc(func() { r.give(who, in.got) })
+	if err != nil {
+		done()
+		return nil, nil, err
+	}
+	rc.SetReadDeadline(time.Time{})
+	return b, done, nil
+}
+
+type arriving struct {
+	from io.Reader
+	room *room
+	who  string
+	got  int64
+}
+
+func (a *arriving) Read(into []byte) (int, error) {
+	n, err := a.from.Read(into)
+	if full := a.room.add(a.who, int64(n)); full != nil {
+		return 0, full
+	}
+	a.got += int64(n)
+	return n, err
 }
 
 // tooManyValues counts before anything is parsed: every value but the first follows one of these.

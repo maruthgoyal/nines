@@ -106,18 +106,26 @@ func (s *Server) flag(ctx context.Context) error {
 	return nil
 }
 
-// network is where a new account comes from, unreadable without the server's key. One IPv6 connection has
-// a whole /64 to pick addresses from, so that counts as one.
-func (s *Server) network(ip string) []byte {
+// connection is an address with everything one person can change about it left out: one IPv6 connection has
+// a whole /64 to pick addresses from. Empty when it can't be read.
+func connection(ip string) string {
 	a, err := netip.ParseAddr(ip)
 	if err != nil {
-		return nil
+		return ""
 	}
 	if a = a.Unmap(); a.Is6() {
 		p, _ := a.WithZone("").Prefix(64)
 		a = p.Addr()
 	}
-	return s.cfg.keyed("network", a.String())
+	return a.String()
+}
+
+// network is where a new account comes from, unreadable without the server's key.
+func (s *Server) network(ip string) []byte {
+	if c := connection(ip); c != "" {
+		return s.cfg.keyed("network", c)
+	}
+	return nil
 }
 
 func (s *Server) errClosed() error {

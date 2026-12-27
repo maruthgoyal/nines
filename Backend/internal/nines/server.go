@@ -32,8 +32,11 @@ type Server struct {
 	roots  appleRoots
 	claude *http.Client
 	out    *http.Client // Apple
-	byIP   *limiter
+	byIP   *limiter     // tries at signing in, and crash reports
 	byUser *limiter
+	anyone *limiter // everything else that's open, by address
+	openIP *atOnce
+	openBy *atOnce // by account
 	room   *room
 	now    func() time.Time
 	life   context.Context // ends when even the last replies have to stop
@@ -54,6 +57,9 @@ func New(cfg Config, db *pgxpool.Pool, log *slog.Logger) *Server {
 		out:    &http.Client{Timeout: 15 * time.Second},
 		byIP:   newLimiter(30, time.Minute),
 		byUser: newLimiter(240, time.Minute),
+		anyone: newLimiter(300, time.Minute),
+		openIP: newAtOnce(10),
+		openBy: newAtOnce(16),
 		room:   newRoom(),
 		now:    time.Now,
 		life:   context.Background(),
@@ -65,11 +71,11 @@ func New(cfg Config, db *pgxpool.Pool, log *slog.Logger) *Server {
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	open := func(pattern string, h handler) { mux.Handle(pattern, s.wrap(pattern, h)) }
-	limited := func(pattern string, h handler) { open(pattern, s.limitIP(h)) }
+	limited := func(pattern string, h handler) { open(pattern, s.limitIP(s.byIP, h)) }
+	public := func(pattern string, h handler) { open(pattern, s.limitIP(s.anyone, h)) }
 	signedIn := func(pattern string, h userHandler) { open(pattern, s.signedIn(h)) }
 
 	open("GET /health", func(w http.ResponseWriter, r *http.Request) error { w.WriteHeader(204); return nil })
-	open("GET /readyz", s.ready)
 
 	limited("POST /v1/auth/apple", s.signInWithApple)
 	if s.cfg.DevLogin {
@@ -82,8 +88,8 @@ func (s *Server) Handler() http.Handler {
 	signedIn("DELETE /v1/account", s.deleteAccount)
 
 	signedIn("POST /v1/billing/apple", s.appleTransaction)
-	open("POST /webhooks/appstore", s.appStoreWebhook)
-	open("POST /webhooks/apple-account", s.appleAccountWebhook)
+	public("POST /webhooks/appstore", s.appStoreWebhook)
+	public("POST /webhooks/apple-account", s.appleAccountWebhook)
 
 	signedIn("POST /v1/messages", s.messages)
 	signedIn("POST /v1/sync/push", s.push)
@@ -96,24 +102,14 @@ func (s *Server) Handler() http.Handler {
 	signedIn("PUT /v1/away", s.oldAway)
 	signedIn("DELETE /v1/away", s.nudgeDelete)
 	limited("POST /v1/crashes", s.crash)
-	s.pages(open)
-	open("/", func(http.ResponseWriter, *http.Request) error { return fail(404, "not_found", "There's nothing here.") })
+	s.pages(public)
+	public("/", func(http.ResponseWriter, *http.Request) error { return fail(404, "not_found", "There's nothing here.") })
 	return mux
 }
 
 // Metrics is served on its own port, which must not be public.
 func (s *Server) Metrics() http.Handler {
 	return promhttp.HandlerFor(s.m.reg, promhttp.HandlerOpts{})
-}
-
-func (s *Server) ready(w http.ResponseWriter, r *http.Request) error {
-	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
-	defer cancel()
-	if err := s.db.Ping(ctx); err != nil {
-		return &apiError{Status: 503, Type: "not_ready", Message: "The database isn't answering.", cause: err}
-	}
-	w.WriteHeader(204)
-	return nil
 }
 
 // MARK: Errors
@@ -151,13 +147,27 @@ var parsing sync.Mutex
 
 func readJSON(w http.ResponseWriter, r *http.Request, most int64, into any) error {
 	b, err := io.ReadAll(http.MaxBytesReader(w, r.Body, most))
-	var big *http.MaxBytesError
-	if errors.As(err, &big) {
-		return fail(413, "too_large", "That's too much to send at once.")
-	}
 	if err != nil {
-		return &apiError{Status: 400, Type: "invalid_request_error", Message: "The request broke off.", cause: err}
+		return errBody(err)
 	}
+	http.NewResponseController(w).SetReadDeadline(time.Time{})
+	return parseJSON(b, into)
+}
+
+// errBody is what to say when a body didn't arrive.
+func errBody(err error) error {
+	var big *http.MaxBytesError
+	var ours *apiError
+	switch {
+	case errors.As(err, &big):
+		return fail(413, "too_large", "That's too much to send at once.")
+	case errors.As(err, &ours):
+		return err
+	}
+	return &apiError{Status: 400, Type: "invalid_request_error", Message: "The request broke off.", cause: err}
+}
+
+func parseJSON(b []byte, into any) error {
 	if tooManyValues(b) {
 		return fail(413, "too_large", "That's too much to send at once.")
 	}
@@ -180,6 +190,8 @@ type user struct {
 }
 type userHandler func(http.ResponseWriter, *http.Request, user) error
 
+const slowest = 128 << 10 // bytes a second
+
 type statusWriter struct {
 	http.ResponseWriter
 	status int
@@ -196,6 +208,8 @@ func (w *statusWriter) Write(b []byte) (int, error) {
 	if w.status == 0 {
 		w.status = 200
 	}
+	// Whoever reads too slowly is cut off, since what they're sent takes up room until they have it. This allows a phone with one bar.
+	http.NewResponseController(w.ResponseWriter).SetWriteDeadline(time.Now().Add(30*time.Second + time.Duration(len(b))*time.Second/slowest))
 	n, err := w.ResponseWriter.Write(b)
 	w.bytes += n
 	return n, err
@@ -242,6 +256,9 @@ func (s *Server) wrap(pattern string, h handler) http.Handler {
 					err = fmt.Errorf("panic: %v\n%s", p, debug.Stack())
 				}
 			}()
+			if r.ContentLength == 0 {
+				http.NewResponseController(raw).SetReadDeadline(time.Time{}) // it's all here
+			}
 			return h(w, r)
 		}()
 
@@ -276,7 +293,7 @@ func (s *Server) wrap(pattern string, h handler) http.Handler {
 		}
 		took := time.Since(start)
 		s.m.requests.WithLabelValues(route, strconv.Itoa(w.status)).Inc()
-		if route == "/health" || route == "/readyz" {
+		if route == "/health" {
 			if level == slog.LevelInfo {
 				return
 			}
@@ -298,11 +315,21 @@ func (s *Server) ip(r *http.Request) string {
 	return host
 }
 
-func (s *Server) limitIP(h handler) handler {
+func tooMany(wait time.Duration) error {
+	return &apiError{Status: 429, Type: "rate_limit_error", Message: "Too many tries. Give it a minute.", RetryAfter: wait}
+}
+
+func (s *Server) limitIP(l *limiter, h handler) handler {
 	return func(w http.ResponseWriter, r *http.Request) error {
-		if wait := s.byIP.take(s.ip(r)); wait > 0 {
-			return &apiError{Status: 429, Type: "rate_limit_error", Message: "Too many tries. Give it a minute.", RetryAfter: wait}
+		from := connection(s.ip(r))
+		if wait := l.take(from); wait > 0 {
+			return tooMany(wait)
 		}
+		end := s.openIP.start(from)
+		if end == nil {
+			return tooMany(5 * time.Second)
+		}
+		defer end()
 		return h(w, r)
 	}
 }
@@ -315,12 +342,18 @@ func (s *Server) signedIn(h userHandler) handler {
 		if !ok || len(token) < 40 || len(token) > 100 {
 			return errSignedOut
 		}
+		// Looking up a made-up one wakes the database, so each address only gets so many wrong ones.
+		from := connection(s.ip(r))
+		if wait := s.byIP.look(from); wait > 0 {
+			return tooMany(wait)
+		}
 		u := user{token: s.cfg.keyed("session", token)}
 		var used time.Time
 		var owner []byte
 		err := s.db.QueryRow(r.Context(), `select s.user_id, s.owner, s.last_used_at, u.consent_version, u.banned_at is not null from sessions s join users u on u.id = s.user_id
 			where s.token_hash = $1 and s.expires_at > now()`, u.token).Scan(&u.id, &owner, &used, &u.consent, &u.banned)
 		if errors.Is(err, pgx.ErrNoRows) {
+			s.byIP.take(from)
 			return errSignedOut
 		}
 		if err != nil {
@@ -334,6 +367,11 @@ func (s *Server) signedIn(h userHandler) handler {
 		if wait := s.byUser.take(u.id); wait > 0 {
 			return &apiError{Status: 429, Type: "rate_limit_error", Message: "Too much at once. Give it a minute.", RetryAfter: wait}
 		}
+		end := s.openBy.start(u.id)
+		if end == nil {
+			return &apiError{Status: 429, Type: "rate_limit_error", Message: "Too much at once. Give it a moment.", RetryAfter: 5 * time.Second}
+		}
+		defer end()
 		// A session lasts as long as it's used. Noting that once an hour is enough.
 		if s.now().Sub(used) > time.Hour {
 			if _, err := s.db.Exec(r.Context(), `with s as (update sessions set last_used_at = now(), expires_at = $2 where token_hash = $1 returning user_id)
