@@ -117,10 +117,12 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
 
     private func apply(_ pose: Pose) {
         let s = pose.solve()
+        // Better a moment behind than gone.
+        guard s.isReal else { return }
         body = s
         joints?.follow(s)
         for (n, f) in zip(boneNodes, s.bones) { n.simdTransform = f.matrix }
-        for (n, f) in moving { n.simdTransform = f(pose).matrix }
+        for (n, f) in moving { let f = f(pose); if f.isReal { n.simdTransform = f.matrix } }
         pulled.forEach { $0(pose, s) }
         if let (n, from, to) = cable {
             let b = to(pose), d = b - from

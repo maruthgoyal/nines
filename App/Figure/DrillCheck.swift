@@ -47,6 +47,7 @@ struct DrillCheck {
         }
         for x in moments {
             let p = x.key.map { m.keys[$0].pose } ?? m.pose(at: x.time)
+            guard p.solve().isReal else { add("real", 9, "The pose can't be worked out \(x.at). Give every elbow, knee and fingers a clear direction that isn't the way that arm or leg points."); continue }
             look(p, x.at, key: x.key)
         }
         motion()

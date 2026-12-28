@@ -297,4 +297,31 @@ final class DrillTests: XCTestCase {
         m.want(curl)
         XCTAssertEqual(m.problem("Jefferson curl"), .noCoach); XCTAssertFalse(m.isMaking("Jefferson curl"))
     }
+
+    /// One number that isn't one took the whole figure off the screen.
+    func testNoPoseOrGearLosesTheFigure() throws {
+        let ways: [V3] = [V3(1, 0, 0), V3(-1, 0, 0), V3(0, 1, 0), V3(0, -1, 0), V3(0, 0, 1), V3(0, 0, -1)]
+        func pose(_ reach: V3, _ bend: V3, _ aim: V3?) -> Pose {
+            var p = Pose()
+            for s: Float in [1, -1] { let l = Limb(at: p.shoulder(s) + reach, bend: bend, aim: aim); if s > 0 { p.handL = l } else { p.handR = l } }
+            return p
+        }
+        for reach in ways.flatMap({ [$0 * 0.3, $0 * 0.62, $0] }) + [.zero] { for bend in ways { for aim in ways.map(Optional.some) + [nil] {
+            let p = pose(reach, bend, aim)
+            XCTAssert(p.solve().isReal, "\(reach) \(bend) \(String(describing: aim))")
+            // Fingers and elbows that end up pointing the other way have no direction halfway.
+            let q = pose(-reach, -bend, aim.map { -$0 })
+            for t: Float in [0.25, 0.5, 0.75] { XCTAssert(Pose.mix(p, q, t).solve().isReal, "\(reach) \(bend) \(String(describing: aim)) at \(t)") }
+        } } }
+        for type in [Drill.Gear.Kind.dumbbells, .dumbbell, .disc, .ring] {
+            var g = Drill.Gear(type: type)
+            g.path = [.init(on: "left_hand")]
+            XCTAssertNil(g.problem)
+            let usual = g.prop
+            g.axis = [0, 0, 0]
+            XCTAssertNotNil(g.problem)
+            // Ones that were saved before that was checked.
+            XCTAssertEqual(g.prop, usual)
+        }
+    }
 }

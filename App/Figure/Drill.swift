@@ -151,6 +151,9 @@ struct Drill: Codable, Equatable {
 extension Drill.Gear {
     private func vec(_ a: [Float]?, _ or: V3) -> V3 { a.flatMap { $0.count == 3 && $0.allSatisfy(\.isFinite) ? V3($0[0], $0[1], $0[2]) : nil } ?? or }
 
+    /// Zeros point nowhere, so then it's the usual way.
+    private func way(_ a: [Float]?, _ or: V3) -> V3 { let v = vec(a, or); return simd_length(v) > 0.01 ? v : or }
+
     private var angle: Float { turn.flatMap { $0.isFinite ? $0 : nil } ?? 0 }
     private func thick(_ or: Float, _ most: Float) -> Float { simd_clamp(radius.flatMap { $0.isFinite ? $0 : nil } ?? or, 0.004, most) }
     private var spots: [Spot] { (path ?? []).compactMap { p in
@@ -161,6 +164,7 @@ extension Drill.Gear {
 
     /// What's missing or can't be read, in words the coach can act on.
     var problem: String? {
+        if [.dumbbell, .dumbbells, .disc, .ring].contains(type), let axis, axis.count != 3 || simd_length(vec(axis, .zero)) < 0.01 { return "axis of the \(type.rawValue) needs a direction such as [0, 0, 1], not zeros." }
         let least = [.band: 2, .rod: 2, .disc: 1, .sphere: 1, .block: 1, .ring: 1][type] ?? 0
         if spots.count != (path ?? []).count { return "A place in the \(type.rawValue)'s path needs on, a part of the body, or at, three numbers." }
         if spots.count < least || (least > 0 && type != .band && spots.count > (type == .sphere ? 2 : least)) { return "A \(type.rawValue) needs \(type == .band ? "at least 2" : "\(least)") place\(least == 1 ? "" : "s") in path." }
@@ -174,8 +178,8 @@ extension Drill.Gear {
         case .shortBar: .barbell(plates: false)
         case .barbellOnBack: .barbellOnBack
         case .barbellOnHips: .barbellOnHips
-        case .dumbbells: .dumbbells(axis: vec(axis, V3(1, 0, 0)))
-        case .dumbbell: .dumbbell(axis: vec(axis, V3(0, 0, 1)), left: hand == "left")
+        case .dumbbells: .dumbbells(axis: way(axis, V3(1, 0, 0)))
+        case .dumbbell: .dumbbell(axis: way(axis, V3(0, 0, 1)), left: hand == "left")
         case .kettlebell: .kettlebell
         case .goblet: .goblet
         case .ball: .ball
@@ -188,10 +192,10 @@ extension Drill.Gear {
         case .chair: { let c = vec(at, .zero), s = size.flatMap { $0.count == 3 && $0[1].isFinite ? $0[1] : nil } ?? 0.45; return .chair(at: V3(c.x, 0, c.z), turn: angle, seat: simd_clamp(s, 0.25, 0.7), arms: arms ?? false) }()
         case .band: spots.count < 2 ? nil : .band(Band(path: spots, loop: loop ?? false))
         case .rod: spots.count != 2 ? nil : .rod(from: spots[0], to: spots[1], radius: thick(0.0135, 0.1))
-        case .disc: spots.first.map { .disc(at: $0, axis: vec(axis, V3(1, 0, 0)), radius: thick(0.2, 1)) }
+        case .disc: spots.first.map { .disc(at: $0, axis: way(axis, V3(1, 0, 0)), radius: thick(0.2, 1)) }
         case .sphere: spots.first.map { .sphere(at: $0, radius: thick(0.12, 0.5), to: spots.count > 1 ? spots[1] : nil) }
         case .block: spots.first.map { .block(at: $0, size: simd_clamp(vec(size, V3(0.3, 0.1, 0.3)), V3(repeating: 0.01), V3(repeating: 2.5)), turn: angle) }
-        case .ring: spots.first.map { .ring(at: $0, axis: vec(axis, V3(1, 0, 0)), radius: thick(0.3, 1)) }
+        case .ring: spots.first.map { .ring(at: $0, axis: way(axis, V3(1, 0, 0)), radius: thick(0.3, 1)) }
         case .water: .water(y: simd_clamp(vec(at, V3(0, 1, 0)).y, 0.1, 2))
         }
     }

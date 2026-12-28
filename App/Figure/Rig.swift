@@ -59,7 +59,9 @@ struct Pose: Equatable {
     static func mix(_ a: Pose, _ b: Pose, _ t: Float) -> Pose {
         func m(_ x: Float, _ y: Float) -> Float { x + (y - x) * t }
         func limb(_ x: Limb, _ y: Limb) -> Limb {
-            let aim: V3? = x.aim == nil && y.aim == nil ? nil : simd_mix(x.aim ?? y.aim!, y.aim ?? x.aim!, V3(repeating: t))
+            var aim: V3? = x.aim == nil && y.aim == nil ? nil : simd_mix(x.aim ?? y.aim!, y.aim ?? x.aim!, V3(repeating: t))
+            // Halfway between opposite directions there is none.
+            if let a = aim, simd_length(a) < 1e-3 { aim = y.aim ?? x.aim }
             return Limb(at: simd_mix(x.at, y.at, V3(repeating: t)), bend: simd_mix(x.bend, y.bend, V3(repeating: t)), aim: aim, pitch: m(x.pitch, y.pitch), yaw: m(x.yaw, y.yaw))
         }
         var p = Pose(pelvis: simd_mix(a.pelvis, b.pelvis, V3(repeating: t)), pitch: m(a.pitch, b.pitch), roll: m(a.roll, b.roll), yaw: m(a.yaw, b.yaw),
@@ -95,6 +97,8 @@ struct Pose: Equatable {
 }
 
 struct Frame { var origin: V3; var rotation: simd_quatf
+    /// Every number in it is one. SceneKit can't draw what's placed at one that isn't.
+    var isReal: Bool { simd_length_squared(origin).isFinite && simd_length_squared(rotation.vector).isFinite }
     var matrix: simd_float4x4 {
         var m = simd_float4x4(rotation)
         m.columns.3 = SIMD4(origin, 1)
@@ -108,7 +112,11 @@ struct Skeleton {
     /// How far any hand or foot is from where the pose asked for it. Should be ~0.
     var error: Float
     subscript(b: Bone) -> Frame { bones[b.rawValue] }
+    var isReal: Bool { bones.allSatisfy(\.isReal) }
 }
+
+/// Some direction at a right angle to this one.
+private func square(_ d: V3) -> V3 { simd_normalize(simd_cross(d, abs(d.x) < 0.99 ? V3(1, 0, 0) : V3(0, 0, 1))) }
 
 private func quat(_ degrees: Float, _ axis: V3) -> simd_quatf { simd_quatf(angle: degrees * .pi / 180, axis: axis) }
 
@@ -116,7 +124,7 @@ private func quat(_ degrees: Float, _ axis: V3) -> simd_quatf { simd_quatf(angle
 private func basis(_ dir: V3, _ front: V3) -> simd_quatf {
     let y = simd_normalize(dir)
     var z = front - y * simd_dot(front, y)
-    if simd_length(z) < 1e-4 { z = simd_cross(y, V3(1, 0, 0)) }
+    if simd_length(z) < 1e-4 { z = square(y) }
     z = simd_normalize(z)
     return simd_quatf(simd_float3x3(simd_cross(y, z), y, z))
 }
@@ -133,7 +141,7 @@ private func twoBone(_ root: V3, _ target: V3, _ a: Float, _ b: Float, bend: V3)
     let d = min(max(far, abs(a - b) + 1e-3), a + b - 1e-3)
     let dir = far > 1e-5 ? to / far : V3(0, -1, 0)
     var side = bend - dir * simd_dot(bend, dir)
-    side = simd_length(side) > 1e-4 ? simd_normalize(side) : simd_normalize(simd_cross(dir, V3(1, 0, 0)))
+    side = simd_length(side) > 1e-4 ? simd_normalize(side) : square(dir)
     let along = (a * a - b * b + d * d) / (2 * d)
     let out = max(0, a * a - along * along).squareRoot()
     return (root + dir * along + side * out, root + dir * d, simd_cross(dir, side))
