@@ -174,4 +174,62 @@ final class PictureTests: XCTestCase {
         let with = try await width(m), without = try await width(bare)
         XCTAssertGreaterThan(with, without + 20)
     }
+
+    // MARK: Nobody goes missing
+
+    /// How much of a square picture the body alone covers.
+    private nonisolated static func cover(_ f: FigureScene, _ r: SCNRenderer) -> Double {
+        var others: [SCNNode] = []
+        f.root.enumerateHierarchy { n, _ in if n.geometry != nil, n.skinner == nil, !n.isHidden { others.append(n) } }
+        others.forEach { $0.isHidden = true }
+        defer { others.forEach { $0.isHidden = false } }
+        r.scene = f.scene; r.pointOfView = f.camera
+        return solid(r.snapshot(atTime: 0, with: CGSize(width: 160, height: 160), antialiasingMode: .none))
+    }
+    private nonisolated static func solid(_ i: UIImage) -> Double {
+        guard let c = i.cgImage else { return 0 }
+        let w = 160, h = 160
+        var px = [UInt8](repeating: 0, count: w * h)
+        CGContext(data: &px, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.alphaOnly.rawValue)?.draw(c, in: CGRect(x: 0, y: 0, width: w, height: h))
+        return Double(px.count { $0 > 200 }) / Double(w * h)
+    }
+
+    /// The body is there all through every exercise, the ones the coach made too.
+    func testEveryFigureIsSeenAllTheWayThrough() async throws {
+        let url = try XCTUnwrap(Bundle(for: PictureTests.self).url(forResource: "drills", withExtension: "json"))
+        let made = try JSONDecoder().decode([Drill].self, from: Data(contentsOf: url)).compactMap(\.movement), all = MovementLibrary.all + made, skin = try XCTUnwrap(FigureScene.skin)
+        XCTAssertGreaterThanOrEqual(made.count, 10)
+        let least = await Pictures.draw { all.map { m -> (String, Double) in autoreleasepool {
+            guard let r = Pictures.renderer else { return (m.id, 0) }
+            let f = FigureScene(movement: m, look: FigureLook(.teal, dark: false), skin: skin, shot: .stage)
+            Figures.giveBack(f, "seen")
+            f.aim(CGSize(width: 160, height: 160))
+            return (m.id, (0..<24).map { f.seek(Double(m.duration) * Double($0) / 24); return Self.cover(f, r) }.min()!)
+        } } }
+        for (id, x) in least { XCTAssertGreaterThan(x, 0.02, id) }
+        print("SEEN \(least.count) exercises, least \(least.min { $0.1 < $1.1 }!)")
+    }
+
+    /// The next set started from the Lock Screen. iOS drops what's drawn then, and SceneKit doesn't send a figure's shape and colours
+    /// again, so it stayed invisible once the app was open. No figure may be drawn before that.
+    @MainActor func testAFigureThatComesUpBehindTheLockScreenWaitsToBeDrawn() async throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first), m = try XCTUnwrap(MovementLibrary.movement("goblet-squat"))
+        let window = UIWindow(windowScene: scene), was = Pictures.isBehind
+        defer { window.isHidden = true; Pictures.isBehind = was }
+        func find(_ v: UIView) -> SCNView? { (v as? SCNView) ?? v.subviews.lazy.compactMap(find).first }
+        Pictures.isBehind = { true }
+        window.rootViewController = UIHostingController(rootView: FigureView(movement: m, cloth: .lilac, shot: .stage))
+        window.isHidden = false
+        let isDrawn = Guarded(wrappedValue: false)
+        let outline = Task { let i = await FigureSilhouette.picture(m); isDrawn.wrappedValue = true; return i }
+        try await Task.sleep(for: .seconds(0.5))
+        let view = try XCTUnwrap(find(window))
+        XCTAssertNil(view.scene, "The figure is drawn too early"); XCTAssertFalse(isDrawn.wrappedValue, "The outline is drawn too early")
+        Pictures.isBehind = was
+        NotificationCenter.default.post(name: UIApplication.didBecomeActiveNotification, object: UIApplication.shared)
+        let picture = await outline.value
+        XCTAssertGreaterThan(try Self.solid(XCTUnwrap(picture)), 0.1, "The outline is gone")
+        let f = try XCTUnwrap(view.delegate as? FigureScene, "The figure never came"), covered = await Pictures.draw { Pictures.renderer.map { Self.cover(f, $0) } ?? 0 }
+        XCTAssertTrue(view.scene === f.scene); XCTAssertGreaterThan(covered, 0.02, "The figure is gone")
+    }
 }

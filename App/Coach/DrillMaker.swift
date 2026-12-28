@@ -225,9 +225,7 @@ final class DrillMaker {
 
     /// Its poses from the side and from the front, as the coach gets to see them.
     static func pictures(_ m: Movement) async -> Data? {
-        // The phone doesn't let an app draw in 3D while it's in the background.
-        while UIApplication.shared.applicationState == .background { try? await Task.sleep(for: .seconds(1)); if Task.isCancelled { return nil } }
-        return await Pictures.draw {
+        await Pictures.draw {
             guard let skin = FigureScene.skin, let r = Pictures.renderer else { return nil }
             var ends: [Double] = [], t = 0.0
             for (i, k) in m.keys.enumerated() { t += Double(k.seconds); if i == 0 || m.keys[i].pose != m.keys[i - 1].pose { ends.append(t - 0.001) } }

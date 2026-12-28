@@ -29,7 +29,14 @@ struct FigureView: UIViewRepresentable {
 
     final class Canvas: SCNView {
         var onLayout: ((CGSize) -> Void)?
+        var onFront: (() -> Void)?
         private var laid = CGSize.zero
+        override init(frame: CGRect, options: [String: Any]? = nil) {
+            super.init(frame: frame, options: options)
+            NotificationCenter.default.addObserver(self, selector: #selector(cameToFront), name: UIApplication.didBecomeActiveNotification, object: nil)
+        }
+        required init?(coder: NSCoder) { fatalError() }
+        @objc private func cameToFront() { onFront?() }
         override func layoutSubviews() {
             super.layoutSubviews()
             if bounds.size != laid { laid = bounds.size; onLayout?(laid) }
@@ -37,8 +44,7 @@ struct FigureView: UIViewRepresentable {
     }
 
     func makeUIView(context: Context) -> Canvas {
-        Pictures.setUp()
-        let v = Canvas()
+        let v = Canvas(frame: .zero)
         v.backgroundColor = .clear
         v.antialiasingMode = .multisampling4X
         v.rendersContinuously = true
@@ -48,8 +54,16 @@ struct FigureView: UIViewRepresentable {
     }
 
     func updateUIView(_ v: Canvas, context: Context) {
-        let held = context.coordinator, key = "\(movement.id)-\(cloth)-\(scheme)"
-        if held.key != key, let skin = FigureScene.skin {
+        let held = context.coordinator
+        update(v, held)
+        // One that came up behind the Lock Screen gets its figure now.
+        v.onFront = { [weak v, weak held] in if let v, let held { update(v, held) } }
+    }
+
+    private func update(_ v: Canvas, _ held: Holder) {
+        let key = "\(movement.id)-\(cloth)-\(scheme)"
+        if held.key != key, !Pictures.isBehind(), let skin = FigureScene.skin {
+            Pictures.setUp()
             let pool = "\(key)-\(shot)", old = (scene: held.scene, pool: held.pool)
             let s = Figures.take(movement, pool) { FigureScene(movement: movement, look: FigureLook(cloth, dark: scheme == .dark), skin: skin, shot: shot) }
             let pov = held.scene?.movement.id == movement.id ? v.pointOfView?.simdTransform : nil
@@ -200,7 +214,27 @@ enum Pictures {
     static func setUpEarly() { queue.async { setUp() } }
 
     static func draw<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T {
-        await withCheckedContinuation { c in queue.async { setUp(); c.resume(returning: autoreleasepool(invoking: work)) } }
+        await inFront()
+        return await withCheckedContinuation { c in queue.async { setUp(); c.resume(returning: autoreleasepool(invoking: work)) } }
+    }
+
+    /// iOS drops everything an app draws in 3D while it's in the background. For a figure's first drawing that includes its shape and
+    /// colours, which SceneKit sends only once, so it stayed invisible from then on. Starting the next set from the Lock Screen did that.
+    @MainActor static var isBehind: () -> Bool = { UIApplication.shared.applicationState == .background }
+
+    /// Not a sleep, which is over at once in a task that's been cancelled.
+    @MainActor private static func inFront() async {
+        while isBehind() {
+            await withCheckedContinuation { c in
+                nonisolated(unsafe) var watch: NSObjectProtocol?
+                watch = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: nil) { _ in
+                    guard let w = watch else { return }
+                    watch = nil
+                    NotificationCenter.default.removeObserver(w)
+                    c.resume()
+                }
+            }
+        }
     }
 }
 
