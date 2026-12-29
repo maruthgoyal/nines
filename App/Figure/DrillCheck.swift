@@ -15,7 +15,7 @@ struct DrillCheck {
         static let reach: Float = 0.025, floor: Float = 0.03, solid: Float = 0.035, flesh: Float = 0.05, contact: Float = 0.045
         static let knee: Float = 158, elbow: Float = 158, hipBend: Float = 156, hipBack: Float = 42, hipOut: Float = 78, ankleUp: Float = 54, ankleDown: Float = 72
         static let spine: ClosedRange<Float> = -40...85, neck: ClosedRange<Float> = -55...60, twist: Float = 65, shoulderBack: Float = 75
-        static let speed: Float = 6.5, balance: Float = 0.16, slide: Float = 0.04
+        static let speed: Float = 6.5, balance: Float = 0.16, slide: Float = 0.04, weight: Float = 0.032, snap: Float = 14, bow: Float = 22
     }
 
     private struct Capsule { var name: String, a: V3, b: V3, r: Float }
@@ -116,7 +116,7 @@ struct DrillCheck {
                 let q = o.local(x), inside = simd_min(q - o.low, o.high - q), least = min(inside.x, inside.y, inside.z)
                 // Skin presses into a pad a little; the middle of a limb never gets inside one.
                 let sunk = least + c.r
-                if least > -c.r, simd_length(simd_max(V3(repeating: 0), -inside)) < c.r, sunk > Allowed.solid + c.r * 0.45 { add("solid-\(o.name)-\(c.name)", sunk, "The \(c.name) goes into the \(o.name) \(when), at \(at(x)). The \(o.name) runs from \(at(o.low)) to \(at(o.high)).") }
+                if least > -c.r, simd_length(simd_max(V3(repeating: 0), -inside)) < c.r, !(o.name == "block" && c.name.contains("foot")), sunk > Allowed.solid + c.r * 0.45 { add("solid-\(o.name)-\(c.name)", sunk, "The \(c.name) goes into the \(o.name) \(when), at \(at(x)). The \(o.name) runs from \(at(o.low)) to \(at(o.high)).") }
             }
             for case .wall(let z) in movement.props {
                 let deep = z > 0 ? x.z + c.r - z : z + c.r - x.z
@@ -141,9 +141,8 @@ struct DrillCheck {
                    Capsule(name: "chest", a: s[.chest].point(V3(0, 0.04, 0)), b: s[.chest].point(V3(0, 0.2, 0)), r: 0.11),
                    Capsule(name: "hips", a: s[.pelvis].point(V3(0, 0.0, 0)), b: s[.pelvis].point(V3(0, 0.08, 0)), r: 0.11)]
         for (n, arm, fore, hand, thigh, shin, foot) in [("left", Bone.upperArmL, Bone.forearmL, Bone.handL, Bone.thighL, Bone.shinL, Bone.footL), ("right", .upperArmR, .forearmR, .handR, .thighR, .shinR, .footR)] {
-            _ = arm
             let wrist = s[hand].origin
-            out += [Capsule(name: "\(n) forearm", a: simd_mix(s[fore].origin, wrist, V3(repeating: 0.15)), b: wrist, r: 0.036),
+            out += [Capsule(name: "\(n) upper arm", a: simd_mix(s[arm].origin, s[fore].origin, V3(repeating: 0.4)), b: s[fore].origin, r: 0.036), Capsule(name: "\(n) forearm", a: simd_mix(s[fore].origin, wrist, V3(repeating: 0.15)), b: wrist, r: 0.036),
                     Capsule(name: "\(n) hand", a: s[hand].point(V3(0, -Body.grip, 0)), b: s[hand].point(V3(0, -Body.grip, 0)), r: 0.036),
                     Capsule(name: "\(n) thigh", a: simd_mix(s[thigh].origin, s[shin].origin, V3(repeating: 0.25)), b: s[shin].origin, r: 0.062),
                     Capsule(name: "\(n) shin", a: s[shin].origin, b: s[foot].origin, r: 0.047),
@@ -191,6 +190,7 @@ struct DrillCheck {
                 if abs(d.y - 0.215) > 0.09 || abs(d.z + 0.115) > 0.07 { add("bar-back", 0.4, "The bar isn't on the upper back \(when). Put the hands at from: chest, [0.34, 0.215, -0.115].") }
             case .overheadBar(let y, let z):
                 for (n, h) in [("left", l), ("right", r)] { let off = simd_length(V3(0, h.y - y, h.z - z)); if off > 0.03, off < 0.35 { add("pullup-\(n)", off, "The \(n) hand is \(cm(off)) off the pull-up bar \(when). The bar is at y \(self.n(y)), z \(self.n(z)).") } }
+            case .kettlebell(.some): break
             case .kettlebell, .goblet, .ball:
                 let most: Float = prop == .ball ? 0.32 : 0.2
                 if wide > most { add("together", wide - most, "Both hands hold one weight, but they are \(cm(wide)) apart \(when).") }
@@ -199,8 +199,64 @@ struct DrillCheck {
                 if hand == nil, wide > 0.2 { add("together", wide - 0.2, "Both hands hold the end of the landmine bar, but they are \(cm(wide)) apart \(when).") }
                 if d < 1.88 || d > 2.2 { add("landmine", abs(d - 2.04), "The hand is \(n(d)) m from the landmine's pivot \(when). The sleeve you hold is 1.9 to 2.18 m along the bar.") }
             case .band(let band): stretch(band, p, s, parts, when)
+            case .cable(let c):
+                let run = c.run(p, s), on: [String] = switch c.to?.part { case .leftHand: ["left hand", "left forearm"]; case .rightHand: ["right hand", "right forearm"]; case .leftAnkle: ["left shin", "left foot"]; case .rightAnkle: ["right shin", "right foot"]; case .some: []; case nil: ["left hand", "right hand", "left forearm", "right forearm"] }
+                let empty = c.to == nil && c.end == nil && !movement.props.contains { switch $0 { case .barbell, .goblet, .kettlebell, .ball: true; case .rod(let a, let b, _): a.part != nil && b.part != nil; default: false } }
+                if empty { add("cable-end", 0.9, wide > 0.1 ? "The cable ends in the air between the hands. Say what's on its end: a short_bar, or end rope, handle or close_handle." : "Nothing is on the cable's end. Add a short_bar, or give it an end: rope, handle or close_handle.") }
+                if c.end == .rope, wide > 0.4 { add("rope", wide - 0.4, "The hands are \(cm(wide)) apart on the rope \(when), and it only opens to 40 cm. Bring them closer.") }
+                if c.end == .closeHandle, wide > 0.26 { add("close", wide - 0.26, "The hands are \(cm(wide)) apart on the close handle \(when). Its two grips are about 15 cm apart.") }
+                for (a, b) in [run.line] + run.soft { thin("cable", a, b, parts, on, when) }
             default: break
             }
+            for w in Self.weights(prop, p, s) { for c in Self.flesh(s) where !w.held.contains(where: c.name.hasPrefix) {
+                let deep = c.r + w.r - Self.gap(c, w.shape)
+                if deep > Allowed.weight { add("weight-\(w.shape.name)-\(c.name)", deep, "The \(w.shape.name) goes \(cm(deep)) into the \(c.name) \(when), near \(at((w.shape.a + w.shape.b) / 2)). Move the hand, or turn the handle with palm.") }
+            } }
+        }
+    }
+
+    /// The heavy ends of what's in the hands, and whose hands those are.
+    private static func weights(_ prop: Prop, _ p: Pose, _ s: Skeleton) -> [(shape: Capsule, r: Float, held: [String])] {
+        func bell(_ at: V3, _ way: V3, _ name: String, _ held: [String]) -> [(shape: Capsule, r: Float, held: [String])] {
+            [Float(1), -1].map { e in (Capsule(name: name, a: at + way * 0.08 * e, b: at + way * 0.11 * e, r: 0.045), 0.045, held) }
+        }
+        func holding(_ left: Bool) -> [String] { left ? ["left hand", "left forearm"] : ["right hand", "right forearm"] }
+        switch prop {
+        case .dumbbells: return [true, false].flatMap { bell($0 ? p.handL.at : p.handR.at, s[$0 ? .handL : .handR].rotation.act(V3(0, 0, 1)), "\($0 ? "left" : "right") dumbbell", holding($0)) }
+        case .dumbbell(_, let left): return bell(left ? p.handL.at : p.handR.at, s[left ? .handL : .handR].rotation.act(V3(0, 0, 1)), "dumbbell", holding(left))
+        case .goblet: let f = p.goblet; return bell(f.origin, f.rotation.act(V3(0, 1, 0)), "dumbbell", holding(true) + holding(false))
+        case .kettlebell(let left):
+            let at = left.map { $0 ? p.handL.at : p.handR.at } ?? (p.handL.at + p.handR.at) / 2, from = left.map { p.shoulder($0 ? 1 : -1) } ?? (p.shoulder(1) + p.shoulder(-1)) / 2, c = at + simd_normalize(at - from) * 0.15
+            return [(Capsule(name: "kettlebell", a: c, b: c, r: 0.09), 0.09, left.map(holding) ?? holding(true) + holding(false))]
+        case .landmine(let from, let hand):
+            let h = hand == "left" ? p.handL.at : hand == "right" ? p.handR.at : (p.handL.at + p.handR.at) / 2, way = simd_normalize(h - from)
+            return [(Capsule(name: "end of the bar", a: from + way * 2, b: from + way * 2.18, r: 0.024), 0.024, hand == "left" ? holding(true) : hand == "right" ? holding(false) : holding(true) + holding(false))]
+        case .ball: let c = (p.handL.at + p.handR.at) / 2; return [(Capsule(name: "ball", a: c, b: c, r: 0.11), 0.11, holding(true) + holding(false))]
+        default: return []
+        }
+    }
+
+    /// The body as thick as it looks, which matters for a weight that passes close by.
+    private static func flesh(_ s: Skeleton) -> [Capsule] {
+        var out = parts(s).filter { !$0.name.contains("thigh") && $0.name != "chest" && $0.name != "hips" }
+        for x: Float in [-0.05, 0.05] {
+            out.append(Capsule(name: "chest", a: s[.chest].point(V3(x, 0.02, 0)), b: s[.chest].point(V3(x, 0.2, 0)), r: 0.095))
+            out.append(Capsule(name: "hips", a: s[.pelvis].point(V3(x, -0.02, 0)), b: s[.pelvis].point(V3(x, 0.12, 0)), r: 0.088))
+        }
+        for (n, a, b) in [("left", Bone.thighL, Bone.shinL), ("right", .thighR, .shinR)] {
+            let hip = s[a].origin, knee = s[b].origin, mid = simd_mix(hip, knee, V3(repeating: 0.5))
+            out += [Capsule(name: "\(n) thigh", a: hip, b: mid, r: 0.074), Capsule(name: "\(n) thigh", a: mid, b: knee, r: 0.056)]
+        }
+        return out
+    }
+
+    /// Something pulled straight that runs through the body. `on` is what it's fastened to.
+    private mutating func thin(_ name: String, _ a: V3, _ b: V3, _ parts: [Capsule], _ on: [String], _ when: String) {
+        guard simd_distance(a, b) > 0.05 else { return }
+        let line = Capsule(name: name, a: a, b: b, r: 0.006)
+        for c in parts where !on.contains(c.name) {
+            let deep = c.r + line.r - Self.gap(c, line)
+            if deep > min(Allowed.flesh, c.r * 0.6) { add("\(name)-\(c.name)", deep, "The \(name) goes \(cm(deep)) into the \(c.name) \(when). It runs straight from \(at(a)) to \(at(b)).") }
         }
     }
 
@@ -222,12 +278,8 @@ struct DrillCheck {
             }
         }
         for (a, b) in zip(r.points, r.points.dropFirst()) where simd_distance(a, b) > 0.05 {
-            let line = Capsule(name: "band", a: a, b: b, r: 0.006)
-            for c in parts where !holds(c.name) {
-                let deep = c.r + line.r - Self.gap(c, line)
-                // A thin limb is run right through long before the band is that deep.
-                if deep > min(Allowed.flesh, c.r * 0.6) { add("band-\(c.name)", deep, "The band goes \(cm(deep)) into the \(c.name) \(when). It runs straight from \(at(a)) to \(at(b)).") }
-            }
+            // A thin limb is run right through long before the band is that deep.
+            thin("band", a, b, parts, parts.map(\.name).filter(holds), when)
         }
     }
 
@@ -235,7 +287,7 @@ struct DrillCheck {
 
     /// Everything flat that can be stood or leaned on under this point, highest first.
     private func top(under x: V3) -> [Float] {
-        solids.filter { let q = $0.local(x); return q.x > $0.low.x - 0.06 && q.x < $0.high.x + 0.06 && q.z > $0.low.z - 0.06 && q.z < $0.high.z + 0.06 }.map(\.high.y) + [0]
+        solids.filter { let q = $0.local(x); return q.x > $0.low.x - 0.06 && q.x < $0.high.x + 0.06 && q.z > $0.low.z - 0.06 && q.z < $0.high.z + 0.06 }.map { $0.turned.real == 1 ? $0.high.y : x.y - $0.over(x) } + [0]
     }
     /// How far a hand or sole this thick is from a wall in front, or from a rail or cane that stands in the room.
     func beside(_ x: V3, _ r: Float, _ p: Pose, _ s: Skeleton) -> Float {
@@ -297,6 +349,14 @@ struct DrillCheck {
     private mutating func motion() {
         let m = movement
         guard m.keys.count > 1 else { return }
+        let go = MotionCheck(m)
+        func near(_ part: Float) -> String {
+            var t = part * m.duration, i = 0
+            while i < m.keys.count - 1, t > m.keys[i].seconds { t -= m.keys[i].seconds; i += 1 }
+            return "between key \((i + m.keys.count - 1) % m.keys.count + 1) and key \(i + 1)"
+        }
+        if go.flip > Allowed.snap { add("snap", go.flip / 90, "The \(go.flipJoint) snaps round \(near(go.flipAt)): \(Int(go.flip))° in a thirtieth of a second. Point it nearly the same way in both keys, and never along the limb itself.") }
+        if !m.cycles, let b = go.bow, b.by > Allowed.bow { add("bow", b.by / 90, "The \(b.joint) is straight in key \(b.from + 1) and key \(b.to + 1), but bends \(Int(b.by))° on the way. Add a through key halfway where it's straight, or take a hold out of the way.") }
         let ends = m.keys.map { $0.pose.solve() }
         for case .landmine(let from, let hand) in m.props {
             let held = m.keys.map { k in simd_distance(from, hand == "left" ? k.pose.handL.at : hand == "right" ? k.pose.handR.at : (k.pose.handL.at + k.pose.handR.at) / 2) }, slip = held.max()! - held.min()!

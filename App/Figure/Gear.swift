@@ -6,6 +6,8 @@ struct Spot: Equatable {
     enum Part: String, CaseIterable {
         case leftHand = "left_hand", rightHand = "right_hand", leftElbow = "left_elbow", rightElbow = "right_elbow", leftFoot = "left_foot", rightFoot = "right_foot"
         case leftAnkle = "left_ankle", rightAnkle = "right_ankle", leftKnee = "left_knee", rightKnee = "right_knee", back, hips, head
+        /// Halfway between the two, and the front of the chest.
+        case hands, feet, chest
     }
     var part: Part?
     /// From the part, in room directions. Without a part, the point itself.
@@ -22,6 +24,9 @@ struct Spot: Equatable {
         case .back: return at + s[.chest].point(V3(0, 0.13, -0.125))
         case .hips: return at + s[.pelvis].origin
         case .head: return at + s[.head].point(V3(0, 0.1, 0))
+        case .hands: return at + (p.handL.at + p.handR.at) / 2
+        case .feet: return at + (s[.footL].point(V3(0, -0.042, 0.055)) + s[.footR].point(V3(0, -0.042, 0.055))) / 2
+        case .chest: return at + s[.chest].point(V3(0, 0.14, 0.12))
         default: return round(p, s)!.at
         }
     }
@@ -82,7 +87,7 @@ struct Band: Equatable {
                 // Under the arms and flat across the shoulder blades.
                 let c = s[.chest], from: Float = path[..<i].last?.side ?? path[(i + 1)...].first?.side.map { -$0 } ?? 1
                 out += [V3(0.172, 0.13, 0.03), V3(0.15, 0.13, -0.075), V3(0.075, 0.13, -0.122), V3(-0.075, 0.13, -0.122), V3(-0.15, 0.13, -0.075), V3(-0.172, 0.13, 0.03)].map { c.point(V3($0.x * from, $0.y, $0.z)) + spot.at }
-            case .leftHand, .rightHand, .head, .hips, nil: out.append(spot.point(p, s))
+            case .leftHand, .rightHand, .head, .hips, .hands, .feet, .chest, nil: out.append(spot.point(p, s))
             default:
                 // Fastened to the side of the limb that faces the pull.
                 let r = spot.round(p, s)!, to = (near ?? next ?? r.at + V3(0, 0, 1)) - r.at, pull = to - r.way * simd_dot(to, r.way)
@@ -110,14 +115,134 @@ struct Band: Equatable {
     func length(_ p: Pose) -> Float { let r = run(p, p.solve()).points; return zip(r, r.dropFirst()).reduce(0) { $0 + simd_distance($1.0, $1.1) } }
 }
 
+/// One line from a pulley to a hand, both hands or a leg, with what's on its end.
+struct Cable: Equatable {
+    enum End: String, CaseIterable { case rope, handle, closeHandle = "close_handle", cuff }
+    var from: V3
+    /// Nil is the middle of both hands.
+    var to: Spot?
+    /// Nil when it ends at a bar or something else that's drawn by itself.
+    var end: End?
+
+    /// From a knot to the middle of each palm along a rope.
+    static let strand: Float = 0.2
+
+    /// What to draw: the cable, the straps or strands, and what the hands close around. As many of each in every pose.
+    struct Run { var line: (V3, V3), soft: [(V3, V3)] = [], hard: [(V3, V3)] = [], ends: [V3] = [] }
+
+    func run(_ p: Pose, _ s: Skeleton) -> Run {
+        let hands = [p.handL.at, p.handR.at], middle = (hands[0] + hands[1]) / 2
+        func toward(_ x: V3) -> V3 { let d = from - x, l = simd_length(d); return l > 1e-3 ? d / l : V3(0, 1, 0) }
+        /// The way what's held runs through this hand, at a right angle to the pull.
+        func across(_ h: Bone, _ pull: V3) -> V3 {
+            let z = s[h].rotation.act(V3(0, 0, 1)), flat = z - pull * simd_dot(z, pull)
+            return simd_length(flat) > 0.3 ? simd_normalize(flat) : simd_normalize(simd_cross(pull, s[h].rotation.act(V3(1, 0, 0))))
+        }
+        switch end {
+        case .rope:
+            let d = toward(middle), half = simd_distance(hands[0], hands[1]) / 2, knot = middle + d * max(0.04, Self.strand * Self.strand - half * half).squareRoot()
+            let ends = hands.map { h in h + simd_normalize(h - knot) * 0.055 }
+            return Run(line: (from, knot), soft: ends.map { (knot, $0) }, ends: ends)
+        case .closeHandle:
+            let d = toward(middle), knot = middle + d * 0.14
+            let grips = [Bone.handL, .handR].enumerated().map { i, b in let a = across(b, d) * 0.055; return (hands[i] - a, hands[i] + a) }
+            return Run(line: (from, knot), hard: grips + grips.flatMap { [($0.0, knot), ($0.1, knot)] })
+        case .handle:
+            let left = to?.part != .rightHand, h = hands[left ? 0 : 1], d = toward(h), a = across(left ? .handL : .handR, d) * 0.055, knot = h + d * 0.12
+            return Run(line: (from, knot), soft: [(h - a, knot), (h + a, knot)], hard: [(h - a, h + a)])
+        case .cuff:
+            guard let to, let r = to.round(p, s) else { return Run(line: (from, to?.point(p, s) ?? middle), hard: [(middle, middle + V3(0, 0.001, 0))]) }
+            let d = toward(r.at), flat = d - r.way * simd_dot(d, r.way)
+            return Run(line: (from, simd_length(flat) > 1e-3 ? r.at + simd_normalize(flat) * (r.thick + 0.008) : r.at), hard: [(r.at - r.way * 0.03, r.at + r.way * 0.03)])
+        case nil: return Run(line: (from, to?.point(p, s) ?? middle))
+        }
+    }
+}
+
+extension Pose {
+    /// A dumbbell that hangs from both hands by its upper end. Held at the chest it leans with the body, and over or behind the head it hangs straight down.
+    var goblet: Frame {
+        let m = (handL.at + handR.at) / 2, f = chestFrame, q = f.rotation.inverse.act(m - f.origin), free = max(simd_smoothstep(0, 0.15, q.y - Body.shoulderUp), 1 - simd_smoothstep(-0.05, 0.05, q.z))
+        let up = simd_normalize(simd_mix(f.rotation.act(V3(0, 1, 0)), V3(0, 1, 0), V3(repeating: free)) + V3(0, 1e-3, 0))
+        return Frame(origin: m - up * 0.03, rotation: simd_quatf(from: V3(0, 1, 0), to: up))
+    }
+}
+
+extension Movement {
+    /// Where the column stands that holds up a pulley this high, clear of the body and on the far side of it. A low one only has a short post.
+    func column(_ c: Cable) -> V3? {
+        guard c.from.y >= 1 else { return nil }
+        let all = keys.map { $0.pose.solve() }, body = all.reduce(V3.zero) { $0 + $1[.pelvis].origin } / Float(all.count)
+        var out = V3(c.from.x - body.x, 0, c.from.z - body.z)
+        // Overhead it goes in front.
+        out = simd_length(out) > 0.3 ? simd_normalize(abs(out.x) > abs(out.z) ? V3(out.x, 0, 0) : V3(0, 0, out.z)) : V3(0, 0, 1)
+        let reach = all.flatMap { s in s.bones.map { simd_dot($0.origin, out) } }.max()! + 0.3, at = max(simd_dot(c.from, out) + 0.1, reach)
+        return V3(c.from.x, 0, c.from.z) + out * (at - simd_dot(c.from, out))
+    }
+}
+
+/// How hands turn to hold what they hold.
+enum Grip {
+    /// The keys with every hand turned about its forearm so that the bar, handle or rope runs through the fist.
+    static func hold(_ keys: [(seconds: Float, pose: Pose)], _ props: [Prop]) -> [(seconds: Float, pose: Pose)] {
+        guard props.contains(where: \.isGripped) || keys.contains(where: { $0.pose.handL.palm != nil || $0.pose.handR.palm != nil }) else { return keys }
+        var out = keys, was: [Float: Float] = [:]
+        for i in keys.indices {
+            var p = keys[i].pose
+            p.handL.turn = 0; p.handR.turn = 0
+            let s = p.solve()
+            for (side, bone, limb) in [(Float(1), Bone.handL, \Pose.handL), (-1, .handR, \.handR)] {
+                let l = p[keyPath: limb], hand = s[bone].rotation, before = was[side]
+                var turn = before ?? 0
+                if let palm = l.palm {
+                    let x = hand.inverse.act(simd_normalize(palm)) * -side
+                    if hypot(x.x, x.z) > 0.2 { turn = near(atan2(-x.z, x.x) * 180 / .pi, before ?? 0) }
+                } else if l.aim == nil, let way = props.lazy.compactMap({ $0.runs(through: side, p, first: before == nil) }).first {
+                    let z = hand.inverse.act(simd_normalize(way))
+                    if hypot(z.x, z.z) > 0.2 {
+                        let a = atan2(z.x, z.z) * 180 / .pi, both = [a, a + 180].map { near($0, before ?? 0) }
+                        // Along the shoulders the thumbs point in, as on a bar. Otherwise the hand turns the least it has to.
+                        if before == nil, abs(way.x) > 0.7 * simd_length(way) { turn = near(way.x * side < 0 ? a : a + 180, 0) } else { turn = abs(both[0] - (before ?? 0)) <= abs(both[1] - (before ?? 0)) ? both[0] : both[1] }
+                    }
+                }
+                was[side] = turn
+                out[i].pose[keyPath: limb].turn = turn
+            }
+        }
+        return out
+    }
+    private static func near(_ a: Float, _ b: Float) -> Float { a - ((a - b) / 360).rounded() * 360 }
+}
+
+extension Prop {
+    fileprivate var isGripped: Bool {
+        switch self { case .barbell, .overheadBar, .dumbbell, .dumbbells, .kettlebell: true; case .cable(let c): c.end == .rope; default: false }
+    }
+    /// The way this runs through that hand, or nil when it isn't in it or simply goes along with it.
+    fileprivate func runs(through side: Float, _ p: Pose, first: Bool) -> V3? {
+        let h = side > 0 ? p.handL.at : p.handR.at
+        switch self {
+        case .barbell: return V3(1, 0, 0)
+        case .kettlebell(let left): return left == nil || left == (side > 0) ? V3(1, 0, 0) : nil
+        case .overheadBar(let y, let z): return simd_length(V3(0, h.y - y, h.z - z)) < 0.08 ? V3(1, 0, 0) : nil
+        case .dumbbells(let axis): return first ? axis : nil
+        case .dumbbell(let axis, let left): return first && left == (side > 0) ? axis : nil
+        case .cable(let c) where c.end == .rope: let r = c.run(p, p.solve()); return h - r.line.1
+        default: return nil
+        }
+    }
+}
+
 /// Something solid that can be leaned on, sat on or bumped into. `low` and `high` are as it stands before it's turned.
 struct Solid {
     var name: String, low: V3, high: V3
-    /// Turned this far around the middle of its floor.
-    var turn: Float = 0, middle = V3.zero
+    /// Turned like this around that point.
+    var turned = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1), middle = V3.zero
 
     /// The point as the solid sees it.
-    func local(_ x: V3) -> V3 { turn == 0 ? x : middle + simd_quatf(angle: -turn * .pi / 180, axis: V3(0, 1, 0)).act(x - middle) }
+    func local(_ x: V3) -> V3 { turned.real == 1 ? x : middle + turned.inverse.act(x - middle) }
+    /// How high this point would be over a level one: straight out from its top, for one that slopes.
+    func over(_ x: V3) -> Float { local(x).y - high.y }
 }
 
 extension Prop {
@@ -139,6 +264,8 @@ extension Prop {
         }
     }
 
+    static func turned(_ turn: Float, _ slope: Float = 0) -> simd_quatf { simd_quatf(angle: turn * .pi / 180, axis: V3(0, 1, 0)) * simd_quatf(angle: slope * .pi / 180, axis: V3(1, 0, 0)) }
+
     /// What the body can't go through.
     var solids: [Solid] {
         switch self {
@@ -147,8 +274,11 @@ extension Prop {
         case .benchAcross(let z, let top): [Solid(name: "bench", low: V3(-0.475, 0, z - 0.145), high: V3(0.475, top, z + 0.145))]
         case .step(let z, let h): [Solid(name: "box", low: V3(-0.3, 0, z - 0.02), high: V3(0.3, h, z + 0.22))]
         case .chair(let at, let turn, let seat, let arms):
-            Chair.parts(seat: seat, arms: arms).filter { $0.name != "leg" }.map { Solid(name: $0.name, low: at + $0.at - $0.size / 2, high: at + $0.at + $0.size / 2, turn: turn, middle: at) }
-        case .block(let at, let size, let turn) where at.part == nil: [Solid(name: "block", low: at.at - size / 2, high: at.at + size / 2, turn: turn, middle: at.at)]
+            Chair.parts(seat: seat, arms: arms).filter { $0.name != "leg" }.map { Solid(name: $0.name, low: at + $0.at - $0.size / 2, high: at + $0.at + $0.size / 2, turned: Self.turned(turn), middle: at) }
+        case .block(let at, let size, let turn, let slope) where at.part == nil: [Solid(name: "block", low: at.at - size / 2, high: at.at + size / 2, turned: Self.turned(turn, slope), middle: at.at)]
+        case .incline(let hinge, let angle):
+            [Solid(name: "seat of the bench", low: hinge + V3(-0.145, -0.075, -0.02), high: hinge + V3(0.145, 0, 0.28)),
+             Solid(name: "back of the bench", low: hinge + V3(-0.145, -0.075, -0.81), high: hinge + V3(0.145, 0, 0.01), turned: Self.turned(0, angle), middle: hinge + V3(0, -0.0375, 0))]
         default: []
         }
     }
@@ -156,8 +286,8 @@ extension Prop {
     /// The corners of what stands beside the body and has to be in the picture with it.
     var corners: [V3] {
         switch self {
-        case .chair, .block:
-            return solids.flatMap { s in [s.low, s.high].flatMap { a in [s.low.y, s.high.y].flatMap { y in [s.low.z, s.high.z].map { z in s.middle + simd_quatf(angle: s.turn * .pi / 180, axis: V3(0, 1, 0)).act(V3(a.x, y, z) - s.middle) } } } }
+        case .chair, .block, .incline:
+            return solids.flatMap { s in [s.low, s.high].flatMap { a in [s.low.y, s.high.y].flatMap { y in [s.low.z, s.high.z].map { z in s.middle + s.turned.act(V3(a.x, y, z) - s.middle) } } } }
         case .rod(let from, let to, _): return [from, to].filter { $0.part == nil }.map(\.at)
         case .disc(let at, let axis, let r) where at.part == nil, .ring(let at, let axis, let r) where at.part == nil:
             let n = simd_normalize(axis), x = simd_normalize(simd_cross(n, abs(n.y) < 0.9 ? V3(0, 1, 0) : V3(1, 0, 0))) * r, y = simd_cross(n, x)

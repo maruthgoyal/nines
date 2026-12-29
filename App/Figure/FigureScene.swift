@@ -38,8 +38,7 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
     private var joints: Joints?
     private var boneNodes: [SCNNode] = []
     private var moving: [(SCNNode, (Pose) -> Frame)] = []
-    private var cable: (SCNNode, V3, (Pose) -> V3)?
-    /// Bands and rods, which stretch and turn between two places.
+    /// Bands, cables and rods, which stretch and turn between two places.
     private var pulled: [(Pose, Skeleton) -> Void] = []
     @Guarded private var clock = 0.0
     @Guarded private var last: TimeInterval?
@@ -124,12 +123,6 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
         for (n, f) in zip(boneNodes, s.bones) { n.simdTransform = f.matrix }
         for (n, f) in moving { let f = f(pose); if f.isReal { n.simdTransform = f.matrix } }
         pulled.forEach { $0(pose, s) }
-        if let (n, from, to) = cable {
-            let b = to(pose), d = b - from
-            n.simdPosition = (from + b) / 2
-            n.simdOrientation = simd_quatf(from: V3(0, 1, 0), to: simd_normalize(d))
-            n.simdScale = V3(1, simd_length(d), 1)
-        }
     }
 
     // MARK: Body
@@ -219,10 +212,11 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
     /// What outlines are drawn in.
     nonisolated(unsafe) private static let white = flat(.white)
 
-    private func barbell(_ look: FigureLook, plates: Bool) -> SCNNode {
+    /// `long` is for a bar without plates: a cable's is only a little wider than the grip.
+    private func barbell(_ look: FigureLook, plates: Bool, long: Float = 0.95) -> SCNNode {
         let n = SCNNode(), x = V3(1, 0, 0)
         let steel = material(look.metal, rough: 0.3, metal: 0.75)
-        n.addChildNode(node(rod(0.0135, plates ? 1.5 : 0.95), steel, along: x))
+        n.addChildNode(node(rod(0.0135, plates ? 1.5 : CGFloat(long)), steel, along: x))
         guard plates else { return n }
         for s: Float in [1, -1] {
             n.addChildNode(node(rod(0.024, 0.24), steel, at: V3(0.68 * s, 0, 0), along: x))
@@ -291,6 +285,39 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
         for at in b.path where at.part == nil { root.addChildNode(node(rod(0.03, 0.03), material(look.metal, rough: 0.3, metal: 0.75), at: at.at, along: V3(1, 0, 0))) }
     }
 
+    /// Lays a piece that's one metre long from one place to the other.
+    private static func lay(_ n: SCNNode, _ a: V3, _ b: V3) {
+        let d = b - a, l = max(simd_length(d), 1e-4)
+        n.simdPosition = a + d / 2
+        n.simdOrientation = simd_quatf(from: V3(0, 1, 0), to: d / l)
+        n.simdScale = V3(1, l, 1)
+    }
+
+    private func cable(_ c: Cable, _ look: FigureLook) {
+        let steel = material(look.metal, rough: 0.3, metal: 0.75), dark = material(look.rubber, rough: 0.7), first = movement.keys[0].pose, r = c.run(first, first.solve()), rope = c.end == .rope
+        func piece(_ g: SCNGeometry, _ m: SCNMaterial) -> SCNNode { let n = node(g, m); root.addChildNode(n); return n }
+        let line = piece(rod(0.0045, 1), steel)
+        let soft = r.soft.map { _ in piece(rod(rope ? 0.012 : 0.006, 1), rope ? material(look.band, rough: 0.9) : dark) }
+        // The first of a close handle are its two grips, and the rest is the frame between them.
+        let hard = r.hard.indices.map { i in c.end == .cuff ? piece(rod(0.053, 1), material(look.band, rough: 0.9)) : piece(rod(c.end == .closeHandle && i > 1 ? 0.007 : 0.0145, 1), steel) }
+        let ends = r.ends.map { _ in piece(SCNSphere(radius: 0.021), dark) }
+        pulled.append { p, s in
+            let r = c.run(p, s)
+            Self.lay(line, r.line.0, r.line.1)
+            for (n, x) in zip(soft, r.soft) { Self.lay(n, x.0, x.1) }
+            for (n, x) in zip(hard, r.hard) { Self.lay(n, x.0, x.1) }
+            for (n, x) in zip(ends, r.ends) { n.simdPosition = x }
+        }
+        root.addChildNode(node(rod(0.045, 0.03), steel, at: c.from, along: V3(1, 0, 0)))
+        // A low pulley sits on a post. A high one hangs from a column that stands clear of the body.
+        guard let foot = movement.column(c) else { if c.from.y > 0.1 { root.addChildNode(leg(look, V3(c.from.x, 0, c.from.z + 0.07), c.from.y + 0.06)) }; return }
+        let frame = material(look.metal, rough: 0.35, metal: 0.6), top = c.from.y + 0.07, along = V3(c.from.x, 0, c.from.z) - foot, far = simd_length(along), sideways = abs(along.x) > abs(along.z)
+        root.addChildNode(node(SCNBox(width: 0.06, height: CGFloat(top + 0.03), length: 0.06, chamferRadius: 0.01), frame, at: foot + V3(0, (top + 0.03) / 2, 0)))
+        root.addChildNode(node(SCNBox(width: sideways ? 0.09 : 0.5, height: 0.04, length: sideways ? 0.5 : 0.09, chamferRadius: 0.01), frame, at: foot + V3(0, 0.02, 0)))
+        root.addChildNode(node(SCNBox(width: CGFloat(sideways ? far : 0.05), height: 0.05, length: CGFloat(sideways ? 0.05 : far), chamferRadius: 0.01), frame, at: foot + along / 2 + V3(0, top, 0)))
+        root.addChildNode(node(rod(0.006, 0.07), steel, at: c.from + V3(0, 0.035, 0)))
+    }
+
     /// A block this high is a counter or a wall.
     private static let counter: Float = 0.6
 
@@ -304,17 +331,20 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
         let level = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)
         switch p {
         case .barbell(let plates):
-            track(barbell(look, plates: plates)) { Frame(origin: middle($0), rotation: level) }
+            let grip = movement.keys.map { simd_distance($0.pose.handL.at, $0.pose.handR.at) }.max() ?? 0.5, isPulled = movement.props.contains { if case .cable = $0 { true } else { false } }
+            track(barbell(look, plates: plates, long: isPulled ? grip + 0.2 : 0.95)) { Frame(origin: middle($0), rotation: level) }
         case .barbellOnBack:
             track(barbell(look, plates: true)) { Frame(origin: middle($0), rotation: level) }
         case .barbellOnHips:
             track(barbell(look, plates: true)) { Frame(origin: $0.pelvisFrame.point(V3(0, 0.03, 0.13)), rotation: level) }
-        case .dumbbells(let axis):
-            let oneSided = movement.id == "one-arm-dumbbell-row"
-            if !oneSided { track(dumbbell(look, along: axis)) { Frame(origin: $0.handL.at, rotation: level) } }
-            track(dumbbell(look, along: axis)) { Frame(origin: $0.handR.at, rotation: level) }
-        case .dumbbell(let axis, let left):
-            track(dumbbell(look, along: axis)) { Frame(origin: left ? $0.handL.at : $0.handR.at, rotation: level) }
+        case .dumbbells, .dumbbell:
+            // The handle runs through the fist, whichever way that is.
+            for left in [true, false] {
+                if case .dumbbell(_, let one) = p, one != left { continue }
+                let n = dumbbell(look, along: V3(0, 0, 1))
+                root.addChildNode(n)
+                pulled.append { p, s in n.simdPosition = left ? p.handL.at : p.handR.at; n.simdOrientation = s[left ? .handL : .handR].rotation }
+            }
         case .ball:
             let b = SCNSphere(radius: 0.12)
             b.segmentCount = 48
@@ -330,13 +360,13 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
                 root.addChildNode(n)
                 if size.y >= Self.counter { screens.append(Backdrop(n, size, look)) }
             }
-        case .kettlebell:
+        case .kettlebell(let left):
             track(kettlebell(look)) { pose in
-                let m = middle(pose), s = (pose.shoulder(1) + pose.shoulder(-1)) / 2
+                let m = left.map { $0 ? pose.handL.at : pose.handR.at } ?? middle(pose), s = left.map { pose.shoulder($0 ? 1 : -1) } ?? (pose.shoulder(1) + pose.shoulder(-1)) / 2
                 return Frame(origin: m, rotation: simd_quatf(from: V3(0, -1, 0), to: simd_normalize(m - s)))
             }
         case .goblet:
-            track(dumbbell(look, along: V3(0, 1, 0))) { Frame(origin: middle($0) + $0.chestFrame.rotation.act(V3(0, -0.03, 0.035)), rotation: $0.chestFrame.rotation) }
+            track(dumbbell(look, along: V3(0, 1, 0)), \.goblet)
         case .bench(let from, let to, let top):
             let n = pad(V3(0.29, 0.075, to - from), look)
             n.simdPosition = V3(0, top - 0.0375, (from + to) / 2)
@@ -358,7 +388,8 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
             back.addChildNode(b)
             root.addChildNode(seat)
             root.addChildNode(back)
-            for (z, h) in [(hinge.z + 0.2, hinge.y - 0.075), (hinge.z - 0.42, hinge.y + 0.2)] { for x: Float in [-0.1, 0.1] { root.addChildNode(leg(look, V3(x, 0, z), h)) } }
+            let a = angle * .pi / 180
+            for (z, h) in [(hinge.z + 0.2, hinge.y - 0.075), (hinge.z - 0.5 * cos(a), hinge.y + 0.5 * sin(a) - 0.065)] { for x: Float in [-0.1, 0.1] { root.addChildNode(leg(look, V3(x, 0, z), h)) } }
         case .overheadBar(let y, let z):
             let steel = material(look.metal, rough: 0.3, metal: 0.75)
             root.addChildNode(node(rod(0.0155, 1.3), steel, at: V3(0, y, z), along: V3(1, 0, 0)))
@@ -377,14 +408,7 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
                 let h = hand == "left" ? p.handL.at : hand == "right" ? p.handR.at : middle(p)
                 return Frame(origin: from, rotation: simd_quatf(from: V3(0, 1, 0), to: simd_normalize(h - from)))
             }
-        case .cable(let from):
-            let steel = material(look.metal, rough: 0.3, metal: 0.75)
-            let line = node(rod(0.0045, 1), steel)
-            root.addChildNode(line)
-            cable = (line, from, middle)
-            root.addChildNode(node(rod(0.045, 0.03), steel, at: from, along: V3(1, 0, 0)))
-            // A low pulley sits on a post. A high one is out of the picture.
-            if from.y < 1 { root.addChildNode(leg(look, V3(from.x, 0, from.z + 0.07), from.y + 0.06)) }
+        case .cable(let c): cable(c, look)
         case .footplate(let ankle, let pitch):
             // Against the soles, on two struts and a rail back to the seat.
             let turn = simd_quatf(angle: pitch * .pi / 180, axis: V3(1, 0, 0)), at = ankle + turn.act(V3(0, -Body.ankle - 0.012, 0.05))
@@ -421,9 +445,8 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
         case .rod(let from, let to, let r):
             let n = node(rod(CGFloat(r), 1), material(look.metal, rough: 0.3, metal: 0.75))
             root.addChildNode(n)
-            func lay(_ a: V3, _ b: V3) { let d = b - a, l = max(simd_length(d), 1e-4); n.simdPosition = a + d / 2; n.simdOrientation = simd_quatf(from: V3(0, 1, 0), to: d / l); n.simdScale = V3(1, l, 1) }
             // One that stands in the room only has to be put there once.
-            if from.part == nil, to.part == nil { lay(from.at, to.at) } else { pulled.append { p, s in lay(from.point(p, s), to.point(p, s)) } }
+            if from.part == nil, to.part == nil { Self.lay(n, from.at, to.at) } else { pulled.append { p, s in Self.lay(n, from.point(p, s), to.point(p, s)) } }
         case .disc(let at, let axis, let r): follow(node(rod(CGFloat(r), 0.03), material(look.rubber, rough: 0.7)), at, simd_quatf(from: V3(0, 1, 0), to: simd_normalize(axis)))
         case .sphere(let at, let r, let to):
             let b = SCNSphere(radius: CGFloat(r))
@@ -445,10 +468,10 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
             t.ringSegmentCount = 96
             follow(node(t, material(look.metal, rough: 0.3, metal: 0.75)), at, simd_quatf(from: V3(0, 1, 0), to: simd_normalize(axis)))
         case .water: break
-        case .block(let at, let size, let turn):
+        case .block(let at, let size, let turn, let slope):
             let tall = at.part == nil && at.at.y + size.y / 2 >= Self.counter, n = node(SCNBox(width: CGFloat(size.x), height: CGFloat(size.y), length: CGFloat(size.z), chamferRadius: CGFloat(size.min()) * 0.25), material(tall ? look.wall : look.pad, rough: 0.8))
             if tall { screens.append(Backdrop(n, size, look)) }
-            follow(n, at, simd_quatf(angle: turn * .pi / 180, axis: V3(0, 1, 0)))
+            follow(n, at, Prop.turned(turn, slope))
         }
     }
 

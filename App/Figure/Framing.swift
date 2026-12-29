@@ -21,6 +21,8 @@ struct Framing {
         }
         // The rope in the water runs on, out of the picture.
         for c in water == nil ? m.props.flatMap(\.corners) : [] { low = simd_min(low, c - 0.03); high = simd_max(high, c + 0.03) }
+        // So does what holds a cable up.
+        for case .cable(let c) in m.props { for p in [c.from + V3(0, 0.1, 0)] + (m.column(c).map { [$0, $0 + V3(0, c.from.y + 0.1, 0)] } ?? []) { low = simd_min(low, p - V3(0.03, 0, 0.03)); high = simd_max(high, p + V3(0.03, 0, 0.03)) } }
         if water == nil { low.y = 0 }
         // Plates are bigger than the hands that hold them.
         for (at, r) in bulk() { high.y = max(high.y, at.y + r) }
@@ -112,7 +114,7 @@ struct Framing {
                 case .landmine: out.append((hands, 0.12))
                 case .rod(let from, let to, let r): on(from, r); on(to, r)
                 case .disc(let at, _, let r), .ring(let at, _, let r), .sphere(let at, let r, _): on(at, r)
-                case .block(let at, let size, _): on(at, simd_length(size) / 2)
+                case .block(let at, let size, _, _): on(at, simd_length(size) / 2)
                 default: break
                 }
             }
@@ -236,10 +238,11 @@ private extension Prop {
     var isHeld: Bool {
         func hand(_ s: Spot) -> Bool { s.part == .leftHand || s.part == .rightHand }
         return switch self {
-        case .barbell, .dumbbells, .dumbbell, .kettlebell, .ball, .landmine, .cable: true
+        case .barbell, .dumbbells, .dumbbell, .kettlebell, .goblet, .ball, .landmine: true
+        case .cable(let c): c.to == nil || c.to?.side != nil && c.end != .cuff
         case .band(let b): b.path.contains(where: hand)
         case .rod(let a, let b, _): hand(a) || hand(b)
-        case .disc(let at, _, _), .ring(let at, _, _), .sphere(let at, _, _), .block(let at, _, _): hand(at)
+        case .disc(let at, _, _), .ring(let at, _, _), .sphere(let at, _, _), .block(let at, _, _, _): hand(at)
         default: false
         }
     }

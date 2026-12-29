@@ -47,7 +47,7 @@ extension MovementLibrary {
                              p.hands { p, s in Limb(at: p.shoulder(s) + V3(hand.x * s, hand.y, hand.z), bend: V3(0.7 * s, -1, -0.2)) }
                          }
                      }
-                     let sit = at(0.565, 0.02, 2, V3(-0.02, -0.26, 0.36)), lean = at(0.575, 0.05, 38, V3(-0.02, -0.12, 0.44)), up = at(0.955, 0.31, 0, V3(0.05, -0.52, 0.2))
+                     let sit = at(0.565, 0.02, 2, V3(-0.02, -0.26, 0.36)), lean = at(0.575, 0.05, 38, V3(-0.02, -0.12, 0.44)), up = at(0.965, 0.32, 0, V3(0.05, -0.52, 0.2))
                      return [(0.7, sit), (0.9, lean), (1.2, up), (0.5, up), (1.4, lean), (0.8, sit)]
                  }(), view: 75, through: [1, 4]),
         Movement(id: "seated-march", name: "Seated march", aliases: ["Chair march", "Seated marching", "Seated knee lift", "Seated knee lifts"], primary: [.hipFlexors], secondary: [.core, .quads],
@@ -68,7 +68,7 @@ extension MovementLibrary {
                              p.footL = Limb(at: knee + V3(0, -cos(a), sin(a)) * 0.418, bend: V3(0, 1, 0.1), pitch: -deg * 1.02, yaw: 4)
                          }
                      }
-                     return bothSides([(0.5, at(6)), (0.5, at(35)), (0.6, at(80)), (0.8, at(80)), (0.8, at(35)), (0.6, at(6))])
+                     return bothSides([(0.5, at(6)), (0.5, at(35)), (0.6, at(88)), (0.8, at(88)), (0.8, at(35)), (0.6, at(6))])
                  }(), view: 75, through: [1, 4, 7, 10]),
         Movement(id: "seated-heel-toe-raise", name: "Seated heel and toe raise", aliases: ["Seated heel raise", "Seated heel raises", "Seated heel-toe raises", "Seated heel and toe raises", "Seated ankle pumps"], primary: [.calves], secondary: [],
                  steps: ["Sit tall, feet flat under your knees.", "Lift your heels high, then set them down.", "Lift your toes, heels down."],
@@ -108,11 +108,11 @@ extension MovementLibrary {
         Movement(id: "seated-side-bend", name: "Seated side bend", aliases: ["Seated side stretch", "Chair side bend", "Seated side reach"], primary: [.obliques], secondary: [.lats],
                  steps: ["Sit tall and hold the seat with one hand.", "Reach the other arm up and over.", "Both hips stay heavy. Breathe, then switch."],
                  props: [chair], keys: {
-                     let start = seated { p in p.hands { _, s in Limb(at: V3(0.27 * s, 0.47, -0.02), bend: V3(1 * s, 0, -0.5)) } }
-                     let up = seated { p in p.handR = Limb(at: V3(-0.27, 0.47, -0.02), bend: V3(-1, 0, -0.5)); p.handL = Limb(at: p.long(1, V3(0.12, 1, 0.05)), bend: V3(1, 0, -0.3)) }
-                     let over = seated { p in p.roll = 17; p.pelvis.x = 0.0; p.handR = Limb(at: V3(-0.27, 0.47, -0.02), bend: V3(-1, 0, -0.5)); p.handL = Limb(at: p.long(1, V3(-0.62, 1, 0.08)), bend: V3(1, 0.5, -0.3)) }
+                     let start = seated { p in p.hands { _, s in Limb(at: V3(0.27 * s, 0.47, -0.02), bend: V3(0.7 * s, 0, -1)) } }
+                     let up = seated { p in p.handR = Limb(at: V3(-0.27, 0.47, -0.02), bend: V3(-0.7, 0, -1)); p.handL = Limb(at: p.long(1, V3(0.12, 1, 0.05)), bend: V3(0.7, 0, -1)) }
+                     let over = seated { p in p.roll = 17; p.pelvis.x = 0.0; p.handR = Limb(at: V3(-0.27, 0.47, -0.02), bend: V3(-0.7, 0, -1)); p.handL = Limb(at: p.long(1, V3(-0.62, 1, 0.08)), bend: V3(0.7, 0.4, -1)) }
                      // Out to the side and up, not past the face.
-                     let wide = seated { p in p.handR = Limb(at: V3(-0.27, 0.47, -0.02), bend: V3(-1, 0, -0.5)); p.handL = Limb(at: p.long(1, V3(1, 0.1, 0.05)), bend: V3(0, -1, -0.5)) }
+                     let wide = seated { p in p.handR = Limb(at: V3(-0.27, 0.47, -0.02), bend: V3(-0.7, 0, -1)); p.handL = Limb(at: p.long(1, V3(1, 0.1, 0.05)), bend: V3(0, -0.3, -1)) }
                      return bothSides([(0.8, wide), (0.7, up), (0.8, over), (1.4, over), (0.8, up), (0.7, wide), (0.8, start), (0.2, start)])
                  }(), view: 10),
         Movement(id: "seated-hamstring-stretch", name: "Seated hamstring stretch", aliases: ["Chair hamstring stretch"], primary: [.hamstrings], secondary: [.calves],
@@ -121,7 +121,7 @@ extension MovementLibrary {
                      func at(_ lean: Float) -> Pose {
                          seated { p in
                              p.pelvis.z = 0.06; p.pitch = lean; p.neck = -lean * 0.3
-                             p.footL = Limb(at: V3(0.11, 0.085, 0.77), bend: V3(0, 1, 0.5), pitch: -32)
+                             p.footL = Limb(at: V3(0.11, 0.085, 0.758), bend: V3(0, 1, 0.5), pitch: -32)
                              p.footR = Limb(at: V3(-0.13, Body.ankle, 0.42), bend: V3(-0.05, 1, 0.6), yaw: 5)
                              p.handL = Limb(at: V3(0.12, 0.60 - lean * 0.0012, 0.31 + lean * 0.0012), bend: V3(0.9, 0, -1))
                              p.handR = Limb(at: V3(-0.14, 0.622, 0.31 + lean * 0.0012), bend: V3(-0.9, 0, -1))
@@ -133,7 +133,7 @@ extension MovementLibrary {
                  steps: ["Sit tall, arms by your sides.", "Lift both arms in front, as high as is comfortable.", "Lower slowly. Ribs stay down."],
                  props: [chair], keys: {
                      func at(_ deg: Float) -> Pose {
-                         seated { p in p.hands { p, s in let a = deg * .pi / 180; let way = simd_normalize(V3(0.17 * s, -cos(a), sin(a))) * 0.605; return Limb(at: p.shoulder(s, reaching: way) + way, bend: V3(0.7 * s, -0.4, -0.4)) } }
+                         seated { p in p.hands { p, s in let a = deg * .pi / 180; let way = simd_normalize(V3(0.17 * s, -cos(a), sin(a))); return Limb(at: p.long(s, way), bend: V3(0.7 * s, -0.4, -0.4)) } }
                      }
                      return [(1.6, at(158)), (0.5, at(158)), (1.8, at(12)), (0.4, at(12))]
                  }(), view: 70),
@@ -158,7 +158,7 @@ extension MovementLibrary {
                  steps: ["Hold the band at chest height, arms long.", "Open your arms until it meets your chest.", "Come back slowly. Shoulders stay low."],
                  props: [.band(Band(path: [.on(.leftHand), .on(.rightHand)]))], keys: {
                      func at(_ deg: Float) -> Pose { pose { p in p.hands { p, s in let a = deg * .pi / 180; return Limb(at: p.long(s, V3(sin(a) * s, -0.08, cos(a))), bend: V3(0.2 * s, -1, -0.3)) } } }
-                     return [(1.1, at(78)), (0.5, at(78)), (1.5, at(-4)), (0.4, at(-4))]
+                     return [(1.1, at(72)), (0.5, at(72)), (1.5, at(-4)), (0.4, at(-4))]
                  }(), view: 28),
         Movement(id: "seated-band-row", name: "Seated band row", aliases: ["Chair band row", "Band row", "Resistance band row"], primary: [.upperBack, .lats], secondary: [.biceps],
                  steps: ["Loop the band under both feet and sit tall.", "Pull your elbows back past your ribs.", "Squeeze your shoulder blades, then let go slowly."],
@@ -254,8 +254,9 @@ extension MovementLibrary {
                  props: [chairInFront], keys: {
                      func at(_ deg: Float) -> Pose {
                          holding { p in
+                             p.pelvis.x = -0.03
                              let a = deg * .pi / 180, hip = p.pelvis + V3(Body.hipWidth, -Body.hipDrop, 0)
-                             p.footR = Limb(at: V3(-0.1, Body.ankle, 0), bend: V3(0, 0, 1), yaw: 8); p.pelvis.x = -0.03
+                             p.footR = Limb(at: V3(-0.1, Body.ankle, 0), bend: V3(0, 0, 1), yaw: 8)
                              p.footL = Limb(at: hip + V3(sin(a), -cos(a), 0) * 0.843, bend: V3(0, 0, 1), pitch: 4, yaw: 4)
                          }
                      }
@@ -287,7 +288,7 @@ extension MovementLibrary {
         Movement(id: "supported-mini-squat", name: "Supported mini squat", aliases: ["Mini squat with chair", "Mini squat", "Mini squats", "Chair-supported squat", "Supported squat"], primary: [.quads, .glutes], secondary: [.hamstrings],
                  steps: ["Hold the chair, feet hip width apart.", "Sit back a little, knees over your toes.", "Only go as low as feels good, then stand tall."],
                  props: [chairInFront], keys: {
-                     let up = holding { p in p.pelvis = V3(0, 0.955, -0.03); p.feet { s in Limb(at: V3(0.13 * s, Body.ankle, -0.05), bend: V3(0.15 * s, 0, 1), yaw: 8) } }
+                     let up = holding { p in p.pelvis = V3(0, 0.964, -0.03); p.feet { s in Limb(at: V3(0.13 * s, Body.ankle, -0.05), bend: V3(0.15 * s, 0, 1), yaw: 8) } }
                      let down = holding { p in p.pelvis = V3(0, 0.765, -0.26); p.pitch = 24; p.neck = -10; p.feet { s in Limb(at: V3(0.13 * s, Body.ankle, -0.05), bend: V3(0.15 * s, 0, 1), yaw: 8) } }
                      return [(1.5, down), (0.4, down), (1.1, up), (0.4, up)]
                  }(), view: 75),
@@ -365,7 +366,8 @@ extension MovementLibrary {
                              p.footR = Limb(at: V3(-0.12, Body.ankle, 0.44), bend: V3(-0.02, 1, 0.2))
                          }
                      }
-                     return bothSides([(1.2, at(36)), (0.6, at(36)), (1.5, at(1)), (0.4, at(1))])
+                     // The legs change places while both are down.
+                     return bothSides([(1.0, at(1)), (0.2, at(1)), (1.2, at(36)), (0.6, at(36)), (1.5, at(1)), (0.3, at(1))])
                  }(), view: 75),
         Movement(id: "clamshell", name: "Band clamshell", aliases: ["Banded clamshell", "Clamshell with band", "Clamshells with band"], primary: [.glutes], secondary: [],
                  steps: ["Lie on your side, knees bent, band above them.", "Feet together, open your top knee.", "Hips stay stacked. Close slowly, then switch sides."],

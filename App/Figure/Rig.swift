@@ -34,6 +34,10 @@ struct Limb: Equatable {
     /// Foot only, degrees. Positive pitch points the toes down.
     var pitch: Float = 0
     var yaw: Float = 0
+    /// Hand only: which way the palm faces. Nil leaves that to what it holds.
+    var palm: V3?
+    /// Hand only, degrees: how far it's turned about the forearm, so that what it holds runs through the fist. `Movement` works it out.
+    var turn: Float = 0
 }
 
 struct Pose: Equatable {
@@ -62,13 +66,24 @@ struct Pose: Equatable {
             var aim: V3? = x.aim == nil && y.aim == nil ? nil : simd_mix(x.aim ?? y.aim!, y.aim ?? x.aim!, V3(repeating: t))
             // Halfway between opposite directions there is none.
             if let a = aim, simd_length(a) < 1e-3 { aim = y.aim ?? x.aim }
-            return Limb(at: simd_mix(x.at, y.at, V3(repeating: t)), bend: simd_mix(x.bend, y.bend, V3(repeating: t)), aim: aim, pitch: m(x.pitch, y.pitch), yaw: m(x.yaw, y.yaw))
+            return Limb(at: simd_mix(x.at, y.at, V3(repeating: t)), bend: simd_mix(x.bend, y.bend, V3(repeating: t)), aim: aim, pitch: m(x.pitch, y.pitch), yaw: m(x.yaw, y.yaw), palm: t < 0.5 ? x.palm : y.palm, turn: m(x.turn, y.turn))
         }
         var p = Pose(pelvis: simd_mix(a.pelvis, b.pelvis, V3(repeating: t)), pitch: m(a.pitch, b.pitch), roll: m(a.roll, b.roll), yaw: m(a.yaw, b.yaw),
                     spine: m(a.spine, b.spine), twist: m(a.twist, b.twist), neck: m(a.neck, b.neck),
                     handL: limb(a.handL, b.handL), handR: limb(a.handR, b.handR), footL: limb(a.footL, b.footL), footR: limb(a.footR, b.footR), rises: a.rises && b.rises, tilt: m(a.tilt, b.tilt))
+        // A body that turns around feet it stands on with straight legs goes in an arc too, like a push-up's.
+        var push = V3.zero, legs: Float = 0
+        for (side, x, y) in [(Float(1), a.footL, b.footL), (-1, a.footR, b.footR)] where simd_distance(x.at, y.at) < 1e-3 {
+            let lu = simd_distance(a.hip(side), x.at), lv = simd_distance(b.hip(side), y.at)
+            guard min(lu, lv) > (Body.thigh + Body.shin) * 0.985 else { continue }
+            let d = p.hip(side) - x.at
+            push += simd_normalize(d) * (m(lu, lv) - simd_length(d)); legs += 1
+        }
+        if legs > 0 { p.pelvis += push / legs }
         p.handL.at = p.swing(1, a, b, a.handL, b.handL, t) ?? p.handL.at
         p.handR.at = p.swing(-1, a, b, a.handR, b.handR, t) ?? p.handR.at
+        p.footL.at = p.kick(1, a, b, a.footL, b.footL, t) ?? p.footL.at
+        p.footR.at = p.kick(-1, a, b, a.footR, b.footR, t) ?? p.footR.at
         return p
     }
 
@@ -79,21 +94,35 @@ struct Pose: Equatable {
         // The arm itself ends at the wrist when the hand points its own way.
         func way(_ p: Pose, _ l: Limb) -> V3 { let end = l.at - (aim == nil ? .zero : simd_normalize(l.aim ?? x.aim ?? y.aim!) * Body.grip); return end - p.shoulder(side, reaching: end - p.shoulder(side)) }
         let u = way(a, x), v = way(b, y), long = Body.arm - (aim == nil ? 0 : Body.grip), lu = simd_length(u), lv = simd_length(v)
-        guard min(lu, lv) > long * 0.9 else { return nil }
-        let l = lu + (lv - lu) * t, to: V3
+        guard min(lu, lv) > long * 0.9, let to = Self.arc(u, v, t) else { return nil }
+        return shoulder(side, reaching: to) + to + (aim ?? .zero) * Body.grip
+    }
+
+    /// So does a leg that's lifted. One that steps from place to place bends, or it would go through the floor.
+    private func kick(_ side: Float, _ a: Pose, _ b: Pose, _ x: Limb, _ y: Limb, _ t: Float) -> V3? {
+        guard simd_distance(x.at, y.at) > 1e-3, abs(x.at.y - y.at.y) > 0.05 else { return nil }
+        let u = x.at - a.hip(side), v = y.at - b.hip(side), long = Body.thigh + Body.shin
+        guard min(simd_length(u), simd_length(v)) > long * 0.97, let half = Self.arc(u, v, 0.5), (a.hip(side) + b.hip(side)).y / 2 + half.y > min(x.at.y, y.at.y) - 0.02 else { return nil }
+        return Self.arc(u, v, t).map { hip(side) + $0 }
+    }
+
+    /// From one direction to the other around the joint they start from, as long as each is.
+    private static func arc(_ u: V3, _ v: V3, _ t: Float) -> V3? {
+        let lu = simd_length(u), lv = simd_length(v), l = lu + (lv - lu) * t
         if abs(u.x - v.x) < 0.03 {
             // Straight forward or back: a grip keeps its width.
             let out = u.x + (v.x - u.x) * t, r = max(0, l * l - out * out).squareRoot(), from = atan2(u.z, -u.y)
             var turn = atan2(v.z, -v.y) - from
             if turn > .pi { turn -= 2 * .pi } else if turn < -.pi { turn += 2 * .pi }
-            to = V3(out, -cos(from + turn * t) * r, sin(from + turn * t) * r)
-        } else {
-            let p = u / lu, q = v / lv, angle = acos(simd_clamp(simd_dot(p, q), -1, 1))
-            guard angle > 1e-3, angle < 3.1 else { return nil }
-            to = (p * sin((1 - t) * angle) + q * sin(t * angle)) / sin(angle) * l
+            return V3(out, -cos(from + turn * t) * r, sin(from + turn * t) * r)
         }
-        return shoulder(side, reaching: to) + to + (aim ?? .zero) * Body.grip
+        let p = u / lu, q = v / lv, angle = acos(simd_clamp(simd_dot(p, q), -1, 1))
+        guard angle > 1e-3, angle < 3.1 else { return nil }
+        return (p * sin((1 - t) * angle) + q * sin(t * angle)) / sin(angle) * l
     }
+
+    /// Where the thigh begins.
+    func hip(_ side: Float) -> V3 { pelvisFrame.point(V3(Body.hipWidth * side, -Body.hipDrop, 0)) }
 }
 
 struct Frame { var origin: V3; var rotation: simd_quatf
@@ -212,13 +241,13 @@ extension Pose {
                 (mid, wrist, hinge) = twoBone(root, wrist, Body.upperArm, Body.forearm, bend: hand.bend)
                 let tip = wrist + simd_normalize(aim) * Body.grip
                 error = max(error, simd_distance(tip, hand.at))
-                out[ids[2].rawValue] = Frame(origin: wrist, rotation: basis(-aim, -hand.bend))
+                out[ids[2].rawValue] = Frame(origin: wrist, rotation: basis(-aim, -hand.bend) * quat(hand.turn, V3(0, 1, 0)))
             } else {
                 let end: V3
                 (mid, end, hinge) = twoBone(root, hand.at, Body.upperArm, Body.forearm + Body.grip, bend: hand.bend)
                 error = max(error, simd_distance(end, hand.at))
                 wrist = mid + simd_normalize(end - mid) * Body.forearm
-                out[ids[2].rawValue] = Frame(origin: wrist, rotation: basis(wrist - end, hinge: hinge))
+                out[ids[2].rawValue] = Frame(origin: wrist, rotation: basis(wrist - end, hinge: hinge) * quat(hand.turn, V3(0, 1, 0)))
             }
             // Limb bones point their Y back up the limb, matching the rest pose.
             out[ids[0].rawValue] = Frame(origin: root, rotation: basis(root - mid, hinge: hinge))

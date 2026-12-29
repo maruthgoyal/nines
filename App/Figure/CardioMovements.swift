@@ -60,7 +60,7 @@ extension MovementLibrary {
     }
     private static func walking(_ t: Float) -> Pose {
         pose { p in
-            p.pelvis = V3(0, 0.925 - 0.014 * cos(t * 4 * .pi), 0); p.pitch = 2; p.neck = -2; p.twist = 6 * wave(t)
+            p.pelvis = V3(0, 0.937 - 0.017 * cos(t * 4 * .pi), 0); p.pitch = 2; p.neck = -2; p.twist = 6 * wave(t)
             p.feet { s in let f = path(t + (s > 0 ? 0 : 0.5), walkStep); return Limb(at: V3(0.08 * s, f.y, f.x), bend: V3(0.05 * s, 0, 1), pitch: f.z, yaw: 6) }
             p.hands { p, s in
                 let w = -wave(t + (s > 0 ? 0 : 0.5)), a = (4 + 24 * w) * .pi / 180
@@ -118,7 +118,7 @@ extension MovementLibrary {
             p.hands { p, s in
                 let h = path(t + (s > 0 ? 0 : 0.5), stroke), way = V3(h.z * s, -h.y, h.x)
                 // Face down, the head points along z and the chest looks at the floor. The elbow stays higher than the hand, in the water and over it.
-                return Limb(at: p.shoulder(s, reaching: way) + way, bend: V3(0.45 * s, 1, 0))
+                return Limb(at: p.shoulder(s, reaching: way) + way, bend: V3(0.85 * s, 1, 0))
             }
         }
     }
@@ -149,7 +149,7 @@ extension MovementLibrary {
     private static let rower: [Prop] = [
         .block(at: .room(0, 0.3, -0.3), size: V3(0.07, 0.05, 1.5), turn: 0), .block(at: .on(.hips, V3(0, -0.13, 0)), size: V3(0.3, 0.04, 0.22), turn: 0),
         .rod(from: .room(-0.2, 0.02, -1.0), to: .room(0.2, 0.02, -1.0), radius: 0.02), .rod(from: .room(0, 0.02, -1.0), to: .room(0, 0.3, -1.0), radius: 0.02),
-        .rod(from: .room(0, 0.02, 0.3), to: .room(0, 0.02, 1.15), radius: 0.02), .disc(at: .room(0, 0.36, 1.0), axis: V3(1, 0, 0), radius: 0.26), .footplate(ankle: V3(0, 0.34, 0.37), pitch: -38), .cable(from: V3(0, 0.52, 0.95)),
+        .rod(from: .room(0, 0.02, 0.3), to: .room(0, 0.02, 1.15), radius: 0.02), .disc(at: .room(0, 0.36, 1.0), axis: V3(1, 0, 0), radius: 0.26), .footplate(ankle: V3(0, 0.34, 0.37), pitch: -38), .cable(Cable(from: V3(0, 0.52, 0.95))),
         .rod(from: .on(.leftHand, V3(0.06, 0, 0)), to: .on(.rightHand, V3(-0.06, 0, 0)), radius: 0.014),
     ]
 }

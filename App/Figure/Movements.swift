@@ -10,11 +10,13 @@ enum Prop: Equatable {
     case barbell(plates: Bool)
     case barbellOnBack
     case barbellOnHips
+    /// One in each hand. `axis` is the way the handles run in the room to begin with: from there they turn with the hands.
     case dumbbells(axis: V3)
     /// One weight in one hand.
     case dumbbell(axis: V3, left: Bool)
-    /// One weight held in both hands.
-    case kettlebell
+    /// Held in both hands, or in the one that's named.
+    case kettlebell(left: Bool? = nil)
+    /// A dumbbell that hangs between both hands by its upper end.
     case goblet
     /// A ball held in both hands.
     case ball
@@ -26,7 +28,7 @@ enum Prop: Equatable {
     case incline(hinge: V3, angle: Float)
     case benchAcross(z: Float, top: Float)
     case overheadBar(y: Float, z: Float)
-    case cable(from: V3)
+    case cable(Cable)
     /// What the feet push against on a cable row, by where the ankles are and how the feet are turned.
     case footplate(ankle: V3, pitch: Float)
     /// A bar with one end on the floor and a plate on the other, held in both hands or the one named.
@@ -43,7 +45,8 @@ enum Prop: Equatable {
     case disc(at: Spot, axis: V3, radius: Float)
     /// With a second place it's a ball held between the two, squashed to fit.
     case sphere(at: Spot, radius: Float, to: Spot? = nil)
-    case block(at: Spot, size: V3, turn: Float)
+    /// `slope` lifts its far end, before it's turned: 30 is a pad that leans back a little from flat.
+    case block(at: Spot, size: V3, turn: Float, slope: Float = 0)
     /// A thin hoop, by the way through its middle: the rim of a wheel, a gymnastics ring.
     case ring(at: Spot, axis: V3, radius: Float)
     /// The surface of a pool. There's no floor to see and no shadow, and the body shows through it.
@@ -72,6 +75,12 @@ struct Movement: Identifiable {
     var airborne: Set<Int> = []
     /// Goes round at one speed and never stops, like pedalling. Its keys are close together.
     var cycles = false
+
+    init(id: String, name: String, aliases: [String], primary: [Muscle], secondary: [Muscle], steps: [String], props: [Prop], keys: [(seconds: Float, pose: Pose)], view: Float = 40, through: Set<Int> = [], airborne: Set<Int> = [], cycles: Bool = false) {
+        self.id = id; self.name = name; self.aliases = aliases; self.primary = primary; self.secondary = secondary; self.steps = steps; self.props = props; self.view = view
+        self.through = through; self.airborne = airborne; self.cycles = cycles
+        self.keys = Grip.hold(keys, props)
+    }
 
     /// Lying on a side, the body runs along X, and so does the mat.
     var liesSideways: Bool { keys.first.map { abs($0.pose.roll) > 45 } ?? false }
@@ -129,7 +138,22 @@ struct Movement: Identifiable {
                 let mid = between(p(s - 1), p(s), times[s - 1], times[s])
                 let before = s > 1 ? between(between(p(s - 2), p(s - 1), times[s - 2], times[s - 1]), mid, times[s - 2], times[s]) : mid
                 let after = s + 1 < path.count ? between(mid, between(p(s), p(s + 1), times[s], times[s + 1]), times[s - 1], times[s + 1]) : mid
-                return between(before, after, times[s - 1], times[s])
+                var out = between(before, after, times[s - 1], times[s])
+                // A hand or foot that's put down stays there, and comes to it without going past.
+                for limb in [\Pose.handL, \.handR, \.footL, \.footR] {
+                    func still(_ j: Int) -> Bool { path.indices.contains(j) && path.indices.contains(j + 1) && simd_distance(p(j)[keyPath: limb].at, p(j + 1)[keyPath: limb].at) < 1e-3 }
+                    let a = p(s - 1)[keyPath: limb], b = p(s)[keyPath: limb]
+                    if still(s - 1) { out[keyPath: limb].at = a.at; continue }
+                    guard still(s) || still(s - 2) else { continue }
+                    let w = times[s] - times[s - 1], x = (at - times[s - 1]) / w, x2 = x * x, x3 = x2 * x
+                    let m0 = still(s - 2) || s < 2 ? .zero : (b.at - p(s - 2)[keyPath: limb].at) / (times[s] - times[s - 2]) * w
+                    let m1 = still(s) || s + 1 >= path.count ? .zero : (p(s + 1)[keyPath: limb].at - a.at) / (times[s + 1] - times[s - 1]) * w
+                    var to = a.at * (2 * x3 - 3 * x2 + 1)
+                    to += m0 * (x3 - 2 * x2 + x)
+                    to += b.at * (3 * x2 - 2 * x3)
+                    out[keyPath: limb].at = to + m1 * (x3 - x2)
+                }
+                return out
             }
             u -= total; from = i
         }
@@ -171,8 +195,8 @@ enum MovementLibrary {
     private static func squatStance(_ p: inout Pose, width: Float = 0.17, yaw: Float = 18) {
         p.feet { s in Limb(at: V3(width * s, Body.ankle, 0), bend: V3(0.42 * s, 0, 1), yaw: yaw) }
     }
-    static let squatTop = pose { p in p.pelvis = V3(0, 0.945, -0.01); p.pitch = 3; squatStance(&p) }
-    static let squatBottom = pose { p in p.pelvis = V3(0, 0.53, -0.25); p.pitch = 31; p.spine = 2; p.neck = -20; squatStance(&p) }
+    static let squatTop = pose { p in p.pelvis = V3(0, 0.965, 0); squatStance(&p) }
+    static let squatBottom = pose { p in p.pelvis = V3(0, 0.47, -0.235); p.pitch = 36; p.spine = 2; p.neck = -24; squatStance(&p) }
 
     private static func racked(_ p: Pose) -> Pose {
         var p = p
@@ -183,10 +207,10 @@ enum MovementLibrary {
     static func held(_ p: Pose) -> Pose {
         var p = p
         let f = p.chestFrame
-        p.hands { p, s in Limb(at: f.point(V3(0.05 * s, 0.13, 0.135)), bend: V3(0.35 * s, -1, 0)) }
+        p.hands { p, s in Limb(at: f.point(V3(0.05 * s, 0.13, 0.135)), bend: f.rotation.act(V3(0.3 * s, -1, -0.15))) }
         return p
     }
-    private static let lungeTop = pose { p in p.pelvis = V3(0, 0.955, 0) }
+    private static let lungeTop = pose { p in p.pelvis = V3(0, 0.966, 0) }
 
     private static let squats: [Movement] = [
         Movement(id: "back-squat", name: "Back squat", aliases: ["Barbell back squat", "Barbell squat"], primary: [.quads, .glutes], secondary: [.hamstrings, .lowerBack, .core],
@@ -194,7 +218,12 @@ enum MovementLibrary {
                  props: [.barbellOnBack], keys: [(1.0, racked(squatTop)), (1.7, racked(squatBottom)), (0.3, racked(squatBottom)), (1.2, racked(squatTop))], view: 55),
         Movement(id: "goblet-squat", name: "Goblet squat", aliases: ["Dumbbell goblet squat", "Kettlebell goblet squat"], primary: [.quads, .glutes], secondary: [.core, .upperBack],
                  steps: ["Hold the weight tight to your chest.", "Sit down between your knees, chest tall.", "Push the floor away to stand."],
-                 props: [.goblet], keys: [(0.8, held(squatTop)), (1.7, held(squatBottom)), (0.4, held(squatBottom)), (1.1, held(squatTop))], view: 80),
+                 props: [.goblet], keys: {
+                     // The weight in front lets the chest stay taller.
+                     var low = squatBottom
+                     low.pitch = 24; low.pelvis = V3(0, 0.47, -0.19); low.neck = -14
+                     return [(0.8, held(squatTop)), (1.7, held(low)), (0.4, held(low)), (1.1, held(squatTop))]
+                 }(), view: 80),
         Movement(id: "bodyweight-squat", name: "Bodyweight squat", aliases: ["Air squat", "Squat (bodyweight)"], primary: [.quads, .glutes], secondary: [.core],
                  steps: ["Feet just outside your hips, toes slightly out.", "Reach forward as you sit down and back.", "Stand tall and squeeze at the top."],
                  props: [], keys: [(0.7, squatTop), (1.4, { var p = squatBottom; p.hands { p, s in Limb(at: p.long(s, V3(0, 0.02, 0.58)), bend: V3(0.4 * s, -1, 0)) }; return p }()), (0.3, { var p = squatBottom; p.hands { p, s in Limb(at: p.long(s, V3(0, 0.02, 0.58)), bend: V3(0.4 * s, -1, 0)) }; return p }()), (1.0, squatTop)]),
@@ -218,7 +247,7 @@ enum MovementLibrary {
                      land.hands { p, s in Limb(at: p.shoulder(s) + V3(0.09 * s, -0.6, 0.04), bend: V3(0.3 * s, 0, -1)) }
                      let side: [(seconds: Float, pose: Pose)] = [(0.5, lungeTop), (0.4, mid), (0.4, land), (0.8, down), (0.3, down), (0.6, land), (0.35, mid)]
                      return side + side.map { ($0.seconds, $0.pose.mirrored) }
-                 }(), view: 65, through: [1, 6, 8, 13]),
+                 }(), view: 65, through: [1, 2, 5, 6, 8, 9, 12, 13]),
         Movement(id: "bulgarian-split-squat", name: "Bulgarian split squat", aliases: ["Dumbbell Bulgarian split squat", "Rear foot elevated split squat"], primary: [.quads, .glutes], secondary: [.hamstrings, .core],
                  steps: ["Back foot on the bench, front foot well ahead.", "Drop straight down, front knee over your toes.", "Drive up through the whole front foot."],
                  props: [.benchAcross(z: -0.72, top: 0.43), .dumbbells(axis: V3(0, 0, 1))], keys: {
@@ -227,10 +256,10 @@ enum MovementLibrary {
                              p.pelvis = V3(0, y, z); p.pitch = lean
                              p.footL = Limb(at: V3(0.1, 0.08, 0.12), bend: V3(0.05, 0, 1))
                              p.footR = Limb(at: V3(-0.1, 0.495, -0.64), bend: V3(-0.02, -0.7, 0.8), pitch: 150)
-                             p.hands { p, s in Limb(at: p.long(s, V3(0.1 * s, -0.6, 0)), bend: V3(0.3 * s, 0, -1)) }
+                             p.hands { p, s in Limb(at: p.long(s, V3(0.18 * s, -0.6, 0)), bend: V3(0.3 * s, 0, -1)) }
                          }
                      }
-                     return [(1.0, at(0.86, -0.07, 8)), (1.6, at(0.53, -0.14, 16)), (0.2, at(0.53, -0.14, 16)), (1.0, at(0.86, -0.07, 8))]
+                     return [(1.0, at(0.925, -0.07, 6)), (1.6, at(0.53, -0.14, 16)), (0.2, at(0.53, -0.14, 16)), (1.0, at(0.925, -0.07, 6))]
                  }(), view: 65),
         Movement(id: "wall-sit", name: "Wall sit", aliases: ["Wall squat hold"], primary: [.quads], secondary: [.glutes, .core],
                  steps: ["Back flat on the wall, knees at ninety degrees.", "Weight in your heels, hands off your legs.", "Breathe and hold."],
@@ -276,7 +305,7 @@ enum MovementLibrary {
         Movement(id: "deadlift", name: "Deadlift", aliases: ["Conventional deadlift", "Barbell deadlift"], primary: [.glutes, .hamstrings, .lowerBack], secondary: [.quads, .upperBack, .forearms, .core],
                  steps: ["Bar over mid-foot, shins close, back flat.", "Pull the slack out, then push the floor away.", "Bar stays on your legs. Stand tall, don't lean back."],
                  props: [.barbell(plates: true)], keys: {
-                     let floor = hanging(0.605, -0.27, 56, x: 0.24, bar: 0.12), knee = hanging(0.80, -0.26, 50, x: 0.24, bar: 0.135), top = hanging(0.955, 0, 0, x: 0.24, bar: 0.13)
+                     let floor = hanging(0.605, -0.27, 56, x: 0.24, bar: 0.12), knee = hanging(0.80, -0.26, 50, x: 0.24, bar: 0.135), top = hanging(0.966, 0, 0, x: 0.24, bar: 0.13)
                      return [(0.5, floor), (0.9, knee), (0.8, top), (0.5, top), (0.8, knee), (0.8, floor)]
                  }(), view: 65),
         Movement(id: "romanian-deadlift", name: "Romanian deadlift", aliases: ["Barbell Romanian deadlift", "Barbell RDL", "RDL"], primary: [.hamstrings, .glutes], secondary: [.lowerBack, .forearms],
@@ -287,7 +316,7 @@ enum MovementLibrary {
                  }(), view: 70),
         Movement(id: "kettlebell-swing", name: "Kettlebell swing", aliases: ["Two hand kettlebell swing", "Russian kettlebell swing"], primary: [.glutes, .hamstrings], secondary: [.core, .lowerBack, .shoulders],
                  steps: ["Hike the bell back between your legs.", "Snap your hips. Your arms just guide it.", "Let it float to chest height, then hinge again."],
-                 props: [.kettlebell], keys: {
+                 props: [.kettlebell()], keys: {
                      // Both hands on the one handle, arms straight the whole way.
                      func grip(_ p: Pose, _ s: Float, _ way: V3) -> V3 {
                          let across = 0.035 - Body.shoulderWidth, w = simd_normalize(V3(0, way.y, way.z)) * (Body.arm * Body.arm - across * across).squareRoot()
@@ -296,7 +325,7 @@ enum MovementLibrary {
                      var back = hinge(0.84, -0.26, 66, reach: .zero, width: 0.23)
                      back.hands { p, s in Limb(at: grip(p, s, V3(0, -0.5, -0.31)), bend: V3(0.4 * s, 0, -1)) }
                      let top = pose { p in
-                         p.pelvis = V3(0, 0.945, 0.01); p.pitch = -3
+                         p.pelvis = V3(0, 0.957, 0); p.pitch = -3
                          p.feet { s in Limb(at: V3(0.23 * s, Body.ankle, 0), bend: V3(0.12 * s, 0, 1), yaw: 14) }
                          p.hands { p, s in Limb(at: grip(p, s, V3(0, -0.06, 0.6)), bend: V3(0.6 * s, -1, 0)) }
                      }
@@ -361,12 +390,12 @@ enum MovementLibrary {
         Movement(id: "dumbbell-bench-press", name: "Dumbbell bench press", aliases: ["Flat dumbbell press", "DB bench press", "Flat dumbbell bench press"], primary: [.chest, .triceps], secondary: [.shoulders],
                  steps: ["Start with the weights over your shoulders.", "Lower until your elbows are just below the bench.", "Press up and in without clanking them."],
                  props: [.bench(from: -0.52, to: 0.42, top: 0.45), .dumbbells(axis: V3(1, 0, 0))],
-                 keys: [(0.7, benched(0, hands: V3(0.17, 0, 0.03))), (1.5, benched(0, hands: V3(0.40, 0.13, 0.1))), (0.2, benched(0, hands: V3(0.40, 0.13, 0.1))), (1.0, benched(0, hands: V3(0.17, 0, 0.03)))], view: 50),
+                 keys: [(0.7, benched(0, hands: V3(0.2, 0, 0.03))), (1.5, benched(0, hands: V3(0.40, 0.13, 0.1))), (0.2, benched(0, hands: V3(0.40, 0.13, 0.1))), (1.0, benched(0, hands: V3(0.2, 0, 0.03)))], view: 50),
         Movement(id: "incline-dumbbell-press", name: "Incline dumbbell press", aliases: ["Incline DB press", "Incline dumbbell bench press"], primary: [.chest, .shoulders], secondary: [.triceps],
                  steps: ["Bench at about thirty degrees.", "Lower to the outside of your upper chest.", "Press straight up over your collarbones."],
                  props: [.incline(hinge: V3(0, 0.45, 0.12), angle: 32), .dumbbells(axis: V3(1, 0, 0))], keys: {
                      func at(_ h: V3) -> Pose { benched(0, hands: h, pitch: -58, pelvis: V3(0, 0.565, 0.16)) }
-                     return [(0.7, at(V3(0.17, 0, 0.04))), (1.5, at(V3(0.39, 0.13, 0.13))), (0.2, at(V3(0.39, 0.13, 0.13))), (1.0, at(V3(0.17, 0, 0.04)))]
+                     return [(0.7, at(V3(0.2, 0, 0.04))), (1.5, at(V3(0.39, 0.13, 0.13))), (0.2, at(V3(0.39, 0.13, 0.13))), (1.0, at(V3(0.2, 0, 0.04)))]
                  }(), view: 55),
         Movement(id: "push-up", name: "Push-up", aliases: ["Pushup", "Press-up"], primary: [.chest, .triceps], secondary: [.shoulders, .core],
                  steps: ["Hands under your shoulders, body in one line.", "Lower together until your chest nearly touches.", "Push the floor away. Hips don't sag."],
@@ -392,8 +421,9 @@ enum MovementLibrary {
                  steps: ["Weights at ear height, ribs down.", "Press up until your arms are straight.", "Lower under control to your ears."],
                  props: [.dumbbells(axis: V3(1, 0, 0))], keys: {
                      func at(_ x: Float, _ y: Float) -> Pose { pose { p in p.hands { p, s in Limb(at: y == 0 ? p.long(s, x: x, z: 0.06, up: true) : V3(x * s, y, 0.06), bend: V3(1 * s, -1, 0.3)) } } }
-                     return [(0.7, at(0.36, 1.50)), (1.1, at(0.2, 0)), (0.2, at(0.2, 0)), (1.3, at(0.36, 1.50))]
-                 }(), view: 25),
+                     // The hands stay over the elbows on the way, so they go up in a slight arc.
+                     return [(0.7, at(0.36, 1.50)), (0.6, at(0.39, 1.75)), (0.6, at(0.2, 0)), (0.2, at(0.2, 0)), (0.7, at(0.39, 1.75)), (0.7, at(0.36, 1.50))]
+                 }(), view: 25, through: [1, 4]),
         Movement(id: "lateral-raise", name: "Lateral raise", aliases: ["Dumbbell lateral raise", "Side raise"], primary: [.shoulders], secondary: [.upperBack],
                  steps: ["Slight bend in the elbows, lean a touch forward.", "Raise out to the sides to shoulder height.", "Lower slowly. No swinging."],
                  props: [.dumbbells(axis: V3(0, 0, 1))], keys: {
@@ -413,9 +443,9 @@ enum MovementLibrary {
         Movement(id: "barbell-row", name: "Barbell row", aliases: ["Bent over row", "Bent over barbell row", "Barbell bent over row"], primary: [.lats, .upperBack], secondary: [.biceps, .lowerBack],
                  steps: ["Hinge until your chest faces the floor, back flat.", "Pull the bar to your belly button, elbows back.", "Lower all the way without standing up."],
                  props: [.barbell(plates: true)], keys: {
-                     let low = hanging(0.87, -0.23, 62, x: 0.28, bar: 0.17)
+                     let low = hanging(0.87, -0.23, 58, x: 0.32, bar: 0.17)
                      var up = low
-                     up.hands { p, s in Limb(at: V3(0.28 * s, 0.86, 0.10), bend: V3(0.35 * s, 0.7, -1)) }
+                     up.hands { p, s in Limb(at: V3(0.32 * s, 0.84, 0.03), bend: V3(0.5 * s, 0.5, -1)) }
                      return [(0.5, low), (0.9, up), (0.3, up), (1.3, low)]
                  }(), view: 60),
         Movement(id: "pull-up", name: "Pull-up", aliases: ["Pullup", "Bodyweight pull-up"], primary: [.lats, .upperBack], secondary: [.biceps, .core, .forearms],
@@ -432,7 +462,7 @@ enum MovementLibrary {
                  }(), view: 145),
         Movement(id: "lat-pulldown", name: "Lat pulldown", aliases: ["Wide grip lat pulldown", "Cable lat pulldown"], primary: [.lats], secondary: [.biceps, .upperBack],
                  steps: ["Sit tall with your thighs locked in.", "Pull the bar to your upper chest, elbows down.", "Let it back up slowly until your arms are long."],
-                 props: [.benchAcross(z: 0, top: 0.45), .cable(from: V3(0, 2.35, 0.24)), .barbell(plates: false)], keys: {
+                 props: [.benchAcross(z: 0, top: 0.45), .rod(from: .room(-0.25, 0.655, 0.25), to: .room(0.25, 0.655, 0.25), radius: 0.05), .rod(from: .room(0, 0.655, 0.25), to: .room(0, 0.655, 0.74), radius: 0.02), .cable(Cable(from: V3(0, 1.95, 0.2))), .barbell(plates: false)], keys: {
                      func at(_ hand: V3, _ pitch: Float) -> Pose {
                          pose { p in
                              p.pelvis = V3(0, 0.565, 0); p.pitch = pitch
@@ -444,7 +474,7 @@ enum MovementLibrary {
                  }(), view: 140),
         Movement(id: "seated-cable-row", name: "Seated cable row", aliases: ["Cable row", "Seated row"], primary: [.upperBack, .lats], secondary: [.biceps],
                  steps: ["Sit tall, knees soft.", "Pull to your belly and squeeze your shoulder blades.", "Reach forward again without rounding over."],
-                 props: [.bench(from: -0.25, to: 0.2, top: 0.4), .cable(from: V3(0, 0.62, 1.35)), .footplate(ankle: V3(0, 0.32, 0.76), pitch: -48), .barbell(plates: false)], keys: {
+                 props: [.bench(from: -0.25, to: 0.2, top: 0.4), .cable(Cable(from: V3(0, 0.62, 1.2), end: .closeHandle)), .footplate(ankle: V3(0, 0.32, 0.76), pitch: -48)], keys: {
                      func at(_ z: Float, _ pitch: Float, _ y: Float) -> Pose {
                          pose { p in
                              p.pelvis = V3(0, 0.51, 0); p.pitch = pitch
@@ -456,7 +486,7 @@ enum MovementLibrary {
                  }(), view: 70),
         Movement(id: "one-arm-dumbbell-row", name: "One-arm dumbbell row", aliases: ["Single arm dumbbell row", "Dumbbell row", "One arm row"], primary: [.lats, .upperBack], secondary: [.biceps, .core],
                  steps: ["One hand and knee on the bench, back flat.", "Pull the weight to your hip, not your shoulder.", "Lower until your arm is long. Don't twist."],
-                 props: [.bench(from: -0.45, to: 0.65, top: 0.45), .dumbbells(axis: V3(0, 0, 1))], keys: {
+                 props: [.bench(from: -0.45, to: 0.65, top: 0.45), .dumbbell(axis: V3(0, 0, 1), left: false)], keys: {
                      func at(_ hand: V3, _ bend: V3) -> Pose {
                          pose { p in
                              p.pelvis = V3(-0.13, 0.91, -0.22); p.pitch = 74; p.neck = -10
@@ -467,7 +497,7 @@ enum MovementLibrary {
                              p.handR = Limb(at: hand.y == 0 ? p.long(-1, x: -hand.x, z: hand.z) : hand, bend: bend)
                          }
                      }
-                     let low = at(V3(-0.36, 0, 0.18), V3(-0.2, 0.4, -1)), up = at(V3(-0.36, 0.86, -0.06), V3(-0.15, 1, -0.6))
+                     let low = at(V3(-0.36, 0, 0.18), V3(-0.2, 0.4, -1)), up = at(V3(-0.4, 0.8, -0.05), V3(-0.15, 0.6, -1))
                      return [(0.4, low), (0.9, up), (0.3, up), (1.3, low)]
                  }(), view: -75),
     ]
@@ -484,7 +514,9 @@ enum MovementLibrary {
                              let elbow = p.shoulder(s) + V3(0.045 * s, -Body.upperArm * 0.985, 0.02)
                              let hand = elbow + V3(0.05 * s, -cos(a), sin(a)) * (Body.forearm + Body.grip) * 0.985
                              // Pointed at the very spot, or a hand near the shoulder would push the elbow back.
-                             return Limb(at: hand, bend: deg < 20 ? V3(0.1 * s, -0.5, -1) : simd_normalize(elbow - (p.shoulder(s) + hand) / 2))
+                             // The palms face in at the bottom, clear of the legs, and turn up on the way.
+                             let up = simd_smoothstep(8, 100, deg), palm = V3(-s * (1 - up), sin(a) * up, cos(a) * up)
+                             return Limb(at: hand, bend: deg < 20 ? V3(0.1 * s, -0.5, -1) : simd_normalize(elbow - (p.shoulder(s) + hand) / 2), palm: palm)
                          } }
                      }
                      // On the arc the forearm makes, so the elbows stay put.
@@ -493,7 +525,7 @@ enum MovementLibrary {
                  }(), view: 45, through: Set(1...5).union(8...12)),
         Movement(id: "triceps-pushdown", name: "Triceps pushdown", aliases: ["Cable triceps pushdown", "Tricep pushdown", "Cable pushdown"], primary: [.triceps], secondary: [],
                  steps: ["Elbows by your ribs, slight lean.", "Push down until your arms are straight.", "Let it up to chest height, elbows still."],
-                 props: [.cable(from: V3(0, 2.2, 0.42)), .barbell(plates: false)], keys: {
+                 props: [.cable(Cable(from: V3(0, 2.05, 0.42))), .barbell(plates: false)], keys: {
                      func at(_ deg: Float) -> Pose {
                          pose { p in p.pitch = 9; p.pelvis.z = -0.05; p.hands { p, s in
                              if deg == 0 { return Limb(at: p.long(s, x: 0.21, z: 0.115), bend: V3(0.1 * s, -0.5, -1)) }
@@ -548,7 +580,7 @@ enum MovementLibrary {
                          p.hands { p, s in Limb(at: p.long(s, V3(0, 1, 0)), bend: V3(1 * s, 0, 0.3)) }
                      }
                      var out = start
-                     out.footL = Limb(at: V3(0.1, 0.20, 0.95), bend: V3(0, 1, 0), pitch: -50)
+                     out.footL = Limb(at: V3(0.1, 0.255, 0.977), bend: V3(0, 1, 0), pitch: -60)
                      out.handR = Limb(at: start.long(-1, V3(0, 0.13, -0.585)), bend: V3(-1, 0.3, 0))
                      return [(0.5, start), (1.2, out), (0.3, out), (1.0, start), (0.3, start), (1.2, out.mirrored), (0.3, out.mirrored), (1.0, start)]
                  }(), view: 70),
@@ -574,9 +606,8 @@ enum MovementLibrary {
                              p.hands { p, s in Limb(at: V3(0.26 * s, 0.045, 0.211), bend: V3(1 * s, -0.12, 0)) }
                          }
                      }
-                     // On the arc a straight leg makes. In a straight line from end to end the knees would bend.
-                     return [(0.5, at(6)), (0.55, at(32)), (0.35, at(58)), (0.5, at(84)), (0.2, at(84)), (0.65, at(58)), (0.45, at(32)), (0.7, at(6))]
-                 }(), view: 75, through: [1, 2, 5, 6]),
+                     return [(0.5, at(6)), (1.4, at(84)), (0.2, at(84)), (1.8, at(6))]
+                 }(), view: 75),
         Movement(id: "crunch", name: "Crunch", aliases: ["Bodyweight crunch", "Crunches"], primary: [.core], secondary: [],
                  steps: ["Knees bent, fingertips by your temples.", "Curl your shoulder blades off the floor.", "Exhale at the top. Don't pull your neck."],
                  props: [.mat], keys: {
@@ -594,27 +625,41 @@ enum MovementLibrary {
         Movement(id: "mountain-climber", name: "Mountain climber", aliases: ["Mountain climbers"], primary: [.core, .hipFlexors], secondary: [.shoulders, .quads],
                  steps: ["Start in the top of a push-up.", "Drive one knee toward your chest.", "Switch quickly and keep your hips low."],
                  props: [.mat], keys: {
-                     let a = pose { p in
-                         p.pelvis = V3(0, 0.40, -0.03); p.pitch = 62; p.neck = -10
-                         p.hands { p, s in Limb(at: V3(0.2 * s, 0.035, 0.45), bend: V3(0.6 * s, 0, -1), aim: V3(0, -0.12, 1)) }
-                         p.footL = Limb(at: V3(0.08, 0.15, -0.84), bend: V3(1.6, 0.4, 0), pitch: 62)
-                         p.footR = Limb(at: V3(-0.09, 0.15, -0.12), bend: V3(-0.1, -0.1, 1), pitch: 50)
+                     func at(_ y: Float, _ left: Limb, _ right: Limb) -> Pose {
+                         pose { p in
+                             // The arms stay straight over the hands, whatever the hips do.
+                             p.pelvis = V3(0, y, -0.02); p.neck = -10
+                             var low: Float = 40, high: Float = 110
+                             for _ in 0..<24 { p.pitch = (low + high) / 2; if p.shoulder(1).y > 0.587 { low = p.pitch } else { high = p.pitch } }
+                             p.pelvis.z += 0.42 - p.shoulder(1).z
+                             p.hands { _, s in Limb(at: V3(0.18 * s, 0.035, 0.49), bend: V3(0.6 * s, 0, -1), aim: V3(0, -0.12, 1)) }
+                             p.footL = left; p.footR = right
+                         }
                      }
-                     return [(0.32, a), (0.32, a.mirrored)]
-                 }(), view: 65, airborne: [0, 1]),
+                     let a = at(0.5, Limb(at: V3(0.09, 0.15, -0.79), bend: V3(0, -1, 0.1), pitch: 64), Limb(at: V3(-0.09, 0.2, -0.02), bend: V3(-0.1, 0.1, 1), pitch: 42))
+                     // Both feet are in the air as they pass, with the knees under the hips.
+                     let mid = at(0.59, Limb(at: V3(0.09, 0.23, -0.42), bend: V3(0.05, -0.7, 0.7), pitch: 60), Limb(at: V3(-0.09, 0.23, -0.42), bend: V3(-0.05, -0.7, 0.7), pitch: 60))
+                     return [(0.2, a), (0.2, mid), (0.2, a.mirrored), (0.2, mid)]
+                 }(), view: 65, through: [1, 3], airborne: [0, 1, 2, 3]),
     ]
 
     private static let allFours = allFours(spine: 0, neck: -8)
     /// Hands and knees, tops of the feet on the mat. The hips tip until the shoulders sit over the hands at arm's length, so the elbows stay straight whatever the back does.
     private static func allFours(spine: Float, neck: Float) -> Pose {
+        let knee = V3(0.092, 0.055, -0.282), palm: Float = 0.21
         var p = pose { p in
             p.pelvis = V3(0, 0.545, -0.3); p.spine = spine; p.neck = neck
-            p.feet { s in Limb(at: V3(0.092 * s, 0.055, -0.70), bend: V3(0, -1, 0.35), pitch: 166) }
+            p.feet { s in Limb(at: V3(knee.x * s, 0.055, knee.z - 0.4185), bend: V3(0, -1, 0.35), pitch: 166) }
+            p.hands { _, s in Limb(at: V3(0.18 * s, 0.035, palm), bend: V3(0.6 * s, 0, -1), aim: V3(0, -0.1, 1)) }
         }
-        var low: Float = 10, high: Float = 130
-        for _ in 0..<24 { p.pitch = (low + high) / 2; if p.shoulder(1).y > 0.589 { low = p.pitch } else { high = p.pitch } }
-        let z = p.shoulder(1).z
-        p.hands { _, s in Limb(at: V3(0.18 * s, 0.035, z + 0.08), bend: V3(0.6 * s, 0, -1), aim: V3(0, -0.1, 1)) }
+        // Neither the hands nor the knees move, so the hips do.
+        for _ in 0..<12 {
+            var low: Float = 10, high: Float = 130
+            for _ in 0..<24 { p.pitch = (low + high) / 2; if p.shoulder(1).y > 0.589 { low = p.pitch } else { high = p.pitch } }
+            p.pelvis.z += palm - 0.08 - p.shoulder(1).z
+            let hip = p.hip(1), back = hip.z - knee.z
+            p.pelvis.y += knee.y + (0.429 * 0.429 - back * back).squareRoot() - hip.y
+        }
         return p
     }
 
@@ -624,10 +669,7 @@ enum MovementLibrary {
         Movement(id: "cat-cow", name: "Cat-cow", aliases: ["Cat cow", "Cat cow stretch"], primary: [.lowerBack], secondary: [.core, .upperBack],
                  steps: ["On all fours, move with your breath.", "Breathe out and round your whole back up.", "Breathe in and let your belly drop, chest forward."],
                  props: [.mat], keys: {
-                     var cat = allFours(spine: 62, neck: 32), cow = allFours(spine: -28, neck: -34)
-                     // The hands don't move, so the hips do.
-                     for z in [cat.handL.at.z - allFours.handL.at.z] { cat.pelvis.z -= z; cat.handL.at.z -= z; cat.handR.at.z -= z }
-                     for z in [cow.handL.at.z - allFours.handL.at.z] { cow.pelvis.z -= z; cow.handL.at.z -= z; cow.handR.at.z -= z }
+                     let cat = allFours(spine: 62, neck: 32), cow = allFours(spine: -28, neck: -34)
                      return [(2.0, cat), (0.4, cat), (2.0, cow), (0.4, cow)]
                  }(), view: 80),
         Movement(id: "childs-pose", name: "Child's pose", aliases: ["Childs pose"], primary: [.lats, .lowerBack], secondary: [.glutes],
@@ -645,7 +687,7 @@ enum MovementLibrary {
                              p.pelvis = V3(0, y, z); p.pitch = -5
                              p.footL = Limb(at: V3(0.1, Body.ankle, 0.42), bend: V3(0.05, 0.4, 1))
                              p.footR = Limb(at: V3(-0.1, 0.055, -0.49), bend: V3(0, -0.8, 1), pitch: 166)
-                             p.hands { p, s in Limb(at: V3(0.13 * s, y + 0.02, z + 0.12), bend: V3(1 * s, 0, -0.6)) }
+                             p.hands { p, s in Limb(at: p.pelvisFrame.point(V3(0.165 * s, 0.07, 0.07)), bend: V3(1 * s, 0, -0.6)) }
                          }
                      }
                      return [(1.5, at(-0.05, 0.525)), (1.6, at(0.10, 0.49)), (2.2, at(0.10, 0.49)), (0.8, at(-0.05, 0.525))]
@@ -683,8 +725,8 @@ enum MovementLibrary {
                              }
                          }
                      }
-                     return [(0.22, at(0.93, 0.1, 12, 0)), (0.22, at(1.0, 0.22, 85, 0.09)), (0.22, at(0.88, 0.36, 158, 0)), (0.24, at(0.99, 0.22, 85, 0.08))]
-                 }(), view: 15, airborne: [0, 1, 2, 3]),
+                     return [(0.22, at(0.958, 0.1, 12, 0)), (0.22, at(1.03, 0.22, 85, 0.075)), (0.22, at(0.918, 0.36, 158, 0)), (0.24, at(1.03, 0.22, 85, 0.075))]
+                 }(), view: 15, through: [1, 3], airborne: [0, 1, 2, 3]),
     ]
 }
 
@@ -697,7 +739,7 @@ extension Pose {
 
     var mirrored: Pose {
         func m(_ v: V3) -> V3 { V3(-v.x, v.y, v.z) }
-        func m(_ l: Limb) -> Limb { Limb(at: m(l.at), bend: m(l.bend), aim: l.aim.map { m($0) }, pitch: l.pitch, yaw: l.yaw) }
+        func m(_ l: Limb) -> Limb { Limb(at: m(l.at), bend: m(l.bend), aim: l.aim.map { m($0) }, pitch: l.pitch, yaw: l.yaw, palm: l.palm.map { m($0) }, turn: -l.turn) }
         var p = self
         p.pelvis = m(pelvis); p.roll = -roll; p.yaw = -yaw; p.twist = -twist
         p.handL = m(handR); p.handR = m(handL); p.footL = m(footR); p.footR = m(footL)
