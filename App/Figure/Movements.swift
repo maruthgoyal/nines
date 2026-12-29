@@ -238,7 +238,7 @@ enum MovementLibrary {
                      }
                      let mid = pose { p in
                          p.pelvis = V3(0, 0.88, -0.12); p.pitch = 5
-                         p.footR = Limb(at: V3(-0.1, 0.26, -0.42), bend: V3(-0.05, 0, 1), pitch: 38)
+                         p.footR = Limb(at: V3(-0.1, 0.25, -0.42), bend: V3(-0.05, 0, 1), pitch: 38)
                          p.hands { p, s in Limb(at: p.shoulder(s) + V3(0.09 * s, -0.6, 0.04), bend: V3(0.3 * s, 0, -1)) }
                      }
                      // The foot lands first. Then the knee drops, with the toes where they are.
@@ -630,7 +630,7 @@ enum MovementLibrary {
                              // The arms stay straight over the hands, whatever the hips do.
                              p.pelvis = V3(0, y, -0.02); p.neck = -10
                              var low: Float = 40, high: Float = 110
-                             for _ in 0..<24 { p.pitch = (low + high) / 2; if p.shoulder(1).y > 0.587 { low = p.pitch } else { high = p.pitch } }
+                             for _ in 0..<24 { p.pitch = (low + high) / 2; if p.shoulder(1).y > 0.5885 { low = p.pitch } else { high = p.pitch } }
                              p.pelvis.z += 0.42 - p.shoulder(1).z
                              p.hands { _, s in Limb(at: V3(0.18 * s, 0.035, 0.49), bend: V3(0.6 * s, 0, -1), aim: V3(0, -0.12, 1)) }
                              p.footL = left; p.footR = right
@@ -638,7 +638,7 @@ enum MovementLibrary {
                      }
                      let a = at(0.5, Limb(at: V3(0.09, 0.15, -0.79), bend: V3(0, -1, 0.1), pitch: 64), Limb(at: V3(-0.09, 0.2, -0.02), bend: V3(-0.1, 0.1, 1), pitch: 42))
                      // Both feet are in the air as they pass, with the knees under the hips.
-                     let mid = at(0.59, Limb(at: V3(0.09, 0.23, -0.42), bend: V3(0.05, -0.7, 0.7), pitch: 60), Limb(at: V3(-0.09, 0.23, -0.42), bend: V3(-0.05, -0.7, 0.7), pitch: 60))
+                     let mid = at(0.575, Limb(at: V3(0.09, 0.225, -0.42), bend: V3(0.05, -0.7, 0.7), pitch: 60), Limb(at: V3(-0.09, 0.225, -0.42), bend: V3(-0.05, -0.7, 0.7), pitch: 60))
                      return [(0.2, a), (0.2, mid), (0.2, a.mirrored), (0.2, mid)]
                  }(), view: 65, through: [1, 3], airborne: [0, 1, 2, 3]),
     ]

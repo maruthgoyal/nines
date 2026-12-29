@@ -103,7 +103,9 @@ struct Pose: Equatable {
         guard simd_distance(x.at, y.at) > 1e-3, abs(x.at.y - y.at.y) > 0.05 else { return nil }
         let u = x.at - a.hip(side), v = y.at - b.hip(side), long = Body.thigh + Body.shin
         guard min(simd_length(u), simd_length(v)) > long * 0.97, let half = Self.arc(u, v, 0.5), (a.hip(side) + b.hip(side)).y / 2 + half.y > min(x.at.y, y.at.y) - 0.02 else { return nil }
-        return Self.arc(u, v, t).map { hip(side) + $0 }
+        // The knee gives a few millimetres, so a foot that stood on the floor comes off it instead of dragging.
+        let give = min(x.at.y, y.at.y) < Body.ankle + 0.02 ? 0.005 * min(1, 30 * t * (1 - t)) : 0
+        return Self.arc(u, v, t).map { hip(side) + $0 * (1 - give) }
     }
 
     /// From one direction to the other around the joint they start from, as long as each is.
