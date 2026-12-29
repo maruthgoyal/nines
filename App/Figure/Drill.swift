@@ -78,6 +78,8 @@ struct Drill: Codable, Equatable {
     var version = 1
     /// How many times it was tried and given up on, and why the last time.
     var failures: Int?
+    /// The strictness of the checks it passed, or was made again for. Older ones don't say.
+    var checked: Int?
     var failedOffline: Bool?
 
     static func key(_ name: String) -> String {

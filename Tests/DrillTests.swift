@@ -26,7 +26,7 @@ final class DrillTests: XCTestCase {
     // MARK: The format
 
     func testBuiltInExercisesSurviveTheCoachsFormat() throws {
-        for m in MovementLibrary.all where !m.props.contains(where: { if case .incline = $0 { true } else { false } }) {
+        for m in MovementLibrary.all {
             let d = try JSON.decoder.decode(Drill.self, from: JSON.encoder.encode(Drill(m)))
             let back = try XCTUnwrap(d.movement, m.id)
             for (a, b) in zip(m.keys, back.keys) {
@@ -279,6 +279,35 @@ final class DrillTests: XCTestCase {
         XCTAssertNotEqual(store.demo(curl)?.id, first)
         // The viewer that has the old one open finds the new one.
         XCTAssertEqual(store.demo(first)?.id, store.demo(curl)?.id)
+    }
+
+    /// One from before the checks got stricter: made again once, with its steps, and shown until the new one is there.
+    func testASavedOneThatNoLongerPassesIsMadeAgainOnce() async throws {
+        let store = try store()
+        var old = Drill(try XCTUnwrap(MovementLibrary.movement("triceps-pushdown")))
+        old.name = "Jefferson curl"; old.steps = ["Stand tall.", "Go down.", "Come up."]
+        let good = old
+        old.gear = [.init(type: .cable, at: [0, 2.05, 0.6])]
+        store.saveDrill(old)
+        let first = try XCTUnwrap(store.demo(curl)?.id)
+        let (m, script) = maker(store, [.failure(URLError(.notConnectedToInternet))])
+        m.want(curl); XCTAssertTrue(m.isMaking("Jefferson curl")); XCTAssertEqual(store.demo(curl)?.id, first)
+        await m.settle()
+        XCTAssertNil(m.problem("Jefferson curl")); XCTAssertEqual(store.demo(curl)?.id, first)
+        XCTAssert(script.requests[0]["messages"]!.text.contains("The cable ends in the air"))
+        script.replies = [call("animate", try animation()), call("keep", [:])]
+        m.want(curl); await m.settle()
+        XCTAssertNotEqual(store.demo(curl)?.id, first); XCTAssertEqual(store.drill("Jefferson curl")?.steps, old.steps)
+        m.want(curl); XCTAssertFalse(m.isMaking("Jefferson curl"))
+        // The coach couldn't do better: the old one stays, and it isn't tried again.
+        store.saveDrill(old)
+        script.replies = [call("keep", [:])]
+        m.want(curl); await m.settle()
+        XCTAssertEqual(store.demo(curl)?.id, first); XCTAssertNil(m.problem("Jefferson curl"))
+        let n = script.requests.count
+        m.want(curl); await m.settle(); XCTAssertEqual(script.requests.count, n)
+        // One that's fine costs nothing.
+        store.saveDrill(good); m.want(curl); await m.settle(); XCTAssertEqual(script.requests.count, n)
     }
 
     func testAWorkoutOnlyAsksForWhatItLacks() async throws {

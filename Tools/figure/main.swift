@@ -132,11 +132,8 @@ case "review":
             guard v == 1 else { continue }
             f.scene.rootNode.enumerateHierarchy { n, _ in if let x = n.geometry?.firstMaterial, x.lightingModel == .constant, !x.readsFromDepthBuffer { n.isHidden = true } }
             for i in 0..<4 {
-                let side: Float = i < 2 ? -1 : 1, t = i % 2 == 0 ? 0 : Double(m.duration) * m.hardest
-                f.seek(t)
-                let p = m.pose(at: t), hand = side > 0 ? p.handL.at : p.handR.at
-                f.camera.simdPosition = hand + simd_normalize(V3(0.75 * side, 0.35, 0.65)) * 0.95; f.camera.simdLook(at: hand)
-                draw(f, i, 3, "\(side < 0 ? "right" : "left") hand, \(i % 2 == 0 ? "start" : "far end")")
+                f.closeUp(left: i > 1, at: i % 2 == 0 ? 0 : Double(m.duration) * m.hardest, of: m)
+                draw(f, i, 3, "\(i < 2 ? "right" : "left") hand, \(i % 2 == 0 ? "start" : "far end")")
             }
         }
         NSGraphicsContext.restoreGraphicsState()

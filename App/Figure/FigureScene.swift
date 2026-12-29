@@ -565,6 +565,13 @@ final class FigureScene: NSObject, SCNSceneRendererDelegate {
         let v = camera.simdTransform.inverse * SIMD4(focus.x, framing.water ?? 0, focus.z, 1)
         floorLine = CGFloat(0.5 - v.y / -v.z / t / 2)
     }
+    /// One hand up close, for judging a grip. The camera stays there until the next `aim`.
+    func closeUp(left: Bool, at t: Double, of m: Movement) {
+        seek(t)
+        let p = m.pose(at: t), hand = left ? p.handL.at : p.handR.at
+        camera.simdPosition = hand + simd_normalize(V3(left ? 0.75 : -0.75, 0.35, 0.65)) * 0.95
+        camera.simdLook(at: hand)
+    }
     /// Where the floor meets the figure's feet, or the surface of the water, down from the top of the view, 0 to 1.
     private(set) var floorLine: CGFloat = 0.9
 }

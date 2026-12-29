@@ -58,6 +58,8 @@ struct DrillContact: Equatable {
 
 extension DrillCheck {
     /// The poses' own faults, and where they don't match what's said about the floor.
+    /// Goes up when the checks get stricter in a way that shows. Saved ones that no longer pass are made again, once.
+    static let strictness = 2
     static func problems(_ d: Drill, _ m: Movement) -> [String] {
         (d.gear ?? []).compactMap(\.problem) + DrillCheck(m).problems + contact(m, DrillContact.claims(touching: d.touching ?? [], clear: d.clear ?? [], steps: m.steps)) + arms(m)
     }
