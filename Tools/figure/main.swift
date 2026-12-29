@@ -2,6 +2,8 @@
 //   Tools/figure.sh bake           → App/Resources/figure.mesh
 //   Tools/figure.sh sheet out.png [orbit] [ids…]
 //   Tools/figure.sh drills out.png file.json [names…]    → exercises in the coach's format: what the checks say, then side and front views
+//   Tools/figure.sh review folder [file.json] [ids or names…]    → a picture of each exercise to judge it by: 8 moments as the app shows it,
+//                                                                4 from the front or side, its hands up close, and how smoothly it moves
 //   Tools/figure.sh film out.mp4 id    → a made-up "set" for trying form check without filming anyone
 import AppKit
 import SceneKit
@@ -100,6 +102,47 @@ case "drills":
     }
     image.unlockFocus()
     try! NSBitmapImageRep(data: image.tiffRepresentation!)!.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: args[2]))
+case "review":
+    let skin = Skin(data: try! Data(contentsOf: meshURL))!, folder = URL(fileURLWithPath: args[2]), file = args.dropFirst(3).first { $0.hasSuffix(".json") }, names = args.dropFirst(3).filter { !$0.hasSuffix(".json") }.map { $0.lowercased() }
+    try! FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let drills = file.map { try! JSONDecoder().decode([Drill].self, from: Data(contentsOf: URL(fileURLWithPath: $0))) }, r = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
+    let list: [(Movement, [String])] = (drills.map { $0.compactMap { d in d.movement.map { ($0, DrillCheck.problems(d, $0)) } } } ?? MovementLibrary.all.map { ($0, DrillCheck($0).problems) }).filter { m, _ in names.isEmpty || names.contains(m.id) || (drills != nil && names.contains { m.name.lowercased().contains($0) }) }
+    let cell = 400, ink: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 18, weight: .bold), .foregroundColor: NSColor.white]
+    for (m, wrong) in list { autoreleasepool {
+        // Two rows as the app shows it, one from the front (or the side, when the app shows the front), and one of each hand up close.
+        let image = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: cell * 4, pixelsHigh: cell * 4, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        NSGraphicsContext.saveGraphicsState(); NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: image)
+        NSColor(srgbRed: 0.09, green: 0.345, blue: 0.31, alpha: 1).setFill(); NSRect(origin: .zero, size: image.size).fill()
+        func draw(_ f: FigureScene, _ column: Int, _ row: Int, _ words: String) {
+            r.scene = f.scene; r.pointOfView = f.camera
+            let at = NSRect(x: column * cell, y: (3 - row) * cell, width: cell, height: cell)
+            r.snapshot(atTime: 0, with: CGSize(width: cell, height: cell), antialiasingMode: .multisampling4X).draw(in: at)
+            (words as NSString).draw(at: NSPoint(x: at.minX + 6, y: at.maxY - 26), withAttributes: ink)
+        }
+        let isSide = abs(m.view) >= 40 && abs(m.view) <= 100
+        for v in 0..<2 {
+            var seen = m
+            if v == 1 { seen.view = isSide ? 1 : 90 }
+            let f = FigureScene(movement: seen, look: FigureLook(stage: V3(0.09, 0.345, 0.31)), skin: skin, shot: .stage)
+            f.aim(CGSize(width: cell, height: cell))
+            for i in stride(from: 0, to: 8, by: v + 1) {
+                f.seek(Double(m.duration) * Double(i) / 8)
+                if v == 0 { draw(f, i % 4, i / 4, "\(m.id) \(i + 1)") } else { draw(f, i / 2, 2, "\(isSide ? "front" : "side") \(i + 1)") }
+            }
+            guard v == 1 else { continue }
+            f.scene.rootNode.enumerateHierarchy { n, _ in if let x = n.geometry?.firstMaterial, x.lightingModel == .constant, !x.readsFromDepthBuffer { n.isHidden = true } }
+            for i in 0..<4 {
+                let side: Float = i < 2 ? -1 : 1, t = i % 2 == 0 ? 0 : Double(m.duration) * m.hardest
+                f.seek(t)
+                let p = m.pose(at: t), hand = side > 0 ? p.handL.at : p.handR.at
+                f.camera.simdPosition = hand + simd_normalize(V3(0.75 * side, 0.35, 0.65)) * 0.95; f.camera.simdLook(at: hand)
+                draw(f, i, 3, "\(side < 0 ? "right" : "left") hand, \(i % 2 == 0 ? "start" : "far end")")
+            }
+        }
+        NSGraphicsContext.restoreGraphicsState()
+        try! image.representation(using: .png, properties: [:])!.write(to: folder.appendingPathComponent(m.id + ".png"))
+        print("\(m.id): \(MotionCheck(m).words)\(wrong.map { "\n  - " + $0 }.joined())")
+    } }
 case "stand":
     // The neutral figure's shape, for tracing the sewing pattern in `PatternFigure`.
     let m = Movement(id: "stand", name: "", aliases: [], primary: [], secondary: [], steps: [], props: [], keys: [(1, MovementLibrary.standing)], view: 62)
