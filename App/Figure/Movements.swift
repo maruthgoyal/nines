@@ -188,7 +188,7 @@ enum MovementLibrary {
 
     private static func standing(_ edit: (inout Pose) -> Void = { _ in }) -> Pose { pose(edit) }
 
-    static let all: [Movement] = squats + hinges + presses + pulls + arms + floor + mobility + conditioning + cardio + gentle
+    static let all: [Movement] = squats + hinges + presses + pulls + arms + floor + mobility + conditioning + cardio + gentle + gym
 
     // MARK: Squats and lunges
 
@@ -287,7 +287,7 @@ enum MovementLibrary {
     // MARK: Hinges
 
     /// Bent at the hips with straight arms hanging to a bar this far out and forward.
-    private static func hanging(_ y: Float, _ z: Float, _ lean: Float, x: Float, bar: Float) -> Pose {
+    static func hanging(_ y: Float, _ z: Float, _ lean: Float, x: Float, bar: Float) -> Pose {
         var p = hinge(y, z, lean, reach: .zero)
         p.hands { p, s in Limb(at: p.long(s, x: x, z: bar), bend: V3(0.4 * s, 0, -1)) }
         return p
@@ -370,7 +370,7 @@ enum MovementLibrary {
 
     /// The upper arms about 55 degrees from the body.
     private static let tucked = V3(0.7, -1, 0.72)
-    private static func benched(_ height: Float, hands: V3, pitch: Float = -90, pelvis: V3 = V3(0, 0.56, 0.28), spine: Float = 0, elbow: V3 = V3(1, -1, 0.35)) -> Pose {
+    static func benched(_ height: Float, hands: V3, pitch: Float = -90, pelvis: V3 = V3(0, 0.56, 0.28), spine: Float = 0, elbow: V3 = V3(1, -1, 0.35)) -> Pose {
         pose { p in
             p.pelvis = pelvis; p.pitch = pitch; p.spine = spine
             p.feet { s in Limb(at: V3(0.25 * s, Body.ankle, pelvis.z + 0.36), bend: V3(0.12 * s, 1, 0.6), yaw: 12) }
@@ -504,25 +504,33 @@ enum MovementLibrary {
 
     // MARK: Arms
 
+    /// Upper arms still, with the hands on the arc the forearms make. `out` is how far the hands are apart from the middle, for a bar.
+    static func curl(out: Float? = nil, _ palm: (Float, Float, Float) -> V3) -> [(seconds: Float, pose: Pose)] {
+        func at(_ deg: Float) -> Pose {
+            pose { p in p.hands { p, s in
+                let a = deg * .pi / 180
+                // A bar starts in front of the thighs, with the arms straight.
+                if out != nil, deg < 10 { return Limb(at: p.long(s, x: out!, z: 0.135), bend: V3(0.1 * s, -0.5, -1), palm: palm(deg, a, s)) }
+                let elbow = p.shoulder(s) + V3(0.045 * s, -Body.upperArm * 0.985, 0.02)
+                var hand = elbow + V3(0.05 * s, -cos(a), sin(a)) * (Body.forearm + Body.grip) * 0.985
+                if let out { hand.x = out * s }
+                // Pointed at the very spot, or a hand near the shoulder would push the elbow back.
+                return Limb(at: hand, bend: deg < 20 ? V3(0.1 * s, -0.5, -1) : simd_normalize(elbow - (p.shoulder(s) + hand) / 2), palm: palm(deg, a, s))
+            } }
+        }
+        let up = [30, 52, 73, 95, 117].map { (Float(0.17), at($0)) }, down = [117, 95, 73, 52, 30].map { (Float(0.25), at($0)) }
+        return [(0.5, at(8))] + up + [(0.17, at(138)), (0.3, at(138))] + down + [(0.25, at(8))]
+    }
+    static let curlThrough = Set(1...5).union(8...12)
+
     static let arms: [Movement] = [
         Movement(id: "biceps-curl", name: "Dumbbell biceps curl", aliases: ["Biceps curl", "Bicep curl", "Dumbbell curl", "Dumbbell bicep curl"], primary: [.biceps], secondary: [.forearms],
                  steps: ["Elbows pinned to your sides.", "Curl up without letting your elbows drift.", "Lower slowly all the way."],
-                 props: [.dumbbells(axis: V3(1, 0, 0))], keys: {
-                     func at(_ deg: Float) -> Pose {
-                         pose { p in p.hands { p, s in
-                             let a = deg * .pi / 180
-                             let elbow = p.shoulder(s) + V3(0.045 * s, -Body.upperArm * 0.985, 0.02)
-                             let hand = elbow + V3(0.05 * s, -cos(a), sin(a)) * (Body.forearm + Body.grip) * 0.985
-                             // Pointed at the very spot, or a hand near the shoulder would push the elbow back.
-                             // The palms face in at the bottom, clear of the legs, and turn up on the way.
-                             let up = simd_smoothstep(8, 100, deg), palm = V3(-s * (1 - up), sin(a) * up, cos(a) * up)
-                             return Limb(at: hand, bend: deg < 20 ? V3(0.1 * s, -0.5, -1) : simd_normalize(elbow - (p.shoulder(s) + hand) / 2), palm: palm)
-                         } }
-                     }
-                     // On the arc the forearm makes, so the elbows stay put.
-                     let up = [30, 52, 73, 95, 117].map { (Float(0.17), at($0)) }, down = [117, 95, 73, 52, 30].map { (Float(0.25), at($0)) }
-                     return [(0.5, at(8))] + up + [(0.17, at(138)), (0.3, at(138))] + down + [(0.25, at(8))]
-                 }(), view: 45, through: Set(1...5).union(8...12)),
+                 props: [.dumbbells(axis: V3(1, 0, 0))], keys: curl { deg, a, s in
+                     // The palms face in at the bottom, clear of the legs, and turn up on the way.
+                     let up = simd_smoothstep(8, 100, deg)
+                     return V3(-s * (1 - up), sin(a) * up, cos(a) * up)
+                 }, view: 45, through: curlThrough),
         Movement(id: "triceps-pushdown", name: "Triceps pushdown", aliases: ["Cable triceps pushdown", "Tricep pushdown", "Cable pushdown"], primary: [.triceps], secondary: [],
                  steps: ["Elbows by your ribs, slight lean.", "Push down until your arms are straight.", "Let it up to chest height, elbows still."],
                  props: [.cable(Cable(from: V3(0, 2.05, 0.42))), .barbell(plates: false)], keys: {

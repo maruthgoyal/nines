@@ -1160,7 +1160,7 @@ final class PieceTests: XCTestCase {
 
     func testOnlyExactExercisesGetADemo() {
         XCTAssertEqual(MovementLibrary.match(name: "Goblet Squats")?.id ?? MovementLibrary.match(name: "goblet squat")?.id, "goblet-squat")
-        XCTAssertNil(MovementLibrary.match(name: "Farmer's carry"))
+        XCTAssertNil(MovementLibrary.match(name: "Sled push"))
         XCTAssertNil(MovementLibrary.match(name: "Bulgarian ring muscle-up"))
         XCTAssertNil(MovementLibrary.movement("made-up"))
     }

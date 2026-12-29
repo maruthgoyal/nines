@@ -171,7 +171,16 @@ struct Lead {
             default: return way
             }
         }
-        let all = Joint.allCases.map { j in (j, [Float(1), -1].map { score(j, $0) }) }
+        // A line that turns back on itself, like the knee's in a walking lunge, shows nobody where to go.
+        func turnsBack(_ x: (Joint, [Float])) -> Bool {
+            zip([Float(1), -1], x.1).contains { sign, way in
+                guard way > 0.08, way > x.1.max()! / 2 else { return false }
+                let p = Self.smooth(path(x.0, sign)), d = zip(p, p.dropFirst()).map { $1 - $0 }.filter { simd_length($0) > 1e-4 }.map { simd_normalize($0) }
+                return zip(d, d.dropFirst()).contains { simd_dot($0, $1) < 0.7 }
+            }
+        }
+        let every = Joint.allCases.map { j in (j, [Float(1), -1].map { score(j, $0) }) }, clean = every.filter { !turnsBack($0) }
+        let all = clean.isEmpty ? every : clean
         var best = all[0]
         for x in all where x.1.max()! > best.1.max()! + 0.005 { best = x }
         let most = best.1.max()!

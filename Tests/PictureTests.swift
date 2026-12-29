@@ -198,7 +198,7 @@ final class PictureTests: XCTestCase {
     func testEveryFigureIsSeenAllTheWayThrough() async throws {
         let url = try XCTUnwrap(Bundle(for: PictureTests.self).url(forResource: "drills", withExtension: "json"))
         let made = try JSONDecoder().decode([Drill].self, from: Data(contentsOf: url)).compactMap(\.movement), all = MovementLibrary.all + made, skin = try XCTUnwrap(FigureScene.skin)
-        XCTAssertGreaterThanOrEqual(made.count, 10)
+        XCTAssertEqual(made.count, 8)
         let least = await Pictures.draw { all.map { m -> (String, Double) in autoreleasepool {
             guard let r = Pictures.renderer else { return (m.id, 0) }
             let f = FigureScene(movement: m, look: FigureLook(.teal, dark: false), skin: skin, shot: .stage)

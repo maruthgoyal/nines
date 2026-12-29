@@ -22,10 +22,14 @@ final class MovementCheckTests: XCTestCase {
     }
 
     /// Arms that hang, reach or hold the body up are straight at every moment.
-    private static let straight: Set<String> = ["deadlift", "romanian-deadlift", "kettlebell-swing", "bulgarian-split-squat", "dead-bug", "bird-dog", "mountain-climber", "cat-cow", "childs-pose", "arm-circles", "standing-forward-fold", "jumping-jack", "band-pull-apart"]
+    private static let straight: Set<String> = ["deadlift", "romanian-deadlift", "kettlebell-swing", "bulgarian-split-squat", "dead-bug", "bird-dog", "mountain-climber", "cat-cow", "childs-pose", "arm-circles", "standing-forward-fold", "jumping-jack", "band-pull-apart",
+                                                "front-raise", "dumbbell-shrug", "barbell-shrug", "split-squat", "walking-lunge", "dumbbell-romanian-deadlift", "single-leg-romanian-deadlift", "sumo-deadlift", "farmers-carry", "step-up", "hanging-knee-raise"]
     /// Arms that bend, and come out straight at one end.
-    private static let reaches: Set<String> = ["freestyle-swim", "rowing-machine", "bodyweight-squat", "bench-press", "dumbbell-bench-press", "incline-dumbbell-press", "push-up", "overhead-press", "dumbbell-shoulder-press", "barbell-row", "pull-up", "lat-pulldown", "seated-cable-row", "one-arm-dumbbell-row", "biceps-curl", "triceps-pushdown", "band-chest-press", "band-biceps-curl", "seated-side-bend", "wall-push-up"]
-    private static let bent: Set<String> = ["running", "walking", "cycling", "back-squat", "goblet-squat", "band-squat", "band-half-squat", "reverse-lunge", "wall-sit", "calf-raise", "hip-thrust", "glute-bridge", "lateral-raise", "plank", "side-plank", "leg-raise", "crunch", "hip-flexor-stretch",
+    private static let reaches: Set<String> = ["freestyle-swim", "rowing-machine", "bodyweight-squat", "bench-press", "dumbbell-bench-press", "incline-dumbbell-press", "push-up", "overhead-press", "dumbbell-shoulder-press", "barbell-row", "pull-up", "lat-pulldown", "seated-cable-row", "one-arm-dumbbell-row", "biceps-curl", "triceps-pushdown", "band-chest-press", "band-biceps-curl", "seated-side-bend", "wall-push-up",
+                                                "hammer-curl", "barbell-curl", "incline-barbell-press", "chin-up", "close-grip-lat-pulldown", "overhead-rope-triceps-extension", "dumbbell-overhead-triceps-extension", "skull-crusher", "rope-pushdown", "cable-curl", "incline-dumbbell-curl",
+                                                "machine-chest-press", "dips", "arnold-press", "upright-row", "face-pull", "chest-supported-dumbbell-row", "t-bar-row", "single-arm-cable-row", "assisted-pull-up"]
+    private static let bent: Set<String> = ["preacher-curl", "cable-fly", "dumbbell-fly", "pec-deck", "single-arm-cable-lateral-raise", "rear-delt-fly", "straight-arm-pulldown", "hack-squat", "leg-press", "leg-extension", "lying-leg-curl", "front-squat", "seated-leg-curl", "hip-abduction-machine", "cable-glute-kickback", "seated-calf-raise", "cable-crunch", "pallof-press", "russian-twist",
+                                            "running", "walking", "cycling", "back-squat", "goblet-squat", "band-squat", "band-half-squat", "reverse-lunge", "wall-sit", "calf-raise", "hip-thrust", "glute-bridge", "lateral-raise", "plank", "side-plank", "leg-raise", "crunch", "hip-flexor-stretch",
                                             "sit-to-stand", "seated-march", "seated-knee-extension", "seated-heel-toe-raise", "seated-cat-cow", "seated-twist", "seated-hamstring-stretch", "seated-arm-raise", "seated-band-row", "band-external-rotation", "seated-band-hip-abduction", "seated-band-leg-press", "band-side-step", "supported-heel-raise", "supported-hip-abduction", "supported-hip-extension", "supported-knee-curl", "supported-mini-squat", "single-leg-stand", "tandem-stand", "wall-calf-stretch", "pendulum", "heel-slide", "straight-leg-raise", "clamshell"]
 
     func testArmsAreStraightWhereTheExerciseNeedsThem() {
@@ -36,9 +40,31 @@ final class MovementCheckTests: XCTestCase {
             var least: Float = 180, most: [Float] = [0, 0]
             walk(m) { _, _, s in let e = DrillCheck.elbows(s); least = min(least, e.min()!); most = zip(most, e).map(max) }
             if Self.straight.contains(m.id) { XCTAssertGreaterThan(least, m.id == "bird-dog" ? 145 : 164, "\(m.id): an elbow bends on the way") }
-            if Self.reaches.contains(m.id) { XCTAssertGreaterThan(most.min()!, 163, "\(m.id): never straightens") }
+            // The other hand rests on the thigh.
+            let reached = m.id == "single-arm-cable-row" ? most.max()! : most.min()!
+            if Self.reaches.contains(m.id) { XCTAssertGreaterThan(reached, 163, "\(m.id): never straightens") }
             if m.id == "lateral-raise" { XCTAssertGreaterThan(least, 150, "a slight bend, kept") }
         }
+    }
+
+    /// The ones people do most have to be right every time, so they come with the app and win over one the coach made earlier.
+    func testCommonGymExercisesComeWithTheApp() throws {
+        XCTAssertEqual(MovementLibrary.reviewed.count, 28, "gym.json wasn't read, or not all of it")
+        XCTAssertEqual(MovementLibrary.keys.count, Set(MovementLibrary.keys).count)
+        for (name, id) in ["Overhead rope triceps extension": "overhead-rope-triceps-extension", "Skull crushers": "skull-crusher", "Rope pushdown": "rope-pushdown", "Cable fly": "cable-fly", "Cable crossover": "cable-fly", "Cable lateral raise": "single-arm-cable-lateral-raise",
+                           "Face pulls": "face-pull", "Hammer curl": "hammer-curl", "Incline curl": "incline-dumbbell-curl", "Barbell curl": "barbell-curl", "Chest-supported row": "chest-supported-dumbbell-row", "T-bar row": "t-bar-row", "Close-grip pulldown": "close-grip-lat-pulldown",
+                           "Chin-up": "chin-up", "Dips": "dips", "Pec deck": "pec-deck", "Incline barbell press": "incline-barbell-press", "Arnold press": "arnold-press", "Front raise": "front-raise", "Shrug": "dumbbell-shrug", "Front squat": "front-squat", "Leg press": "leg-press",
+                           "Seated leg curl": "seated-leg-curl", "Lying leg curl": "lying-leg-curl", "Walking lunge": "walking-lunge", "Split squat": "split-squat", "Dumbbell RDL": "dumbbell-romanian-deadlift", "Single-leg RDL": "single-leg-romanian-deadlift", "Sumo deadlift": "sumo-deadlift",
+                           "Hip abduction machine": "hip-abduction-machine", "Cable kickback": "cable-glute-kickback", "Seated calf raise": "seated-calf-raise", "Hanging knee raise": "hanging-knee-raise", "Cable crunch": "cable-crunch", "Pallof press": "pallof-press", "Russian twist": "russian-twist", "Farmer's carry": "farmers-carry",
+                           // The older ones keep their names.
+                           "Incline dumbbell press": "incline-dumbbell-press", "Lateral raise": "lateral-raise", "Biceps curl": "biceps-curl", "Pull-up": "pull-up", "Romanian deadlift": "romanian-deadlift", "Bulgarian split squat": "bulgarian-split-squat"] {
+            XCTAssertEqual(MovementLibrary.match(name: name)?.id, id, name)
+        }
+    }
+
+    /// No bone jerks: its turning never changes by more between two drawings than the hardest real one here does.
+    func testNothingSnaps() throws {
+        for m in MovementLibrary.all { let c = MotionCheck(m); XCTAssertLessThan(c.jerk, 10, "\(m.id): \(c.words)"); XCTAssertLessThan(c.flip, 15, "\(m.id): \(c.words)") }
     }
 
     /// Whatever the coach draws too: straight at both ends is straight in between.
@@ -202,11 +228,15 @@ final class MovementCheckTests: XCTestCase {
             "running": [], "walking": [], "cycling": [], "freestyle-swim": [], "rowing-machine": [],
             "seated-march": [], "seated-band-row": [], "seated-knee-extension": [], "band-side-step": [], "supported-hip-abduction": [], "supported-hip-extension": [], "supported-knee-curl": [],
             "seated-band-leg-press": [.footL], "single-leg-stand": [.footR], "clamshell": [.footR, .shinR],
+            "chin-up": [], "assisted-pull-up": [], "hanging-knee-raise": [], "dips": [], "leg-press": [], "hack-squat": [], "leg-extension": [], "lying-leg-curl": [], "seated-leg-curl": [], "single-arm-cable-row": [], "seated-calf-raise": [], "russian-twist": [.pelvis], "farmers-carry": [], "walking-lunge": [], "step-up": [],
+            "split-squat": feet, "single-leg-romanian-deadlift": [.footL], "cable-glute-kickback": [.footL], "cable-crunch": feet + [.shinL, .shinR],
             "heel-slide": feet + [.pelvis, .spine, .chest, .neck, .head, .handL, .handR], "straight-leg-raise": [.pelvis, .spine, .chest, .neck, .head, .handL, .handR],
         ]
         for id in ["back-squat", "goblet-squat", "band-squat", "band-half-squat", "bodyweight-squat", "wall-sit", "deadlift", "romanian-deadlift", "kettlebell-swing", "hip-thrust", "bench-press", "dumbbell-bench-press", "incline-dumbbell-press", "overhead-press", "dumbbell-shoulder-press", "lateral-raise", "barbell-row", "lat-pulldown", "biceps-curl", "triceps-pushdown", "arm-circles", "standing-forward-fold",
                    "sit-to-stand", "seated-heel-toe-raise", "seated-cat-cow", "seated-twist", "seated-side-bend", "seated-hamstring-stretch", "seated-arm-raise", "band-pull-apart", "band-chest-press", "band-biceps-curl", "band-external-rotation",
-                   "seated-band-hip-abduction", "supported-heel-raise", "supported-mini-squat", "tandem-stand", "wall-push-up", "wall-calf-stretch", "pendulum"] { out[id] = feet }
+                   "seated-band-hip-abduction", "supported-heel-raise", "supported-mini-squat", "tandem-stand", "wall-push-up", "wall-calf-stretch", "pendulum",
+                   "hammer-curl", "barbell-curl", "front-raise", "dumbbell-shrug", "barbell-shrug", "incline-barbell-press", "close-grip-lat-pulldown", "front-squat", "dumbbell-romanian-deadlift", "sumo-deadlift", "hip-abduction-machine", "pallof-press", "overhead-rope-triceps-extension", "dumbbell-overhead-triceps-extension", "skull-crusher", "rope-pushdown",
+                   "cable-curl", "incline-dumbbell-curl", "preacher-curl", "cable-fly", "dumbbell-fly", "pec-deck", "machine-chest-press", "arnold-press", "single-arm-cable-lateral-raise", "rear-delt-fly", "upright-row", "face-pull", "straight-arm-pulldown", "chest-supported-dumbbell-row", "t-bar-row"] { out[id] = feet }
         return out
     }()
 
@@ -456,13 +486,13 @@ final class MovementCheckTests: XCTestCase {
 
     /// No hitch where a cycle starts again, and none on the way: every part keeps its speed, or nearly.
     func testCyclesHaveNoHitch() {
-        let round = MovementLibrary.all.filter(\.cycles); XCTAssertEqual(round.map(\.id), ["running", "walking", "cycling", "freestyle-swim", "rowing-machine"])
+        let round = MovementLibrary.all.filter(\.cycles); XCTAssertEqual(round.map(\.id), ["running", "walking", "cycling", "freestyle-swim", "rowing-machine", "walking-lunge", "farmers-carry"])
         for m in round {
             let n = m.keys.count * 4, d = Double(m.duration) / Double(n)
             func at(_ i: Int) -> [V3] { m.pose(at: Double(i) * d).solve().bones.map(\.origin) }
             var speeds: [Float] = []
             for i in 0..<n { speeds.append(zip(at(i), at(i + 1)).map { simd_distance($0, $1) }.max()! / Float(d)) }
-            XCTAssertLessThan(speeds.max()!, 7, "\(m.id): something flies"); if m.id != "rowing-machine" { XCTAssertGreaterThan(speeds.min()!, 0.2, "\(m.id): it stops") }
+            XCTAssertLessThan(speeds.max()!, 7, "\(m.id): something flies"); if !["rowing-machine", "walking-lunge"].contains(m.id) { XCTAssertGreaterThan(speeds.min()!, 0.2, "\(m.id): it stops") }
             for (a, b) in zip(at(0), at(n)) { XCTAssertLessThan(simd_distance(a, b), 0.001, m.id) }
         }
     }

@@ -298,7 +298,7 @@ final class DrillMaker {
     // MARK: What it's told
 
     /// Settled by drawing the same exercises both ways and looking at each.
-    static var effort = "medium"
+    static var effort = "high"
     static func request(_ talk: [JSON]) -> JSON {
         ["model": .string(ClaudeClient.model), "max_tokens": 24000, "stream": true, "thinking": ["type": "adaptive"], "output_config": ["effort": .string(effort)], "fallbacks": "default",
          "cache_control": ["type": "ephemeral"],

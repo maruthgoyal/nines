@@ -22,7 +22,7 @@ extension MovementLibrary {
     ]
 
     /// `n` even steps of a cycle of `seconds`.
-    private static func round(_ n: Int, _ seconds: Float, _ at: (Float) -> Pose) -> [(seconds: Float, pose: Pose)] { (1...n).map { (seconds / Float(n), at(Float($0 % n) / Float(n))) } }
+    static func round(_ n: Int, _ seconds: Float, _ at: (Float) -> Pose) -> [(seconds: Float, pose: Pose)] { (1...n).map { (seconds / Float(n), at(Float($0 % n) / Float(n))) } }
 
     /// A smooth closed curve through these places, by how far round the cycle each one is.
     private static func path(_ t: Float, _ k: [(Float, V3)]) -> V3 {
@@ -58,7 +58,7 @@ extension MovementLibrary {
             }
         }
     }
-    private static func walking(_ t: Float) -> Pose {
+    static func walking(_ t: Float) -> Pose {
         pose { p in
             p.pelvis = V3(0, 0.937 - 0.017 * cos(t * 4 * .pi), 0); p.pitch = 2; p.neck = -2; p.twist = 6 * wave(t)
             p.feet { s in let f = path(t + (s > 0 ? 0 : 0.5), walkStep); return Limb(at: V3(0.08 * s, f.y, f.x), bend: V3(0.05 * s, 0, 1), pitch: f.z, yaw: 6) }

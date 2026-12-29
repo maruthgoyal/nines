@@ -57,6 +57,8 @@ struct Pose: Equatable {
 
     /// Whether the shoulders go up with the arms.
     var rises = true
+    /// Metres the shoulders are pulled up toward the ears, with the arms hanging.
+    var shrug: Float = 0
     /// Drops the head to the figure's right, such as onto an arm when lying on that side.
     var tilt: Float = 0
 
@@ -70,7 +72,7 @@ struct Pose: Equatable {
         }
         var p = Pose(pelvis: simd_mix(a.pelvis, b.pelvis, V3(repeating: t)), pitch: m(a.pitch, b.pitch), roll: m(a.roll, b.roll), yaw: m(a.yaw, b.yaw),
                     spine: m(a.spine, b.spine), twist: m(a.twist, b.twist), neck: m(a.neck, b.neck),
-                    handL: limb(a.handL, b.handL), handR: limb(a.handR, b.handR), footL: limb(a.footL, b.footL), footR: limb(a.footR, b.footR), rises: a.rises && b.rises, tilt: m(a.tilt, b.tilt))
+                    handL: limb(a.handL, b.handL), handR: limb(a.handR, b.handR), footL: limb(a.footL, b.footL), footR: limb(a.footR, b.footR), rises: a.rises && b.rises, shrug: m(a.shrug, b.shrug), tilt: m(a.tilt, b.tilt))
         // A body that turns around feet it stands on with straight legs goes in an arc too, like a push-up's.
         var push = V3.zero, legs: Float = 0
         for (side, x, y) in [(Float(1), a.footL, b.footL), (-1, a.footR, b.footR)] where simd_distance(x.at, y.at) < 1e-3 {
@@ -190,7 +192,7 @@ extension Pose {
     /// Where the left (side 1) or right (side -1) shoulder is, for placing hands relative to the body.
     func shoulder(_ side: Float) -> V3 {
         let t = torso
-        return t.mid + t.chest.act(V3(Body.shoulderWidth * side, Body.shoulderUp - 0.05, 0))
+        return t.mid + t.chest.act(V3((Body.shoulderWidth - shrug * 0.2) * side, Body.shoulderUp - 0.05 + shrug, 0))
     }
     /// How far a shoulder has risen, up and a little in, for an upper arm that points this way. It starts at shoulder height and is all there just short of straight up.
     private func lift(_ side: Float, _ way: V3) -> V3 {
@@ -225,7 +227,8 @@ extension Pose {
         let t = torso
         out[Bone.pelvis.rawValue] = Frame(origin: pelvis, rotation: t.pelvis)
         out[Bone.spine.rawValue] = Frame(origin: pelvis, rotation: t.spine)
-        out[Bone.chest.rawValue] = Frame(origin: t.mid, rotation: t.chest)
+        // In a shrug the skin over the ribs goes up with the shoulders and the neck stays, or the shoulders would come to a point.
+        out[Bone.chest.rawValue] = Frame(origin: t.mid + t.chest.act(V3(0, shrug * 0.8, 0)), rotation: t.chest)
         let n = t.chest * quat(tilt * 0.5, V3(0, 0, 1)) * quat(neck * 0.5, V3(1, 0, 0)), h = t.chest * quat(tilt, V3(0, 0, 1)) * quat(neck, V3(1, 0, 0))
         out[Bone.neck.rawValue] = Frame(origin: t.neck, rotation: n)
         out[Bone.head.rawValue] = Frame(origin: t.neck + n.act(V3(0, Body.neck, 0)), rotation: h)
