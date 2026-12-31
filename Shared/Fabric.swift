@@ -128,9 +128,7 @@ struct ClothPiece<Words: View>: View {
         case .blank: shape.fill(.clear)
         case .excused:
             shape.fill(Color.restCloth)
-            Knot().stroke(Color.inkSoft, style: .init(lineWidth: 2, lineCap: .round)).frame(width: min(44, side * 0.25), height: min(44, side * 0.25))
-                // Bigger pieces carry words at the bottom.
-                .offset(y: side > 60 ? -outline.bounds.height * 0.25 : 0)
+            Knot().path(in: outline.knot(side)).stroke(Color.inkSoft, style: .init(lineWidth: 2, lineCap: .round))
         }
     }
 
@@ -159,7 +157,8 @@ extension ClothPiece where Words == EmptyView {
     init(outline: PieceOutline, cloth: Cloth, sewn: Sewn, seam: CGFloat = 3) { self.init(outline: outline, cloth: cloth, sewn: sewn, seam: seam) { EmptyView() } }
 }
 
-private struct Half: Shape {
+/// The sewn half of a piece that was partly kept.
+struct Half: Shape {
     func path(in r: CGRect) -> Path { Path { $0.addLines([r.origin, CGPoint(x: r.maxX, y: r.minY), CGPoint(x: r.minX, y: r.maxY)]); $0.closeSubpath() } }
 }
 

@@ -187,7 +187,7 @@ struct PieceFace<Touch: ViewModifier>: View {
     var hero = false
     var figure: Movement?
     var quiet = false
-    /// There's a button in the corner, so the words stay under it.
+    /// There's a button in the corner, so the words stay under it, as they do under the X.
     var cornered = false
     var start: (label: String, run: () -> Void)?
     var touch: Touch
@@ -199,7 +199,7 @@ struct PieceFace<Touch: ViewModifier>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var ink: Color {
         switch sewn {
-        case .kept, .partly: cloth.ink
+        case .kept: cloth.ink
         case .blank: .white
         default: .ink
         }
@@ -217,7 +217,13 @@ struct PieceFace<Touch: ViewModifier>: View {
                         .frame(width: side, height: side).position(x: outline.bounds.width * 0.55 - 12, y: 30 + side / 2)
                 }
             }
-            words.modifier(touch)
+            Group {
+                if sewn == .partly {
+                    // Long names run past the cloth, so each half has words in its own color.
+                    words(.ink).overlay { words(cloth.ink).mask { Half() }.accessibilityHidden(true).allowsHitTesting(false) }
+                } else { words(fading ?? ink) }
+            }
+            .modifier(touch)
         }
         .onChange(of: sewn) { old, new in
             guard old == .kept, new == .open, !reduceMotion else { return fading = nil }
@@ -248,7 +254,7 @@ struct PieceFace<Touch: ViewModifier>: View {
         }
     }
 
-    private var words: some View {
+    private func words(_ ink: Color) -> some View {
         let big = hero && !snug
         return VStack(alignment: .leading, spacing: big ? 3 : 2) {
             if sewn == .kept {
@@ -257,7 +263,7 @@ struct PieceFace<Touch: ViewModifier>: View {
             // On a half-sewn piece the cloth is top left, so the words go there.
             if sewn != .partly { Spacer(minLength: 0) }
             VStack(alignment: .leading, spacing: big ? 3 : 2) {
-            if cornered, start == nil {
+            if cornered || sewn == .excused, start == nil {
                 ViewThatFits(in: .vertical) { name(big, 3, 2); name(big, 3, 0); name(big, 2, 0) }.frame(maxHeight: room, alignment: .bottomLeading)
             } else { name(big, big ? 2 : start != nil ? 1 : 3, big ? 2 : start != nil ? 0 : outline.bounds.height < 110 ? 1 : 2) }
             if let start {
@@ -268,7 +274,7 @@ struct PieceFace<Touch: ViewModifier>: View {
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { tall = $0 }
             if sewn == .partly { Spacer(minLength: 0) }
         }
-        .foregroundStyle(fading ?? ink)
+        .foregroundStyle(ink)
         .padding(outline.insets(wordsAt: band(big)))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         // The words change at once; a button's own fade would show both sets on the new cloth.
