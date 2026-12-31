@@ -63,16 +63,6 @@ final class QuiltTests: XCTestCase {
         } } }
     }
 
-    func testTheCrossStaysOnItsPiece() {
-        for d in 0..<365 { for n in 1...9 { for o in DayBlock.pieces(n, key: day.adding(d).key) {
-            let s = o.scaled(to: CGSize(width: 402, height: 430)), p = s.moved(x: -s.bounds.minX, y: -s.bounds.minY)
-            let k = p.knot(min(p.bounds.width, p.bounds.height)).insetBy(dx: -5, dy: -5)
-            for q in [CGPoint(x: k.minX, y: k.minY), CGPoint(x: k.maxX, y: k.minY), CGPoint(x: k.minX, y: k.maxY), CGPoint(x: k.maxX, y: k.maxY)] {
-                XCTAssertTrue(inside(q, p), "\(n) pieces on \(day.adding(d).key)")
-            }
-        } } }
-    }
-
     private func inside(_ q: CGPoint, _ p: PieceOutline) -> Bool {
         var c = false, j = p.points.count - 1
         for i in p.points.indices {

@@ -126,9 +126,7 @@ struct ClothPiece<Words: View>: View {
             if side >= 24 { stitches.trim(from: 0, to: thread).stroke(Color.missStitch, style: Stroke.miss()).opacity(quiet ? 0 : 1) }
             else { Diagonal().stroke(Color.missStitch, style: Stroke.miss(1.2)).clipShape(shape.scaleless) }
         case .blank: shape.fill(.clear)
-        case .excused:
-            shape.fill(Color.restCloth)
-            Knot().path(in: outline.knot(side)).stroke(Color.inkSoft, style: .init(lineWidth: 2, lineCap: .round))
+        case .excused: shape.fill(Color.restCloth)
         }
     }
 
@@ -165,14 +163,6 @@ struct Half: Shape {
 struct Diagonal: Shape {
     func path(in r: CGRect) -> Path { Path { $0.move(to: CGPoint(x: r.minX, y: r.minY)); $0.addLine(to: CGPoint(x: r.maxX, y: r.maxY)) } }
 }
-struct Knot: Shape {
-    func path(in r: CGRect) -> Path {
-        Path { p in
-            p.move(to: r.origin); p.addLine(to: CGPoint(x: r.maxX, y: r.maxY))
-            p.move(to: CGPoint(x: r.maxX, y: r.minY)); p.addLine(to: CGPoint(x: r.minX, y: r.maxY))
-        }
-    }
-}
 
 private extension Path {
     /// A path already in the view's own points.
@@ -206,10 +196,7 @@ extension GraphicsContext {
             // At every size: without it, a miss that was owned up to looks like nothing happened.
             c.stroke(Diagonal().path(in: b), with: .color(.missStitch), style: .init(lineWidth: 1, dash: [2.5, 2]))
         case .blank: break
-        case .excused:
-            fill(path, with: .color(.restCloth))
-            let s = min(44, max(4, min(b.width, b.height) * 0.25))
-            stroke(Knot().path(in: CGRect(x: b.midX - s / 2, y: b.midY - s / 2, width: s, height: s)), with: .color(.inkSoft), lineWidth: 1)
+        case .excused: fill(path, with: .color(.restCloth))
         }
     }
 }

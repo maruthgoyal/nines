@@ -34,19 +34,6 @@ struct PieceOutline: Equatable {
     func scaled(to size: CGSize) -> PieceOutline { PieceOutline(points: points.map { CGPoint(x: $0.x * size.width, y: $0.y * size.height) }) }
     func moved(x: CGFloat, y: CGFloat) -> PieceOutline { PieceOutline(points: points.map { CGPoint(x: $0.x + x, y: $0.y + y) }) }
 
-    /// Where the X of a piece that doesn't count goes: in the middle, and on bigger pieces near the top,
-    /// clear of the slanted edge, since they carry words at the bottom.
-    func knot(_ side: CGFloat) -> CGRect {
-        let b = bounds, size = min(14, side * 0.25)
-        guard side > 60 else { return CGRect(x: b.midX - size / 2, y: b.midY - size / 2, width: size, height: size) }
-        let edge = stride(from: b.midX - size / 2, through: b.midX + size / 2, by: size / 8).compactMap { x -> CGFloat? in
-            zip(points, points.dropFirst() + points.prefix(1)).compactMap { a, b in
-                (a.x <= x) == (b.x <= x) ? nil : a.y + (b.y - a.y) * (x - a.x) / (b.x - a.x)
-            }.min()
-        }.max() ?? b.minY
-        return CGRect(x: b.midX - size / 2, y: max(b.minY + b.height * 0.25 - size / 2, edge + 10), width: size, height: size)
-    }
-
     /// Moves every side inward by the same distance.
     func inset(_ d: CGFloat) -> PieceOutline {
         // Corners that repeat or sit on a straight side have no direction of their own.
