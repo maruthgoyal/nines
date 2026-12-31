@@ -224,17 +224,6 @@ Turn it off with `ONE_TRIAL_PER_PHONE: ""`. It only works in builds from TestFli
 
 **What gets past it**: a closed person can come back with another Apple Account, but only by paying, or with another phone.
 
-## The coach's voice
-
-`POST /v1/voice` passes one line to `Voice/serve.py`, an open speech model on the Mac mini, and streams the sound back. It costs
-nothing per line, so it doesn't count towards anyone's month; each person gets 60 lines a minute. The phone keeps each line it has
-heard, and falls back to its own voice with no signal or no first sound within a second and a half. So with the mini off or busy, people
-hear the iPhone's voice and nothing breaks.
-
-`VOICE_URL` in `env.yaml` says where the voice is. Empty, the server answers 204 and every phone uses its own voice. The mini only
-answers our server: each request carries a token that Google signs for the server's own account, so there's no key to keep. It writes
-down neither the lines nor the sound.
-
 ## Who can read what
 
 Nobody but the person can open what's in their backup. Chats pass through the server in the open, because Claude has to read them,

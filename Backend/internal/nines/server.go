@@ -34,8 +34,6 @@ type Server struct {
 	out    *http.Client // Apple
 	byIP   *limiter     // tries at signing in, and crash reports
 	byUser *limiter
-	spoken *limiter // lines said out loud
-	voiced voicePass
 	anyone *limiter // everything else that's open, by address
 	openIP *atOnce
 	openBy *atOnce // by account
@@ -59,7 +57,6 @@ func New(cfg Config, db *pgxpool.Pool, log *slog.Logger) *Server {
 		out:    &http.Client{Timeout: 15 * time.Second},
 		byIP:   newLimiter(30, time.Minute),
 		byUser: newLimiter(240, time.Minute),
-		spoken: newLimiter(60, time.Minute),
 		anyone: newLimiter(300, time.Minute),
 		openIP: newAtOnce(10),
 		openBy: newAtOnce(16),
@@ -95,7 +92,6 @@ func (s *Server) Handler() http.Handler {
 	public("POST /webhooks/apple-account", s.appleAccountWebhook)
 
 	signedIn("POST /v1/messages", s.messages)
-	signedIn("POST /v1/voice", s.voice)
 	signedIn("POST /v1/sync/push", s.push)
 	signedIn("GET /v1/sync/pull", s.pull)
 	signedIn("DELETE /v1/sync", s.startOver)

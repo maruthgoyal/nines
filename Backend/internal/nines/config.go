@@ -34,7 +34,6 @@ type Config struct {
 	BundleID string
 	Apple    AppleConfig
 	Claude   ClaudeConfig
-	Voice    VoiceConfig
 
 	SupportEmail string
 	LegalName    string
@@ -182,10 +181,6 @@ func LoadConfig(command string, getenv func(string) string) (Config, error) {
 			MonthlyMicros:  e.dollars("MONTHLY_BUDGET_USD", "12"),
 			TrialDayMicros: e.dollars("TRIAL_DAILY_USD", "5"),
 		},
-	}
-	c.Voice = VoiceConfig{URL: strings.TrimSuffix(e.str("VOICE_URL", ""), "/"), Metadata: GoogleVault.Metadata}
-	if c.Voice.URL != "" && !strings.HasPrefix(c.Voice.URL, "https://") {
-		e.errs = append(e.errs, errors.New("VOICE_URL must start with https://"))
 	}
 	if c.DatabaseURL == "" {
 		c.DatabaseFile = e.str("DATABASE_URL_FILE", "")
