@@ -187,7 +187,7 @@ struct PieceFace<Touch: ViewModifier>: View {
     var hero = false
     var figure: Movement?
     var quiet = false
-    /// There's a button in the corner, so the words stay under it, as they do under the X.
+    /// There's a button in the corner, so the words stay under it.
     var cornered = false
     var start: (label: String, run: () -> Void)?
     var touch: Touch
@@ -201,6 +201,7 @@ struct PieceFace<Touch: ViewModifier>: View {
         switch sewn {
         case .kept: cloth.ink
         case .blank: .white
+        case .excused: .restInk
         default: .ink
         }
     }
@@ -263,7 +264,7 @@ struct PieceFace<Touch: ViewModifier>: View {
             // On a half-sewn piece the cloth is top left, so the words go there.
             if sewn != .partly { Spacer(minLength: 0) }
             VStack(alignment: .leading, spacing: big ? 3 : 2) {
-            if cornered || sewn == .excused, start == nil {
+            if cornered, start == nil {
                 ViewThatFits(in: .vertical) { name(big, 3, 2); name(big, 3, 0); name(big, 2, 0) }.frame(maxHeight: room, alignment: .bottomLeading)
             } else { name(big, big ? 2 : start != nil ? 1 : 3, big ? 2 : start != nil ? 0 : outline.bounds.height < 110 ? 1 : 2) }
             if let start {
@@ -398,7 +399,7 @@ struct LogMenu: View {
         Button("Did it", systemImage: "checkmark") { app.store.log(commitment.id, on: day, .kept); Haptics.sew() }
         Button("Did some of it", systemImage: "circle.lefthalf.filled") { app.store.log(commitment.id, on: day, .partial, fraction: 0.5); Haptics.sew() }
         Button(day < .today ? "Missed it" : "Miss it", systemImage: "square.dashed") { app.miss(commitment.id, on: day) }
-        Button("Doesn't count today", systemImage: "xmark") { app.store.log(commitment.id, on: day, .excused); Haptics.soft() }
+        Button("Doesn't count today", systemImage: "minus.circle") { app.store.log(commitment.id, on: day, .excused); Haptics.soft() }
         if app.store.entry(commitment.id, on: day) != nil { Button("Clear", systemImage: "arrow.uturn.backward") { app.takeBack(commitment.id, on: day) } }
     }
 }
