@@ -37,7 +37,7 @@ struct PieceOutline: Equatable {
     /// Where the X of a piece that doesn't count goes: in the middle, and on bigger pieces near the top,
     /// clear of the slanted edge, since they carry words at the bottom.
     func knot(_ side: CGFloat) -> CGRect {
-        let b = bounds, size = min(44, side * 0.25)
+        let b = bounds, size = min(14, side * 0.25)
         guard side > 60 else { return CGRect(x: b.midX - size / 2, y: b.midY - size / 2, width: size, height: size) }
         let edge = stride(from: b.midX - size / 2, through: b.midX + size / 2, by: size / 8).compactMap { x -> CGFloat? in
             zip(points, points.dropFirst() + points.prefix(1)).compactMap { a, b in
