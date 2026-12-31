@@ -19,11 +19,12 @@ struct Patchwork<Item: Identifiable, Piece: View>: View {
 }
 
 extension PieceOutline {
-    /// The part of a piece where text is safe from its slanted sides.
     /// Text insets with the left one measured where the words are, 16 pt in from a slanted edge.
     func insets(wordsAt band: ClosedRange<CGFloat>) -> EdgeInsets {
         var i = textInsets
-        let edge = stride(from: band.lowerBound, through: band.upperBound, by: 4).compactMap { y -> CGFloat? in
+        // Past the outer corners the top or bottom edge is the first one met, and that can be halfway across the piece.
+        let top = max(band.lowerBound, i.top), bottom = max(top, min(band.upperBound, bounds.height - i.bottom))
+        let edge = stride(from: top, through: bottom, by: 4).compactMap { y -> CGFloat? in
             zip(points, points.dropFirst() + points.prefix(1)).compactMap { a, b in
                 (a.y <= y) == (b.y <= y) ? nil : a.x + (b.x - a.x) * (y - a.y) / (b.y - a.y)
             }.min()
@@ -32,6 +33,7 @@ extension PieceOutline {
         return i
     }
 
+    /// The part of a piece where text is safe from its slanted sides.
     var textInsets: EdgeInsets {
         let b = bounds
         func edge(_ pick: (CGPoint) -> CGFloat, _ mid: CGFloat, _ low: Bool) -> CGFloat {

@@ -53,6 +53,16 @@ final class QuiltTests: XCTestCase {
         } }
     }
 
+    func testWordsStartAtThePiecesLeftSideEveryDay() {
+        for d in 0..<365 { for n in 1...9 { for o in DayBlock.pieces(n, key: day.adding(d).key) {
+            let s = o.scaled(to: CGSize(width: 402, height: 430)), b = s.bounds, p = s.moved(x: -b.minX, y: -b.minY), h = b.height
+            // As far as the words reach from the bottom, and from the top on a half-sewn piece.
+            for band in [max(0, h - 164)...h - 14, 14...max(15, min(h - 14, 164))] {
+                XCTAssertLessThan(p.insets(wordsAt: band).leading, 17 + b.width * 0.2, "\(n) pieces on \(day.adding(d).key)")
+            }
+        } } }
+    }
+
     private func inside(_ q: CGPoint, _ p: PieceOutline) -> Bool {
         var c = false, j = p.points.count - 1
         for i in p.points.indices {
