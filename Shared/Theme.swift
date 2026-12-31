@@ -37,7 +37,7 @@ struct Hue: Hashable {
 
     static let canvas = Hue(0xF3F0F2, 0x140E12), surface = Hue(0xFFFFFF, 0x231A20), raised = Hue(0xE7E1E5, 0x33272E), hairline = Hue(0xDDD5DA, 0x3A2D35)
     static let ink = Hue(0x1D1519, 0xF7F1F4), inkSoft = Hue(0x6B5E66, 0xB3A4AD)
-    static let plainCloth = Hue(0xFFFFFF, 0x4A3B44), missStitch = Hue(0x1D1519, 0xE9DDE3), restCloth = Hue(0xD2D0D1, 0x4A4849), restInk = Hue(0x524E50, 0xD2CED0), batting = Hue(0x1D1519, 0x140E12)
+    static let plainCloth = Hue(0xFFFFFF, 0x4A3B44), missStitch = Hue(0x1D1519, 0xE9DDE3), restCloth = Hue(0xD2D0D1, 0x4A4849), restInk = Hue(0x4A4648, 0xD2CED0), batting = Hue(0x1D1519, 0x140E12)
 }
 
 extension Color {
