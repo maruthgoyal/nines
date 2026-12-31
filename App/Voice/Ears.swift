@@ -32,8 +32,16 @@ enum MicTrouble: Equatable {
     func hush()
     /// It may soon be needed.
     func prepare()
+    /// It isn't needed for now.
+    func letGo()
+    /// Nobody needs it yet, and the phone has time.
+    func warmUp()
 }
-extension Mouth { func prepare() {} }
+extension Mouth {
+    func prepare() {}
+    func letGo() {}
+    func warmUp() {}
+}
 
 /// The microphone and Apple's speech recognition, which runs on this iPhone or not at all. The sound goes
 /// straight into it and nowhere else: neither the sound nor the words are ever saved.

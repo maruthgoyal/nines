@@ -1,86 +1,174 @@
 import XCTest
 @testable import Coach
 
-/// The coach's voice comes from our server. Whatever goes wrong there, the phone's own voice says the line, once.
+/// The coach's voice is made on the phone. Whatever goes wrong with it, the phone's own voice says the line, once.
 @MainActor final class CoachMouthTests: XCTestCase {
     private final class Spare: Mouth {
         var said: [String] = []
         func say(_ text: String) async { said.append(text) }
         func hush() {}
     }
-    private final class Wire: URLProtocol {
-        nonisolated(unsafe) static var status = 204, sound = Data(), wait = 0.0, asked = 0
-        static var server: Server { let c = URLSessionConfiguration.ephemeral; c.protocolClasses = [Wire.self]; return Server(home: URL(string: "https://nines.test")!, token: "made-up", session: URLSession(configuration: c)) }
-        private var stopped = false
-        override class func canInit(with request: URLRequest) -> Bool { true }
-        override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-        override func stopLoading() { stopped = true }
-        override func startLoading() {
-            Self.asked += 1
-            DispatchQueue.global().asyncAfter(deadline: .now() + Self.wait) { [self] in
-                if stopped { return }
-                client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: Self.status, httpVersion: nil, headerFields: ["content-type": "audio/pcm"])!, cacheStoragePolicy: .notAllowed)
-                client?.urlProtocol(self, didLoad: Self.sound)
-                client?.urlProtocolDidFinishLoading(self)
+    private struct Broken: Error {}
+    /// Silence, a fifth of a second for each piece.
+    private final class Fake: Talker, @unchecked Sendable {
+        private let lock = NSLock()
+        private var lines: [String] = []
+        var asked: [String] { lock.withLock { lines } }
+        var wait = 0.0, pieces = 2, breaksAfter = Int.max
+        func say(_ text: String) -> AsyncThrowingStream<[Float], Error> {
+            lock.withLock { lines.append(text) }
+            let (wait, pieces, breaksAfter) = (wait, pieces, breaksAfter)
+            return AsyncThrowingStream { out in
+                let work = Task {
+                    if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+                    for i in 0..<pieces { if i == breaksAfter { return out.finish(throwing: Broken()) }; out.yield([Float](repeating: 0, count: 4800)) }
+                    out.finish()
+                }
+                out.onTermination = { _ in work.cancel() }
             }
         }
     }
-    private var spare: Spare!, mouth: CoachMouth!
-    override func setUp() async throws {
-        Wire.status = 204; Wire.sound = Data(); Wire.wait = 0; Wire.asked = 0
-        spare = Spare(); mouth = CoachMouth(spare: spare)
-        mouth.server = { Wire.server }
+    private final class Loads: @unchecked Sendable {
+        private let lock = NSLock()
+        private var n = 0
+        var count: Int { lock.withLock { n } }
+        func add() { lock.withLock { n += 1 } }
     }
-    override func tearDown() async throws { mouth.hush(); CoachMouth.forget() }
+    private var spare: Spare!, fake: Fake!, loads: Loads!
+    private var kept: Any?
+    override func setUp() async throws { spare = Spare(); fake = Fake(); loads = Loads(); kept = UserDefaults.standard.object(forKey: "voiceReadyFor"); UserDefaults.standard.removeObject(forKey: "voiceReadyFor") }
+    override func tearDown() async throws { UserDefaults.standard.set(kept, forKey: "voiceReadyFor") }
 
+    private func mouth(loading: Double = 0, fails: Bool = false) -> CoachMouth {
+        CoachMouth(spare: spare) { [fake, loads] in
+            loads!.add()
+            if loading > 0 { try await Task.sleep(for: .seconds(loading)) }
+            if fails { throw Broken() }
+            return fake!
+        }
+    }
     private func seconds(_ work: () async -> Void) async -> Double { let t = Date.now; await work(); return Date.now.timeIntervalSince(t) }
+    private func until(_ what: () -> Bool) async { for _ in 0..<200 where !what() { try? await Task.sleep(for: .seconds(0.02)) } }
 
-    /// A server without a voice says 204. It isn't asked again for every line.
-    func testAServerWithoutAVoice() async {
-        await mouth.say("Rest's up. Row, ten reps.")
-        await mouth.say("Last set.")
-        XCTAssertEqual(spare.said, ["Rest's up. Row, ten reps.", "Last set."]); XCTAssertEqual(Wire.asked, 1)
+    func testTheCoachSaysItInWords() async {
+        let m = mouth()
+        await m.say("Rest over. Row. 10 reps at 62.5.")
+        XCTAssertTrue(fake.asked.contains("Rest over. Row. ten reps at sixty-two point five."), "\(fake.asked)")
+        XCTAssertEqual(spare.said, []); XCTAssertEqual(loads.count, 1)
     }
 
-    func testAnErrorFromTheServer() async {
-        Wire.status = 529; Wire.sound = Data("{}".utf8)
-        await mouth.say("Next, squats.")
-        XCTAssertEqual(spare.said, ["Next, squats."]); XCTAssertNil(CoachMouth.kept("Next, squats."), "An error isn't kept as sound")
+    /// The first load can take a minute. Only the first line waits a moment for it, and it's loaded once.
+    func testThePhoneTalksWhileItLoads() async {
+        let m = mouth(loading: 30)
+        let first = await seconds { await m.say("Next, squats.") }
+        XCTAssertGreaterThan(first, 1.3); XCTAssertLessThan(first, 3)
+        let second = await seconds { await m.say("Last set.") }
+        XCTAssertLessThan(second, 0.5)
+        XCTAssertEqual(spare.said, ["Next, squats.", "Last set."]); XCTAssertEqual(loads.count, 1)
     }
 
-    func testNoServerAtAll() async {
-        mouth.server = { Server(home: URL(string: "http://127.0.0.1:9")!, token: "made-up", session: URLSession(configuration: .ephemeral)) }
-        let took = await seconds { await mouth.say("Next, squats.") }
-        XCTAssertEqual(spare.said, ["Next, squats."]); XCTAssertLessThan(took, 4)
-        mouth.server = { nil }
-        await mouth.say("Signed out.")
-        XCTAssertEqual(spare.said.last, "Signed out.")
+    func testAModelThatDoesntLoad() async {
+        let m = mouth(fails: true)
+        await m.say("Next, squats."); await m.say("Last set.")
+        XCTAssertEqual(spare.said, ["Next, squats.", "Last set."]); XCTAssertEqual(loads.count, 1, "It isn't tried again for every line")
     }
 
-    func testAServerThatTakesTooLong() async {
-        Wire.status = 200; Wire.sound = Data(count: 9600); Wire.wait = 10
-        let took = await seconds { await mouth.say("Next, squats.") }
-        XCTAssertEqual(spare.said, ["Next, squats."]); XCTAssertGreaterThan(took, 2.5); XCTAssertLessThan(took, 6)
-        XCTAssertNil(CoachMouth.kept("Next, squats."))
+    func testALineThatStartsTooLate() async {
+        fake.wait = 10
+        let m = mouth()
+        let took = await seconds { await m.say("Next, squats.") }
+        XCTAssertEqual(spare.said, ["Next, squats."]); XCTAssertGreaterThan(took, 1.3); XCTAssertLessThan(took, 3)
+        let next = await seconds { await m.say("Last set.") }
+        XCTAssertEqual(spare.said.last, "Last set."); XCTAssertLessThan(next, 0.5, "The next line doesn't wait to find out")
     }
 
-    /// The spare stays quiet, and the same line isn't asked for twice.
-    func testALineIsFetchedOnce() async throws {
-        Wire.status = 200; Wire.sound = Data(count: 14400)
-        await mouth.say("Next, squats.")
-        XCTAssertEqual(CoachMouth.kept("Next, squats.")?.count, 14400)
-        await mouth.say("Next, squats.")
-        XCTAssertEqual(Wire.asked, 1); XCTAssertEqual(spare.said, [])
-        CoachMouth.forget()
-        XCTAssertNil(CoachMouth.kept("Next, squats."), "Gone with the account")
+    func testTroubleBeforeAndAfterTheFirstSound() async {
+        fake.breaksAfter = 0
+        let m = mouth()
+        await m.say("Next, squats.")
+        XCTAssertEqual(spare.said, ["Next, squats."])
+        fake.breaksAfter = 1
+        await m.say("Last set.")
+        XCTAssertEqual(spare.said, ["Next, squats."], "Half of it was heard, so it isn't said again")
+    }
+
+    /// Made before they're needed. One that isn't ready is said by the phone, at once.
+    func testTheLastFiveSeconds() async {
+        let m = mouth()
+        let early = await seconds { await m.say("5") }
+        XCTAssertEqual(spare.said, ["5"]); XCTAssertLessThan(early, 0.5)
+        await until { fake.asked.count == 5 }
+        XCTAssertEqual(fake.asked, ["one.", "two.", "three.", "four.", "five."])
+        try? await Task.sleep(for: .seconds(0.1))
+        await m.say("4")
+        XCTAssertEqual(spare.said, ["5"]); XCTAssertEqual(fake.asked.count, 5)
     }
 
     /// Cut off on purpose, the other voice doesn't start the line over.
     func testHushedMeansQuiet() async {
-        Wire.status = 200; Wire.sound = Data(count: 9600); Wire.wait = 2
-        let talking = Task { await mouth.say("Next, squats.") }
+        fake.wait = 1
+        let m = mouth()
+        let talking = Task { await m.say("Next, squats.") }
         try? await Task.sleep(for: .seconds(0.3))
-        mouth.hush(); await talking.value
+        m.hush(); await talking.value
         XCTAssertEqual(spare.said, [])
+    }
+
+    func testLetGoAfterwardsAndWhenMemoryIsLow() async {
+        let m = mouth()
+        m.prepare(); m.prepare()
+        await until { m.talker != nil }
+        XCTAssertNotNil(m.talker); XCTAssertEqual(loads.count, 1)
+        m.letGo()
+        XCTAssertNil(m.talker)
+        await m.say("Next, squats.")
+        XCTAssertEqual(loads.count, 2); XCTAssertEqual(spare.said, [])
+        NotificationCenter.default.post(name: UIApplication.didReceiveMemoryWarningNotification, object: nil)
+        await until { m.talker == nil }
+        XCTAssertNil(m.talker)
+        await m.say("Last set.")
+        XCTAssertEqual(spare.said, ["Last set."]); XCTAssertEqual(loads.count, 2, "Not straight back into memory")
+    }
+
+    /// Once for each version of the app, and nothing stays in memory.
+    func testWarmingUp() async {
+        let m = mouth()
+        m.warmUp()
+        await until { UserDefaults.standard.string(forKey: "voiceReadyFor") != nil }
+        XCTAssertNil(m.talker); XCTAssertEqual(loads.count, 1)
+        m.warmUp()
+        try? await Task.sleep(for: .seconds(0.1))
+        XCTAssertEqual(loads.count, 1)
+    }
+
+    /// The real one, from the files in the app. Nothing is played.
+    func testPhononMakesSound() async throws {
+        let phonon = try await Phonon()
+        func length(_ s: String) async throws -> Double {
+            var all: [Float] = []
+            for try await piece in phonon.say(s) { all += piece }
+            XCTAssertGreaterThan(all.map(abs).max() ?? 0, 0.05, "It's silent")
+            XCTAssertLessThanOrEqual(all.map(abs).max() ?? 0, 1.5)
+            return Double(all.count) / 24_000
+        }
+        let short = try await length("Last set.")
+        XCTAssertGreaterThan(short, 0.4); XCTAssertLessThan(short, 2.5)
+        // Longer than it can say in one go.
+        let step = "Heat the oven to four hundred degrees, line a tray with paper, and spread the potatoes out so that none of them touch. Turn them over once they're golden underneath, and put them back in for the rest of the time. Take them out when a knife goes in without a push, then salt them while they're hot. Leave them alone for five minutes, because they get crisp as they cool."
+        let long = try await length(step)
+        XCTAssertGreaterThan(long, 14); XCTAssertLessThan(long, 40)
+    }
+
+    func testLongLinesAreSaidInParts() throws {
+        let pieces = Phonon.Pieces(try Data(contentsOf: Phonon.folder.appending(path: "constants_bin/tokenizer.model")))
+        XCTAssertEqual(pieces.parts("Last set."), ["Last set."]); XCTAssertEqual(pieces.parts(" . "), [])
+        XCTAssertEqual(pieces.ids("Last set."), pieces.ids("Last set.🏋️"), "What it can't say is left out")
+        let sentence = "Chop the onions and the garlic, then warm them in a wide pan until they smell sweet."
+        let long = Array(repeating: sentence, count: 6).joined(separator: " ")
+        let parts = pieces.parts(long)
+        XCTAssertGreaterThan(parts.count, 1); XCTAssertEqual(parts.joined(separator: " "), long)
+        let endless = String(repeating: "and stir ", count: 80)
+        XCTAssertEqual(pieces.parts(endless).joined(separator: " ").lowercased(), endless.trimmingCharacters(in: .whitespaces))
+        for p in parts + pieces.parts(endless) { XCTAssertLessThanOrEqual(pieces.ids(p).count, 50) }
     }
 }

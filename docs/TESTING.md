@@ -59,6 +59,9 @@ All food, body scans, photos, videos, Health readings and calendar events used i
 Tab labels measured from the screen: at least 6.0:1 in light and 7.1:1 in dark, selected or not. 4.5:1 is needed.
 Apple's audit still gives contrast warnings for them, and for text that is part-way under the fade behind the tab bar.
 
+The coach's voice runs on the Mac's processor in a simulator. How fast it is on an iPhone, how long its first load takes there and whether it speaks with the phone locked need a real one.
+With the phone connected, Console shows its times under the subsystem `voice`: numbers only, never what it said.
+
 ## Needs a real iPhone
 
 - Taking photos and filming a set, and finding joints on a real body

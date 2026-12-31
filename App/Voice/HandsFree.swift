@@ -23,14 +23,7 @@ final class HandsFree {
 
     @ObservationIgnored private let ears: Ears
     @ObservationIgnored private let mouth: Mouth
-    @ObservationIgnored weak var app: AppModel? {
-        didSet {
-            (mouth as? CoachMouth)?.server = { [weak app] in
-                guard let app, !app.store.isDemo, app.cloud.me?.consented == true, !app.cloud.isExpired else { return nil }
-                return app.cloud.server
-            }
-        }
-    }
+    @ObservationIgnored weak var app: AppModel?
     @ObservationIgnored var onMic: () -> Void = {}
     @ObservationIgnored private var job: Task<Void, Never>?
     @ObservationIgnored private var watch: Task<Void, Never>?
@@ -64,6 +57,8 @@ final class HandsFree {
         #if DEBUG
         // `-ears phone`: the real microphone and what iOS asks about it, without a sound.
         if UserDefaults.standard.string(forKey: "ears") == "phone" { return HandsFree(ears: PhoneEars(), mouth: SilentMouth()) }
+        // `-ears coach`: the coach's real voice, turned all the way down with `-quiet 1`, and nobody answers.
+        if UserDefaults.standard.string(forKey: "ears") == "coach" { return HandsFree(ears: ScriptedEars("coach"), mouth: CoachMouth()) }
         if let kind = UserDefaults.standard.string(forKey: "ears") { return HandsFree(ears: ScriptedEars(kind), mouth: SilentMouth()) }
         // Tests stay silent, and never open the Mac's microphone.
         if Sound.isQuiet || Sandbox.name == "unit" { return HandsFree(ears: ScriptedEars("script"), mouth: SilentMouth()) }
@@ -100,13 +95,22 @@ final class HandsFree {
         }
     }
 
+    /// A while after the app is opened, so it's out of the way of everything else.
+    func warmUp() {
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(8))
+            guard let self, let app, app.store.prefs.hasVoice, app.store.profile.onboarded, app.isInFront else { return }
+            mouth.warmUp()
+        }
+    }
+
     /// Both the talking and the microphone, at once.
     func stop() {
-        guard isOn else { return }
+        guard isOn else { return mouth.letGo() }
         isOn = false
         prepID = nil; lastPrep = nil
         job?.cancel(); watch?.cancel()
-        mouth.hush(); ears.rest()
+        mouth.hush(); mouth.letGo(); ears.rest()
         saying = nil; logged = nil; choice = nil; givenUpOn = nil; trouble = nil; prefix = nil; last = nil; forgetAt = nil; tries = 0; counted = 0
         refresh()
     }

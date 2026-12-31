@@ -25,7 +25,7 @@ struct CoachApp: App {
         }
         .onChange(of: phase) { _, p in
             app.awayChanged(p == .background)
-            if p == .active { Pictures.setUpEarly(); Task { await app.wake() }; app.drills.resume() }
+            if p == .active { Pictures.setUpEarly(); Task { await app.wake() }; app.drills.resume(); app.handsFree.warmUp() }
             if p == .background { AppModel.scheduleBackgroundWake(); app.putAway() }
         }
         .backgroundTask(.appRefresh(AppModel.backgroundTask)) {

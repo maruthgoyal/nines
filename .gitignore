@@ -7,3 +7,6 @@ xcuserdata/
 Config/Local.xcconfig
 .local/
 .env
+# The coach's voice, 128 MB. Tools/get-voice.sh gets it.
+Models/Phonon/*
+!Models/Phonon/files.sha256

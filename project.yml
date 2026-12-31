@@ -18,7 +18,20 @@ targets:
   Coach:
     type: application
     platform: iOS
-    sources: [App, Shared]
+    sources:
+      - App
+      - Shared
+      # The coach's voice, which isn't in git.
+      - { path: Models/Phonon, type: folder, buildPhase: resources }
+    preBuildScripts:
+      - name: Check for the coach's voice
+        basedOnDependencyAnalysis: false
+        shell: /bin/bash
+        script: |
+          while read -r _ file; do
+            [ -s "$SRCROOT/Models/Phonon/$file" ] || { echo "error: The coach's voice is missing. Run Tools/get-voice.sh once, then build again."; exit 1; }
+          done < "$SCRIPT_INPUT_FILE_0"
+        inputFiles: [$(SRCROOT)/Models/Phonon/files.sha256]
     dependencies:
       - target: CoachWidgets
     settings:

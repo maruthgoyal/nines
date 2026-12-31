@@ -141,7 +141,7 @@ struct HandsFreeSettings: View {
             Text(canListen || Sound.isQuiet ? "The mic is only on while the bar at the bottom of the screen is solid. What you say stays on this iPhone and is never saved."
                  : "This iPhone can't understand speech by itself, and the app won't send your voice anywhere, so it only talks.")
                 .font(.ui(.footnote)).foregroundStyle(.inkSoft)
-            Text("The coach's voice is made on our own computer, which keeps none of it. Without a signal, your iPhone's own voice steps in.")
+            Text("The coach's voice is made on this iPhone.")
                 .font(.ui(.footnote)).foregroundStyle(.inkSoft)
         }
     }

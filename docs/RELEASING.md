@@ -26,6 +26,7 @@ is tagged `testflight-<build>`. Raise `MARKETING_VERSION` in `project.yml` for a
 2. The app ID and its widget's ID registered with Apple, with HealthKit turned on for the app,
    and an app record in App Store Connect that uses the app ID.
 3. On the Mac: Xcode 27.2 or a later 27 with its iOS simulator, and XcodeGen.
+   In every new checkout, `Tools/get-voice.sh` once. It gets the coach's voice (128 MB, checked), without which the app doesn't build.
 4. An App Store Connect key, so releases never need the screen or a password: in App Store Connect >
    Users and Access > Integrations > App Store Connect API, make a team key with the Admin role (signing
    fails with less) and download it. Apple offers the download once. Move it to

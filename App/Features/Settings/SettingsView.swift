@@ -28,7 +28,7 @@ struct SettingsView: View {
                     Button("Show me around") { dismiss(); app.startTour() }.buttonStyle(.quiet).accessibilityIdentifier("show-around")
                 }
                 if !app.store.isDemo { AccountSettings() }
-                Button("Font license") { showLicence = true }.buttonStyle(.plain).font(.ui(.footnote)).foregroundStyle(.inkSoft).frame(maxWidth: .infinity, minHeight: 44).contentShape(.rect)
+                Button("Licenses") { showLicence = true }.buttonStyle(.plain).font(.ui(.footnote)).foregroundStyle(.inkSoft).frame(maxWidth: .infinity, minHeight: 44).contentShape(.rect)
             }
             .padding(.horizontal, Space.page).padding(.top, Space.xl).padding(.bottom, Space.xxl)
         }
@@ -40,8 +40,9 @@ struct SettingsView: View {
         .sheet(isPresented: $showLicence) {
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.l) {
-                    ScreenTitle(title: "Gabarito", beside: true) { CloseButton() }
-                    Text((try? String(contentsOf: Bundle.main.url(forResource: "OFL", withExtension: "txt")!, encoding: .utf8)) ?? "SIL Open Font License 1.1").font(.ui(.footnote)).textSelection(.enabled)
+                    ScreenTitle(title: "Licenses", beside: true) { CloseButton() }
+                    licence("Gabarito, the letters", Bundle.main.url(forResource: "OFL", withExtension: "txt"))
+                    licence("Phonon 31M, the coach's voice", Phonon.folder.appending(path: "LICENSE"), "By Gradium, with its voices Russell and Harper, changed to Core ML by FluidInference. It builds on Kyutai's Pocket TTS and Mimi.")
                 }
                 .padding(.horizontal, Space.page).padding(.vertical, Space.xl)
             }
@@ -50,6 +51,14 @@ struct SettingsView: View {
         .sheet(item: $picking) { p in ClothPicker(ids: [p.id]) { picking = nil } }
         .question("Leave the demo?", isPresented: $confirmLeave, message: "The sample data goes away. You can sign in for your own coach next.", stay: "Stay",
                   answers: [Answer("Leave") { dismiss(); app.leave() }])
+    }
+
+    private func licence(_ name: String, _ file: URL?, _ about: String? = nil) -> some View {
+        VStack(alignment: .leading, spacing: Space.m) {
+            SectionTitle(name)
+            if let about { Text(about) }
+            Text(file.flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? "").font(.ui(.footnote)).textSelection(.enabled)
+        }
     }
 
     private var demo: some View {

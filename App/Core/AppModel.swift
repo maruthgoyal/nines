@@ -184,7 +184,6 @@ final class AppModel {
     func leave() {
         coach.stop()
         handsFree.stop()
-        CoachMouth.forget()
         if store.isDemo { store.wipe() }
         reminders.clear()
         // Nor the ones that were still to come, on a phone that nobody is signed in on.
@@ -672,7 +671,7 @@ final class AppModel {
         await self.backup?.send()
     }
 
-    private var isInFront: Bool { UIApplication.shared.applicationState == .active }
+    var isInFront: Bool { UIApplication.shared.applicationState == .active }
 
     /// The coach looks in, its texts are with iOS, and the server hears when to knock next.
     func lookIn(closing: Bool = false) async { await away.look(closing: closing); await reminders.settle(); await away.send() }

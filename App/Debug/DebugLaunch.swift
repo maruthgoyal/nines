@@ -212,6 +212,8 @@ enum DebugLaunch {
             if s == "session-hold" { try? app.store.updateSession { $0.startHold() } }
             if s == "session-chat" { try? await Task.sleep(for: .seconds(1)); app.sheet = .sessionChat }
             if s == "session-min" { app.showSession = false }
+            // `-hands 1`: hands-free is on.
+            if UserDefaults.standard.bool(forKey: "hands") { try? await Task.sleep(for: .seconds(4)); app.handsFree.start() }
         } else if s.hasPrefix("movement:") { app.sheet = .movement(String(s.dropFirst(9))) }
         else if let screen = Screen(rawValue: s) { app.open(screen) }
         if let t = arg("say") { try? await Task.sleep(for: .seconds(1)); app.coach.send(t) }
