@@ -30,7 +30,10 @@ enum MicTrouble: Equatable {
     /// Returns when it's been said, or cut off.
     func say(_ text: String) async
     func hush()
+    /// It may soon be needed.
+    func prepare()
 }
+extension Mouth { func prepare() {} }
 
 /// The microphone and Apple's speech recognition, which runs on this iPhone or not at all. The sound goes
 /// straight into it and nowhere else: neither the sound nor the words are ever saved.
@@ -188,17 +191,28 @@ enum MicTrouble: Equatable {
 
     func say(_ text: String) async {
         hush()
+        Self.takeSound()
+        let u = AVSpeechUtterance(string: text)
+        u.voice = Self.best
+        // A phone call can stop it halfway without a word. Nobody should wait for the rest.
+        let limit = Task { [weak self] in try? await Task.sleep(for: .seconds(8 + Double(text.count) * 0.2)); if !Task.isCancelled { self?.hush() } }
+        await withCheckedContinuation { waiting = $0; talker.speak(u) }
+        limit.cancel()
+    }
+
+    static func takeSound() {
         // Music goes down while it talks. Keeping the same kind of session avoids a gap in headphones.
         let audio = AVAudioSession.sharedInstance()
         if audio.category == .playAndRecord { try? audio.setCategory(.playAndRecord, mode: .default, options: [.duckOthers, .allowBluetoothHFP, .defaultToSpeaker]) }
         else { try? audio.setCategory(.playback, mode: .voicePrompt, options: [.duckOthers, .interruptSpokenAudioAndMixWithOthers]) }
         try? audio.setActive(true)
-        let u = AVSpeechUtterance(string: text)
-        u.voice = AVSpeechSynthesisVoice(language: "en-US")
-        // A phone call can stop it halfway without a word. Nobody should wait for the rest.
-        let limit = Task { [weak self] in try? await Task.sleep(for: .seconds(8 + Double(text.count) * 0.2)); if !Task.isCancelled { self?.hush() } }
-        await withCheckedContinuation { waiting = $0; talker.speak(u) }
-        limit.cancel()
+    }
+
+    /// The best one they've downloaded in Settings. A new iPhone only has the plain one.
+    private static var best: AVSpeechSynthesisVoice? {
+        let plain = AVSpeechSynthesisVoice(language: "en-US")
+        let better = AVSpeechSynthesisVoice.speechVoices().filter { $0.language == "en-US" && $0.quality.rawValue > (plain?.quality.rawValue ?? 0) }
+        return better.max { $0.quality.rawValue < $1.quality.rawValue } ?? plain
     }
 
     func hush() {
