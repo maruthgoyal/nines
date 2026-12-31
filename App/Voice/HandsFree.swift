@@ -140,7 +140,7 @@ final class HandsFree {
         guard isOn else { return }
         guard s.current != nil else {
             // The microphone never stays on after the last set.
-            let bye = [prefix, "That's every set. Nice work."].compactMap { $0 }.joined(separator: " ")
+            let bye = [prefix, "That's every set done. Nice work."].compactMap { $0 }.joined(separator: " ")
             prefix = nil; choice = nil; last = nil
             return covered ? stop() : say(bye) { [weak self] in self?.stop() }
         }
@@ -256,7 +256,7 @@ final class HandsFree {
             if s.timer?.kind == .hold || s.timer?.kind == .count { prefix = "Done."; app.mark(step.id, .done); return }
             log(step, reps: reps, weight: weight ?? choice?.weight)
         case .missed:
-            logged = "Set \(step.number) missed"; forgetAt = nil; prefix = "Missed."
+            logged = "Set \(step.number) missed"; forgetAt = nil; prefix = "That one's a miss."
             app.mark(step.id, .missed)
         case .start: try? app.store.updateSession { $0.startTimer() }
         case .skipRest: try? app.store.updateSession { $0.timer = nil }
@@ -276,7 +276,7 @@ final class HandsFree {
     private func ask() {
         guard let c = choice else { return }
         tries += 1
-        if tries > 2 { choice = nil; givenUpOn = c.setID; say("Tap it instead.") } else { say("Was that \(c.a) or \(c.b)?") }
+        if tries > 2 { choice = nil; givenUpOn = c.setID; say("Tap your answer instead.") } else { say("Was that \(c.a) or \(c.b)?") }
     }
 
     /// One of the two, tapped.
@@ -291,14 +291,14 @@ final class HandsFree {
         let set = s.step(step.id).map(s.shown) ?? step.set, r = reps ?? set.actualReps, w = weight ?? set.actualWeight ?? set.weight ?? 0
         let what = r.map { w > 0 ? "\($0) at \(PlateStack.weight(w))" : "\($0) reps" }
         logged = what.map { "\($0) logged" } ?? "Set \(step.number) logged"; forgetAt = nil
-        prefix = what.map { "\($0)." } ?? "Done."
+        prefix = what.map { "That's \($0)." } ?? "Done."
         app.mark(step.id, .done)
     }
 
     func undo() {
         guard let app else { return }
-        if let id = prepID { logged = nil; forgetAt = nil; prefix = "Back a step."; try? app.store.changePrep(id) { $0.back() }; return followPrep() }
-        logged = nil; forgetAt = nil; prefix = "Undone."
+        if let id = prepID { logged = nil; forgetAt = nil; prefix = "Going back a step."; try? app.store.changePrep(id) { $0.back() }; return followPrep() }
+        logged = nil; forgetAt = nil; prefix = "That's undone."
         try? app.store.updateSession { $0.undo() }
     }
 
@@ -323,10 +323,10 @@ final class HandsFree {
         case .done:
             if moment == .ringing { change { $0.heard(step.id) } } else {
                 logged = "\(step.title), done"; forgetAt = nil
-                prefix = step.minutes.map { "\($0) minutes, starting now." }
+                prefix = step.minutes.map { "\($0 == 1 ? "1 minute" : "\($0) minutes"), starting now." }
                 change { $0.finish(step.id) }
             }
-        case .skipStep: logged = "\(step.title), skipped"; forgetAt = nil; prefix = "Skipped."; change { $0.skip(step.id) }
+        case .skipStep: logged = "\(step.title), skipped"; forgetAt = nil; prefix = "Skipping that one."; change { $0.skip(step.id) }
         case .moreRest: prefix = "5 more minutes."; change { $0.more(step.id, minutes: 5) }
         case .undo: undo()
         case .again: say(Self.line(s, lastPrep!))
@@ -335,7 +335,7 @@ final class HandsFree {
         }
     }
 
-    // MARK: What it says: short, and only what helps
+    // MARK: What it says: short, only what helps, and the way a trainer would say it
 
     static func line(_ s: Session, _ p: Profile, first: Bool, restOver: Bool = false) -> String {
         guard let step = s.current else { return "" }
@@ -343,30 +343,21 @@ final class HandsFree {
         if let t = s.timer {
             if t.kind == .count { return "Go. Say done when you finish." }
             guard t.kind == .rest else { return "Hold for \(seconds(Int(t.length.rounded())))." }
-            var out = ["Rest \(seconds(Int(t.length.rounded())))."]
-            if s.step(t.setID)?.exercise.id != step.exercise.id { out.append("Next, \(step.exercise.name).") }
-            switch p.plateChange(in: s, after: t.setID) {
-            case nil, "Same plates": break
-            case let change? where change.hasPrefix("Add") || change.hasPrefix("Take"): out.append(change + ".")
-            default: out.append(plates(stack, unit))
-            }
-            return out.joined(separator: " ")
+            let rest = "Rest \(seconds(Int(t.length.rounded())))"
+            if s.step(t.setID)?.exercise.id != step.exercise.id { return "\(rest), then \(step.exercise.name).\(stack.map { $0.plates.isEmpty ? " That's with \($0.held(unit))." : " Load \($0.held(unit))." } ?? "")" }
+            return "\(rest)\(p.spokenPlateChange(in: s, after: t.setID).map { ", and \($0)" } ?? "")."
         }
-        var out: [String] = restOver ? ["Rest over."] : []
+        // One sentence, so it has one melody: "Back squat, set 2: 8 reps at 155, with 45 and 10 on each side."
         let new = step.number == 1 || first
-        if new { out.append(step.exercise.name + ".") }
-        if !new || step.number > 1 { out.append("Set \(step.number).") }
-        out.append(target(set) + ".")
+        let name = [new ? step.exercise.name : nil, !new || step.number > 1 ? "\(new ? "set" : "Set") \(step.number)" : nil].compactMap { $0 }.joined(separator: ", ")
         // During a rest it already said what to load.
-        if new, !restOver, let stack { out.append(plates(stack, unit)) }
-        return out.joined(separator: " ")
+        let load = new && !restOver ? stack.map { ", with \($0.held(unit))" } ?? "" : ""
+        return "\(restOver ? "Rest is over. " : "")\(name): \(target(set))\(load).\(set.isHold && set.actualReps == nil ? " Say start when you're ready." : "")"
     }
-
-    private static func plates(_ s: PlateStack?, _ unit: String) -> String { s.map { $0.spoken(unit).replacingOccurrences(of: #" [0-9.]+ (pound|kilo) bar\.$"#, with: "", options: .regularExpression) } ?? "" }
 
     private static func target(_ s: WorkSet) -> String {
         let w = s.actualWeight ?? s.weight ?? 0
-        var out = s.actualReps.map { $0 == 1 ? "1 rep" : "\($0) reps" } ?? (s.isHold ? "Hold for \(seconds(s.seconds ?? 0)). Say start" : s.isOpenEnded ? "As many as you can" : s.headline)
+        var out = s.actualReps.map { $0 == 1 ? "1 rep" : "\($0) reps" } ?? (s.isHold ? "hold for \(seconds(s.seconds ?? 0))" : s.isOpenEnded ? "as many as you can" : s.headline == "Go" ? "go" : s.headline)
         if w > 0 { out += " at \(PlateStack.weight(w))" }
         if let side = s.side { out += ", \(side)" }
         return out

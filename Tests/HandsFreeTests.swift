@@ -37,7 +37,7 @@ import XCTest
 
     func testTheMicIsOffWhileItTalks() async {
         await begin([squat()]); voice.start(); await settle()
-        XCTAssertEqual(mouth.said, ["Back squat. 8 reps at 155. Load 45 and 10 on each side."])
+        XCTAssertEqual(mouth.said, ["Back squat: 8 reps at 155, with 45 and 10 on each side."])
         XCTAssertFalse(ears.isOn); XCTAssertFalse(voice.micOn); XCTAssertNotNil(voice.saying)
         await finishTalking()
         XCTAssertTrue(ears.isOn); XCTAssertTrue(voice.micOn); XCTAssertNil(voice.saying)
@@ -47,11 +47,11 @@ import XCTest
         await begin([squat()]); voice.start(); await finishTalking()
         ears.heard("6 at 145"); await settle()
         XCTAssertEqual(session.steps[0].set.actualReps, 6); XCTAssertEqual(session.steps[0].set.actualWeight, 145); XCTAssertEqual(session.doneCount, 1)
-        XCTAssertEqual(mouth.said.last, "6 at 145. Rest 90 seconds. Load 45 and 10 on each side."); XCTAssertEqual(voice.logged, "6 at 145 logged"); XCTAssertFalse(ears.isOn)
+        XCTAssertEqual(mouth.said.last, "That's 6 at 145. Rest 90 seconds, and load 45 and 10 on each side."); XCTAssertEqual(voice.logged, "6 at 145 logged"); XCTAssertFalse(ears.isOn)
         await finishTalking()
         XCTAssertTrue(voice.micOn)
         ears.heard("undo"); await settle()
-        XCTAssertEqual(session.doneCount, 0); XCTAssertNil(voice.logged); XCTAssertEqual(mouth.said.last?.hasPrefix("Undone."), true)
+        XCTAssertEqual(session.doneCount, 0); XCTAssertNil(voice.logged); XCTAssertEqual(mouth.said.last?.hasPrefix("That's undone."), true)
     }
 
     func testUnsureLogsNothingUntilAnswered() async {
@@ -61,7 +61,7 @@ import XCTest
         await finishTalking(); ears.heard("what a day"); await settle()
         XCTAssertEqual(mouth.said.last, "Was that 8 or 18?"); XCTAssertEqual(mouth.said.count, 3); XCTAssertEqual(session.doneCount, 0)
         await finishTalking(); ears.heard("mm"); await settle()
-        XCTAssertEqual(mouth.said.last, "Tap it instead."); XCTAssertNil(voice.choice); XCTAssertEqual(session.doneCount, 0)
+        XCTAssertEqual(mouth.said.last, "Tap your answer instead."); XCTAssertNil(voice.choice); XCTAssertEqual(session.doneCount, 0)
         await finishTalking(); ears.heard("18"); await settle()
         XCTAssertNil(voice.choice, "it doesn't ask a third time")
         ears.heard("done"); await settle(); XCTAssertEqual(session.doneCount, 1)
@@ -89,7 +89,7 @@ import XCTest
     func testTheMicGoesOffAfterTheLastSet() async {
         await begin([squat(1)]); voice.start(); await finishTalking()
         ears.heard("done"); await settle()
-        XCTAssertEqual(mouth.said.last, "8 at 155. That's every set. Nice work."); XCTAssertFalse(ears.isOn)
+        XCTAssertEqual(mouth.said.last, "That's 8 at 155. That's every set done. Nice work."); XCTAssertFalse(ears.isOn)
         await finishTalking()
         XCTAssertFalse(voice.isOn); XCTAssertFalse(ears.isOn)
     }
@@ -144,7 +144,7 @@ import XCTest
 
     func testAHoldIsCountedDown() async {
         await begin([Exercise(name: "Plank", sets: [WorkSet(seconds: 7, rest: 30), WorkSet(seconds: 7)])]); voice.start(); await settle()
-        XCTAssertEqual(mouth.said.last, "Plank. Hold for 7 seconds. Say start.")
+        XCTAssertEqual(mouth.said.last, "Plank: hold for 7 seconds. Say start when you're ready.")
         await finishTalking(); ears.heard("start"); await settle()
         XCTAssertEqual(session.timer?.kind, .hold); XCTAssertEqual(mouth.said.last, "Hold for 7 seconds.")
         try? app.store.updateSession { $0.timer = .init(kind: .hold, setID: $0.current!.id, startedAt: .now.addingTimeInterval(-3), endsAt: .now.addingTimeInterval(4)) }
@@ -157,7 +157,32 @@ import XCTest
         await begin([squat()]); app.mark(session.current!.id, .done); voice.start(); await finishTalking()
         XCTAssertEqual(mouth.said, ["Rest 90 seconds."])
         ears.heard("add thirty seconds"); await settle(); XCTAssertEqual(session.timer!.length, 120, accuracy: 0.1); await finishTalking()
-        ears.heard("skip rest"); await settle(); XCTAssertEqual(mouth.said.last, "Rest over. Set 2. 8 reps at 155.")
+        ears.heard("skip rest"); await settle(); XCTAssertEqual(mouth.said.last, "Rest is over. Set 2: 8 reps at 155.")
+    }
+
+    func testLinesAreWholeSentences() async {
+        func line(_ e: [Exercise], done: Int = 0, over: Bool = false) async -> String {
+            await begin(e)
+            for _ in 0..<done { try? app.store.updateSession { $0.timer = nil }; app.mark(session.current!.id, .done) }
+            if over { try? app.store.updateSession { $0.timer = nil } }
+            return HandsFree.line(session, app.store.profile, first: false, restOver: over)
+        }
+        let press = Exercise(name: "Overhead press", sets: [WorkSet(reps: 1, weight: 45, weightUnit: "lb", rest: 60)], bar: .init(weight: 45, sides: 2))
+        let row = Exercise(name: "One-arm row", sets: [WorkSet(reps: 12, weight: 40, weightUnit: "lb", side: "each side", rest: 60)])
+        func ramp(_ a: Double, _ b: Double) -> Exercise { Exercise(name: "Squat", sets: [a, b].map { WorkSet(reps: 5, weight: $0, weightUnit: "lb", rest: 120) }, bar: .init(weight: 45, sides: 2)) }
+        let all = [
+            await line([press]), await line([row]), await line([squat(1), row], done: 1), await line([squat(1), press], done: 1), await line([row, squat()], done: 1, over: true),
+            await line([ramp(135, 155)], done: 1), await line([ramp(155, 135)], done: 1), await line([ramp(135, 45)], done: 1), await line([ramp(95, 45)], done: 1), await line([ramp(135, 315)], done: 1),
+        ]
+        XCTAssertEqual(all, [
+            "Overhead press: 1 rep at 45, with just the bar.", "One-arm row: 12 reps at 40, each side.", "Rest 90 seconds, then One-arm row.", "Rest 90 seconds, then Overhead press. That's with just the bar.",
+            "Rest is over. Back squat: 8 reps at 155.", "Rest 2 minutes, and add 10 to each side.", "Rest 2 minutes, and take 10 off each side.", "Rest 2 minutes, and take 45 off each side.", "Rest 2 minutes, and take 25 off each side.",
+            "Rest 2 minutes, and add two 45-pound plates to each side.",
+        ])
+    }
+
+    func testAmountsAreSaidLikeAPerson() {
+        for (a, b) in [("½ cup oats", "half a cup of oats"), ("1⅔ cups rice", "1 and two thirds cups of rice"), ("1 tbsp chia", "1 tablespoon of chia"), ("¼ oz yeast", "a quarter of an ounce of yeast"), ("½ lb of beef", "half a pound of beef"), ("2 cups, packed", "2 cups, packed"), ("1 14 oz can tomatoes", "1 14 ounces can tomatoes"), ("165°F in the middle", "165 degrees in the middle")] { XCTAssertEqual(HandsFree.aloud(a), b) }
     }
 
     /// Whoever lets go of it last, on whatever thread, the app stays up.
@@ -192,9 +217,9 @@ import XCTest
         await finishTalking(); XCTAssertTrue(voice.micOn)
         ears.heard("done"); await settle()
         XCTAssertEqual(prep().current?.title, "Brown the turkey"); XCTAssertEqual(voice.logged, "Oven to 425°F, done")
-        XCTAssertEqual(mouth.said.last, "Brown the turkey. 1 and a half pounds turkey. Until none of it is pink. Say done and I'll time 8 minutes."); XCTAssertFalse(ears.isOn)
+        XCTAssertEqual(mouth.said.last, "Brown the turkey: 1 and a half pounds of turkey, until none of it is pink. Say done, and I'll time 8 minutes."); XCTAssertFalse(ears.isOn)
         await finishTalking(); ears.heard("done"); await settle()
-        XCTAssertEqual(prep().timers.count, 1); XCTAssertTrue(mouth.said.last!.hasPrefix("8 minutes, starting now. Season the chicken."))
+        XCTAssertEqual(prep().timers.count, 1); XCTAssertTrue(mouth.said.last!.hasPrefix("8 minutes, starting now. Season the chicken: 2 pounds of chicken thighs, 2 teaspoons of olive oil. Salt and pepper."))
         await finishTalking(); ears.heard("skip"); await settle(); XCTAssertEqual(prep().steps[2].skipped, true)
         await finishTalking(); ears.heard("undo"); await settle(); XCTAssertNil(prep().steps[2].skipped); XCTAssertEqual(prep().current?.id, prep().steps[2].id)
         // Talk in a kitchen isn't an answer.
@@ -207,9 +232,9 @@ import XCTest
         voice.start(prep: id); await finishTalking()
         try? app.store.changePrep(id) { p in let i = p.timers.firstIndex { $0.title.hasPrefix("Chicken") }!; p.timers[i].endsAt = .now }
         try? await Task.sleep(for: .milliseconds(400))
-        XCTAssertEqual(mouth.said.last, "Time's up. Chicken in the oven. 165 degrees in the middle."); XCTAssertFalse(ears.isOn)
+        XCTAssertEqual(mouth.said.last, "Time's up: Chicken in the oven. 165 degrees in the middle."); XCTAssertFalse(ears.isOn)
         await finishTalking(); ears.heard("five more minutes"); await settle()
-        XCTAssertEqual(app.store.prep(id)!.ringing().count, 0); XCTAssertEqual(app.store.prep(id)!.running().count, 2); XCTAssertTrue(mouth.said.last!.hasPrefix("5 more minutes. Fill 4 oat jars."))
+        XCTAssertEqual(app.store.prep(id)!.ringing().count, 0); XCTAssertEqual(app.store.prep(id)!.running().count, 2); XCTAssertTrue(mouth.said.last!.hasPrefix("5 more minutes. Fill 4 oat jars. In each one: half a cup of oats, three quarters of a cup of Greek yogurt"))
         // It rings again, and that counts as new.
         try? app.store.changePrep(id) { p in let i = p.timers.firstIndex { $0.title.hasPrefix("Chicken") }!; p.timers[i].endsAt = .now }
         try? await Task.sleep(for: .milliseconds(400)); await finishTalking(); ears.heard("it's ready"); await settle()

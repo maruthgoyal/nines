@@ -63,9 +63,7 @@ struct PlateStack: Equatable {
 
     /// What to do at the bar to get from this to the next set. Anything more than adding or taking off is the whole line.
     func change(to next: PlateStack) -> String {
-        guard sides == next.sides, bar == next.bar else { return next.line }
-        var off = plates, on: [Double] = []
-        for p in next.plates { if let i = off.firstIndex(of: p) { off.remove(at: i) } else { on.append(p) } }
+        guard let (off, on) = swap(to: next) else { return next.line }
         return switch (off.isEmpty, on.isEmpty) {
         case (true, true): "Same plates"
         case (true, false): "Add \(Self.list(on)) \(place)"
@@ -75,13 +73,43 @@ struct PlateStack: Equatable {
     }
     private var place: String { sides == 1 ? "on one end" : "each side" }
 
+    /// What comes off and what goes on. Nothing for another kind of bar.
+    private func swap(to next: PlateStack) -> (off: [Double], on: [Double])? {
+        guard sides == next.sides, bar == next.bar else { return nil }
+        var off = plates, on: [Double] = []
+        for p in next.plates { if let i = off.firstIndex(of: p) { off.remove(at: i) } else { on.append(p) } }
+        return (off, on)
+    }
+
+    /// The same said out loud, to go on from "Rest 90 seconds": "add 10 to each side". Nothing when the plates stay.
+    func spokenChange(to next: PlateStack, _ unit: String) -> String? {
+        let end = sides == 1 ? "one end" : "each side"
+        return switch swap(to: next) {
+        case let (off, on)? where off.isEmpty && on.isEmpty: nil
+        case let (off, on)? where off.isEmpty: "add \(Self.said(on, unit)) to \(end)"
+        case let (off, on)? where on.isEmpty: "take \(Self.said(off, unit)) off \(end)"
+        default: next.plates.isEmpty ? "leave \(next.held(unit))" : "load \(next.held(unit))"
+        }
+    }
+
+    /// "45 and 10", "two 45-pound plates and a 25".
+    private static func said(_ plates: [Double], _ unit: String) -> String {
+        let all = groups(plates), several = all.contains { $0.count > 1 }
+        return all.map { p, n in n > 1 ? "\(count(n)) \(weight(p))-\(name(unit)) plates" : several ? "a \(weight(p))" : weight(p) }
+            .formatted(.list(type: .and).locale(Locale(identifier: "en_GB")))
+    }
+    private static func count(_ n: Int) -> String { n < 7 ? ["no", "one", "two", "three", "four", "five", "six"][n] : "\(n)" }
+    private static func name(_ unit: String) -> String { unit == "lb" ? "pound" : unit == "kg" ? "kilo" : unit }
+
+    /// "45 and 10 on each side", "just the bar".
+    func held(_ unit: String) -> String {
+        plates.isEmpty ? (bar > 0 ? "just the bar" : "no plates on") : "\(Self.said(plates, unit)) on \(sides == 1 ? "one end" : "each side")"
+    }
+
     /// "Load 45 and 10 on each side. 45 pound bar."
     func spoken(_ unit: String) -> String {
-        let name = unit == "lb" ? "pound" : unit == "kg" ? "kilo" : unit
-        let rest = sides == 1 ? "Plates only." : bar > 0 ? "\(Self.weight(bar)) \(name) bar." : ""
-        guard !plates.isEmpty else { return bar > 0 ? "Just the bar. \(rest)" : "No plates on." }
-        let parts = Self.groups(plates).map { $0.count == 1 ? Self.weight($0.plate) : "\($0.count) plates of \(Self.weight($0.plate))" }
-        return "Load \(parts.formatted(.list(type: .and).locale(Locale(identifier: "en_GB")))) on \(sides == 1 ? "one end" : "each side"). \(rest)".trimmingCharacters(in: .whitespaces)
+        let rest = sides == 1 ? "Plates only." : bar > 0 ? "\(Self.weight(bar)) \(Self.name(unit)) bar." : ""
+        return "\(plates.isEmpty ? held(unit).capitalizedFirst : "Load \(held(unit))"). \(rest)".trimmingCharacters(in: .whitespaces)
     }
 }
 
@@ -193,6 +221,14 @@ extension Profile {
         guard let next = s.current, let to = loading(s.shown(next), of: next.exercise)?.stack else { return nil }
         guard let last = s.step(setID), last.exercise.id == next.exercise.id, let from = loading(last.set, of: last.exercise)?.stack else { return to.line }
         return from.change(to: to)
+    }
+
+    /// The same for hands-free. Nothing when it stays as it is, or when it's another exercise.
+    func spokenPlateChange(in s: Session, after setID: String) -> String? {
+        guard let next = s.current, let last = s.step(setID), last.exercise.id == next.exercise.id else { return nil }
+        let set = s.shown(next)
+        guard let from = loading(last.set, of: last.exercise)?.stack, let to = loading(set, of: next.exercise)?.stack else { return nil }
+        return from.spokenChange(to: to, set.weightUnit ?? "kg")
     }
 }
 

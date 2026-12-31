@@ -69,7 +69,7 @@ final class PlateTests: XCTestCase {
         XCTAssertEqual(stack(135).change(to: stack(45)), "Take 45 off each side")
         XCTAssertEqual(stack(135).change(to: stack(135)), "Same plates")
         XCTAssertEqual(stack(155).spoken("lb"), "Load 45 and 10 on each side. 45 pound bar.")
-        XCTAssertEqual(stack(455).spoken("lb"), "Load 4 plates of 45 and 25 on each side. 45 pound bar.")
+        XCTAssertEqual(stack(455).spoken("lb"), "Load four 45-pound plates and a 25 on each side. 45 pound bar.")
     }
 
     func testEveryPlateHasItsColour() {

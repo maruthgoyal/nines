@@ -16,6 +16,8 @@ actor Phonon: Talker {
     static let voice = "en_us_Russell"
     static let folder = Bundle.main.bundleURL.appending(path: "Phonon")
 
+    /// How much one take differs from the next. The model's own file says 0.8, but Gradium moved its apps to 0.3 after listening tests.
+    private static let temperature: Float = 0.3
     private static let width = 512, short = 32, room = 512, warm = 17, layers = 6
     private let prefill, step, decoder: MLModel
     private let state: MLState
@@ -73,7 +75,7 @@ actor Phonon: Talker {
         let most = min(Self.room - Int(position), 25 + ids.count * 8)
         while left > 0, frame < most {
             try Task.checkCancellation()
-            let noise = (0..<Self.short).map { _ in sqrt(-2 * log(Float.random(in: .leastNormalMagnitude..<1))) * cos(2 * .pi * Float.random(in: 0..<1)) * sqrt(0.8) }
+            let noise = (0..<Self.short).map { _ in sqrt(-2 * log(Float.random(in: .leastNormalMagnitude..<1))) * cos(2 * .pi * Float.random(in: 0..<1)) * sqrt(Self.temperature) }
             let next = try step.prediction(from: input(["sequence": array([1, 1, Self.short], last), "latent_init": array([1, Self.short], noise), "position": array([1], [position])]), using: state)
             position += 1
             last = floats(next, "latent_final")

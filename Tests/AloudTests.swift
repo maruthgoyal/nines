@@ -21,7 +21,7 @@ final class AloudTests: XCTestCase {
                ("RPE8", "R P E eight."), ("Then Pallof press.", "Then Pal-off press."), ("2 RDLs", "two R D L's."), ("1-arm row", "one-arm row."), ("2 tbsp of gochujang", "two tablespoons of go-choo-jahng.")])
     }
     func testMarks() {
-        check([("Squat (heavy)", "Squat, heavy."), ("Salt & jalapeño", "Salt and jalapeno."), ("Press: slow", "Press, slow."), ("Say “done”", "Say done."), ("Say \"done\" now.", "Say done now."), ("Ready?", "Ready?"), ("Incline / flat", "Incline flat."), ("", "")])
+        check([("Squat (heavy)", "Squat, heavy."), ("Salt & jalapeño", "Salt and jalapeno."), ("Press: slow", "Press, slow."), ("Say “done”", "Say done."), ("Say \"done\" now.", "Say done now."), ("Ready?", "Ready?"), ("Back squat, set 2: 8 reps at 155, with two 45-pound plates and a 25 on each side.", "Back squat, set two, eight reps at one fifty-five, with two forty-five-pound plates and a twenty-five on each side."), ("Incline / flat", "Incline flat."), ("", "")])
     }
 
     /// No digit is ever left for the voice to trip over, in anything hands-free says.
