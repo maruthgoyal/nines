@@ -151,8 +151,8 @@ import UIKit
                 if let stuck = voices.firstIndex(where: { $0.loading != nil }), stuck + 1 < voices.count { load(stuck + 1) }
                 return false
             }
-            let left = Self.patience + asked.timeIntervalSinceNow
-            switch await speak(text, talker, asked, within: i == 0 ? left : max(1, left)) {
+            // One that only just loaded still gets a fair try.
+            switch await speak(text, talker, asked, within: max(1, Self.patience + asked.timeIntervalSinceNow)) {
             case .said: voices[i].troubles = 0; return Task.isCancelled ? true : await finish()
             case .late: turnOff(i)
             case .broke: if i + 1 < voices.count { turnOff(i) } else { return false }

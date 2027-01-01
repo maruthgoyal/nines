@@ -257,7 +257,7 @@ import XCTest
             ("Romanian deadlift, 10 reps at 62.5.", "ɹOmˈAniən dˈɛdlˌɪft, tˈɛn ɹˈɛps æt sˈɪksti tˈu pˈYnt fˈIv."), ("RPE 8", "ˈɑɹ pˈi ˈi ˈAt."), ("Pallof press", "pˈælˌɔf pɹˈɛs."),
             ("The egg, the rice", "ði ˈɛɡ, ðə ɹˈIs."), ("Sautéed", "sɔtˈAd."), ("BCAA", "bˌisˌiˌAˈA."),
         ] { XCTAssertEqual(p.sounds(Aloud.words(text)).filter { !"ˈˌ".contains($0) }, sounds.filter { !"ˈˌ".contains($0) }, text) }
-        for m in Movement.all { for name in [m.name] + m.aliases { for w in Aloud.words(name).split(whereSeparator: { !$0.isLetter && $0 != "-" && $0 != "'" }) { XCTAssertFalse(p.isGuessed(String(w)), "\(w) in \(name)") } } }
+        for m in MovementLibrary.all { for name in [m.name] + m.aliases { for w in Aloud.words(name).split(whereSeparator: { !$0.isLetter && $0 != "-" && $0 != "'" }) { XCTAssertFalse(p.isGuessed(String(w)), "\(w) in \(name)") } } }
         // One nobody wrote down.
         XCTAssertTrue(p.isGuessed("plumbus")); XCTAssertFalse(p.sounds("plumbus").isEmpty)
     }
