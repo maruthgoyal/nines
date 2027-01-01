@@ -203,6 +203,14 @@ enum DebugLaunch {
         // `-newchat 1`: nobody has said anything yet.
         if UserDefaults.standard.bool(forKey: "newchat") { for m in app.store.chat { app.store.removeChat(m.id) } }
         guard let s = arg("screen") else { return }
+        // `-lift "Bench press" -from 115 -to 115`: resting between two sets of that, in pounds on a bar. `-plates 0`: nothing to load.
+        if let name = arg("lift") {
+            let bar: BarLoad = arg("plates") == "0" ? .noPlates : BarLoad(weight: 45), d = UserDefaults.standard
+            let sets = [d.double(forKey: "from"), d.double(forKey: "to"), d.double(forKey: "to")].map { WorkSet(reps: 8, weight: $0, weightUnit: "lb", label: "Aim for 8", rest: 180) }
+            app.start(Workout(id: "lift", title: "Lift", blocks: [Block(title: "Main", role: "main", exercises: [Exercise(name: name, sets: sets, bar: bar), Exercise(name: "Row", sets: sets)])]))
+            if let c = app.store.activeSession?.current { try? app.store.updateSession { $0.mark(c.id, .done); $0.startRest(seconds: 180) } }
+            return
+        }
         if s.hasPrefix("session") {
             app.start(app.store.workout(arg("workout") ?? "full-a")!)
             let n = Int(arg("sets") ?? "0") ?? 0

@@ -117,8 +117,10 @@ private struct Names: View {
             .lineLimit(1)
         } else { VStack(alignment: .leading, spacing: 3) {
             name.display(20, .bold).lineLimit(next == nil ? 1 : lines).fixedSize(horizontal: false, vertical: next != nil)
-            // The weight comes last, so it has the room it needs.
-            if !words.isEmpty { more.lineLimit(next == nil ? lines : 1).fixedSize(horizontal: false, vertical: state.mode == .rest) }
+            // The weight comes last, and is never cut: the words before it give way, then it all gets smaller.
+            if let next {
+                ViewThatFits(in: .horizontal) { more.fixedSize(); Text("Then \(next.amount)").font(.ui(.subheadline)).foregroundStyle(.white.opacity(0.7)) }.lineLimit(1)
+            } else if !words.isEmpty { more.lineLimit(lines).fixedSize(horizontal: false, vertical: state.mode == .rest) }
             if !isStale, let plates = state.mode == .rest ? state.plateChange : state.mode == .set ? state.plates : nil { Text(plates).display(17, .bold) }
         }
         .lineLimit(1).minimumScaleFactor(0.75) }
@@ -132,6 +134,12 @@ private struct Clock: View {
     var counts = false
 
     private var color: Color { state.mode == .hold ? state.cloth.digit : .white }
+    /// A running timer takes all the width it may have, so one under ten minutes may have no more than "9:59" needs.
+    private var widest: CGFloat {
+        if state.countsUp == true { return 3.6 }
+        if state.isTiming, let a = state.timerStart, let b = state.timerEnd, b.timeIntervalSince(a) < 600 { return 2 }
+        return 2.7
+    }
     var body: some View {
         Group {
             if state.mode == .paused, let p = state.pausedText { Text(p).opacity(0.7) }
@@ -140,7 +148,7 @@ private struct Clock: View {
             else if counts { Text("\(state.done)/\(state.total)") }
         }
         .display(size, .black).foregroundStyle(color).monospacedDigit().multilineTextAlignment(.trailing).lineLimit(1).minimumScaleFactor(0.6)
-        .frame(maxWidth: size * (state.countsUp == true ? 3.6 : 2.7), alignment: .trailing)
+        .frame(maxWidth: size * widest, alignment: .trailing)
     }
 }
 

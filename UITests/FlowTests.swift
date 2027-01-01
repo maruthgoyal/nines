@@ -537,6 +537,42 @@ final class FlowTests: XCTestCase {
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 5), file: file, line: line)
     }
 
+    /// The next exercise and its load each have a line of their own on the rest card, however long the name is and whatever goes on the bar.
+    func testTheRestCardFitsAnyName() {
+        let long = "Incline dumbbell bench press"
+        func check(_ name: String, _ amount: String, _ plates: String?, _ shot: String, line: UInt = #line) {
+            pullDownLockScreen()
+            func words(_ s: String) -> XCUIElement { home.staticTexts.matching(NSPredicate(format: "label ENDSWITH %@", s)).firstMatch }
+            let skip = see(home.buttons["Skip rest"].firstMatch, line: line), top = see(words(name), line: line), below = see(words("hen \(amount)".replacingOccurrences(of: " × ", with: "\u{A0}×\u{A0}").replacingOccurrences(of: " lb", with: "\u{A0}lb")), line: line)
+            snap("restcard-\(shot)", after: 2)
+            XCTAssertGreaterThan(top.frame.width, 80, "The name is squeezed", line: line)
+            XCTAssertGreaterThanOrEqual(below.frame.minY, top.frame.maxY - 2, line: line)
+            var last = below
+            if let plates { last = see(words(plates), line: line) }
+            XCTAssertGreaterThanOrEqual(skip.frame.minY, last.frame.maxY, "The button covers the words", line: line)
+            XCTAssertGreaterThanOrEqual(skip.frame.height, 43, "The button is cut off", line: line)
+        }
+        func lift(_ name: String, _ from: String, _ to: String, _ more: [String] = []) -> [String] { ["-lift", name, "-from", from, "-to", to] + more }
+        launch("session", lift("Bench press", "115", "115")); see(button("Skip rest"))
+        check("Bench press", "8 × 115 lb", "Same plates", "short-same-plates")
+        launch("session", lift(long, "275", "300")); see(button("Skip rest"))
+        check(long, "8 × 300 lb", "45 ×2 + 35 + 2.5 each side", "long-plates")
+        launch("session", lift(long, "50", "50", ["-plates", "0"])); see(button("Skip rest"))
+        check(long, "8 × 50 lb", nil, "long-no-plates")
+        back(); XCUIDevice.shared.press(.home); sleep(2)
+        home.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.03)).press(forDuration: 1.2)
+        see(home.buttons["Skip rest"].firstMatch); snap("restcard-island-long", after: 2)
+        launchHandsFree([], lift(long, "50", "50", ["-plates", "0"])); see(button("hands-free")).tap(); sleep(8)
+        XCUIDevice.shared.press(.home); sleep(2)
+        check(long, "8 × 50 lb", nil, "long-mic")
+        XCTAssertTrue(home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Microphone on")).firstMatch.exists)
+        back(); see(button("hands-free-stop")).tap(); see(button("hands-free"))
+        launchHandsFree([], lift(long, "275", "300")); see(button("hands-free")).tap(); sleep(8)
+        XCUIDevice.shared.press(.home); sleep(2)
+        check(long, "8 × 300 lb", "45 ×2 + 35 + 2.5 each side", "long-plates-mic")
+        back(); see(button("hands-free-stop")).tap(); see(button("hands-free"))
+    }
+
     /// Every button, pressed on the real Lock Screen card: first with the workout in front, then with the app in the background.
     func testLockScreenButtonsInFrontAndInTheBackground() {
         launch("session", ["-sets", "5"]); see(button("all-exercises"))
