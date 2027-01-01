@@ -1,6 +1,6 @@
 # Voice clips, round 2
 
-The same four lines in each. All but clip 6 are Phonon 31M by Gradium. Clips 1 to 5 use the app's own Core ML files as they are.
+The same four lines in each. Clips 6, 10 and 11 are other models. The rest are Phonon 31M by Gradium. Clips 1 to 5 use the app's own Core ML files as they are.
 
 - `1-russell-today`: the app now, with the old lines.
 - `2-russell-new`: the new lines and a steadier setting.
@@ -9,5 +9,7 @@ The same four lines in each. All but clip 6 are Phonon 31M by Gradium. Clips 1 t
 - `7-tiny-training-test`: Phonon after two minutes of training towards that tone. It only shows that training works.
 - `8-clean-training-test`: Russell after six minutes of training on his own clean takes, picked for being closest to the relaxed tone, at the calmer pace of clip 9.
 - `9-russell-calmer`: Russell with no training, with the model's own speed control (`duration_delta`) at 0.5.
+- `10-kokoro-fenrir`: Kokoro 82M by hexgrad, its voice Fenrir, made with Core ML and no graphics chip. Pronunciation by eSpeak NG, which the app couldn't use.
+- `11-supertonic-m1`: Supertonic 3 by Supertone, its voice M1.
 
 No voice here copies a real person.
