@@ -12,7 +12,7 @@ protocol Talker: Sendable {
 /// Three models: `prefill` reads the voice and the words into the state, `step` makes the next 80 ms in a short form,
 /// and `decoder` turns that into sound. The numbers in here come with the model, from its arch.json and pocket_state.json.
 actor Phonon: Talker {
-    /// The coach's voice. Harper, en_us_Harper, is in the app too.
+    /// The coach's voice. Harper, Maeve, Hadley and Toby are in the app too, under voices. Their pace is set in Tools/get-voice.sh.
     static let voice = "en_us_Russell"
     static let folder = Bundle.main.bundleURL.appending(path: "Phonon")
 

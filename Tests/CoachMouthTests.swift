@@ -1,3 +1,4 @@
+import CryptoKit
 import XCTest
 @testable import Coach
 
@@ -157,6 +158,16 @@ import XCTest
         let step = "Heat the oven to four hundred degrees, line a tray with paper, and spread the potatoes out so that none of them touch. Turn them over once they're golden underneath, and put them back in for the rest of the time. Take them out when a knife goes in without a push, then salt them while they're hot. Leave them alone for five minutes, because they get crisp as they cool."
         let long = try await length(step)
         XCTAssertGreaterThan(long, 14); XCTAssertLessThan(long, 40)
+    }
+
+    /// An older checkout could still have the voice before its pace was set. Tools/get-voice.sh puts that right.
+    func testTheVoiceIsTheRightOne() throws {
+        let list = try String(contentsOf: Phonon.folder.appending(path: "files.sha256"), encoding: .utf8).split(separator: "\n").map { $0.split(separator: " ") }
+        XCTAssertGreaterThan(list.count, 10)
+        for f in list {
+            let sum = SHA256.hash(data: try Data(contentsOf: Phonon.folder.appending(path: String(f[1])))).map { String(format: "%02x", $0) }.joined()
+            XCTAssertEqual(sum, String(f[0]), "\(f[1]): run Tools/get-voice.sh")
+        }
     }
 
     func testLongLinesAreSaidInParts() throws {
