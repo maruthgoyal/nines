@@ -122,7 +122,8 @@ import XCTest
         XCTAssertEqual(loads.count, 1); XCTAssertEqual(spare.said.count, 1)
     }
 
-    /// The same line, a moment later, in the other voice. The one that broke isn't kept in memory.
+    /// One that breaks is quick to say so, and the second voice says the same line. One that's late has used up the wait,
+    /// so the phone says that line at once, and the second voice the next. Either way the first isn't kept in memory.
     func testTheSecondVoiceTalksWhenTheFirstBreaksOrIsLate() async {
         fake.breaksAfter = 0
         let second = Fake(), m = two(second)
@@ -133,9 +134,10 @@ import XCTest
         fake.breaksAfter = .max; fake.wait = 10
         let third = Fake(), late = two(third)
         let took = await seconds { await late.say("Next, squats.") }
-        XCTAssertTrue(third.asked.contains("Next, squats.")); XCTAssertEqual(spare.said, []); XCTAssertLessThan(took, 3.5)
+        XCTAssertEqual(spare.said, ["Next, squats."]); XCTAssertGreaterThan(took, 1.3); XCTAssertLessThan(took, 3)
         let next = await seconds { await late.say("Last set.") }
-        XCTAssertLessThan(next, 1.2); XCTAssertTrue(third.asked.contains("Last set."))
+        XCTAssertLessThan(next, 1.2); XCTAssertTrue(third.asked.contains("Last set.")); XCTAssertEqual(spare.said.count, 1)
+        XCTAssertTrue(late.talker as? Fake === third)
     }
 
     func testEverythingBreaks() async {
@@ -230,9 +232,7 @@ import XCTest
         XCTAssertGreaterThan(short, 0.4); XCTAssertLessThan(short, 2)
         let line = try await length("Rest over. Back squat. 8 reps at 155, with 45 and 10 on each side.")
         XCTAssertGreaterThan(line, 4); XCTAssertLessThan(line, 9)
-        // Nothing to say isn't a crash.
-        let nothing = try? await length("…")
-        XCTAssertNil(nothing.flatMap { $0 > 0 ? $0 : nil })
+        for try await piece in kokoro.say("…") { XCTAssertEqual(piece, [], "There's nothing to say") }
     }
     private static func memory() -> Int {
         var info = task_vm_info_data_t(), n = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / 4)
@@ -254,7 +254,7 @@ import XCTest
     func testHowWordsSound() throws {
         let p = try Phonemes(folder: Kokoro.folder)
         for (text, sounds) in [
-            ("Romanian deadlift, 10 reps at 62.5.", "ɹOmˈAniən dˈɛdlˌɪft, tˈɛn ɹˈɛps æt sˈɪksti tˈu pˈYnt fˈIv."), ("RPE 8", "ˈɑɹ pˈi ˈi ˈAt."), ("Pallof press", "pˈælˌɔf pɹˈɛs."),
+            ("Romanian deadlift, 10 reps at 62.5.", "ɹOmˈAniən dˈɛdlˌɪft, tˈɛn ɹˈɛps æt sˈɪkstitˈu pˈYnt fˈIv."), ("RPE 8", "ˈɑɹ pˈi ˈi ˈAt."), ("Pallof press", "pˈælˌɔf pɹˈɛs."),
             ("The egg, the rice", "ði ˈɛɡ, ðə ɹˈIs."), ("Sautéed", "sɔtˈAd."), ("BCAA", "bˌisˌiˌAˈA."),
         ] { XCTAssertEqual(p.sounds(Aloud.words(text)).filter { !"ˈˌ".contains($0) }, sounds.filter { !"ˈˌ".contains($0) }, text) }
         for m in MovementLibrary.all { for name in [m.name] + m.aliases { for w in Aloud.words(name).split(whereSeparator: { !$0.isLetter && $0 != "-" && $0 != "'" }) { XCTAssertFalse(p.isGuessed(String(w)), "\(w) in \(name)") } } }
