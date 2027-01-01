@@ -101,31 +101,24 @@ private struct Names: View {
         case .finished: "Open the app to finish"
         }
     }
-    /// After a rest, a long name gives way and the load stays whole.
-    @ViewBuilder private func next(_ lines: Int) -> some View {
-        if !isStale, state.mode == .rest, state.last == nil, let n = state.nextParts {
-            ViewThatFits(in: .horizontal) {
-                Text("Next: \(n.name), \(n.amount)").lineLimit(1).fixedSize()
-                if lines > 1 { VStack(alignment: .leading, spacing: 0) { Text("Next: \(n.name)").lineLimit(1).truncationMode(.tail).minimumScaleFactor(1); Text(n.amount).lineLimit(1).minimumScaleFactor(0.75) } }
-                else { HStack(spacing: 0) { Text("Next: \(n.name)").lineLimit(1).truncationMode(.tail).minimumScaleFactor(1); Text(", \(n.amount)").lineLimit(1).minimumScaleFactor(0.75).layoutPriority(1) } }
-            }
-            .accessibilityElement(children: .combine)
-        } else { Text(detail) }
-    }
+    /// During a rest the next exercise has the top line to itself, and its load the one below, so neither squeezes the other.
+    private var next: (name: String, amount: String)? { !isStale && state.mode == .rest && state.last == nil ? state.nextParts : nil }
     var body: some View {
+        // Without plates to name, there's room for a second line of the name, or of the words below "Rest".
         let lines = !oneLine && state.mode == .rest && state.plateChange == nil ? 2 : 1
-        let name = Text(state.mode == .rest ? "Rest" : state.exercise), more = next(lines).font(.ui(.subheadline)).foregroundStyle(.white.opacity(0.7))
+        let name = Text(next?.name ?? (state.mode == .rest ? "Rest" : state.exercise))
+        let words = next.map { "Rest, then \($0.amount)" } ?? detail, more = Text(words).font(.ui(.subheadline)).foregroundStyle(.white.opacity(0.7))
         if oneLine {
             // Every name is the same size, so the words beside a long one go under it.
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .firstTextBaseline, spacing: Space.s) { name.display(17, .bold).fixedSize(); Spacer(minLength: 0); more.fixedSize() }
-                VStack(alignment: .leading, spacing: 0) { name.display(17, .bold); if !detail.isEmpty { more.minimumScaleFactor(0.75) } }.frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: 0) { name.display(17, .bold); if !words.isEmpty { more.minimumScaleFactor(0.75) } }.frame(maxWidth: .infinity, alignment: .leading)
             }
             .lineLimit(1)
         } else { VStack(alignment: .leading, spacing: 3) {
-            name.display(20, .bold)
-            // Rest has room for a second line, and the weight comes last.
-            if !detail.isEmpty { more.lineLimit(lines).fixedSize(horizontal: false, vertical: state.mode == .rest) }
+            name.display(20, .bold).lineLimit(next == nil ? 1 : lines).fixedSize(horizontal: false, vertical: next != nil)
+            // The weight comes last, so it has the room it needs.
+            if !words.isEmpty { more.lineLimit(next == nil ? lines : 1).fixedSize(horizontal: false, vertical: state.mode == .rest) }
             if !isStale, let plates = state.mode == .rest ? state.plateChange : state.mode == .set ? state.plates : nil { Text(plates).display(17, .bold) }
         }
         .lineLimit(1).minimumScaleFactor(0.75) }

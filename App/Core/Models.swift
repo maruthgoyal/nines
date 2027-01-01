@@ -524,7 +524,12 @@ struct WorkSet: Codable, Equatable, Identifiable {
         if reps != nil { parts[0] += loadText == nil ? " reps" : "" }
         if let l = loadText { parts.append("× \(l)") }
         if let side { parts.append(side) }
-        return ([parts.joined(separator: " "), timeText] + [load, label].map { $0 == headline ? nil : $0 }).compactMap { $0 }.joined(separator: ", ")
+        return ([parts.joined(separator: " "), timeText] + [load, label].map { $0 == headline || repeatsReps($0) ? nil : $0 }).compactMap { $0 }.joined(separator: ", ")
+    }
+    /// "Aim for 8" says nothing more next to "8 × 115 lb".
+    private func repeatsReps(_ s: String?) -> Bool {
+        guard reps != nil, let s = s?.lowercased() else { return false }
+        return ["aim for \(headline)", "aim for \(headline) reps", "\(headline) reps"].contains(s)
     }
     /// After the exercise's name, without what that already says: "800 m repeats, 4:20 /km".
     func named(_ name: String) -> String {

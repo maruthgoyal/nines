@@ -256,6 +256,13 @@ final class TrainingTests: XCTestCase {
         XCTAssertEqual(parts?.name, "Goblet squat"); XCTAssertEqual(parts?.amount, "8\u{A0}×\u{A0}20\u{A0}kg")
     }
 
+    /// A label that only repeats the reps takes the room the load needs.
+    func testALabelDoesntRepeatTheReps() {
+        XCTAssertEqual(WorkSet(reps: 8, weight: 20, label: "Aim for 8").summary, WorkSet(reps: 8, weight: 20).summary)
+        XCTAssertTrue(WorkSet(reps: 6, weight: 20, label: "Aim for 8").summary.hasSuffix("Aim for 8"))
+        XCTAssertTrue(WorkSet(reps: 8, weight: 20, label: "Aim for 8 to 10").summary.hasSuffix("Aim for 8 to 10"))
+    }
+
     /// The Lock Screen and the island don't count to one, and show who's moving when the block has a single piece.
     func testOneSetOutsideTheApp() async {
         func state(_ e: Exercise, more: [Exercise] = []) async -> SessionActivityAttributes.ContentState {
