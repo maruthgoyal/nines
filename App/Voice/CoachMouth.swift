@@ -2,30 +2,33 @@ import AVFoundation
 import OSLog
 import UIKit
 
-/// The coach's voice, made on this iPhone. The phone's own voice takes over while this one is still loading, or when it's late.
+/// The coach's voice, made on this iPhone. Kokoro talks. When it can't, or is late, Phonon does, and after that the phone's own voice.
 @MainActor final class CoachMouth: Mouth {
     private let spare: Mouth
-    private let make: @Sendable () async throws -> Talker
     private let engine = AVAudioEngine(), player = AVAudioPlayerNode()
     private let format = AVAudioFormat(standardFormatWithSampleRate: 24_000, channels: 1)!
     private var job: Task<Bool, Never>?
 
-    private(set) var talker: Talker?
-    private var loading: Task<Void, Never>?, loadingSince = Date.distantPast
+    /// One way to talk. They're tried in order, and normally only one is in memory.
+    private final class Voice {
+        let make: @Sendable () async throws -> Talker
+        var talker: Talker?, loading: Task<Void, Never>?, since = Date.distantPast
+        /// After trouble it isn't tried again for a while, and longer each time.
+        var offUntil = Date.distantPast, troubles = 0
+        init(_ make: @escaping @Sendable () async throws -> Talker) { self.make = make }
+    }
+    private let voices: [Voice]
+    var talker: Talker? { voices.lazy.compactMap(\.talker).first }
     /// Someone may want it soon. Without that it's let go again.
-    private var isWanted = false
-    /// Loading it again takes seconds on this phone, so it's better kept.
-    private var isSlow = false
-    /// After trouble it isn't tried again for a while.
-    private var offUntil = Date.distantPast
+    private var isWanted = false, warming: Task<Void, Never>?
     /// The end of a countdown, made ahead of time, because a number has to come right on its second.
-    private var numbers: [String: [Float]] = [:]
+    private var numbers: [String: [Float]] = [:], numbersBy = Int.max
     private var watching: NSObjectProtocol?
     private var lines = 0, spares = 0
 
-    init(spare: Mouth? = nil, make: @escaping @Sendable () async throws -> Talker = { try await Phonon() }) {
+    init(spare: Mouth? = nil, voices: [@Sendable () async throws -> Talker] = [{ try await Kokoro() }, { try await Phonon() }]) {
         self.spare = spare ?? PhoneMouth()
-        self.make = make
+        self.voices = voices.map { Voice($0) }
         engine.attach(player)
         engine.connect(player, to: engine.mainMixerNode, format: format)
         #if DEBUG
@@ -37,40 +40,56 @@ import UIKit
 
     // MARK: Loading
 
-    func prepare() { isWanted = true; load() }
+    func prepare() {
+        isWanted = true
+        if let i = voices.firstIndex(where: { $0.offUntil < .now }) { load(i) }
+    }
 
-    /// Lets iOS do its slow part, once after every update of the app or of iOS.
+    /// Lets iOS do its slow part, once after every update of the app or of iOS. One after the other, and neither stays.
     func warmUp() {
-        guard UserDefaults.standard.string(forKey: Self.key) != Self.version else { return }
-        load()
+        guard warming == nil, UserDefaults.standard.string(forKey: Self.key) != Self.version else { return }
+        warming = Task(priority: .utility) {
+            defer { warming = nil }
+            for i in voices.indices {
+                load(i)
+                await voices[i].loading?.value
+                if isWanted { return }
+            }
+            UserDefaults.standard.set(Self.version, forKey: Self.key)
+        }
     }
 
     func letGo() {
         isWanted = false
-        if loading == nil, !isSlow { talker = nil }
+        voices.forEach { $0.talker = nil }
     }
 
     private func memoryIsLow() {
-        guard talker != nil else { return }
-        talker = nil
-        offUntil = .now.addingTimeInterval(60)
+        guard voices.contains(where: { $0.talker != nil || $0.loading != nil }) else { return }
+        for v in voices { v.talker = nil; v.offUntil = .now.addingTimeInterval(60) }
     }
 
-    private func load() {
-        guard talker == nil, loading == nil, offUntil < .now else { return }
-        loadingSince = .now
-        let isFirst = UserDefaults.standard.string(forKey: Self.key) != Self.version, make = make
-        loading = Task(priority: isWanted ? .userInitiated : .utility) {
-            let made = try? await make()
-            loading = nil
-            guard let made else { offUntil = .now.addingTimeInterval(120); Self.log.error("Didn't load"); return }
-            let took = Date.now.timeIntervalSince(loadingSince)
-            Self.log.notice("\(isFirst ? "First load" : "Load", privacy: .public) \(took, format: .fixed(precision: 2), privacy: .public) s")
-            UserDefaults.standard.set(Self.version, forKey: Self.key)
-            if !isFirst { isSlow = took > 2 }
-            guard isWanted || isSlow else { return }
-            talker = made
-            for n in 1...5 where numbers["\(n)"] == nil { numbers["\(n)"] = await Self.number(n, made) }
+    private func load(_ i: Int) {
+        let v = voices[i]
+        guard v.talker == nil, v.loading == nil, v.offUntil < .now else { return }
+        v.since = .now
+        v.loading = Task(priority: isWanted ? .userInitiated : .utility) {
+            let made = try? await v.make()
+            v.loading = nil
+            guard let made else {
+                v.offUntil = .now.addingTimeInterval(120)
+                Self.log.error("Voice \(i + 1, privacy: .public) didn't load")
+                if isWanted { prepare() }
+                return
+            }
+            Self.log.notice("Voice \(i + 1, privacy: .public) loaded in \(-v.since.timeIntervalSinceNow, format: .fixed(precision: 2), privacy: .public) s")
+            // Nobody waits for it now, the phone ran out of memory, or a better one came first.
+            guard isWanted, v.offUntil < .now, !voices[..<i].contains(where: { $0.talker != nil }) else { return }
+            v.talker = made
+            voices[(i + 1)...].forEach { $0.talker = nil }
+            guard numbersBy > i else { return }
+            numbersBy = i
+            for n in 1...5 { if let s = await Self.number(n, made), numbersBy == i { numbers["\(n)"] = s } }
         }
     }
 
@@ -116,21 +135,43 @@ import UIKit
     /// How long a line may take to start.
     private static let patience = 1.5
 
-    /// False when nothing could be heard, so the other voice can say it.
+    /// False when nothing could be heard, so the phone's voice can say it.
     private func speak(_ text: String) async -> Bool {
         let asked = Date.now
         if let whole = numbers[text] { return begin() && play(whole) ? await finish() : false }
-        prepare()
-        // A number in a countdown can't wait.
-        guard text.count > 2, offUntil < .now else { return false }
-        // Loading it again is quick. The first time isn't, and then not every line has to find that out.
-        while talker == nil, loading != nil, min(asked.timeIntervalSinceNow, loadingSince.timeIntervalSinceNow) > -Self.patience, !Task.isCancelled { try? await Task.sleep(for: .seconds(0.02)) }
-        guard !Task.isCancelled else { return true }
-        guard let talker else { return false }
+        while !Task.isCancelled {
+            prepare()
+            // A number in a countdown can't wait.
+            guard text.count > 2 else { return false }
+            // Loading again is quick. The first time may not be, and then not every line has to find that out.
+            while talker == nil, let since = voices.filter({ $0.loading != nil }).map(\.since).min(), min(asked, since).timeIntervalSinceNow > -Self.patience, !Task.isCancelled { try? await Task.sleep(for: .seconds(0.02)) }
+            guard !Task.isCancelled else { return true }
+            guard let i = voices.firstIndex(where: { $0.talker != nil }), let talker = voices[i].talker else {
+                // The next one gets ready for the lines after this.
+                if let stuck = voices.firstIndex(where: { $0.loading != nil }), stuck + 1 < voices.count { load(stuck + 1) }
+                return false
+            }
+            let left = Self.patience + asked.timeIntervalSinceNow
+            switch await speak(text, talker, asked, within: i == 0 ? left : max(1, left)) {
+            case .said: voices[i].troubles = 0; return Task.isCancelled ? true : await finish()
+            case .late: turnOff(i)
+            case .broke: if i + 1 < voices.count { turnOff(i) } else { return false }
+            }
+        }
+        return true
+    }
+    private func turnOff(_ i: Int) {
+        voices[i].troubles += 1
+        voices[i].talker = nil
+        voices[i].offUntil = .now.addingTimeInterval(20 * Double(min(30, voices[i].troubles * voices[i].troubles)))
+        Self.log.error("Voice \(i + 1, privacy: .public) is off for a while")
+    }
 
-        var started = false
+    private enum Try { case said, late, broke }
+    private func speak(_ text: String, _ talker: Talker, _ asked: Date, within limit: Double) async -> Try {
+        var started = false, isLate = false
         let make = Task {
-            for try await piece in talker.say(Aloud.words(text)) {
+            for try await piece in talker.say(Aloud.words(text)) where !piece.isEmpty {
                 try Task.checkCancellation()
                 if !started {
                     guard begin() else { throw CancellationError() }
@@ -140,11 +181,10 @@ import UIKit
                 play(piece)
             }
         }
-        let late = Task { try? await Task.sleep(for: .seconds(Self.patience + asked.timeIntervalSinceNow)); if !Task.isCancelled, !started { make.cancel(); offUntil = .now.addingTimeInterval(20) } }
+        let late = Task { try? await Task.sleep(for: .seconds(limit)); if !Task.isCancelled, !started { isLate = true; make.cancel() } }
         _ = await withTaskCancellationHandler { await make.result } onCancel: { make.cancel() }
         late.cancel()
-        if Task.isCancelled { return true }
-        return started ? await finish() : false
+        return started || Task.isCancelled ? .said : isLate ? .late : .broke
     }
 
     private func begin() -> Bool {

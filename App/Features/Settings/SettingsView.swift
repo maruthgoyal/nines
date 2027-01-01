@@ -42,7 +42,8 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: Space.l) {
                     ScreenTitle(title: "Licenses", beside: true) { CloseButton() }
                     licence("Gabarito, the letters", Bundle.main.url(forResource: "OFL", withExtension: "txt"))
-                    licence("Phonon 31M, the coach's voice", Phonon.folder.appending(path: "LICENSE"), "By Gradium, with its voices Russell, Harper, Maeve, Hadley and Toby, changed to Core ML by FluidInference and set to a calmer pace for Nines. It builds on Kyutai's Pocket TTS and Mimi.")
+                    licence("Kokoro 82M, the coach's voice", Kokoro.folder.appending(path: "ANE/LICENSE"), "By hexgrad, with its voice Fenrir, changed to Core ML by laishere and FluidInference. How words sound comes from hexgrad's Misaki dictionary, and from a small model by Peter Reid for words that aren't in it. All of it has this license.")
+                    licence("Phonon 31M, the coach's second voice", Phonon.folder.appending(path: "LICENSE"), "By Gradium, with its voices Russell, Harper, Maeve, Hadley and Toby, changed to Core ML by FluidInference and set to a calmer pace for Nines. It builds on Kyutai's Pocket TTS and Mimi.")
                 }
                 .padding(.horizontal, Space.page).padding(.vertical, Space.xl)
             }

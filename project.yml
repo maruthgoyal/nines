@@ -21,17 +21,20 @@ targets:
     sources:
       - App
       - Shared
-      # The coach's voice, which isn't in git.
+      # The coach's voices, which aren't in git.
+      - { path: Models/Kokoro, type: folder, buildPhase: resources }
       - { path: Models/Phonon, type: folder, buildPhase: resources }
     preBuildScripts:
       - name: Check for the coach's voice
         basedOnDependencyAnalysis: false
         shell: /bin/bash
         script: |
-          while read -r _ file; do
-            [ -s "$SRCROOT/Models/Phonon/$file" ] || { echo "error: The coach's voice is missing. Run Tools/get-voice.sh once, then build again."; exit 1; }
-          done < "$SCRIPT_INPUT_FILE_0"
-        inputFiles: [$(SRCROOT)/Models/Phonon/files.sha256]
+          for voice in Kokoro Phonon; do
+            while read -r _ file; do
+              [ -s "$SRCROOT/Models/$voice/$file" ] || { echo "error: The coach's voice is missing. Run Tools/get-voice.sh once, then build again."; exit 1; }
+            done < "$SRCROOT/Models/$voice/files.sha256"
+          done
+        inputFiles: [$(SRCROOT)/Models/Kokoro/files.sha256, $(SRCROOT)/Models/Phonon/files.sha256]
     dependencies:
       - target: CoachWidgets
     settings:

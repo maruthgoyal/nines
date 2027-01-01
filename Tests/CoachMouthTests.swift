@@ -41,12 +41,21 @@ import XCTest
     override func tearDown() async throws { UserDefaults.standard.set(kept, forKey: "voiceReadyFor") }
 
     private func mouth(loading: Double = 0, fails: Bool = false) -> CoachMouth {
-        CoachMouth(spare: spare) { [fake, loads] in
+        CoachMouth(spare: spare, voices: [{ [fake, loads] in
             loads!.add()
             if loading > 0 { try await Task.sleep(for: .seconds(loading)) }
             if fails { throw Broken() }
             return fake!
-        }
+        }])
+    }
+    /// With a second voice behind the first, as in the app.
+    private func two(_ second: Fake, loading: Double = 0, fails: Bool = false) -> CoachMouth {
+        CoachMouth(spare: spare, voices: [{ [fake, loads] in
+            loads!.add()
+            if loading > 0 { try await Task.sleep(for: .seconds(loading)) }
+            if fails { throw Broken() }
+            return fake!
+        }, { second }])
     }
     private func seconds(_ work: () async -> Void) async -> Double { let t = Date.now; await work(); return Date.now.timeIntervalSince(t) }
     private func until(_ what: () -> Bool) async { for _ in 0..<200 where !what() { try? await Task.sleep(for: .seconds(0.02)) } }
@@ -91,6 +100,50 @@ import XCTest
         fake.breaksAfter = 1
         await m.say("Last set.")
         XCTAssertEqual(spare.said, ["Next, squats."], "Half of it was heard, so it isn't said again")
+    }
+
+    func testTheSecondVoiceTalksWhenTheFirstDoesntLoad() async {
+        let second = Fake(), m = two(second, fails: true)
+        await m.say("Next, squats."); await m.say("Last set.")
+        XCTAssertTrue(second.asked.contains("Next, squats.") && second.asked.contains("Last set."), "\(second.asked)")
+        XCTAssertEqual(spare.said, []); XCTAssertEqual(loads.count, 1)
+    }
+
+    func testTheSecondVoiceTalksWhileTheFirstLoads() async {
+        let second = Fake(), m = two(second, loading: 2.5)
+        let first = await seconds { await m.say("Next, squats.") }
+        XCTAssertEqual(spare.said, ["Next, squats."]); XCTAssertLessThan(first, 3)
+        await until { m.talker != nil }
+        await m.say("Last set.")
+        XCTAssertTrue(second.asked.contains("Last set.")); XCTAssertEqual(spare.said.count, 1)
+        await until { m.talker as? Fake === fake }
+        await m.say("Good work.")
+        XCTAssertTrue(fake.asked.contains("Good work.")); XCTAssertFalse(second.asked.contains("Good work."), "The better one is ready")
+        XCTAssertEqual(loads.count, 1); XCTAssertEqual(spare.said.count, 1)
+    }
+
+    /// The same line, a moment later, in the other voice. The one that broke isn't kept in memory.
+    func testTheSecondVoiceTalksWhenTheFirstBreaksOrIsLate() async {
+        fake.breaksAfter = 0
+        let second = Fake(), m = two(second)
+        await m.say("Next, squats.")
+        XCTAssertTrue(second.asked.contains("Next, squats.")); XCTAssertEqual(spare.said, [])
+        XCTAssertTrue(m.talker as? Fake === second)
+
+        fake.breaksAfter = .max; fake.wait = 10
+        let third = Fake(), late = two(third)
+        let took = await seconds { await late.say("Next, squats.") }
+        XCTAssertTrue(third.asked.contains("Next, squats.")); XCTAssertEqual(spare.said, []); XCTAssertLessThan(took, 3.5)
+        let next = await seconds { await late.say("Last set.") }
+        XCTAssertLessThan(next, 1.2); XCTAssertTrue(third.asked.contains("Last set."))
+    }
+
+    func testEverythingBreaks() async {
+        fake.breaksAfter = 0
+        let second = Fake(); second.breaksAfter = 0
+        let m = two(second)
+        await m.say("Next, squats."); await m.say("Last set.")
+        XCTAssertEqual(spare.said, ["Next, squats.", "Last set."])
     }
 
     /// Made before they're needed. One that isn't ready is said by the phone, at once.
@@ -160,13 +213,64 @@ import XCTest
         XCTAssertGreaterThan(long, 14); XCTAssertLessThan(long, 40)
     }
 
+    func testKokoroMakesSound() async throws {
+        let before = Self.memory(), started = Date.now
+        let kokoro = try await Kokoro()
+        print("KOKORO loaded in \(Date.now.timeIntervalSince(started)) s, memory \(Self.memory() - before) MB")
+        func length(_ s: String) async throws -> Double {
+            var all: [Float] = [], first: Double?
+            let t = Date.now
+            for try await piece in kokoro.say(Aloud.words(s)) { first = first ?? Date.now.timeIntervalSince(t); all += piece }
+            print("KOKORO first sound after \(first ?? 0) s, memory \(Self.memory() - before) MB")
+            XCTAssertGreaterThan(all.map(abs).max() ?? 0, 0.05, "It's silent"); XCTAssertLessThanOrEqual(all.map(abs).max() ?? 0, 1.5)
+            return Double(all.count) / 24_000
+        }
+        for n in 1...5 { let s = try await length("\(n)"); XCTAssertGreaterThan(s, 0.2, "\(n)"); XCTAssertLessThan(s, 1, "\(n) has to fit in its second") }
+        let short = try await length("Last set.")
+        XCTAssertGreaterThan(short, 0.4); XCTAssertLessThan(short, 2)
+        let line = try await length("Rest over. Back squat. 8 reps at 155, with 45 and 10 on each side.")
+        XCTAssertGreaterThan(line, 4); XCTAssertLessThan(line, 9)
+        // Nothing to say isn't a crash.
+        let nothing = try? await length("…")
+        XCTAssertNil(nothing.flatMap { $0 > 0 ? $0 : nil })
+    }
+    private static func memory() -> Int {
+        var info = task_vm_info_data_t(), n = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / 4)
+        _ = withUnsafeMutablePointer(to: &info) { $0.withMemoryRebound(to: integer_t.self, capacity: Int(n)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &n) } }
+        return Int(info.phys_footprint) / 1_000_000
+    }
+
+    func testKokoroSaysItInParts() {
+        XCTAssertEqual(Kokoro.parts("Rest over. Row. ten reps at sixty-two point five."), ["Rest over.", "Row.", "ten reps at sixty-two point five."])
+        XCTAssertEqual(Kokoro.parts(" . "), []); XCTAssertEqual(Kokoro.parts("Last set."), ["Last set."])
+        let step = "Heat the oven to four hundred degrees, line a tray with paper, and spread the potatoes out so that none of them touch each other. Wait."
+        XCTAssertEqual(Kokoro.parts(step).joined(separator: " "), step); XCTAssertEqual(Kokoro.parts(step).count, 3)
+        let endless = String(repeating: "and stir ", count: 80).trimmingCharacters(in: .whitespaces)
+        XCTAssertEqual(Kokoro.parts(endless).joined(separator: " "), endless)
+        for p in Kokoro.parts(endless) { XCTAssertLessThanOrEqual(p.count, 161) }
+    }
+
+    /// Every exercise in the app is in the dictionary, with nothing left to guess.
+    func testHowWordsSound() throws {
+        let p = try Phonemes(folder: Kokoro.folder)
+        for (text, sounds) in [
+            ("Romanian deadlift, 10 reps at 62.5.", "ɹOmˈAniən dˈɛdlˌɪft, tˈɛn ɹˈɛps æt sˈɪksti tˈu pˈYnt fˈIv."), ("RPE 8", "ˈɑɹ pˈi ˈi ˈAt."), ("Pallof press", "pˈælˌɔf pɹˈɛs."),
+            ("The egg, the rice", "ði ˈɛɡ, ðə ɹˈIs."), ("Sautéed", "sɔtˈAd."), ("BCAA", "bˌisˌiˌAˈA."),
+        ] { XCTAssertEqual(p.sounds(Aloud.words(text)).filter { !"ˈˌ".contains($0) }, sounds.filter { !"ˈˌ".contains($0) }, text) }
+        for m in Movement.all { for name in [m.name] + m.aliases { for w in Aloud.words(name).split(whereSeparator: { !$0.isLetter && $0 != "-" && $0 != "'" }) { XCTAssertFalse(p.isGuessed(String(w)), "\(w) in \(name)") } } }
+        // One nobody wrote down.
+        XCTAssertTrue(p.isGuessed("plumbus")); XCTAssertFalse(p.sounds("plumbus").isEmpty)
+    }
+
     /// An older checkout could still have the voice before its pace was set. Tools/get-voice.sh puts that right.
-    func testTheVoiceIsTheRightOne() throws {
-        let list = try String(contentsOf: Phonon.folder.appending(path: "files.sha256"), encoding: .utf8).split(separator: "\n").map { $0.split(separator: " ") }
-        XCTAssertGreaterThan(list.count, 10)
-        for f in list {
-            let sum = SHA256.hash(data: try Data(contentsOf: Phonon.folder.appending(path: String(f[1])))).map { String(format: "%02x", $0) }.joined()
-            XCTAssertEqual(sum, String(f[0]), "\(f[1]): run Tools/get-voice.sh")
+    func testTheVoicesAreTheRightOnes() throws {
+        for folder in [Kokoro.folder, Phonon.folder] {
+            let list = try String(contentsOf: folder.appending(path: "files.sha256"), encoding: .utf8).split(separator: "\n").map { $0.split(separator: " ") }
+            XCTAssertGreaterThan(list.count, 10)
+            for f in list {
+                let sum = SHA256.hash(data: try Data(contentsOf: folder.appending(path: String(f[1])))).map { String(format: "%02x", $0) }.joined()
+                XCTAssertEqual(sum, String(f[0]), "\(f[1]): run Tools/get-voice.sh")
+            }
         }
     }
 

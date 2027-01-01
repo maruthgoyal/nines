@@ -7,6 +7,8 @@ xcuserdata/
 Config/Local.xcconfig
 .local/
 .env
-# The coach's voice, 128 MB. Tools/get-voice.sh gets it.
+# The coach's voices, 214 MB. Tools/get-voice.sh gets them.
+Models/Kokoro/*
+!Models/Kokoro/files.sha256
 Models/Phonon/*
 !Models/Phonon/files.sha256
