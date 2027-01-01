@@ -12,4 +12,4 @@ The same four lines in each. Clips 6, 10 and 11 are other models. The rest are P
 - `10-kokoro-fenrir`: Kokoro 82M by hexgrad, its voice Fenrir, made with Core ML and no graphics chip. Pronunciation by eSpeak NG, which the app couldn't use.
 - `11-supertonic-m1`: Supertonic 3 by Supertone, its voice M1.
 
-No voice here copies a real person.
+Every voice here is one that comes built into its model.
